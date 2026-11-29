@@ -83,6 +83,7 @@ export const settings = {
     retry: '重试',
     noneInstalled: '未安装技能',
     noMatch: '没有符合搜索或筛选条件的技能',
+    updateFailed: '更新技能失败。',
     enabled: '已启用',
     activeDesc: '此技能已启用',
     disabledDesc: '此技能已禁用',
