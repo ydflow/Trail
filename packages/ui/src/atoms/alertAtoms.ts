@@ -1,5 +1,6 @@
 import { atom } from 'jotai';
 import type { AlertRule, AlertRuleType, AlertTriggerEvent } from '@finagent/core';
+import { formatPercentRatio } from '@finagent/i18n';
 import type { FinagentClient } from '../client';
 import { loadAlertEvents, loadAlertRules, saveAlertRules } from '../client/alerts';
 
@@ -106,12 +107,12 @@ export function ruleSummary(rule: AlertRule): string {
     case 'dividend':
       return 'Ex-dividend within 7 days';
     case 'position_weight': {
-      const min = rule.minWeight !== undefined ? `${(rule.minWeight * 100).toFixed(0)}%` : '0%';
-      const max = rule.maxWeight !== undefined ? `${(rule.maxWeight * 100).toFixed(0)}%` : '∞';
+      const min = rule.minWeight !== undefined ? formatPercentRatio(rule.minWeight) : '0%';
+      const max = rule.maxWeight !== undefined ? formatPercentRatio(rule.maxWeight) : '∞';
       return `Weight outside [${min}, ${max}]`;
     }
     case 'portfolio_drawdown':
-      return `Drawdown > ${(rule.threshold * 100).toFixed(0)}%`;
+      return `Drawdown > ${formatPercentRatio(rule.threshold)}`;
   }
 }
 
