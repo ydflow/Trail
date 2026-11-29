@@ -5,6 +5,9 @@
 // means a new version, never silent mutation (§25).
 import type { EvaluationDataset } from '@finagent/core';
 import type { JsonFileStore } from '../storage/json-file-store.ts';
+import { withWriteLock } from '../storage/write-lock.ts';
+
+const DATASETS_FILE = 'evaluation/datasets.json';
 
 export interface DatasetCatalog {
   list(): Promise<EvaluationDataset[]>;
@@ -44,7 +47,7 @@ export class UserDatasetCatalog implements DatasetCatalog {
   }
 
   async list(): Promise<EvaluationDataset[]> {
-    return this.store.read<EvaluationDataset[]>('evaluation/datasets.json', []);
+    return this.store.read<EvaluationDataset[]>(DATASETS_FILE, []);
   }
 
   async get(id: string): Promise<EvaluationDataset | undefined> {
@@ -53,14 +56,16 @@ export class UserDatasetCatalog implements DatasetCatalog {
   }
 
   async upsert(dataset: EvaluationDataset): Promise<void> {
-    const datasets = await this.list();
-    const index = datasets.findIndex((entry) => entry.id === dataset.id);
-    if (index >= 0) {
-      datasets[index] = dataset;
-    } else {
-      datasets.push(dataset);
-    }
-    await this.store.write('evaluation/datasets.json', datasets);
+    await withWriteLock(this.store.resolve(DATASETS_FILE), async () => {
+      const datasets = await this.list();
+      const index = datasets.findIndex((entry) => entry.id === dataset.id);
+      if (index >= 0) {
+        datasets[index] = dataset;
+      } else {
+        datasets.push(dataset);
+      }
+      await this.store.write(DATASETS_FILE, datasets);
+    });
   }
 }
 
