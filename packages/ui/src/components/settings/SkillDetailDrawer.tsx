@@ -22,6 +22,9 @@ const SectionLabel: React.FC<{ children: React.ReactNode }> = ({ children }) => 
   <h3 className="text-[11px] font-semibold uppercase tracking-wide text-foreground/44">{children}</h3>
 );
 
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 /**
  * Right-hand detail panel for a skill. Metadata (description, capabilities,
  * triggers, references, version, author, risk level) is the primary content;
@@ -43,6 +46,7 @@ export const SkillDetailDrawer: React.FC<SkillDetailDrawerProps> = ({
   const { t } = useTranslation();
   const client = useFinagentClient();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const asideRef = useRef<HTMLElement>(null);
 
   const [resources, setResources] = useState<SkillResourceItem[]>([]);
   const [resourcesLoading, setResourcesLoading] = useState(true);
@@ -56,6 +60,37 @@ export const SkillDetailDrawer: React.FC<SkillDetailDrawerProps> = ({
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [advancedDocs, setAdvancedDocs] = useState<Record<string, AdvancedDoc>>({});
   const loadedAdvancedRef = useRef(new Set<string>());
+
+  // The drawer is modal: Tab cycles inside it, and closing returns focus to whatever opened it.
+  // Declared before the effect below so the opener is read before that effect moves focus.
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const handleTab = (event: KeyboardEvent) => {
+      const aside = asideRef.current;
+      if (event.key !== 'Tab' || !aside) return;
+      const focusable = Array.from(aside.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      const outside = !(active instanceof Node && aside.contains(active));
+      if (event.shiftKey && (active === first || outside)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || outside)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', handleTab);
+    return () => {
+      document.removeEventListener('keydown', handleTab);
+      if (opener?.isConnected) opener.focus();
+    };
+  }, []);
 
   // Esc closes; focus lands in the dialog on open.
   useEffect(() => {
@@ -145,6 +180,7 @@ export const SkillDetailDrawer: React.FC<SkillDetailDrawerProps> = ({
     <div className="fixed inset-0 z-(--z-index-modal)">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
       <aside
+        ref={asideRef}
         role="dialog"
         aria-modal="true"
         aria-label={`${skill.name} ${t('settings.skills.details')}`}
