@@ -84,4 +84,9 @@ describe('selectCases', () => {
     const selected = selectCases(dataset(fixtureCases()), false, 2, { tags: ['quote'] });
     expect(selected.map((item) => item.id)).toEqual(['c1', 'c2']);
   });
+
+  it('limits the selection to maxCases 1', () => {
+    const selected = selectCases(dataset(fixtureCases()), false, 1);
+    expect(selected).toHaveLength(1);
+  });
 });

@@ -126,6 +126,19 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
+describe('--max-cases', () => {
+  it('accepts a positive integer', () => {
+    expect(parseFlags(['--max-cases', '1']).maxCases).toBe(1);
+    expect(parseFlags(['--max-cases', '20']).maxCases).toBe(20);
+  });
+
+  it('rejects fractional, zero and non-numeric values while parsing', () => {
+    for (const bad of ['0.5', '1.5', '0', '-1', 'abc']) {
+      expect(() => parseFlags(['--max-cases', bad])).toThrow(`Invalid --max-cases ${bad}`);
+    }
+  });
+});
+
 describe('CLI → service → runtime → metadata chain', () => {
   it('applies the split shorthand before startRun and records the readback model', async () => {
     // CLI boundary: --model provider/model-id + --thinking.

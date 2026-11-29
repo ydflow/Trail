@@ -248,7 +248,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.maxCases = Number(next);
-          if (!Number.isFinite(options.maxCases) || options.maxCases <= 0) {
+          if (!Number.isInteger(options.maxCases) || options.maxCases <= 0) {
             throw new Error(`Invalid --max-cases ${next}; expected a positive integer.`);
           }
           index += 1;
