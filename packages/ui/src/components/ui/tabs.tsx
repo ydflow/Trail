@@ -24,6 +24,28 @@ export const TabsTrigger = React.forwardRef<
 ));
 TabsTrigger.displayName = TabsPrimitive.Trigger.displayName;
 
+/**
+ * Props that tie a trigger to a view's single tab panel. The panels of these views are
+ * not one Radix `TabsContent` per tab (the body switches in place), so every trigger
+ * points `aria-controls` at the one panel that exists, and the panel points back at
+ * the active trigger. Use the same `idPrefix` for the triggers and the panel.
+ */
+export const tabTriggerProps = (idPrefix: string, value: string) => ({
+  id: `${idPrefix}-tab-${value}`,
+  'aria-controls': `${idPrefix}-tabpanel`,
+});
+
+export const TabPanel: React.FC<{
+  idPrefix: string;
+  value: string;
+  className?: string;
+  children: React.ReactNode;
+}> = ({ idPrefix, value, className, children }) => (
+  <div role="tabpanel" id={`${idPrefix}-tabpanel`} aria-labelledby={`${idPrefix}-tab-${value}`} className={className}>
+    {children}
+  </div>
+);
+
 export const TabsContent = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.Content>
