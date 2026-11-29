@@ -31,9 +31,9 @@
 
 ### 产品介绍视频
 
-<p align="center"><a href="docs/media/trail-introduction.mp4"><img src="docs/media/trail-introduction-poster.png" alt="点击观看 Trail · 研迹产品介绍视频" width="1000" /></a></p>
+<p align="center"><a href="https://ydflow.github.io/Trail/"><img src="docs/media/trail-introduction-poster.png" alt="点击观看 Trail · 研迹产品介绍视频" width="1000" /></a></p>
 
-<p align="center"><a href="docs/media/trail-introduction.mp4">▶ 观看产品介绍视频</a> · 42 秒 · 1080p</p>
+<p align="center"><a href="https://ydflow.github.io/Trail/">▶ 观看产品介绍视频</a> · 42 秒 · 1080p · <a href="docs/media/trail-introduction.mp4">下载</a></p>
 
 ### 深度研究：行情、证据与判断，在同一工作区
 
