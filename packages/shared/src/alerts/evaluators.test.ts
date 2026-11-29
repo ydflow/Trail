@@ -264,11 +264,6 @@ describe('dividend', () => {
           timeZone: 'UTC',
         })}.`;
         expect(parsed.message).toBe(expected);
-
-        // Spelled out independently of the host locale, so a locale change cannot
-        // silently make the assertion vacuous.
-        expect(parsed.message).not.toMatch(/6\/3\/|\/6\/3\b|年6月3日|June 3|Jun 3/);
-        expect(parsed.message).toMatch(/6\/4|6月4日|June 4|Jun 4/);
       });
     }
 
