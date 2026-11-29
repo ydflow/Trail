@@ -116,8 +116,7 @@ export class LangfuseClient {
   }
 
   traceUrl(traceId: string): string {
-    const origin = this.host.includes('cloud.langfuse.com') ? 'https://cloud.langfuse.com' : this.host;
-    return `${origin}/trace/${encodeURIComponent(traceId)}`;
+    return `${this.host}/trace/${encodeURIComponent(traceId)}`;
   }
 
   private authHeader(): string {
