@@ -57,7 +57,7 @@ export const PortfolioRiskCard: React.FC<PortfolioRiskCardProps> = ({ portfolio 
         <span className="text-[10px] font-semibold uppercase tracking-wider text-foreground/40">
           {t('agent.risk.title')}
         </span>
-        <span className={`text-[12px] font-bold ${riskTone}`}>{risk ?? '—'}</span>
+        <span className={`text-[12px] font-bold ${riskTone}`}>{risk ? t(`agent.risk.level.${risk}`) : '—'}</span>
       </div>
       <div className="mt-3">
         <MetricGrid

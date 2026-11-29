@@ -127,6 +127,7 @@ export const agent = {
     largestPosition: 'Largest position',
     largestWeight: 'Largest weight',
     positions: 'Positions',
+    level: { HIGH: 'High', MED: 'Medium', LOW: 'Low' },
   },
   chat: {
     noMessages: 'No messages yet. Start the conversation!',

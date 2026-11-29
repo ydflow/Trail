@@ -127,6 +127,7 @@ export const agent = {
     largestPosition: '最大持仓',
     largestWeight: '最大权重',
     positions: '持仓数',
+    level: { HIGH: '高', MED: '中', LOW: '低' },
   },
   chat: {
     noMessages: '还没有消息，开始对话吧！',
