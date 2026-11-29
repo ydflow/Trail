@@ -181,7 +181,7 @@ export const ThesisPanel: React.FC = () => {
         <div>
           <p className="trail-eyebrow">{t('thesis.thesis')}</p>
           <h2 className="trail-thesis-title">{symbol}</h2>
-          <p className="trail-thesis-subtitle">{t('thesis.noReportFor', { symbol })}</p>
+          {!report && <p className="trail-thesis-subtitle">{t('thesis.noReportFor', { symbol })}</p>}
         </div>
         {report && (
           <Button
@@ -194,12 +194,6 @@ export const ThesisPanel: React.FC = () => {
           </Button>
         )}
       </div>
-
-      {!report && (
-        <div className="mb-3 rounded-[9px] border border-dashed border-[#cbd5e1] bg-white px-3 py-2.5 text-[12px] leading-5 text-foreground/54">
-          {t('thesis.noReportFor', { symbol })}
-        </div>
-      )}
 
       {loading && symbolTheses.length === 0 ? (
         <div className="h-24 animate-pulse rounded-[10px] border border-[#dfe5ed] bg-white" />
