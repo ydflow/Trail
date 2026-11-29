@@ -42,3 +42,57 @@ describe('Dialog close button accessible name', () => {
     }
   });
 });
+
+describe('Dialog without a title', () => {
+  it.each([
+    ['en-US', 'Dialog'],
+    ['zh-CN', '对话框'],
+  ] as const)('still has a localized accessible name for %s', async (locale, expectedName) => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    try {
+      await act(async () => {
+        root.render(
+          withI18n(
+            <Dialog open onClose={() => {}}>
+              <p>Body</p>
+            </Dialog>,
+            locale
+          )
+        );
+      });
+      const dialog = document.querySelector('[role="dialog"]');
+      expect(dialog?.getAttribute('aria-label')).toBe(expectedName);
+      expect(dialog?.getAttribute('aria-labelledby')).toBeNull();
+      expect(document.body.textContent).not.toContain('Trail dialog');
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+    }
+  });
+
+  it('leaves a titled dialog named by its title', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    try {
+      await act(async () => {
+        root.render(
+          withI18n(
+            <Dialog open onClose={() => {}} title="Details">
+              <p>Body</p>
+            </Dialog>
+          )
+        );
+      });
+      const dialog = document.querySelector('[role="dialog"]');
+      // The visible title names it; no extra aria-label overrides that.
+      expect(dialog?.getAttribute('aria-label')).toBeNull();
+      expect(dialog?.querySelector('h2')?.textContent).toBe('Details');
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+    }
+  });
+});

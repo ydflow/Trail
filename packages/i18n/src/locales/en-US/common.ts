@@ -7,6 +7,7 @@ export const common = {
   retry: 'Retry',
   close: 'Close',
   closeDialog: 'Close dialog',
+  dialog: 'Dialog',
   search: 'Search',
   refresh: 'Refresh',
   loading: 'Loading…',

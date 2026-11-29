@@ -10,6 +10,7 @@ export const common = {
   retry: '重试',
   close: '关闭',
   closeDialog: '关闭弹窗',
+  dialog: '对话框',
   search: '搜索',
   refresh: '刷新',
   loading: '加载中…',
