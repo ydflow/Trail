@@ -366,6 +366,7 @@ export const SkillDetailDrawer: React.FC<SkillDetailDrawerProps> = ({
                   {content !== null && (
                     <pre
                       data-testid="skill-resource-content"
+                      tabIndex={0}
                       className="max-h-64 overflow-auto whitespace-pre-wrap rounded-[8px] border border-[var(--mac-border)] bg-background/60 p-2.5 font-mono text-[11px] leading-relaxed text-foreground/78"
                     >
                       {content}
@@ -421,7 +422,7 @@ export const SkillDetailDrawer: React.FC<SkillDetailDrawerProps> = ({
                               <p className="text-[12px] text-destructive">{doc.error}</p>
                             )}
                             {doc?.status === 'ready' && (
-                              <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap rounded-[8px] border border-[var(--mac-border)] bg-background/60 p-2.5 font-mono text-[11px] leading-relaxed text-foreground/78">
+                              <pre tabIndex={0} className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap rounded-[8px] border border-[var(--mac-border)] bg-background/60 p-2.5 font-mono text-[11px] leading-relaxed text-foreground/78">
                                 {doc.text}
                               </pre>
                             )}

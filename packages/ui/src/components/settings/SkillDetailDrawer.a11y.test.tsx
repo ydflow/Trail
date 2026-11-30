@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { fallbackClient, FinagentClientProvider, type SkillListItem } from '../../client';
+import { fallbackClient, FinagentClientProvider, type FinagentClient, type SkillListItem } from '../../client';
 import { installHappyDom } from '../../test/setupHappyDom';
 import { initI18nForSettingsTests } from '../../test/i18nSettings';
 import { SkillDetailDrawer } from './SkillDetailDrawer';
@@ -33,7 +33,7 @@ function pressTab(shiftKey: boolean) {
   return event;
 }
 
-async function renderDrawer() {
+async function renderDrawer(skill: SkillListItem = SKILL, client: FinagentClient = fallbackClient) {
   const opener = document.createElement('button');
   opener.textContent = 'opener';
   document.body.appendChild(opener);
@@ -43,9 +43,9 @@ async function renderDrawer() {
   const root = createRoot(container);
   await act(async () => {
     root.render(
-      <FinagentClientProvider client={fallbackClient}>
+      <FinagentClientProvider client={client}>
         <SkillDetailDrawer
-          skill={SKILL}
+          skill={skill}
           onClose={() => {}}
           togglingId={null}
           toggleError={null}
@@ -83,5 +83,31 @@ describe('SkillDetailDrawer focus handling', () => {
     expect(drawer.contains(document.activeElement)).toBe(true);
     await act(async () => root.unmount());
     expect(document.activeElement).toBe(opener);
+  });
+
+  it('puts a scrollable reference document in the Tab cycle', async () => {
+    const enabled: SkillListItem = { ...SKILL, enabled: true };
+    const client: FinagentClient = {
+      ...fallbackClient,
+      skills: {
+        ...fallbackClient.skills,
+        listResources: async () => ({
+          ok: true,
+          data: [{ skillId: enabled.id, path: 'references/guide.md', kind: 'reference' }],
+        }),
+        readResource: async () => ({ ok: true, data: 'long\n'.repeat(200) }),
+      },
+    };
+    const { root, drawer } = await renderDrawer(enabled, client);
+
+    const open = drawer.querySelector<HTMLButtonElement>('[data-testid="skill-resource-references/guide.md"]');
+    expect(open).not.toBeNull();
+    await act(async () => open?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+
+    const doc = drawer.querySelector<HTMLElement>('[data-testid="skill-resource-content"]');
+    expect(doc).not.toBeNull();
+    expect(doc?.tabIndex).toBe(0);
+
+    await act(async () => root.unmount());
   });
 });
