@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -5,6 +6,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { AutomationRule, AutomationRun } from '@finagent/core'
 import { JsonFileStore } from '../storage/json-file-store.ts'
 import { AutomationRuleRepository, AutomationRunRepository } from './rules-repository.ts'
+
+// Synchronous snapshots make overlapping reads of a seeded file deterministic.
+class SnapshotStore extends JsonFileStore {
+  override async read<T>(file: string): Promise<T> {
+    return JSON.parse(readFileSync(this.resolve(file), 'utf8')) as T
+  }
+}
 
 let dir = ''
 let store: JsonFileStore
@@ -43,6 +51,22 @@ function run(id: string, ruleId: string, ranAt: number): AutomationRun {
 }
 
 describe('AutomationRuleRepository', () => {
+  it('applies overlapping save, remove and enable operations to the same rules', async () => {
+    const persisted = new AutomationRuleRepository(store)
+    await persisted.save(rule('r1'))
+    await persisted.save(rule('r2'))
+    const writer = new AutomationRuleRepository(new SnapshotStore(dir))
+    const otherWriter = new AutomationRuleRepository(new SnapshotStore(dir))
+
+    await Promise.all([
+      writer.save(rule('r3')),
+      otherWriter.remove('r1'),
+      writer.enable('r2', false),
+    ])
+
+    expect(await persisted.list()).toEqual([rule('r2', { enabled: false }), rule('r3')])
+  })
+
   it('round-trips rules across repository instances (restart)', async () => {
     await new AutomationRuleRepository(store).save(rule('r1', { strategyId: 'value' }))
 
@@ -81,6 +105,20 @@ describe('AutomationRuleRepository', () => {
 })
 
 describe('AutomationRunRepository', () => {
+  it('retains runs recorded concurrently from separate repository instances', async () => {
+    const persisted = new AutomationRunRepository(store)
+    await persisted.record(run('seed', 'r1', 1))
+    const interactive = new AutomationRunRepository(new SnapshotStore(dir))
+    const scheduled = new AutomationRunRepository(new SnapshotStore(dir))
+
+    await Promise.all([
+      interactive.record(run('interactive', 'r1', 2)),
+      scheduled.record(run('scheduled', 'r2', 3)),
+    ])
+
+    expect((await persisted.list()).map((entry) => entry.id)).toEqual(['scheduled', 'interactive', 'seed'])
+  })
+
   it('records runs and lists them newest-first across restarts', async () => {
     const repo = new AutomationRunRepository(store)
     await repo.record(run('run-old', 'r1', 1_700_000_000_000))
