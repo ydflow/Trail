@@ -98,11 +98,13 @@ bun test --isolate
 → 5 项均可在 origin/main 复现，为 Windows 路径/符号链接基线问题
 ```
 
-PR 默认关注高信号检查：
+合并到 `main` 必须走 PR，并满足以下 GitHub 检查。
 
 - Typecheck；
 - 与本次改动工作区相关的 Focused tests；
 - Secret scan。
+
+仅修改 Markdown、`docs/` 或 `artifacts/` 的 PR 仍会触发 `PR checks`。工作流确认改动范围后会跳过这三项，跳过结果满足合并要求。
 
 全仓 Unit tests 在 PR 中主要作为提示信号；如果失败来自已知 baseline、平台差异或与本 PR 无关的问题，请在测试报告中说明。未知的新回归仍应修复。
 
