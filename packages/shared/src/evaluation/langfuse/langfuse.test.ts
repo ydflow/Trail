@@ -8,6 +8,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  LangfuseClient,
   LangfuseEvaluationBackend,
   buildAgentTraceBatch,
   buildResearchTraceBatch,
@@ -385,5 +386,14 @@ describe('langfuse backend', () => {
   it('keeps a Noop backend typed as EvaluationBackend', () => {
     const backend = new NoopEvaluationBackend();
     expect(backend.kind).toBe('none');
+  });
+
+  it('builds traceUrl from the configured host without rewriting regional cloud hosts', () => {
+    const eu = new LangfuseClient({ publicKey: 'pk', secretKey: 'sk', host: 'https://cloud.langfuse.com' });
+    const us = new LangfuseClient({ publicKey: 'pk', secretKey: 'sk', host: 'https://us.cloud.langfuse.com' });
+    const selfHosted = new LangfuseClient({ publicKey: 'pk', secretKey: 'sk', host: 'http://localhost:3000/' });
+    expect(eu.traceUrl('abc')).toBe('https://cloud.langfuse.com/trace/abc');
+    expect(us.traceUrl('abc')).toBe('https://us.cloud.langfuse.com/trace/abc');
+    expect(selfHosted.traceUrl('abc')).toBe('http://localhost:3000/trace/abc');
   });
 });
