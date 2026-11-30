@@ -138,8 +138,11 @@ export class LangSmithEvaluationBackend implements EvaluationBackend {
   constructor(options: LangSmithBackendOptions) {
     this.apiKey = options.apiKey;
     this.project = options.project;
-    const endpoint = options.endpoint?.trim() || DEFAULT_LANGSMITH_API;
-    this.apiBase = endpoint.replace(/\/+$/, '');
+    const rawEndpoint = options.endpoint?.trim() || DEFAULT_LANGSMITH_API;
+    const normalizedEndpoint = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(rawEndpoint)
+      ? rawEndpoint
+      : `https://${rawEndpoint}`;
+    this.apiBase = normalizedEndpoint.replace(/\/+$/, '');
     this.uiBase = this.deriveUiBase(this.apiBase);
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.now = options.now ?? Date.now;
@@ -147,8 +150,11 @@ export class LangSmithEvaluationBackend implements EvaluationBackend {
 
   private deriveUiBase(apiBase: string): string {
     if (apiBase.includes('api.smith.langchain.com')) return DEFAULT_LANGSMITH_UI;
-    const origin = new URL(apiBase).origin;
-    return origin;
+    try {
+      return new URL(apiBase).origin;
+    } catch {
+      return DEFAULT_LANGSMITH_UI;
+    }
   }
 
   async status(): Promise<BackendStatus> {
