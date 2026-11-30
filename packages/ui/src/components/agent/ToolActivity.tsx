@@ -19,8 +19,8 @@ const StatusIcon: React.FC<{ status: ToolActivityCall['status'] }> = ({ status }
 function formatDuration(startedAt: number, completedAt: number | undefined): string | null {
   if (!Number.isFinite(startedAt) || !Number.isFinite(completedAt) || completedAt! < startedAt) return null;
   const ms = completedAt! - startedAt;
-  // toFixed(1) would round 1-49ms to "0.0s", which reads as no time elapsed.
-  if (ms > 0 && ms < 50) return '<0.1s';
+  // toFixed(1) would round 0-49ms to "0.0s"; a call within one clock tick (0ms) still took time.
+  if (ms < 50) return '<0.1s';
   return `${(ms / 1000).toFixed(1)}s`;
 }
 

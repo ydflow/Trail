@@ -99,7 +99,7 @@ describe('ToolActivity', () => {
     expect(container.innerHTML).not.toContain('unsafe-1');
   });
 
-  it('does not show a sub-50ms call as 0.0s', async () => {
+  it.each([0, 12])('does not show a %ims call as 0.0s', async (elapsedMs) => {
     const container = document.createElement('div');
     const root = createRoot(container);
     const fast: ToolCall = {
@@ -107,7 +107,7 @@ describe('ToolActivity', () => {
       toolName: 'get_quote',
       args: { symbol: 'AAPL.US' },
       startedAt: 1_699_999_999_000,
-      completedAt: 1_699_999_999_012,
+      completedAt: 1_699_999_999_000 + elapsedMs,
       status: 'success',
     };
 
