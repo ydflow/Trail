@@ -38,6 +38,7 @@ export class EmbeddedDatasetCatalog implements DatasetCatalog {
 /** User-authored datasets persisted under the eval store (privacy-cleaned). */
 export class UserDatasetCatalog implements DatasetCatalog {
   private readonly store: JsonFileStore;
+  private writeQueue: Promise<void> = Promise.resolve();
 
   constructor(store: JsonFileStore) {
     this.store = store;
@@ -53,14 +54,21 @@ export class UserDatasetCatalog implements DatasetCatalog {
   }
 
   async upsert(dataset: EvaluationDataset): Promise<void> {
-    const datasets = await this.list();
-    const index = datasets.findIndex((entry) => entry.id === dataset.id);
-    if (index >= 0) {
-      datasets[index] = dataset;
-    } else {
-      datasets.push(dataset);
-    }
-    await this.store.write('evaluation/datasets.json', datasets);
+    const run = this.writeQueue.then(async () => {
+      const datasets = await this.list();
+      const index = datasets.findIndex((entry) => entry.id === dataset.id);
+      if (index >= 0) {
+        datasets[index] = dataset;
+      } else {
+        datasets.push(dataset);
+      }
+      await this.store.write('evaluation/datasets.json', datasets);
+    });
+    this.writeQueue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
   }
 }
 
