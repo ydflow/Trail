@@ -89,4 +89,13 @@ describe('ResearchDiffRepository', () => {
     expect(diffIdFor('report-a', 'report-b')).toBe(diffIdFor('report-a', 'report-b'))
     expect(diffIdFor('report-a', 'report-b')).not.toBe(diffIdFor('report-b', 'report-a'))
   })
+
+  it('serializes concurrent save calls without dropping a diff', async () => {
+    const repo = new ResearchDiffRepository(store)
+    const older = diff('d-older', 'AAPL.US', 1_700_000_000_000)
+    const newer = diff('d-newer', 'MSFT.US', 1_700_086_400_000)
+    await Promise.all([repo.save(older), repo.save(newer)])
+    const list = await repo.list()
+    expect(list.map((item) => item.id)).toEqual(['d-newer', 'd-older'])
+  })
 })
