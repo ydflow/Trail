@@ -202,6 +202,14 @@ start-trail.cmd
 
 启动器补齐标准目录中的长桥 PATH，并优先使用可供 Pi 子进程启动的原生 `bunx.exe`。Windows 安装 workspace 依赖时需要符号链接权限，建议先开启系统开发人员模式。
 
+**可选：在 Windows 上试用研究记忆（Mem0 + Milvus Lite）**
+
+1. 在单人使用的可信电脑上安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)。完成上方源码构建后，从仓库根目录运行 `.\start-trail.cmd --milvus`。首次启动会下载约 135 MB 的向量模型。
+2. 打开一只证券，在助手里点击「研究记忆」，输入“研究这家公司时，我优先比较经营现金流同比”，然后点击「保存笔记」。
+3. 在「设置 → LLM」中选好可用模型，新建一个普通 Pi 对话并选中同一只证券。问“我之前记下要优先比较哪项指标？”，看回答是否提到“经营现金流同比”。
+
+数据目录、服务管理和自托管配置见[研究记忆使用说明](docs/mem0-research-memory.md)。
+
 **macOS / Linux 源码运行入口：**
 
 ```bash
