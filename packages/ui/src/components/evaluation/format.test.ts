@@ -229,4 +229,15 @@ describe('regression (spec §75–78)', () => {
     );
     expect(regressionText(regressed, [baseline])).toBe('▼ 0.10 (1)');
   });
+
+  it('matches the gate at exact decimal boundary drops (0.87 - 0.05)', () => {
+    const b: EvaluationBaseline = {
+      ...baseline,
+      metrics: { task_completion: 0.87 },
+      thresholds: { task_completion: 0.05 },
+    };
+    expect(regressionFor(experiment('e1', {}, [aggregate('task_completion', 0.8201, 10)]), [b])?.regressed).toEqual([]);
+    expect(regressionFor(experiment('e2', {}, [aggregate('task_completion', 0.82, 10)]), [b])?.regressed).toEqual([]);
+    expect(regressionFor(experiment('e3', {}, [aggregate('task_completion', 0.8199, 10)]), [b])?.regressed.map((r) => r.metricId)).toEqual(['task_completion']);
+  });
 });
