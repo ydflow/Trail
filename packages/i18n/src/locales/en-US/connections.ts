@@ -52,4 +52,9 @@ export const connections = {
   saveApiKeyFailed: 'Could not save the API key.',
   disconnectFailed: 'Disconnect failed.',
   testFailed: 'Test failed.',
+  statusNotInstalled: 'Not installed',
+  statusNotConnected: 'Not connected',
+  statusConnecting: 'Connecting',
+  statusPermissionLimited: 'Permission limited',
+  statusExpired: 'Expired',
 } satisfies NamespaceResource;
