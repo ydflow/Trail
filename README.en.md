@@ -188,6 +188,14 @@ start-trail.cmd
 
 The launcher discovers Longbridge in its standard user directory and prefers a native `bunx.exe` that Pi subprocesses can execute. Bun workspace installation on Windows needs symlink permissions; enabling Developer Mode is recommended.
 
+**Optional research memory on Windows (Mem0 + Milvus Lite)**
+
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) on a trusted, single-user PC. After the source build above, run `.\start-trail.cmd --milvus` from the repository root. The first launch downloads an embedding model of about 135 MB.
+2. Open a security, select **Research memory** in the assistant, and enter “For this company, I compare year-over-year operating cash flow first.” Select **Save note**.
+3. Select a working model in **Settings → LLM**, start a new Pi chat, and select the same security. Ask “Which metric did I want to compare first?” and check whether the answer mentions year-over-year operating cash flow.
+
+See the [research memory guide](docs/mem0-research-memory.md) for data locations, service commands, and self-hosted configuration.
+
 **macOS / Linux source entry point:**
 
 ```bash
