@@ -13,7 +13,11 @@ bun run build:electron
 
 首次启动会在当前 Windows 用户目录安装独立的 Python 环境，并下载固定版本的多语种 E5 模型与分词器（合计约 135 MB，有 SHA-256 校验）。随后，研迹使用本机 `127.0.0.1:18881` 的服务。可以在助手里保存「这家公司优先比较经营现金流同比」，新建会话、选回同一证券后再问「我习惯看哪个现金指标？」。首次下载需要联网。笔记与查询在本机生成 384 维向量。Pi 仍按用户选择的聊天模型处理召回的内容。[模型来源](https://huggingface.co/intfloat/multilingual-e5-small/tree/614241f622f53c4eeff9890bdc4f31cfecc418b3)
 
-Milvus Lite 在 `%LOCALAPPDATA%\Trail\milvus-memory\data` 持久化数据，模型位于同级的 `model` 目录。服务密钥由启动器生成，存放在本用户的 `api-key` 文件中。正常退出和重启服务不会清空笔记。单独管理服务可在 PowerShell 运行：
+Milvus Lite 在 `%LOCALAPPDATA%\Trail\milvus-memory\data` 持久化数据，模型位于同级的 `model` 目录。正常退出和重启服务后仍可读回笔记。
+
+**内置服务适合单人使用的可信电脑。** 启动器生成的 `api-key` 用于认证研迹的 HTTP 接口。Milvus Lite 自身还使用一个只监听本机的 gRPC 端口，该端口没有身份认证。同机其他用户或程序可能直接读写底层笔记。多人共用的主机应通过下方的「连接已有的 Mem0 服务」连接到启用了数据库身份认证的部署。
+
+单独管理服务可在 PowerShell 运行：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\milvus-memory\service.ps1 -Action Status

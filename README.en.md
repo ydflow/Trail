@@ -103,7 +103,7 @@ All three answers were executed in the current Electron client with the determin
 ### 3. A context-aware agent copilot
 
 - Pi runtime powers persistent conversations, streaming, model selection, thinking levels and stop controls. A deterministic local runtime supports development and demonstrations.
-- Optional local research memory with Mem0 and Milvus Lite. Run `start-trail.cmd --milvus` on Windows to save notes for a security and retrieve them in later Pi chats using local multilingual embeddings. [Setup and storage](docs/mem0-research-memory.md)
+- Optional local research memory with Mem0 and Milvus Lite. Run `start-trail.cmd --milvus` on a trusted, single-user Windows PC to save notes for a security and retrieve them in later Pi chats using local multilingual embeddings. [Setup and storage](docs/mem0-research-memory.md)
 - The active security, page and selected position supply workspace context.
 - Markdown, structured quote/portfolio cards, tool progress and run tracing; invalid structured blocks fall back to text.
 - The main process owns sessions, messages and runs, which can reload after restart. Internal research synthesis sessions stay out of the visible chat history.

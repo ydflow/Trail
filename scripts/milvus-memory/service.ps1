@@ -56,11 +56,18 @@ function Initialize-Runtime {
     $signature = (Get-FileHash -Algorithm SHA256 -LiteralPath $requirements).Hash
     $stampFile = Join-Path $venv 'trail-requirements.sha256'
     if (-not [IO.File]::Exists($python)) {
-        $uv = (Get-Command uv -CommandType Application).Source
+        $uv = (Get-Command uv -CommandType Application | Select-Object -First 1).Source
         # Prefer an installed interpreter. A missing interpreter is installed
         # under Trail's private runtime, without creating a global Python shim.
-        $interpreter = & $uv python find 3.12 --no-python-downloads 2>$null
-        if ($LASTEXITCODE -ne 0) {
+        # Windows PowerShell 5.1 treats redirected native stderr as an error
+        # record. A missing interpreter is an expected result for this probe.
+        $previousErrorPreference = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = 'Continue'
+            $interpreter = & $uv python find 3.12 --no-python-downloads 2>$null
+            $foundInterpreter = $LASTEXITCODE -eq 0
+        } finally { $ErrorActionPreference = $previousErrorPreference }
+        if (-not $foundInterpreter) {
             $managed = Join-Path $dataRoot 'runtime'
             Invoke-Setup $uv @('python', 'install', '3.12', '--install-dir', $managed, '--no-bin') $deadline
             $interpreter = Get-ChildItem -LiteralPath $managed -Filter 'cpython-3.12*' -Directory |
@@ -70,7 +77,7 @@ function Initialize-Runtime {
         Invoke-Setup $uv @('venv', '--python', $interpreter, '--allow-existing', $venv) $deadline
     }
     if (-not [IO.File]::Exists($stampFile) -or [IO.File]::ReadAllText($stampFile) -ne $signature) {
-        $uv = (Get-Command uv -CommandType Application).Source
+        $uv = (Get-Command uv -CommandType Application | Select-Object -First 1).Source
         Invoke-Setup $uv @('pip', 'install', '--python', $python, '-r', $requirements) $deadline
         [IO.File]::WriteAllText($stampFile, $signature)
     }
