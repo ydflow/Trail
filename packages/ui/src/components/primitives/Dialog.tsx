@@ -20,14 +20,24 @@ export const Dialog: React.FC<DialogProps> = ({
   className,
 }) => {
   const { t } = useTranslation();
+  const opener = React.useRef<HTMLElement | null>(null);
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-(--z-index-modal) bg-black/32 backdrop-blur-[2px]" />
+      <DialogPrimitive.Overlay className="trail-scrim-motion fixed inset-0 z-(--z-index-modal) bg-black/32" />
       <DialogPrimitive.Content
+          onOpenAutoFocus={() => {
+            opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          }}
+          onCloseAutoFocus={(event) => {
+            if (opener.current?.isConnected) {
+              event.preventDefault();
+              opener.current.focus({ preventScroll: true });
+            }
+          }}
           className={cn(
             'fixed left-1/2 top-1/2 z-(--z-index-modal) w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[4px] border border-border bg-surface p-5 text-foreground shadow-[0_16px_40px_rgba(15,23,42,.14)]',
-            'max-h-[calc(100dvh-3rem)] overflow-y-auto rounded-[var(--radius)] focus:outline-none',
+            'trail-surface-motion max-h-[calc(100dvh-3rem)] overflow-y-auto rounded-[var(--radius)] focus:outline-none',
             className
           )}
         >

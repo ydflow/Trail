@@ -1,12 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { Provider, createStore } from 'jotai'
 import type { PortfolioSnapshot, Quote } from '@finagent/core'
-import { formatCurrency } from '@finagent/i18n'
+import { formatCurrency, formatDateTime } from '@finagent/i18n'
 import { fallbackClient, FinagentClientProvider, type FinagentClient } from '../../client'
 import { installHappyDom } from '../../test/setupHappyDom'
 import { makeTestI18n, I18nextProvider } from '../../test/i18nTest'
 import { TodayView } from './TodayView'
+import { PortfolioSection } from '../workspace/PortfolioSection'
 
 let restoreDom: (() => void) | undefined
 
@@ -80,6 +82,42 @@ async function flushAsync(rounds = 5): Promise<void> {
 }
 
 describe('TodayView', () => {
+  it('keeps the confirmed portfolio and timestamp across failed background refreshes on both screens', async () => {
+    const store = createStore()
+    const client = clientWithPortfolio()
+    const snapshot: PortfolioSnapshot = {
+      ...SNAPSHOT, fetchedAt: 1700000000000, holdings: [{ symbol: 'AAPL.US', name: 'Apple' }],
+    }
+    let online = true
+    client.market.getPortfolio = async () => online ? { ok: true, data: snapshot }
+      : { ok: false, error: { code: 'NOT_CONNECTED', message: 'Offline' } }
+    const i18n = makeTestI18n('en-US')
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    const render = async (screen: React.ReactNode) => {
+      await act(async () => root.render(<I18nextProvider i18n={i18n}>
+        <Provider store={store}><FinagentClientProvider client={client}>{screen}</FinagentClientProvider></Provider>
+      </I18nextProvider>))
+      await flushAsync()
+    }
+    const card = () => container.querySelector('.trail-portfolio-summary-card')!
+    try {
+      await render(<TodayView />)
+      expect(card().querySelector('[role="status"]')).toBeNull()
+      online = false
+      for (const screen of [<PortfolioSection />, <TodayView />]) {
+        await render(screen)
+        const notice = card().querySelector('[role="status"]')?.textContent
+        expect(notice).toContain('Showing the last available portfolio')
+        expect(notice).toContain(formatDateTime(snapshot.fetchedAt))
+        expect(card().textContent).toContain(formatCurrency(snapshot.totalAssets, snapshot.baseCurrency))
+      }
+      online = true
+      await render(<PortfolioSection />)
+      expect(card().querySelector('[role="status"]')).toBeNull()
+    } finally { await act(async () => root.unmount()) }
+  })
+
   it('renders portfolio + movers data without NaN/undefined', async () => {
     const container = document.createElement('div')
     document.body.appendChild(container)

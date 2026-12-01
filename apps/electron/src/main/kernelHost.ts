@@ -804,9 +804,12 @@ export class AgentKernelHost {
     return reports[0] ?? null;
   }
 
-  async thesisSaveFromReport(symbol: unknown): Promise<InvestmentThesis> {
-    const report = await this.thesisGetReport(symbol);
-    if (!report) {
+  async thesisSaveFromReport(source: unknown): Promise<InvestmentThesis> {
+    // Older clients send only a symbol. New callers pin the report they displayed.
+    const request = typeof source === 'string' ? null : requireObject(source);
+    const symbol = requireString(request ? request.symbol : source, 'symbol').toUpperCase();
+    const report = request ? await this.researchGetReport(request) : await this.thesisGetReport(symbol);
+    if (!report || report.symbol !== symbol) {
       throw createCodeError(
         'REPORT_NOT_FOUND',
         'No research report for this symbol. Run Deep Research first.'

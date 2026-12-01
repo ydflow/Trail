@@ -1,7 +1,7 @@
-import { atom } from 'jotai';
-import type { AlertRule, AlertRuleType, AlertTriggerEvent } from '@finagent/core';
+import { atom, type Getter, type Setter } from 'jotai';
+import type { AlertRule, AlertRuleType, AlertTriggerEvent, ApiResult } from '@finagent/core';
 import type { FinagentClient } from '../client';
-import { loadAlertEvents, loadAlertRules, saveAlertRules } from '../client/alerts';
+import { saveAlertRules } from '../client/alerts';
 
 /**
  * Alert view state over the v2 `AlertRule` union. Rules and recent trigger
@@ -115,47 +115,73 @@ export function ruleSummary(rule: AlertRule): string {
   }
 }
 
-/** Load rules + recent events from the (defensive) client channel. */
-export const loadAlertsAtom = atom(null, async (_get, set, client: FinagentClient) => {
-  set(alertStateAtom, (state) => ({ ...state, loading: true, error: null }));
+// The provider replaces the complete rule list on every write. Order reads
+// and mutations in this store so two actions cannot overwrite one another.
+const alertOperationsAtom = atom({ tail: Promise.resolve() });
+function inOrder<T>(get: Getter, set: Setter, operation: () => Promise<T>): Promise<T> {
+  const next = get(alertOperationsAtom).tail.then(operation);
+  set(alertOperationsAtom, { tail: next.then(() => undefined, () => undefined) });
+  return next;
+}
+
+async function readList<T>(load: () => Promise<ApiResult<T[]>> | undefined): Promise<T[] | null> {
   try {
-    const rules = await loadAlertRules(client);
-    const events = await loadAlertEvents(client);
-    set(alertStateAtom, { rules, events, loading: false, error: null });
-  } catch (error) {
-    set(alertStateAtom, (state) => ({
-      ...state,
-      loading: false,
-      error: error instanceof Error ? error.message : 'Failed to load alerts',
-    }));
+    const result = await load();
+    return result?.ok && Array.isArray(result.data) ? result.data : null;
+  } catch {
+    return null;
   }
-});
+}
+
+export const loadAlertsAtom = atom(null, (get, set, client: FinagentClient) =>
+  inOrder<'complete' | 'partial' | 'failed'>(get, set, async () => {
+    set(alertStateAtom, (state) => ({ ...state, loading: true, error: null }));
+    const [rules, events] = await Promise.all([
+      readList(() => client.alerts?.loadRules()),
+      readList(() => client.alerts?.listEvents()),
+    ]);
+    const outcome = rules && events ? 'complete' : rules || events ? 'partial' : 'failed';
+    set(alertStateAtom, (state) => ({
+      rules: rules ?? state.rules,
+      events: events ?? state.events,
+      loading: false,
+      error: outcome === 'complete' ? null : outcome === 'partial' ? 'navigation.refreshPartial' : 'navigation.refreshFailed',
+    }));
+    return outcome;
+  })
+);
+
+const changeRulesAtom = atom(
+  null,
+  (get, set, client: FinagentClient, change: (rules: AlertRule[]) => AlertRule[]) =>
+    inOrder(get, set, async () => {
+      const stored = await readList(() => client.alerts?.loadRules());
+      const next = stored && change(stored);
+      const saved = next !== null && await saveAlertRules(client, next);
+      set(alertStateAtom, (state) => ({
+        ...state, rules: (saved ? next : stored) ?? state.rules,
+        error: saved ? null : 'alerts.saveFailed',
+      }));
+      return saved;
+    })
+);
 
 export const addAlertAtom = atom(
   null,
-  async (get, set, input: { client: FinagentClient; rule: AlertRule }) => {
-    const rules = [...get(alertStateAtom).rules, input.rule];
-    set(alertStateAtom, (state) => ({ ...state, rules }));
-    await saveAlertRules(input.client, rules);
-  }
+  (_get, set, input: { client: FinagentClient; rule: AlertRule }) =>
+    set(changeRulesAtom, input.client, rules => [...rules, input.rule])
 );
 
 export const removeAlertAtom = atom(
   null,
-  async (get, set, input: { client: FinagentClient; ruleId: string }) => {
-    const rules = get(alertStateAtom).rules.filter((rule) => rule.id !== input.ruleId);
-    set(alertStateAtom, (state) => ({ ...state, rules }));
-    await saveAlertRules(input.client, rules);
-  }
+  (_get, set, input: { client: FinagentClient; ruleId: string }) =>
+    set(changeRulesAtom, input.client, rules => rules.filter(rule => rule.id !== input.ruleId))
 );
 
 export const toggleAlertAtom = atom(
   null,
-  async (get, set, input: { client: FinagentClient; ruleId: string }) => {
-    const rules = get(alertStateAtom).rules.map((rule) =>
+  (_get, set, input: { client: FinagentClient; ruleId: string }) =>
+    set(changeRulesAtom, input.client, rules => rules.map(rule =>
       rule.id === input.ruleId ? { ...rule, enabled: !rule.enabled } : rule
-    );
-    set(alertStateAtom, (state) => ({ ...state, rules }));
-    await saveAlertRules(input.client, rules);
-  }
+    ))
 );

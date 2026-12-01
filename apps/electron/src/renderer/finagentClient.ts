@@ -97,7 +97,7 @@ function createElectronClient(): FinagentClient {
     thesis: {
       list: (symbol?) => ipcResult(window.electronAPI.thesis.list(symbol)),
       getReport: (symbol) => ipcResult(window.electronAPI.thesis.getReport(symbol)),
-      saveFromReport: (symbol) => ipcResult(window.electronAPI.thesis.saveFromReport(symbol)),
+      saveFromReport: (source) => ipcResult(window.electronAPI.thesis.saveFromReport(source)),
       reEvaluate: (symbol) => ipcResult(window.electronAPI.thesis.reEvaluate(symbol)),
       update: (thesis) => ipcResult(window.electronAPI.thesis.update(thesis)),
       listImpacts: (symbol) => ipcResult(window.electronAPI.thesis.listImpacts(symbol)),

@@ -15,7 +15,7 @@ SelectTrigger.displayName = SelectPrimitive.Trigger.displayName;
 export const SelectContent = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content>
->(({ className, children, position = 'popper', ...props }, ref) => <SelectPrimitive.Portal><SelectPrimitive.Content ref={ref} position={position} className={cn('z-(--z-index-dropdown) min-w-[8rem] overflow-hidden rounded-[var(--radius)] border border-border bg-surface p-1 text-foreground shadow-[0_12px_36px_rgba(0,0,0,.16)]', className)} {...props}><SelectPrimitive.Viewport>{children}</SelectPrimitive.Viewport></SelectPrimitive.Content></SelectPrimitive.Portal>);
+>(({ className, children, position = 'popper', ...props }, ref) => <SelectPrimitive.Portal><SelectPrimitive.Content ref={ref} position={position} className={cn('trail-surface-motion z-(--z-index-dropdown) min-w-[8rem] overflow-hidden rounded-[var(--radius)] border border-border bg-surface p-1 text-foreground shadow-[0_12px_36px_rgba(0,0,0,.16)]', className)} {...props}><SelectPrimitive.Viewport>{children}</SelectPrimitive.Viewport></SelectPrimitive.Content></SelectPrimitive.Portal>);
 SelectContent.displayName = SelectPrimitive.Content.displayName;
 
 export const SelectItem = React.forwardRef<
