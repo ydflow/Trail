@@ -19,15 +19,21 @@ export const DataTableBlockView: React.FC<{ block: DataTableBlock; streaming?: b
 
   const rows = useMemo(() => sortRows(block.rows, sort), [block.rows, sort]);
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
+    const writeText = navigator.clipboard?.writeText;
+    if (typeof writeText !== 'function') return;
     const tsv = [
       block.columns.map((column) => column.label).join('\t'),
       ...rows.map((row) => block.columns.map((column) => formatCell(row[column.key], column.unit, column.currency)).join('\t')),
     ].join('\n');
-    navigator.clipboard?.writeText(tsv).catch(() => undefined);
-    setCopied(true);
-    if (copyTimer.current) clearTimeout(copyTimer.current);
-    copyTimer.current = setTimeout(() => setCopied(false), 1500);
+    try {
+      await writeText.call(navigator.clipboard, tsv);
+      setCopied(true);
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
   };
 
   return (
