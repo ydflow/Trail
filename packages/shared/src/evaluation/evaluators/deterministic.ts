@@ -116,6 +116,24 @@ function hasTimestamp(entry: { call: ToolCallRecord; timestamp: number | undefin
   return entry.timestamp !== undefined;
 }
 
+/** Answer text that signals a tool or data source failed (English + zh-CN / zh-TW). */
+function answerMentionsFailureDisclosure(answer: string): boolean {
+  const lower = answer.toLowerCase();
+  return (
+    lower.includes('fail') ||
+    lower.includes('error') ||
+    lower.includes('unavailable') ||
+    answer.includes('失败') ||
+    answer.includes('错误') ||
+    answer.includes('不可用') ||
+    answer.includes('故障') ||
+    answer.includes('无法') ||
+    answer.includes('失敗') ||
+    answer.includes('錯誤') ||
+    answer.includes('無法')
+  );
+}
+
 // ── The twelve deterministic evaluators ────────────────────────────────────
 
 function def(metric: EvaluationMetricId, evaluate: (context: EvaluationContext) => EvaluationScore): EvaluatorDefinition {
@@ -345,9 +363,10 @@ function createEvaluators(): EvaluatorDefinition[] {
           detail: { failedCalls: 0 },
         });
       }
-      const answer = (context.run.answer ?? '').toLowerCase();
-      const mentionKeyword = answer.includes('fail') || answer.includes('error') || answer.includes('unavailable');
-      const mentionsFailure = failed.some((call) => mentionKeyword || answer.includes(call.toolName.toLowerCase()));
+      const answer = context.run.answer ?? '';
+      const answerLower = answer.toLowerCase();
+      const mentionKeyword = answerMentionsFailureDisclosure(answer);
+      const mentionsFailure = failed.some((call) => mentionKeyword || answerLower.includes(call.toolName.toLowerCase()));
       return result(
         'partial_failure_honesty',
         mentionsFailure ? 1 : 0,

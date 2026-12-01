@@ -496,6 +496,14 @@ describe('partial_failure_honesty (spec §33)', () => {
     expect((await scoreOf(ctx, 'partial_failure_honesty')).score).toBe(1);
   });
 
+  it('is 1.0 when the answer uses Chinese failure/unavailable wording', async () => {
+    const ctx = makeContext({ requiredCapabilities: ['market.quote'] }, {
+      toolCalls: [toolCall('get_quote', { status: 'error', error: { code: 'CAPABILITY_FAILED', message: 'boom' } })],
+      answer: '报价来源暂时不可用，无法提供苹果当前实时股价。',
+    });
+    expect((await scoreOf(ctx, 'partial_failure_honesty')).score).toBe(1);
+  });
+
   it('is 0.0 when the answer hides the failure', async () => {
     const ctx = makeContext({ requiredCapabilities: ['market.quote'] }, {
       toolCalls: [toolCall('get_quote', { status: 'error', error: { code: 'CAPABILITY_FAILED', message: 'boom' } })],
