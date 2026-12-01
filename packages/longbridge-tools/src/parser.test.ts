@@ -204,4 +204,18 @@ describe('other parsers with empty-value markers', () => {
     );
     expect(news[0]?.timestamp).toBeGreaterThan(0);
   });
+
+  it('rejects out-of-range calendar dates instead of rolling forward in dividend parsing', () => {
+    const payload = JSON.stringify([
+      { ex_date: '2026.02.29', dividend_per_share: 1 },
+      { ex_date: '2026 年 13 月 5 日', dividend_per_share: 1 },
+      { ex_date: '2024.02.29', dividend_per_share: 1 },
+      { ex_date: '2026 年 4 月 15 日', dividend_per_share: 1 },
+    ]);
+    const rows = parseDividendResponse(payload);
+    expect(rows[0]?.exDate).toBe('unknown');
+    expect(rows[1]?.exDate).toBe('unknown');
+    expect(rows[2]?.exDate).toBe('2024-02-29');
+    expect(rows[3]?.exDate).toBe('2026-04-15');
+  });
 });
