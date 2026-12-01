@@ -35,6 +35,12 @@ export interface ElectronAPI {
   agent: {
     getTools: () => Promise<unknown>;
   };
+  memory: {
+    status: () => Promise<unknown>;
+    list: (symbol: string) => Promise<unknown>;
+    remember: (symbol: string, text: string) => Promise<unknown>;
+    forget: (symbol: string, id: string) => Promise<unknown>;
+  };
   market: {
     getQuote: (symbol: string) => Promise<unknown>;
     getKline: (request: { symbol: string; period?: string; limit?: number }) => Promise<unknown>;
@@ -231,6 +237,12 @@ const electronAPI: ElectronAPI = {
   },
   agent: {
     getTools: () => ipcRenderer.invoke('agent:getTools'),
+  },
+  memory: {
+    status: () => ipcRenderer.invoke('memory:status'),
+    list: (symbol) => ipcRenderer.invoke('memory:list', symbol),
+    remember: (symbol, text) => ipcRenderer.invoke('memory:remember', symbol, text),
+    forget: (symbol, id) => ipcRenderer.invoke('memory:forget', symbol, id),
   },
   market: {
     getQuote: (symbol: string) => ipcRenderer.invoke('market:getQuote', symbol),

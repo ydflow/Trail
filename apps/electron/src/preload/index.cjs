@@ -62,6 +62,12 @@ var electronAPI = {
   agent: {
     getTools: () => import_electron.ipcRenderer.invoke("agent:getTools")
   },
+  memory: {
+    status: () => import_electron.ipcRenderer.invoke("memory:status"),
+    list: (symbol) => import_electron.ipcRenderer.invoke("memory:list", symbol),
+    remember: (symbol, text) => import_electron.ipcRenderer.invoke("memory:remember", symbol, text),
+    forget: (symbol, id) => import_electron.ipcRenderer.invoke("memory:forget", symbol, id)
+  },
   market: {
     getQuote: (symbol) => import_electron.ipcRenderer.invoke("market:getQuote", symbol),
     getKline: (request) => import_electron.ipcRenderer.invoke("market:getKline", request),
