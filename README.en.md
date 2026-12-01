@@ -260,6 +260,12 @@ Optionally set `FINAGENT_DEMO_DATA=1` for capability-level sample fallback when 
 | [Release gates](docs/release-gates.md) · [Provider coverage](docs/provider-b-decision.md) | Delivery checks and known limits |
 | [Contributing](CONTRIBUTING.md) | Commit conventions, test evidence and screenshots |
 
+### Starter tasks
+
+Browse [open good first issues with no assignee and no linked PR](https://github.com/ydflow/Trail/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+-linked%3Apr).
+
+Pick a small scoped issue, confirm no one else is already working on it, then comment `/claim` before you start. Full rules: [Contributing](CONTRIBUTING.md).
+
 Issues and focused contributions are welcome around provider adapters, research quality, evidence inspection, desktop interaction and reproducible regressions. Priorities include broader provider coverage, report reading/comparison, more reliable model output contracts and cross-platform distribution.
 
 ---
