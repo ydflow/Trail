@@ -33,7 +33,7 @@ export const HORIZON_MS: Record<OpinionHorizon, number> = {
 /** Neutral opinions count as correct when the move stays within ±2.0%. */
 export const NEUTRAL_BOUND_PCT = 2.0
 
-export type OutcomeUnableReason = 'no-price-data' | 'delisted' | 'entry-unknown'
+export type OutcomeUnableReason = 'no-price-data' | 'delisted' | 'entry-unknown' | 'no-window-data'
 
 export interface EvaluateOptions {
   /** Evaluation timestamp (ms). Defaults to Date.now(). */
@@ -128,13 +128,19 @@ function unable(
 /**
  * Evaluates one opinion against post-creation price history.
  *
- * Entry resolution (documented): `opinion.entryPrice` when snapshotted at
- * creation; otherwise the FIRST history close anchors the entry — never a
- * backfilled quote. Exit is the close of the last bar at-or-before the
- * horizon end; when the series is shorter than the horizon, the last
- * available close stands in (an honest measurement of the observable window).
- * When no bar reaches the horizon end at all, the series does not overlap the
- * committed window and the outcome is `unable`/`delisted`.
+ * Measured window: `[createdAt, horizonEnd]`. Only bars inside it participate —
+ * prices from before the opinion existed never set the entry and never count
+ * toward drawdown, because the author could not have acted on them.
+ *
+ * Entry resolution: `opinion.entryPrice` when snapshotted at creation;
+ * otherwise the FIRST close inside the window (never a backfilled quote).
+ * Exit is the close of the last bar inside the window; when the series is
+ * shorter than the horizon, that last observable close stands in (an honest
+ * measurement of the observable window).
+ *
+ * When no bar falls inside the window — the opinion is too new, or the symbol
+ * stopped trading before it — the outcome is `unable`/`no-window-data` rather
+ * than a figure derived from unrelated history.
  */
 export class OutcomeEngine {
   evaluate(
@@ -158,27 +164,32 @@ export class OutcomeEngine {
 
     const bars = [...history].sort((a, b) => barMs(a) - barMs(b))
 
-    // Entry: opinion snapshot first, else the first available close.
-    const entry = opinion.entryPrice ?? bars[0].close
+    const end = horizonEndMs(opinion)
+
+    // The measured window is [createdAt, horizonEnd]. Bars from before the
+    // opinion existed are not part of its outcome: using them would let history
+    // the author never saw set the entry price and inflate drawdown.
+    const windowBars = bars.filter((bar) => {
+      const ms = barMs(bar)
+      return ms >= opinion.createdAt && ms <= end
+    })
+    if (windowBars.length === 0) {
+      // The series does not overlap the committed window at all — either no
+      // price reached it yet, or the symbol stopped trading. Never fabricate.
+      return unable(opinion, 'no-window-data', opinion.entryPrice, evaluatedAt, version)
+    }
+
+    // Entry: opinion snapshot first, else the first close INSIDE the window.
+    const entry = opinion.entryPrice ?? windowBars[0].close
     if (typeof entry !== 'number' || !Number.isFinite(entry) || entry <= 0) {
       return unable(opinion, 'entry-unknown', entry, evaluatedAt, version)
     }
 
-    const end = horizonEndMs(opinion)
-
-    // Exit: last bar at-or-before the horizon end. If no bar reaches the
-    // horizon end, the data does not overlap the committed window — there is
-    // no honest exit price (spec §31 never fabricates).
-    let exitIndex = -1
-    for (let i = 0; i < bars.length; i += 1) {
-      if (barMs(bars[i]) <= end) exitIndex = i
-    }
-    if (exitIndex === -1) {
-      return unable(opinion, 'delisted', entry, evaluatedAt, version)
-    }
-
-    const exit = bars[exitIndex].close
-    const windowCloses = bars.slice(0, exitIndex + 1).map((bar) => bar.close)
+    // Exit: close of the last bar inside the window. When the series is shorter
+    // than the horizon this is the last observable close (honest measurement of
+    // the observable window).
+    const exit = windowBars[windowBars.length - 1].close
+    const windowCloses = windowBars.map((bar) => bar.close)
     const returnPercent = ((exit - entry) / entry) * 100
 
     const outcome: ResearchOutcome = {
