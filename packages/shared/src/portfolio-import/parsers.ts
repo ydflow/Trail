@@ -365,7 +365,12 @@ export function parsePasteLine(line: string): PortfolioImportRow {
         .split(',')
         // Empty cells still occupy a column; dropping them shifts holdings data.
         .map((part) => part.trim() || undefined)
-    : trimmed.split(/\s+/)
+    : trimmed.includes('\t')
+      ? trimmed
+          .split('\t')
+          // TSV from spreadsheet paste: preserve blank quantity/cost columns.
+          .map((part) => part.trim() || undefined)
+      : trimmed.split(/\s+/)
 
   const fields: ParsedFields = { symbol: '', name: undefined, quantity: undefined, cost: undefined, currency: undefined, account: undefined }
   if (parts.length >= 1) fields.symbol = parts[0] ?? ''

@@ -255,6 +255,15 @@ describe('parsePaste (spec §46)', () => {
     expect(row.confidence).toBe(0.6)
   })
 
+  it('keeps blank quantity column in tab-delimited paste', () => {
+    const [row] = parsePaste('AAPL.US\t\t180.5\tUSD')
+    expect(row.quantity).toBeUndefined()
+    expect(row.costPrice).toBe(180.5)
+    expect(row.currency).toBe('USD')
+    expect(row.issues).toEqual(['Quantity missing'])
+    expect(row.confidence).toBe(0.6)
+  })
+
   it('keeps currency in place when cost is empty', () => {
     const [row] = parsePaste('AAPL.US,100, ,USD')
     expect(row.quantity).toBe(100)
