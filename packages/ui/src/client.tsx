@@ -196,6 +196,12 @@ export interface FinagentClient {
   agent: {
     getTools: () => Promise<ApiResult<ToolDefinition[]>>;
   };
+  memory?: {
+    status: () => Promise<{ enabled: boolean }>;
+    list: (symbol: string) => Promise<Array<{ id: string; text: string }>>;
+    remember: (symbol: string, text: string) => Promise<void>;
+    forget: (symbol: string, id: string) => Promise<void>;
+  };
   market: {
     getQuote: (symbol: string) => Promise<ApiResult<Quote>>;
     getKline: (request: KlineRequest) => Promise<ApiResult<Kline[]>>;

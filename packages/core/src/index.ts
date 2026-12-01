@@ -435,6 +435,8 @@ export interface AgentRunInput {
   runId: string;
   content: string;
   workspaceContext?: WorkspaceContext;
+  /** Explicitly saved preferences/questions recalled for this run's active symbol. */
+  researchNotes?: readonly string[];
   /** V8: effective UI locale for new agent responses (spec §41–42). */
   locale?: SupportedLocale;
 }
