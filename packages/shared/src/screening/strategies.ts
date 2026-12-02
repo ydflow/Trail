@@ -149,6 +149,14 @@ function clamp01(value: number): number {
   return value
 }
 
+/**
+ * Score a day move given as a positive percent: 10% scores 0.5 and a larger move always scores
+ * higher, so moves past 10% do not tie at the top of the range.
+ */
+function moveScore(movePct: number): number {
+  return clamp01(movePct / (movePct + 10))
+}
+
 function fmtPct(value: number, digits = 1): string {
   const sign = value > 0 ? '+' : ''
   return `${sign}${value.toFixed(digits)}%`
@@ -251,7 +259,7 @@ const topGainers: ScreeningStrategyDef = {
     if (changePercent === undefined || changePercent < MIN_DAY_MOVE_PCT) return null
     const lastPrice = toFiniteNumber(ctx.data.quote?.lastPrice)
     return candidate(ctx, {
-      score: clamp01(changePercent / 10),
+      score: moveScore(changePercent),
       reasons: [`Day change ${fmtPct(changePercent)}`],
       metrics: {
         changePercent,
@@ -273,7 +281,7 @@ const topLosers: ScreeningStrategyDef = {
     if (changePercent === undefined || changePercent > -MIN_DAY_MOVE_PCT) return null
     const lastPrice = toFiniteNumber(ctx.data.quote?.lastPrice)
     return candidate(ctx, {
-      score: clamp01(-changePercent / 10),
+      score: moveScore(-changePercent),
       reasons: [`Day change ${fmtPct(changePercent)}`],
       metrics: {
         changePercent,
