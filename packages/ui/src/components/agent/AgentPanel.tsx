@@ -25,12 +25,14 @@ import {
   type NavSection,
 } from '../../atoms';
 import { useFinagentClient } from '../../client';
+import { commandPaletteOpenAtom } from '../../atoms/commandPaletteAtoms';
 import { MessageList } from '../chat/MessageList';
 import { AnswerContent } from '../chat/AnswerContent';
 import { ModelSelector } from './ModelSelector';
 import { ThinkingSelector } from './ThinkingSelector';
 import { ToolActivity } from './ToolActivity';
 import { ContextChip } from './ContextChip';
+import { ResearchMemoryPanel } from './ResearchMemoryPanel';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { TraceInspector } from '../trace/TraceInspector';
 import { loadSessionTraceSources, projectSessionTrace } from '../../lib/traceData';
@@ -104,6 +106,7 @@ export const AgentPanel: React.FC = () => {
   const cancelRun = useSetAtom(cancelRunAtom);
   const [lastRun, setLastRun] = useAtom(lastRunSummaryAtom);
   const workspaceContext = useAtomValue(workspaceContextAtom);
+  const setCommandPaletteOpen = useSetAtom(commandPaletteOpenAtom);
 
   const [sessionLocked, setSessionLocked] = useAtom(sessionInteractionLockedAtom);
   const [expanded, setExpanded] = useAtom(agentPanelExpandedAtom);
@@ -249,6 +252,12 @@ export const AgentPanel: React.FC = () => {
   const newConversation = expanded && messages.length === 0 && !isRunning && !runView?.infraError;
   const sessionTitle = activeSession?.title === 'New Session' ? t('navigation.untitledSession') : activeSession?.title ?? t('navigation.untitledSession');
 
+  const memoryPanel = client.memory && (
+    workspaceContext.activeSymbol
+      ? <ResearchMemoryPanel key={workspaceContext.activeSymbol} memory={client.memory} symbol={workspaceContext.activeSymbol} />
+      : <button type="button" className="rounded px-2 py-1 text-[11px] text-foreground/65 hover:text-accent" onClick={() => setCommandPaletteOpen(true)}>{t('agent.memory.selectSecurity')}</button>
+  );
+
   const composer = (
     <div className="trail-agent-composer border-t mac-section-divider bg-surface px-3 py-3">
         <div className="relative trail-assistant-composer-box">
@@ -275,7 +284,7 @@ export const AgentPanel: React.FC = () => {
             </button>
           )}
         </div>
-        {expanded && <div className="trail-assistant-composer-context"><ContextChip /></div>}
+        {expanded && <div className="trail-assistant-composer-context flex flex-wrap items-center gap-2"><ContextChip />{memoryPanel}</div>}
         {newConversation && <div className="trail-assistant-starter-prompts" data-testid="assistant-starter-prompts">{['assistantPromptFinancials', 'assistantPromptIndustry', 'assistantPromptPortfolio'].map((key) => <button key={key} type="button" onClick={() => { setInput(t('navigation.' + key)); document.querySelector<HTMLTextAreaElement>('[data-testid="agent-input"]')?.focus(); }}>{t('navigation.' + key)}</button>)}</div>}
         <div className="trail-agent-input-hint">{t('agent.panel.inputHint')}</div>
         {sendError && <div className="mt-1.5 text-[11px] text-destructive">{sendError}</div>}
@@ -329,8 +338,9 @@ export const AgentPanel: React.FC = () => {
       </div>
 
       {/* Workspace context chip */}
-      {!expanded && <div className="trail-agent-context border-b mac-section-divider px-3 py-2">
+      {!expanded && <div className="trail-agent-context flex flex-wrap items-center gap-2 border-b mac-section-divider px-3 py-2">
         <ContextChip />
+        {memoryPanel}
       </div>}
 
 
