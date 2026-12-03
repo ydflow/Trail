@@ -200,7 +200,18 @@ export class ScreeningService {
       if (candidate) candidates.push(candidate)
     }
 
-    candidates.sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+    candidates.sort((a, b) => {
+      const scoreDelta = (b.score ?? 0) - (a.score ?? 0)
+      if (scoreDelta !== 0) return scoreDelta
+      // Keep the existing 0–1 scores. On the gainer/loser boards, moves past 10%
+      // all clamp to 1; break that tie by the actual day change before `limit`.
+      if (strategy.id === 'top-gainers' || strategy.id === 'top-losers') {
+        const aMove = typeof a.metrics?.changePercent === 'number' ? a.metrics.changePercent : 0
+        const bMove = typeof b.metrics?.changePercent === 'number' ? b.metrics.changePercent : 0
+        return Math.abs(bMove) - Math.abs(aMove)
+      }
+      return 0
+    })
 
     const providers = [
       ...new Set(

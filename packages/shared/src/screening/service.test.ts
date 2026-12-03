@@ -171,6 +171,8 @@ describe('ScreeningService.runScreening', () => {
       const run = await makeService(fixture, dir).runScreening({ strategy, universe, limit: 1 }, { persist: false })
 
       expect(run.candidates.map((c) => c.symbol)).toEqual([top])
+      // Scores stay on the existing linear scale; both moves are past 10%, so both clamp to 1.
+      expect(run.candidates[0].score).toBe(1)
     }
   })
 
@@ -182,7 +184,8 @@ describe('ScreeningService.runScreening', () => {
 
     // AAPL +6.2% and NVDA +6.2% are gainers; MSFT -3.4% is excluded.
     expect(run.candidates.map((c) => c.symbol)).toEqual(['AAPL.US', 'NVDA.US'])
-    expect(run.candidates[0].score).toBeCloseTo(6.2 / 16.2, 6)
+    expect(run.candidates[0].score).toBeCloseTo(0.62, 6)
+    expect(Math.round((run.candidates[0].score ?? 0) * 100)).toBe(62)
     expect(run.candidates[0].reasons[0]).toContain('+6.2%')
     // Evidence references the capability run id.
     expect(run.candidates[0].evidence.length).toBeGreaterThan(0)
