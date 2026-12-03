@@ -6,6 +6,7 @@ export const alerts = {
   new: '+ New',
   loading: 'Loading alerts...',
   noAlerts: 'No alerts configured',
+  saveFailed: 'Could not save the alert change. Try again.',
   createFirst: 'Create your first alert',
   recentTriggers: 'Recent triggers',
   created: 'Created: {{date}}',

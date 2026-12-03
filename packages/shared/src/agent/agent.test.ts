@@ -201,6 +201,24 @@ describe('LocalFinanceAgentBackend', () => {
     expect(result.data.sessionSnapshot.recentSymbols).toEqual(['AAPL.US']);
     expect(result.data.trace).toHaveLength(3);
   });
+
+  it('routes 股价 and 报价 phrases to get_quote while keeping 股价走势 as get_kline', async () => {
+    const backend = createBackend();
+    const q1 = await backend.send({ sessionId: 'zh-q1', content: 'AAPL.US 现在股价是多少？' });
+    expect(q1.ok).toBe(true);
+    if (!q1.ok) throw new Error(q1.error.message);
+    expect(q1.data.toolName).toBe('get_quote');
+
+    const q2 = await backend.send({ sessionId: 'zh-q2', content: '查一下 AAPL.US 报价' });
+    expect(q2.ok).toBe(true);
+    if (!q2.ok) throw new Error(q2.error.message);
+    expect(q2.data.toolName).toBe('get_quote');
+
+    const k1 = await backend.send({ sessionId: 'zh-k1', content: 'AAPL.US 股价走势' });
+    expect(k1.ok).toBe(true);
+    if (!k1.ok) throw new Error(k1.error.message);
+    expect(k1.data.toolName).toBe('get_kline');
+  });
 });
 
 function createBackend() {

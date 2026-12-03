@@ -44,6 +44,7 @@ interface SaveRecord {
 function clientWithRules(options: {
   save?: (rule: AutomationRule) => void
   run?: AutomationRun
+  rules?: AutomationRule[]
 } = {}): {
   client: FinagentClient
   saveCalls: SaveRecord[]
@@ -55,7 +56,7 @@ function clientWithRules(options: {
   const client: FinagentClient = {
     ...fallbackClient,
     automation: {
-      listRules: async () => ({ ok: true, data: [RULE] }),
+      listRules: async () => ({ ok: true, data: options.rules ?? [RULE] }),
       saveRule: async (rule: AutomationRule) => {
         saveCalls.push({ rule, calls: saveCalls.length + 1 })
         options.save?.(rule)
@@ -118,6 +119,38 @@ describe('AutomationRulesView', () => {
     })
     container.remove()
   })
+
+  it('carries rounded minutes into the next hour', async () => {
+    const { client } = clientWithRules({
+      rules: [
+        { ...RULE, id: 'rule-2', hour: 16.999 },
+        { ...RULE, id: 'rule-3', hour: 16.5 },
+      ],
+    })
+    const { container, root } = render(client)
+
+    await act(async () => {
+      root.render(
+        withI18n(
+          <FinagentClientProvider client={client}>
+            <AutomationRulesView />
+          </FinagentClientProvider>
+        )
+      )
+    })
+    await flushAsync()
+
+    const text = container.textContent ?? ''
+    expect(text).toContain('Weekdays 17:00')
+    expect(text).toContain('Weekdays 16:30')
+    expect(text).not.toContain('16:60')
+
+    await act(async () => {
+      root.unmount()
+    })
+    container.remove()
+  })
+  
 
   it('shows an explicit no-material-change outcome for a completed run', async () => {
     const quietRun: AutomationRun = {

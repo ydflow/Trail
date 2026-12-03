@@ -74,6 +74,7 @@ import type {
 import { DEFAULT_INSTRUMENT_CATALOG, InstrumentResolver, STRATEGY_IDS } from '@finagent/core';
 import { isLocalePreference } from '@finagent/i18n';
 import { createAppPreferencesService, type AppPreferencesService } from './app-preferences.ts';
+import { createMem0Memory } from './mem0-memory.ts';
 import { buildImpactPrompt, buildRiskSummaryPrompt, buildSynthesisPrompt } from './research-prompts.ts';
 import {
   AgentKernel,
@@ -256,6 +257,8 @@ interface PendingEvalRun {
  * main process.
  */
 export class AgentKernelHost {
+  private readonly researchMemory: ReturnType<typeof createMem0Memory>;
+  private readonly usesPi: boolean;
   private readonly marketData: MarketDataService;
   private readonly kernel: AgentKernel;
   private readonly credentials: CredentialStore;
@@ -318,6 +321,12 @@ export class AgentKernelHost {
 
     const provider = readAgentProvider();
     const userData = app.getPath('userData');
+    this.usesPi = provider === 'pi-runtime';
+    this.researchMemory = createMem0Memory({
+      baseUrl: process.env.TRAIL_MEM0_URL,
+      apiKey: process.env.TRAIL_MEM0_API_KEY,
+      profileId: userData,
+    });
 
     // V8: main-owned app preferences (locale), resolved against the OS locale.
     this.appPreferences = createAppPreferencesService(new JsonFileStore(userData), () => app.getLocale());
@@ -534,6 +543,22 @@ export class AgentKernelHost {
     return this.kernel.sessions.listRuns(requireString(sessionId, 'sessionId'));
   }
 
+  mem0Status() {
+    return { enabled: this.researchMemory.enabled };
+  }
+
+  listMemories(symbol: unknown) {
+    return this.researchMemory.list(requireString(symbol, 'symbol'));
+  }
+
+  rememberMemory(symbol: unknown, text: unknown) {
+    return this.researchMemory.remember(requireString(symbol, 'symbol'), requireString(text, 'text'));
+  }
+
+  forgetMemory(symbol: unknown, id: unknown) {
+    return this.researchMemory.forget(requireString(symbol, 'symbol'), requireString(id, 'id'));
+  }
+
   async startRun(input: unknown): Promise<Run> {
     const request = requireObject(input) as Partial<StartRunRequest>;
     let workspaceContext: WorkspaceContext | undefined;
@@ -568,11 +593,19 @@ export class AgentKernelHost {
     // user explicitly requests another language in the prompt (spec §41–42).
     // Resolved after validation and with a safe fallback so a prefs failure
     // can never block an agent run (failure-isolation, spec §87).
+    const sessionId = requireString(request.sessionId, 'sessionId');
+    const content = requireString(request.content, 'content');
+    const symbol = workspaceContext?.activeSymbol;
+    const recall = this.usesPi && this.researchMemory.enabled && symbol
+      ? async () => (await this.researchMemory.search(symbol, content)).map(note => note.text)
+      : undefined;
     return this.kernel.runs.startRun(
-      requireString(request.sessionId, 'sessionId'),
-      requireString(request.content, 'content'),
+      sessionId,
+      content,
       workspaceContext,
-      await this.effectiveRunLocale()
+      await this.effectiveRunLocale(),
+      undefined,
+      recall
     );
   }
 
@@ -771,9 +804,12 @@ export class AgentKernelHost {
     return reports[0] ?? null;
   }
 
-  async thesisSaveFromReport(symbol: unknown): Promise<InvestmentThesis> {
-    const report = await this.thesisGetReport(symbol);
-    if (!report) {
+  async thesisSaveFromReport(source: unknown): Promise<InvestmentThesis> {
+    // Older clients send only a symbol. New callers pin the report they displayed.
+    const request = typeof source === 'string' ? null : requireObject(source);
+    const symbol = requireString(request ? request.symbol : source, 'symbol').toUpperCase();
+    const report = request ? await this.researchGetReport(request) : await this.thesisGetReport(symbol);
+    if (!report || report.symbol !== symbol) {
       throw createCodeError(
         'REPORT_NOT_FOUND',
         'No research report for this symbol. Run Deep Research first.'
@@ -2589,6 +2625,8 @@ export class AgentKernelHost {
       overrides.push({ provider: info.provider, apiKey });
     }
     const env: NodeJS.ProcessEnv = {
+      // The local memory service is called by Electron main, not Pi or its tools.
+      TRAIL_MEM0_API_KEY: undefined,
       FINAGENT_SKILLS_DIR: getSkillsDir(),
       FINAGENT_PROVIDER_OVERRIDES: overrides.length > 0 ? JSON.stringify(overrides) : '',
       // V7: the Finagent extension enforces tool-output privacy from this flag

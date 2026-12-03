@@ -35,6 +35,12 @@ export interface ElectronAPI {
   agent: {
     getTools: () => Promise<unknown>;
   };
+  memory: {
+    status: () => Promise<unknown>;
+    list: (symbol: string) => Promise<unknown>;
+    remember: (symbol: string, text: string) => Promise<unknown>;
+    forget: (symbol: string, id: string) => Promise<unknown>;
+  };
   market: {
     getQuote: (symbol: string) => Promise<unknown>;
     getKline: (request: { symbol: string; period?: string; limit?: number }) => Promise<unknown>;
@@ -71,7 +77,7 @@ export interface ElectronAPI {
   thesis: {
     list: (symbol?: string) => Promise<unknown>;
     getReport: (symbol: string) => Promise<unknown>;
-    saveFromReport: (symbol: string) => Promise<unknown>;
+    saveFromReport: (source: string | { symbol: string; reportId: string }) => Promise<unknown>;
     reEvaluate: (symbol: string) => Promise<unknown>;
     update: (thesis: unknown) => Promise<unknown>;
     listImpacts: (symbol: string) => Promise<unknown>;
@@ -232,6 +238,12 @@ const electronAPI: ElectronAPI = {
   agent: {
     getTools: () => ipcRenderer.invoke('agent:getTools'),
   },
+  memory: {
+    status: () => ipcRenderer.invoke('memory:status'),
+    list: (symbol) => ipcRenderer.invoke('memory:list', symbol),
+    remember: (symbol, text) => ipcRenderer.invoke('memory:remember', symbol, text),
+    forget: (symbol, id) => ipcRenderer.invoke('memory:forget', symbol, id),
+  },
   market: {
     getQuote: (symbol: string) => ipcRenderer.invoke('market:getQuote', symbol),
     getKline: (request: { symbol: string; period?: string; limit?: number }) =>
@@ -275,7 +287,7 @@ const electronAPI: ElectronAPI = {
   thesis: {
     list: (symbol?: string) => ipcRenderer.invoke('thesis:list', symbol),
     getReport: (symbol: string) => ipcRenderer.invoke('thesis:getReport', symbol),
-    saveFromReport: (symbol: string) => ipcRenderer.invoke('thesis:saveFromReport', symbol),
+    saveFromReport: (source) => ipcRenderer.invoke('thesis:saveFromReport', source),
     reEvaluate: (symbol: string) => ipcRenderer.invoke('thesis:reEvaluate', symbol),
     update: (thesis: unknown) => ipcRenderer.invoke('thesis:update', thesis),
     listImpacts: (symbol: string) => ipcRenderer.invoke('thesis:listImpacts', symbol),

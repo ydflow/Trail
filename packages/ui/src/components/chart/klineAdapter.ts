@@ -25,6 +25,14 @@ function isFiniteNumber(value: unknown): value is number {
  * Maps raw `Kline` rows to `FinancialBar`s, dropping any row whose OHLC
  * fields are missing or non-finite. `volume` is carried over only when it is
  * a finite number.
+ *
+ * Bars come back sorted by `timestamp` ascending, so the last element is always
+ * the most recent valid bar. Chart consumers read that element for their "as of"
+ * time, and klinecharts expects ascending input, so the order is part of this
+ * function's contract rather than a caller responsibility.
+ *
+ * Sorting happens on the adapter's own array: the caller's `klines` is never
+ * reordered or mutated, so the same input remains reusable.
  */
 export function normalizeKlines(klines: Kline[]): FinancialBar[] {
   const bars: FinancialBar[] = [];
@@ -51,6 +59,7 @@ export function normalizeKlines(klines: Kline[]): FinancialBar[] {
     }
     bars.push(bar);
   }
+  bars.sort((a, b) => a.timestamp - b.timestamp);
   return bars;
 }
 

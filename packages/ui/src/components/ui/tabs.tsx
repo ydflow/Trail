@@ -28,7 +28,9 @@ TabsTrigger.displayName = TabsPrimitive.Trigger.displayName;
  * Props that tie a trigger to a view's single tab panel. The panels of these views are
  * not one Radix `TabsContent` per tab (the body switches in place), so every trigger
  * points `aria-controls` at the one panel that exists, and the panel points back at
- * the active trigger. Use the same `idPrefix` for the triggers and the panel.
+ * the active trigger. Use the same `idPrefix` for the triggers and the panel. Pass no
+ * `value` when no trigger is selected: the panel then stays a plain container, so it
+ * never labels itself with a tab that does not exist.
  */
 export const tabTriggerProps = (idPrefix: string, value: string) => ({
   id: `${idPrefix}-tab-${value}`,
@@ -37,11 +39,16 @@ export const tabTriggerProps = (idPrefix: string, value: string) => ({
 
 export const TabPanel: React.FC<{
   idPrefix: string;
-  value: string;
+  value?: string;
   className?: string;
   children: React.ReactNode;
 }> = ({ idPrefix, value, className, children }) => (
-  <div role="tabpanel" id={`${idPrefix}-tabpanel`} aria-labelledby={`${idPrefix}-tab-${value}`} className={className}>
+  <div
+    role={value ? 'tabpanel' : undefined}
+    id={`${idPrefix}-tabpanel`}
+    aria-labelledby={value ? `${idPrefix}-tab-${value}` : undefined}
+    className={className}
+  >
     {children}
   </div>
 );

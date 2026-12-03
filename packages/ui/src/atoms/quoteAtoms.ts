@@ -29,12 +29,13 @@ export const quoteCacheAtomFamily = atomFamily((symbol: string) =>
 // Watchlist atoms
 export const watchlistAtom = atom<string[]>(['AAPL.US', 'TSLA.US', 'NVDA.US']);
 
-/** Newest quote timestamp (epoch seconds) across the watchlist, for the §34 freshness line. */
+/** Latest provider timestamp (epoch seconds), excluding generated sample quotes. */
 export const watchlistLatestTimestampAtom = atom<number | undefined>((get) => {
   const watchlist = get(watchlistAtom);
   let latest: number | undefined;
   for (const symbol of watchlist) {
     const cache = get(quoteCacheAtomFamily(symbol));
+    if (cache.isDemo) continue;
     const ts = cache.data?.timestamp;
     if (ts && (!latest || ts > latest)) latest = ts;
   }
@@ -60,8 +61,7 @@ export const removeFromWatchlistAtom = atom(
   }
 );
 
-// Fetch quote action
-export const fetchQuoteAtom = atom(
+const requestQuoteAtom = atom(
   null,
   async (_get, set, input: { client: FinagentClient; symbol: string }) => {
     const { client, symbol } = input;
@@ -69,7 +69,6 @@ export const fetchQuoteAtom = atom(
     set(quoteCacheAtomFamily(symbol), (cache) => ({
       ...cache,
       loading: true,
-      error: null,
     }));
 
     try {
@@ -90,22 +89,33 @@ export const fetchQuoteAtom = atom(
       return quote;
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Failed to fetch quote';
-      // No live provider available: fall back to built-in sample data when we
-      // have it, so the UI shows a populated (clearly badged) default instead
-      // of an empty state. Unknown symbols keep the honest error path.
-      const demo = hasDemoQuote(symbol) ? demoQuote(symbol) : null;
-      set(quoteCacheAtomFamily(symbol), (cache) => ({
-        ...cache,
-        data: demo,
-        isDemo: demo != null,
-        timestamp: demo != null ? Date.now() : cache.timestamp,
-        loading: false,
-        error: errorMessage,
-      }));
+      set(quoteCacheAtomFamily(symbol), (cache) => {
+        if (cache.data) return { ...cache, loading: false, error: errorMessage };
+        const demo = hasDemoQuote(symbol) ? demoQuote(symbol) : null;
+        return { ...cache, data: demo, isDemo: demo != null, loading: false, error: errorMessage };
+      });
       return null;
     }
   }
 );
+
+// The header, watchlist timer and manual refresh can request the same quote together.
+const pendingQuoteAtomFamily = atomFamily((_symbol: string) =>
+  atom<{ request: Promise<Quote | null> } | null>(null)
+);
+
+export const fetchQuoteAtom = atom(null, async (get, set, input: { client: FinagentClient; symbol: string }) => {
+  const pendingAtom = pendingQuoteAtomFamily(input.symbol);
+  const pending = get(pendingAtom);
+  if (pending) return pending.request;
+  const request = set(requestQuoteAtom, input);
+  set(pendingAtom, { request });
+  try {
+    return await request;
+  } finally {
+    set(pendingAtom, null);
+  }
+});
 
 // Check if quote cache is stale
 export const isQuoteStaleAtom = atomFamily((symbol: string) =>

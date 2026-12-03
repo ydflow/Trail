@@ -117,6 +117,7 @@
 ### 3. 上下文感知的 Agent 副驾驶
 
 - Pi runtime 驱动持久会话、流式输出、模型切换、思考等级与停止操作；本地确定性 runtime 用于开发和演示。
+- **基于 Milvus 的本机研究记忆**。在单人使用的可信 Windows 电脑上，源码版运行 `start-trail.cmd --milvus` 后，可在证券助手里保存研究口径或待查问题。新开会话时，Pi 可以用 Mem0 从 Milvus Lite 召回同一证券的笔记。支持中英文语义检索、查看与删除。[配置与数据目录](docs/mem0-research-memory.md)
 - 当前证券、页面与选中持仓作为工作区上下文传入，减少反复解释“正在看什么”。
 - 支持 Markdown、结构化行情/组合卡片、工具执行状态与运行追踪入口；格式不合法的数据块会降级显示。
 - 会话、消息和运行由主进程管理，重启后可重新加载；内部研究综合会话不混入可见聊天记录。
@@ -201,6 +202,14 @@ start-trail.cmd
 
 启动器补齐标准目录中的长桥 PATH，并优先使用可供 Pi 子进程启动的原生 `bunx.exe`。Windows 安装 workspace 依赖时需要符号链接权限，建议先开启系统开发人员模式。
 
+**可选：在 Windows 上试用研究记忆（Mem0 + Milvus Lite）**
+
+1. 在单人使用的可信电脑上安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)。完成上方源码构建后，从仓库根目录运行 `.\start-trail.cmd --milvus`。首次启动会下载约 135 MB 的向量模型。
+2. 打开一只证券，在助手里点击「研究记忆」，输入“研究这家公司时，我优先比较经营现金流同比”，然后点击「保存笔记」。
+3. 在「设置 → LLM」中选好可用模型，新建一个普通 Pi 对话并选中同一只证券。问“我之前记下要优先比较哪项指标？”，看回答是否提到“经营现金流同比”。
+
+数据目录、服务管理和自托管配置见[研究记忆使用说明](docs/mem0-research-memory.md)。
+
 **macOS / Linux 源码运行入口：**
 
 ```bash
@@ -265,6 +274,12 @@ start-trail.cmd
 | [发布门槛](docs/release-gates.zh-CN.md) · [提供商覆盖](docs/provider-b-decision.zh-CN.md) | 发布检查与已知限制 |
 | [贡献指南](CONTRIBUTING.md) | 提交规范、测试报告与截图要求 |
 | [Personal Agent 路线图](docs/ROADMAP.zh-CN.md) | 持久执行、Checkpoint × Memory、个人工作流与 Harness² × RSI 研究 |
+
+### 入门任务
+
+直接打开可认领的入门任务列表：[开放、无负责人、无关联 PR 的 good first issue](https://github.com/ydflow/Trail/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+-linked%3Apr)。
+
+先核对 Issue 范围，确认无人进行中，再评论 `/claim` 认领。完整规则见 [贡献指南](CONTRIBUTING.md)。
 
 欢迎围绕提供商适配、研究质量、来源核验、桌面体验和可复现回归用例提交 Issue 或 PR。长期方向是从投研工作台走向 Personal Agent，阶段目标与验收任务见 [Roadmap](https://github.com/ydflow/Trail/issues/8)。
 
