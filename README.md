@@ -275,6 +275,12 @@ start-trail.cmd
 | [贡献指南](CONTRIBUTING.md) | 提交规范、测试报告与截图要求 |
 | [Personal Agent 路线图](docs/ROADMAP.zh-CN.md) | 持久执行、Checkpoint × Memory、个人工作流与 Harness² × RSI 研究 |
 
+### 入门任务
+
+直接打开可认领的入门任务列表：[开放、无负责人、无关联 PR 的 good first issue](https://github.com/ydflow/Trail/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+-linked%3Apr)。
+
+先核对 Issue 范围，确认无人进行中，再评论 `/claim` 认领。完整规则见 [贡献指南](CONTRIBUTING.md)。
+
 欢迎围绕提供商适配、研究质量、来源核验、桌面体验和可复现回归用例提交 Issue 或 PR。长期方向是从投研工作台走向 Personal Agent，阶段目标与验收任务见 [Roadmap](https://github.com/ydflow/Trail/issues/8)。
 
 ## 社区交流

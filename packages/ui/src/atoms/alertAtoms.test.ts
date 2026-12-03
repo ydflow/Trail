@@ -86,6 +86,17 @@ describe('ruleSummary', () => {
       'Drawdown > 10%'
     );
   });
+
+  it('keeps the decimals of weight bounds and drawdown thresholds', () => {
+    expect(
+      ruleSummary(
+        buildAlertRule({ type: 'position_weight', symbol: 'NVDA.US', minWeight: 0.125, maxWeight: 0.254 }, 'f', 0)
+      )
+    ).toBe('Weight outside [12.5%, 25.4%]');
+    expect(ruleSummary(buildAlertRule({ type: 'portfolio_drawdown', threshold: 0.025 }, 'g', 0))).toBe(
+      'Drawdown > 2.5%'
+    );
+  });
 });
 
 describe('alert atoms', () => {

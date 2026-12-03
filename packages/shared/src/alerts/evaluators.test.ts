@@ -12,9 +12,9 @@ function now() {
   return NOW_MS;
 }
 
-function makeQuote(lastPrice: number): Quote {
+function makeQuote(lastPrice: number, symbol = 'NVDA.US'): Quote {
   return {
-    symbol: 'NVDA.US',
+    symbol,
     lastPrice,
     change: 0,
     changePercent: 0,
@@ -37,7 +37,19 @@ describe('price_above', () => {
     const r = rule({}, { symbol: 'NVDA.US', type: 'price_above', targetPrice: 100 });
     const event = await evaluateRule(r, registry, { now });
     expect(event).not.toBeNull();
+    expect(event?.title).toBe('NVDA.US crossed above $100.00');
+    expect(event?.message).toBe('Last price $150.00 crossed above target $100.00.');
     expect(event?.payload).toEqual({ price: 150, targetPrice: 100 });
+  });
+
+  it('formats Shanghai stock alerts in CNY while preserving numeric payload', async () => {
+    const registry = makeRegistry({ 'market.quote': makeQuote(110, '600519.SH') });
+    const r = rule({}, { symbol: '600519.SH', type: 'price_above', targetPrice: 100 });
+    const event = await evaluateRule(r, registry, { now });
+    expect(event).not.toBeNull();
+    expect(event?.title).toBe('600519.SH crossed above ¥100.00');
+    expect(event?.message).toBe('Last price ¥110.00 crossed above target ¥100.00.');
+    expect(event?.payload).toEqual({ price: 110, targetPrice: 100 });
   });
 
   it('does not trigger below target', async () => {
@@ -58,7 +70,19 @@ describe('price_below', () => {
     const registry = makeRegistry({ 'market.quote': makeQuote(80) });
     const r = rule({}, { symbol: 'NVDA.US', type: 'price_below', targetPrice: 100 });
     const event = await evaluateRule(r, registry, { now });
+    expect(event?.title).toBe('NVDA.US crossed below $100.00');
+    expect(event?.message).toBe('Last price $80.00 crossed below target $100.00.');
     expect(event?.payload).toEqual({ price: 80, targetPrice: 100 });
+  });
+
+  it('formats Shenzhen stock alerts in CNY while preserving numeric payload', async () => {
+    const registry = makeRegistry({ 'market.quote': makeQuote(12.5, '000001.SZ') });
+    const r = rule({}, { symbol: '000001.SZ', type: 'price_below', targetPrice: 15 });
+    const event = await evaluateRule(r, registry, { now });
+    expect(event).not.toBeNull();
+    expect(event?.title).toBe('000001.SZ crossed below ¥15.00');
+    expect(event?.message).toBe('Last price ¥12.50 crossed below target ¥15.00.');
+    expect(event?.payload).toEqual({ price: 12.5, targetPrice: 15 });
   });
 
   it('does not trigger above target', async () => {
