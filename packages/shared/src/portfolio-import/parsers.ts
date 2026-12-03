@@ -343,14 +343,17 @@ export function parseCsv(text: string, headerMapping?: CsvHeaderMapping): Portfo
 
 // ── Paste ──────────────────────────────────────────────────────────────────
 
-/** Split pasted text into non-empty lines (CRLF/LF safe). */
+/**
+ * Split pasted text into non-blank lines (CRLF/LF safe). Only spaces are
+ * trimmed from line ends: leading/trailing tabs are empty TSV columns.
+ */
 export function splitPasteLines(text: string): string[] {
   return text
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n')
     .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '')
+    .map((line) => line.replace(/^ +| +$/g, ''))
+    .filter((line) => line.trim() !== '')
 }
 
 /**
@@ -359,18 +362,15 @@ export function splitPasteLines(text: string): string[] {
  * An optional fourth token is read as currency. Extra tokens are ignored.
  */
 export function parsePasteLine(line: string): PortfolioImportRow {
-  const trimmed = line.trim()
-  const parts = trimmed.includes(',')
-    ? trimmed
-        .split(',')
-        // Empty cells still occupy a column; dropping them shifts holdings data.
-        .map((part) => part.trim() || undefined)
-    : trimmed.includes('\t')
-      ? trimmed
-          .split('\t')
-          // TSV from spreadsheet paste: preserve blank quantity/cost columns.
-          .map((part) => part.trim() || undefined)
-      : trimmed.split(/\s+/)
+  // A tab means spreadsheet TSV: columns are tab-delimited, so commas inside
+  // cells ("1,180.50") are thousands separators and blank edge columns are kept.
+  const stripped = line.replace(/^ +| +$/g, '')
+  const parts = stripped.includes('\t')
+    ? stripped.split('\t').map((part) => part.trim() || undefined)
+    : stripped.includes(',')
+      ? // Empty cells still occupy a column; dropping them shifts holdings data.
+        stripped.split(',').map((part) => part.trim() || undefined)
+      : stripped.trim().split(/\s+/)
 
   const fields: ParsedFields = { symbol: '', name: undefined, quantity: undefined, cost: undefined, currency: undefined, account: undefined }
   if (parts.length >= 1) fields.symbol = parts[0] ?? ''

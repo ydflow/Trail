@@ -255,6 +255,24 @@ describe('parsePaste (spec §46)', () => {
     expect(row.confidence).toBe(0.6)
   })
 
+  it('keeps a leading empty symbol column in tab-delimited paste', () => {
+    const [row] = parsePaste('\t10\t180.5\tUSD')
+    expect(row.issues).toContain('Missing symbol')
+    expect(row).toMatchObject({ quantity: 10, costPrice: 180.5, currency: 'USD' })
+  })
+
+  it('keeps trailing empty columns in tab-delimited paste', () => {
+    const [row] = parsePaste('AAPL.US\t10\t\t')
+    expect(row.quantity).toBe(10)
+    expect(row.costPrice).toBeUndefined()
+    expect(row.issues).toContain('Cost price missing')
+  })
+
+  it('parses tab columns when a cell contains a thousands comma', () => {
+    const [row] = parsePaste('AAPL.US\t10\t1,180.50\tUSD')
+    expect(row).toMatchObject({ symbol: 'AAPL.US', quantity: 10, costPrice: 1180.5, currency: 'USD', issues: [] })
+  })
+
   it('keeps blank quantity column in tab-delimited paste', () => {
     const [row] = parsePaste('AAPL.US\t\t180.5\tUSD')
     expect(row.quantity).toBeUndefined()
