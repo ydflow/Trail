@@ -28,6 +28,7 @@ export const portfolio = {
   noPortfolioData: 'No portfolio data.',
   freshnessUpdated: 'Updated {{time}}',
   freshnessUpdatedUnknown: 'Updated time unknown',
+  showingLastSnapshot: 'Refresh failed. Showing the last available portfolio.',
   analyzing: 'Analyzing…',
   analyzePortfolio: 'Analyze Portfolio',
   riskAnalysisFailed: 'Risk analysis failed: {{message}}',

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAtom, useSetAtom } from 'jotai';
 import { Search, SlidersHorizontal } from 'lucide-react';
@@ -27,6 +27,9 @@ export const AlertList: React.FC<{ initialSymbol?: string }> = ({ initialSymbol 
   const addAlert = useSetAtom(addAlertAtom);
 
   const [showForm, setShowForm] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createFailed, setCreateFailed] = useState(false);
+  const createPending = useRef(false);
   const [formSymbol, setFormSymbol] = useState(initialSymbol);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'paused'>('all');
@@ -39,9 +42,23 @@ export const AlertList: React.FC<{ initialSymbol?: string }> = ({ initialSymbol 
     loadAlerts(client);
   }, [client, loadAlerts]);
 
-  const handleCreateAlert = (draft: AlertRuleDraft) => {
-    addAlert({ client, rule: buildAlertRule(draft) });
-    setShowForm(false);
+  const openForm = () => {
+    setCreateFailed(false);
+    setShowForm(true);
+  };
+  const handleCreateAlert = async (draft: AlertRuleDraft) => {
+    if (createPending.current) return;
+    createPending.current = true;
+    setCreating(true);
+    setCreateFailed(false);
+    try {
+      const saved = await addAlert({ client, rule: buildAlertRule(draft) });
+      if (saved) setShowForm(false);
+      else setCreateFailed(true);
+    } finally {
+      createPending.current = false;
+      setCreating(false);
+    }
   };
 
   const normalizedQuery = query.trim().toLowerCase();
@@ -64,7 +81,7 @@ export const AlertList: React.FC<{ initialSymbol?: string }> = ({ initialSymbol 
               {t('alerts.count', { count: state.rules.length })}
             </div>
           </div>
-          <Button size="sm" onClick={() => setShowForm(true)}>
+          <Button size="sm" onClick={openForm}>
             {t('alerts.new')}
           </Button>
         </div>
@@ -102,10 +119,12 @@ export const AlertList: React.FC<{ initialSymbol?: string }> = ({ initialSymbol 
           </div>
         )}
 
-        {!state.loading && state.rules.length === 0 && state.events.length === 0 && (
+        {state.error && !showForm && <p role="status" className="text-xs text-destructive">{t(state.error)}</p>}
+
+        {!state.loading && !state.error && state.rules.length === 0 && state.events.length === 0 && (
           <div className="rounded-[10px] border border-dashed border-border bg-surface-raised px-4 py-10 text-center text-[12px] text-foreground/45">
             <p>{t('alerts.noAlerts')}</p>
-            <Button size="sm" onClick={() => setShowForm(true)} className="mt-2">
+            <Button size="sm" onClick={openForm} className="mt-2">
               {t('alerts.createFirst')}
             </Button>
           </div>
@@ -147,13 +166,16 @@ export const AlertList: React.FC<{ initialSymbol?: string }> = ({ initialSymbol 
         )}
       </div>
 
-      <Dialog open={showForm} onClose={() => setShowForm(false)}>
-        <AlertForm
-          key={formSymbol || 'generic'}
-          symbol={formSymbol}
-          onSubmit={handleCreateAlert}
-          onCancel={() => setShowForm(false)}
-        />
+      <Dialog open={showForm} onClose={() => { if (!createPending.current) setShowForm(false); }}>
+        <fieldset disabled={creating} aria-busy={creating}>
+          <AlertForm
+            key={formSymbol || 'generic'}
+            symbol={formSymbol}
+            onSubmit={handleCreateAlert}
+            onCancel={() => setShowForm(false)}
+          />
+        </fieldset>
+        {createFailed && <p role="alert" className="mt-2 text-xs text-destructive">{t('alerts.saveFailed')}</p>}
       </Dialog>
     </div>
   );

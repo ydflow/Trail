@@ -21,14 +21,7 @@ import { EvaluationCenter } from '../evaluation/EvaluationCenter';
 import { EventsView } from '../events/EventsView';
 import { ProfileSecurityView } from '../profile/ProfileSecurityView';
 import { Tabs, TabsList, TabsTrigger } from '../ui/tabs';
-const WORKSPACE_TABS: { value: WorkspaceView; label: string }[] = [
-  { value: 'overview', label: 'Overview' },
-  { value: 'chart', label: 'Chart' },
-  { value: 'financials', label: 'Financials' },
-  { value: 'news', label: 'News' },
-];
-
-
+const WORKSPACE_TABS = ['overview', 'chart', 'financials', 'news'] as const;
 
 export const FinanceWorkspace: React.FC = () => {
   const navSection = useAtomValue(navSectionAtom);
@@ -92,8 +85,8 @@ const SecurityWorkspace: React.FC = () => {
 
   if (!activeSymbol) {
     return (
-      <div className="flex h-full items-center justify-center bg-[#f7f8fa] p-6 text-center">
-        <div className="w-full max-w-md rounded-[16px] border border-[var(--mac-border)] bg-white px-8 py-10 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+      <div className="flex h-full items-center justify-center bg-background p-6 text-center">
+        <div className="w-full max-w-md rounded-[16px] border border-border bg-surface px-8 py-10 shadow-sm">
           <div className="text-[15px] font-semibold text-foreground/80">
           {t('security.workspace.emptyTitle')}
           </div>
@@ -106,12 +99,12 @@ const SecurityWorkspace: React.FC = () => {
   }
 
   return (
-    <div className="trail-security-workspace flex h-full flex-col bg-[#f7f8fa]">
+    <div className="trail-security-workspace flex h-full flex-col bg-background">
       <SecurityHeader />
-      <div className="border-b border-[var(--mac-border)] bg-white px-4">
+      <div className="border-b border-border bg-surface px-4">
         <Tabs value={activeView} onValueChange={(value) => setActiveView(value as WorkspaceView)}>
-          <TabsList className="gap-0 border-0">
-            {WORKSPACE_TABS.map((tab) => <TabsTrigger key={tab.value} value={tab.value}>{tab.label}</TabsTrigger>)}
+          <TabsList aria-label={t('navigation.workspaceTabs')} className="gap-0 border-0">
+            {WORKSPACE_TABS.map((tab) => <TabsTrigger key={tab} value={tab}>{t(`security.workspace.tabs.${tab}`)}</TabsTrigger>)}
           </TabsList>
         </Tabs>
       </div>

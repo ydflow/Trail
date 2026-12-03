@@ -7,6 +7,7 @@ import {
   navSectionAtom,
   type NavSection,
 } from '../../atoms';
+import type { WorkspaceView } from '@finagent/core';
 import { compareSymbolsAtom } from '../../atoms/compareAtoms';
 
 /** Section label key for the context chip (spec §24: "NVDA · Research"). */
@@ -21,6 +22,15 @@ const SECTION_LABEL_KEY: Partial<Record<NavSection, string>> = {
   settings: 'navigation.settings',
   evaluation: 'navigation.evaluation',
   today: 'navigation.today',
+};
+
+/** View label key for the workspace chip; the same labels the workspace tabs show. */
+const VIEW_LABEL_KEY: Record<WorkspaceView, string> = {
+  overview: 'navigation.reports',
+  chart: 'navigation.kLines',
+  financials: 'navigation.statements',
+  news: 'navigation.news',
+  portfolio: 'navigation.portfolio',
 };
 
 /**
@@ -71,7 +81,7 @@ export const ContextChip: React.FC = () => {
   const parts: string[] = [];
   if (sectionLabel) parts.push(sectionLabel);
   if (activeSymbol) parts.push(activeSymbol);
-  else if (workspaceSection && !activeSymbol) parts.push(activeView);
+  else if (workspaceSection && !activeSymbol) parts.push(t(VIEW_LABEL_KEY[activeView]));
 
   return (
     <div

@@ -77,7 +77,7 @@ export interface ElectronAPI {
   thesis: {
     list: (symbol?: string) => Promise<unknown>;
     getReport: (symbol: string) => Promise<unknown>;
-    saveFromReport: (symbol: string) => Promise<unknown>;
+    saveFromReport: (source: string | { symbol: string; reportId: string }) => Promise<unknown>;
     reEvaluate: (symbol: string) => Promise<unknown>;
     update: (thesis: unknown) => Promise<unknown>;
     listImpacts: (symbol: string) => Promise<unknown>;
@@ -287,7 +287,7 @@ const electronAPI: ElectronAPI = {
   thesis: {
     list: (symbol?: string) => ipcRenderer.invoke('thesis:list', symbol),
     getReport: (symbol: string) => ipcRenderer.invoke('thesis:getReport', symbol),
-    saveFromReport: (symbol: string) => ipcRenderer.invoke('thesis:saveFromReport', symbol),
+    saveFromReport: (source) => ipcRenderer.invoke('thesis:saveFromReport', source),
     reEvaluate: (symbol: string) => ipcRenderer.invoke('thesis:reEvaluate', symbol),
     update: (thesis: unknown) => ipcRenderer.invoke('thesis:update', thesis),
     listImpacts: (symbol: string) => ipcRenderer.invoke('thesis:listImpacts', symbol),

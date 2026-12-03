@@ -7,8 +7,8 @@ import { LocalFinanceAgentBackend } from './local-finance-agent-backend.ts';
 
 function fakeMarketData() {
   return {
-    getQuote: async () => ({
-      symbol: 'NVDA.US',
+    getQuote: async (symbol = 'NVDA.US') => ({
+      symbol,
       lastPrice: 192.6,
       change: 2.03,
       changePercent: 1.07,
@@ -64,5 +64,53 @@ describe('WorkspaceContext → agent run (local)', () => {
     }
 
     expect(answers.join('')).toContain('标的代码');
+  });
+
+  it('routes Chinese stock-price and quote phrases to get_quote with activeSymbol', async () => {
+    const backend = new LocalFinanceAgentBackend({ marketData: fakeMarketData() });
+
+    for (const content of ['现在股价是多少？', '查一下报价']) {
+      const result = await backend.send({
+        sessionId: 'quote-zh',
+        content,
+        context: { activeSymbol: 'AAPL.US' },
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error(result.error.message);
+      expect(result.data.toolName).toBe('get_quote');
+      expect(result.data.content).toContain('AAPL.US');
+    }
+
+    const explicit = await backend.send({
+      sessionId: 'quote-zh-explicit',
+      content: '查一下 NVDA.US 报价',
+      context: { activeSymbol: 'AAPL.US' },
+    });
+    expect(explicit.ok).toBe(true);
+    if (!explicit.ok) throw new Error(explicit.error.message);
+    expect(explicit.data.toolName).toBe('get_quote');
+    expect(explicit.data.content).toContain('NVDA.US');
+  });
+
+  it('keeps kline routing for 股价走势 and rejects quote phrases without symbol or context', async () => {
+    const backend = new LocalFinanceAgentBackend({ marketData: fakeMarketData() });
+
+    const klineRes = await backend.send({
+      sessionId: 'kline-zh',
+      content: '股价走势怎么样？',
+      context: { activeSymbol: 'AAPL.US' },
+    });
+    expect(klineRes.ok).toBe(true);
+    if (!klineRes.ok) throw new Error(klineRes.error.message);
+    expect(klineRes.data.toolName).toBe('get_kline');
+
+    const missingRes = await backend.send({
+      sessionId: 'quote-zh-missing',
+      content: '现在股价是多少？',
+    });
+    expect(missingRes.ok).toBe(true);
+    if (!missingRes.ok) throw new Error(missingRes.error.message);
+    expect(missingRes.data.toolName).toBeUndefined();
+    expect(missingRes.data.content).toContain('标的代码');
   });
 });

@@ -9,29 +9,72 @@ function answerBlocks(element: HTMLElement): HTMLElement[] {
   });
 }
 
-function previewHeight(element: HTMLElement): number | null {
+// A ResizeObserver already has layout results for every answer in its delivery.
+// Share the callback and skip querying the document for obviously short answers.
+type MeasureAnswer = (reportedHeight?: number) => void;
+const observedAnswers = new Map<Element, MeasureAnswer>();
+let answerObserver: ResizeObserver | undefined;
+const measureAllAnswers = () => { for (const measure of observedAnswers.values()) measure(); };
+
+function observeAnswer(element: HTMLElement, measure: MeasureAnswer): () => void {
+  if (!observedAnswers.size) {
+    if (typeof ResizeObserver !== 'undefined') {
+      answerObserver = new ResizeObserver((entries) => {
+        for (const entry of entries) observedAnswers.get(entry.target)?.(entry.contentRect.height);
+      });
+    } else {
+      window.addEventListener('resize', measureAllAnswers);
+    }
+    document.fonts?.addEventListener('loadingdone', measureAllAnswers);
+  }
+  observedAnswers.set(element, measure);
+  answerObserver?.observe(element);
+  const onLoad = () => measure();
+  element.addEventListener('load', onLoad, true);
+  return () => {
+    element.removeEventListener('load', onLoad, true);
+    answerObserver?.unobserve(element);
+    observedAnswers.delete(element);
+    if (observedAnswers.size) return;
+    answerObserver?.disconnect();
+    answerObserver = undefined;
+    window.removeEventListener('resize', measureAllAnswers);
+    document.fonts?.removeEventListener('loadingdone', measureAllAnswers);
+  };
+}
+
+const MIN_COLLAPSE_HEIGHT = 360;
+
+function previewHeight(element: HTMLElement, reportedHeight?: number): number | null {
+  if (reportedHeight !== undefined && reportedHeight <= MIN_COLLAPSE_HEIGHT) return null;
   const bounds = element.getBoundingClientRect();
+  if (bounds.height <= MIN_COLLAPSE_HEIGHT) return null;
   const markdown = element.querySelector('.markdown-content') ?? element;
   const lineHeight = Number.parseFloat(getComputedStyle(markdown).lineHeight) || 30;
-  if (bounds.height <= Math.max(360, lineHeight * 12)) return null;
+  if (bounds.height <= lineHeight * 12) return null;
   const target = Math.round(lineHeight * 9);
-  const blocks = answerBlocks(element).filter((block) => block.getBoundingClientRect().height > 0);
-  let last = -1;
-  for (let index = 0; index < blocks.length; index += 1) {
-    if (blocks[index].getBoundingClientRect().bottom - bounds.top > target) break;
-    last = index;
+  const visible: { block: HTMLElement; bounds: DOMRect }[] = [];
+  let next: (typeof visible)[number] | undefined;
+  for (const block of answerBlocks(element)) {
+    const box = block.getBoundingClientRect();
+    if (box.height <= 0) continue;
+    const entry = { block, bounds: box };
+    if (box.bottom - bounds.top > target) {
+      next = entry;
+      break;
+    }
+    visible.push(entry);
   }
   // Do not leave a new section heading or separator dangling after the preview.
-  while (last > 0 && /^(H[1-6]|HR)$/.test(blocks[last].tagName)) last -= 1;
-  const onlyHeading = last === 0 && /^H[1-6]$/.test(blocks[0].tagName);
-  const next = blocks[last + 1];
-  if ((last === -1 || onlyHeading) && next && /^(P|BLOCKQUOTE)$/.test(next.tagName)) {
+  while (visible.length > 1 && /^(H[1-6]|HR)$/.test(visible[visible.length - 1].block.tagName)) next = visible.pop();
+  const onlyHeading = visible.length === 1 && /^H[1-6]$/.test(visible[0].block.tagName);
+  if ((!visible.length || onlyHeading) && next && /^(P|BLOCKQUOTE)$/.test(next.block.tagName)) {
     // Bound unusually long paragraphs by rendered lines, without slicing Markdown.
-    const start = next.getBoundingClientRect().top - bounds.top;
+    const start = next.bounds.top - bounds.top;
     return Math.min(bounds.height, start + Math.max(1, Math.floor((target - start) / lineHeight)) * lineHeight);
   }
   // Oversized tables/charts move below the fold as a whole.
-  return last >= 0 ? Math.ceil(blocks[last].getBoundingClientRect().bottom - bounds.top) : 0;
+  return visible.length ? Math.ceil(visible[visible.length - 1].bounds.bottom - bounds.top) : 0;
 }
 
 export function useAnswerCollapse({ message, enabled, expanded, onExpandedChange }: {
@@ -49,21 +92,17 @@ export function useAnswerCollapse({ message, enabled, expanded, onExpandedChange
   useLayoutEffect(() => {
     const element = contentRef.current;
     if (!enabled || !element) return;
-    let active = true;
-    const measure = () => { if (active) setHeight(previewHeight(element)); };
+    let previousHeight: number | null | undefined;
+    const measure = (reportedHeight?: number) => {
+      const next = previewHeight(element, reportedHeight);
+      if (next !== previousHeight) {
+        previousHeight = next;
+        setHeight(next);
+      }
+    };
     measure();
     // Observe unclipped inner content, avoiding resize loops when its parent folds.
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    observer?.observe(element);
-    element.addEventListener('load', measure, true);
-    window.addEventListener('resize', measure);
-    void document.fonts?.ready.then(measure);
-    return () => {
-      active = false;
-      observer?.disconnect();
-      element.removeEventListener('load', measure, true);
-      window.removeEventListener('resize', measure);
-    };
+    return observeAnswer(element, measure);
   }, [message, enabled]);
 
   const collapsible = enabled && height !== null;

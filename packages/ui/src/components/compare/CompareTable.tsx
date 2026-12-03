@@ -29,11 +29,11 @@ export const CompareTable: React.FC<{ comparison: Comparison }> = ({ comparison 
       <table className="min-w-[540px] w-full border-collapse text-[12px]">
         <thead className="bg-surface-muted/45">
           <tr className="border-b border-border">
-            <th className="w-[40%] min-w-[150px] px-3.5 py-2.5 text-left text-[10px] font-semibold uppercase tracking-[0.08em] text-text-muted">
+            <th scope="col" className="w-[40%] min-w-[150px] px-3.5 py-2.5 text-left text-[10px] font-semibold uppercase tracking-[0.08em] text-text-muted">
               {t('compare.metric')}
             </th>
             {comparison.symbols.map((symbol) => (
-              <th key={symbol} className="whitespace-nowrap px-3.5 py-2.5 text-right text-[11.5px] font-semibold tabular-nums text-[var(--mac-blue)]">
+              <th key={symbol} scope="col" className="whitespace-nowrap px-3.5 py-2.5 text-right text-[11.5px] font-semibold tabular-nums text-[var(--mac-blue)]">
                 {symbol}
               </th>
             ))}
@@ -45,7 +45,7 @@ export const CompareTable: React.FC<{ comparison: Comparison }> = ({ comparison 
             const label = key !== undefined ? t(key) : row.metric;
             return (
               <tr key={row.metric} className="border-b border-border/70 last:border-0 hover:bg-surface-hover transition-colors">
-                <td className="whitespace-nowrap px-3.5 py-2.5 font-medium text-foreground/68">{label}</td>
+                <th scope="row" className="whitespace-nowrap px-3.5 py-2.5 text-left font-medium text-foreground/68">{label}</th>
                 {comparison.symbols.map((symbol) => (
                   <td
                     key={symbol}
