@@ -35,6 +35,8 @@ export const Dialog: React.FC<DialogProps> = ({
               opener.current.focus({ preventScroll: true });
             }
           }}
+          // Without a title Radix sets no aria-labelledby, so name the dialog directly.
+          {...(title ? {} : { 'aria-label': t('common.dialog'), 'aria-describedby': undefined })}
           className={cn(
             'fixed left-1/2 top-1/2 z-(--z-index-modal) w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[4px] border border-border bg-surface p-5 text-foreground shadow-[0_16px_40px_rgba(15,23,42,.14)]',
             'trail-surface-motion max-h-[calc(100dvh-3rem)] overflow-y-auto rounded-[var(--radius)] focus:outline-none',
@@ -42,7 +44,7 @@ export const Dialog: React.FC<DialogProps> = ({
           )}
         >
           {title && <DialogPrimitive.Title className="mb-4 pr-8 text-[16px] font-semibold">{title}</DialogPrimitive.Title>}
-          <DialogPrimitive.Description className="sr-only">{title ?? 'Trail dialog'}</DialogPrimitive.Description>
+          {title && <DialogPrimitive.Description className="sr-only">{title}</DialogPrimitive.Description>}
           {children}
           <DialogPrimitive.Close asChild>
             <button
