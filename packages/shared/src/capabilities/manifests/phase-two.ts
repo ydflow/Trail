@@ -72,7 +72,8 @@ export function createMarketTradesCapability(
         provenance: {
           provider: 'longbridge',
           fetchedAt: (ctx?.now ?? Date.now)(),
-          marketTime: latest?.timestamp,
+          // TradeTick.timestamp is epoch seconds; provenance.marketTime is epoch MS.
+          marketTime: latest ? latest.timestamp * 1000 : undefined,
           stale: false,
         },
         summary: `${trades.length} recent trades for ${symbol}${latest ? `, latest @ $${latest.price.toFixed(2)}` : ''}.`,

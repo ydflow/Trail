@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AlertRule, AlertRuleType } from '@finagent/core';
-import { formatCurrency } from '@finagent/i18n';
+import { formatCurrency, formatPercentRatio } from '@finagent/i18n';
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -61,13 +61,13 @@ function summary(rule: AlertRule, t: TFunc): string {
     case 'dividend':
       return t('alerts.summary.exDividend');
     case 'position_weight': {
-      const min = rule.minWeight !== undefined ? `${Math.round(rule.minWeight * 100)}%` : '0%';
-      const max = rule.maxWeight !== undefined ? `${Math.round(rule.maxWeight * 100)}%` : '∞';
+      const min = rule.minWeight !== undefined ? formatPercentRatio(rule.minWeight) : '0%';
+      const max = rule.maxWeight !== undefined ? formatPercentRatio(rule.maxWeight) : '∞';
       return t('alerts.summary.weightOutside', { min, max });
     }
     case 'portfolio_drawdown':
       return t('alerts.summary.drawdown', {
-        threshold: `${Math.round(rule.threshold * 100)}%`,
+        threshold: formatPercentRatio(rule.threshold),
       });
   }
 }

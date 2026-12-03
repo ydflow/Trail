@@ -275,6 +275,6 @@ export const cancelRunAtom = atom(
     const run = _get(runViewAtom);
     const sessionId = _get(activeSessionIdAtom);
     if (!run || !sessionId) return;
-    await client.kernel.cancelRun(sessionId, run.runId);
+    return client.kernel.cancelRun(sessionId, run.runId);
   }
 );

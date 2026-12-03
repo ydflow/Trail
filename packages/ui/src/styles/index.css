@@ -2,6 +2,7 @@
 
 @import "./theme.css";
 @import "./chat.css";
+@import "./motion.css";
 
 /* Z-Index Scale */
 :root {
@@ -18,6 +19,8 @@
 
 /* Theme integration via @theme inline */
 @theme inline {
+  --default-transition-duration: var(--motion-fast);
+  --default-transition-timing-function: var(--ease-feedback);
   --font-sans: var(--font-global-stack);
   --font-mono: var(--font-code-stack);
   --color-background: var(--background);
@@ -64,17 +67,6 @@ input {
   background: var(--mac-surface);
   box-shadow: var(--shadow-middle);
   border-radius: 12px;
-}
-
-/* Smooth transitions for interactive elements */
-.transition-smooth {
-  transition:
-    background-color 0.18s cubic-bezier(0.25, 0.1, 0.25, 1),
-    border-color 0.18s cubic-bezier(0.25, 0.1, 0.25, 1),
-    box-shadow 0.18s cubic-bezier(0.25, 0.1, 0.25, 1),
-    color 0.18s cubic-bezier(0.25, 0.1, 0.25, 1),
-    opacity 0.18s cubic-bezier(0.25, 0.1, 0.25, 1),
-    transform 0.18s cubic-bezier(0.25, 0.1, 0.25, 1);
 }
 
 /* Scrollbar styling */
@@ -189,10 +181,9 @@ input {
 
 .mac-list-row {
   border: 1px solid transparent;
-  transition:
-    background-color 0.18s cubic-bezier(0.25, 0.1, 0.25, 1),
-    border-color 0.18s cubic-bezier(0.25, 0.1, 0.25, 1),
-    transform 0.18s cubic-bezier(0.25, 0.1, 0.25, 1);
+  transition-property: background-color, border-color, transform;
+  transition-duration: var(--motion-fast);
+  transition-timing-function: var(--ease-feedback);
 }
 
 .mac-list-row:hover {

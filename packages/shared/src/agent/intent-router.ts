@@ -45,7 +45,7 @@ export function routeFinanceIntent(
     return { intent: 'kline', text, symbol };
   }
 
-  if (symbol && hasAny(text, ['quote', '行情', '价格', '多少钱', 'price'])) {
+  if (symbol && hasAny(text, ['quote', '行情', '价格', '多少钱', 'price', '股价', '报价'])) {
     return { intent: 'quote', text, symbol };
   }
 

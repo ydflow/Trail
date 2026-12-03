@@ -1,6 +1,6 @@
 import type { ResearchOpinion, ResearchOutcome } from '@finagent/core'
-import { resolve } from 'node:path'
 import type { JsonFileStore } from '../storage/json-file-store.ts'
+import { withWriteLock } from '../storage/write-lock.ts'
 import { HORIZON_MS } from './engine.ts'
 
 /**
@@ -14,10 +14,6 @@ import { HORIZON_MS } from './engine.ts'
  */
 
 const FILE = 'outcomes.json'
-
-// One queue per file, shared by repository/store instances in this process.
-// Atomic rename alone cannot protect a read-modify-write from stale snapshots.
-const writeLocks = new Map<string, Promise<void>>()
 
 interface OutcomesFile {
   opinions: ResearchOpinion[]
@@ -35,22 +31,10 @@ export class OutcomeRepository {
     return this.store.read<OutcomesFile>(FILE, { opinions: [], outcomes: [] })
   }
 
-  private async write(file: OutcomesFile): Promise<void> {
-    await this.store.write(FILE, file)
-  }
-
-  private async update(change: (file: OutcomesFile) => OutcomesFile): Promise<void> {
-    const target = resolve(this.store.resolve(FILE))
-    const previous = writeLocks.get(target) ?? Promise.resolve()
-    const current = previous.catch(() => undefined).then(async () => {
-      await this.write(change(await this.read()))
+  private update(change: (file: OutcomesFile) => OutcomesFile): Promise<void> {
+    return withWriteLock(this.store.resolve(FILE), async () => {
+      await this.store.write(FILE, change(await this.read()))
     })
-    writeLocks.set(target, current)
-    try {
-      await current
-    } finally {
-      if (writeLocks.get(target) === current) writeLocks.delete(target)
-    }
   }
 
   /** Upsert an opinion (deterministic id → re-persisting a report is idempotent). */

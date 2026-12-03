@@ -54,6 +54,9 @@
   --motion-content: 220ms;
   --motion-slow: 600ms;
   --motion-ambient: 11s;
+  --ease-feedback: cubic-bezier(.2, 0, .2, 1);
+  --ease-enter: cubic-bezier(.16, 1, .3, 1);
+  --ease-exit: cubic-bezier(.4, 0, 1, 1);
 
   /* Compatibility aliases for feature slices that still use the old names. */
   --mac-window: var(--background);
