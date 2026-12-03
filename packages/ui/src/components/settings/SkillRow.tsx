@@ -44,7 +44,7 @@ export const SkillRow: React.FC<SkillRowProps> = ({
           aria-haspopup="dialog"
           data-testid={`skill-row-${skill.id}`}
           onClick={(event) => onOpen(skill, event.currentTarget)}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-4 pl-5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="trail-skill-row-open flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-4 pl-5 pr-3 text-left"
         >
           <span className="block min-w-0 flex-1">
             <span className="block truncate text-[13px] font-semibold text-foreground">{skill.name}</span>
