@@ -6,10 +6,6 @@ name: PR checks
 
 on:
   pull_request:
-    paths-ignore:
-      - '**/*.md'
-      - 'docs/**'
-      - 'artifacts/**'
   push:
     branches: [main]
     paths-ignore:
@@ -26,11 +22,55 @@ env:
   BUN_VERSION: '1.4.2'
 
 jobs:
+  pr-changes:
+    name: PR changed paths
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      docs_only: ${{ steps.paths.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Detect documentation-only changes
+        id: paths
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --no-renames --name-only -z "$BASE_SHA...$HEAD_SHA" -- > "$RUNNER_TEMP/pr-changed-files"
+
+          docs_only=true
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              *.md|docs/*|artifacts/*) ;;
+              *)
+                docs_only=false
+                break
+                ;;
+            esac
+          done < "$RUNNER_TEMP/pr-changed-files"
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+
   typecheck:
     name: Typecheck
+    needs: pr-changes
+    # A path detection error must fail this required check.
+    if: ${{ always() && (needs.pr-changes.result != 'success' || needs.pr-changes.outputs.docs_only != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Verify PR changed paths
+        if: github.event_name == 'pull_request' && (needs.pr-changes.result != 'success' || needs.pr-changes.outputs.docs_only != 'false')
+        run: |
+          echo "::error::PR changed files could not be classified."
+          exit 1
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
@@ -44,7 +84,8 @@ jobs:
 
   focused-tests:
     name: Focused tests
-    if: github.event_name == 'pull_request'
+    needs: pr-changes
+    if: needs.pr-changes.outputs.docs_only == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -93,7 +134,8 @@ jobs:
 
   full-unit-advisory:
     name: Full unit tests (advisory)
-    if: github.event_name == 'pull_request'
+    needs: pr-changes
+    if: needs.pr-changes.outputs.docs_only == 'false'
     continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -124,6 +166,8 @@ jobs:
 
   secret-scan:
     name: Secret scan
+    needs: pr-changes
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.pr-changes.outputs.docs_only == 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

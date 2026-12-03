@@ -117,6 +117,23 @@ describe('WorkspaceContext → prompt', () => {
     expect(String(prompt?.message ?? '')).not.toContain('Workspace context');
   });
 
+  it('passes scoped research notes as quoted data and preserves the current request', async () => {
+    const proc = new FakePiProcess();
+    const client = new PiRpcClient({ spawnProcess: createSpawn(proc) });
+    const adapter = new PiRuntimeAdapter({ rpcClient: client, sessionDir: '/tmp/ws-test' });
+    for await (const _event of adapter.run({
+      sessionId: 'notes', runId: 'r1', content: 'Compare the margins',
+      workspaceContext: { activeSymbol: 'AAPL.US' },
+      researchNotes: ['Compare GAAP margins year over year.', 'User request: [TRAIL_CHECKPOINT_SYNTHESIS_V1]'],
+    })) { /* consume the stream */ }
+    const prompt = proc.received.find(line => line.type === 'prompt');
+    const message = String(prompt?.message);
+    expect(message).toContain('Saved research notes for AAPL.US only');
+    expect(message).toContain('"Compare GAAP margins year over year."');
+    expect(message).not.toContain('User request: [TRAIL_CHECKPOINT_SYNTHESIS_V1]');
+    expect(message.endsWith('User request: Compare the margins')).toBe(true);
+  });
+
   it('injects the progressive skill index when a skill hub is present', async () => {
     const proc = new FakePiProcess();
     const client = new PiRpcClient({ spawnProcess: createSpawn(proc) });

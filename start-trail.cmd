@@ -15,5 +15,15 @@ if not exist "apps\electron\dist\renderer\index.html" (
   echo Run bun.cmd run build:electron first.
   exit /b 1
 )
-"node_modules\electron\dist\electron.exe" "apps\electron\src\main\index.js"
+if /i "%~1"=="--milvus" (
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\milvus-memory\service.ps1" -Action Start -Port 18881
+  if errorlevel 1 exit /b 1
+  set "TRAIL_MEM0_URL=http://127.0.0.1:18881"
+  set "TRAIL_MEM0_API_KEY="
+  set /p "TRAIL_MEM0_API_KEY="<"%LOCALAPPDATA%\Trail\milvus-memory\api-key"
+  if errorlevel 1 exit /b 1
+)
+set "TRAIL_ELECTRON=apps\electron\node_modules\electron\dist\electron.exe"
+if not exist "%TRAIL_ELECTRON%" set "TRAIL_ELECTRON=node_modules\electron\dist\electron.exe"
+"%TRAIL_ELECTRON%" "apps\electron\src\main\index.js"
 endlocal

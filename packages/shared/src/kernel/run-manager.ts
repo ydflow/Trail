@@ -191,6 +191,7 @@ export class RunManager {
    * @param workspaceContext - optional workspace context for the runtime.
    * @param locale - optional UI locale.
    * @param budgetOverrides - per-run budget overrides, clamped by the system ceiling.
+   * @param recallResearchNotes - optional lookup for an ordinary research chat.
    * @returns the persisted running run.
    */
   async startRun(
@@ -198,7 +199,8 @@ export class RunManager {
     content: string,
     workspaceContext?: WorkspaceContext,
     locale?: SupportedLocale,
-    budgetOverrides?: RunBudgetLimits
+    budgetOverrides?: RunBudgetLimits,
+    recallResearchNotes?: () => Promise<string[]>
   ): Promise<Run> {
     const text = content.trim();
     if (!text) {
@@ -215,7 +217,7 @@ export class RunManager {
     // A failed start must release the reservation so the caller can retry.
     this.startingSessionId = sessionId;
     try {
-      return await this.prepareRun(sessionId, text, workspaceContext, locale, budgetOverrides);
+      return await this.prepareRun(sessionId, text, workspaceContext, locale, budgetOverrides, recallResearchNotes);
     } finally {
       this.startingSessionId = null;
     }
@@ -226,7 +228,8 @@ export class RunManager {
     text: string,
     workspaceContext?: WorkspaceContext,
     locale?: SupportedLocale,
-    budgetOverrides?: RunBudgetLimits
+    budgetOverrides?: RunBudgetLimits,
+    recallResearchNotes?: () => Promise<string[]>
   ): Promise<Run> {
     const session = await this.sessions.getSession(sessionId);
     if (!session) {
@@ -284,7 +287,7 @@ export class RunManager {
       protocol
     );
 
-    void this.execute(run, session, workspaceContext, locale, protocol);
+    void this.execute(run, session, workspaceContext, locale, protocol, recallResearchNotes);
     return run;
   }
 
@@ -304,7 +307,8 @@ export class RunManager {
     session: SessionMeta,
     workspaceContext?: WorkspaceContext,
     locale?: SupportedLocale,
-    protocol: RunProtocol = { sequence: 0, messageId: randomUUID(), text: '' }
+    protocol: RunProtocol = { sequence: 0, messageId: randomUUID(), text: '' },
+    recallResearchNotes?: () => Promise<string[]>
   ): Promise<void> {
     let failure: ApiError | undefined;
     let answer = '';
@@ -319,7 +323,11 @@ export class RunManager {
         recentSymbols: session.recentSymbols,
       });
 
-      // A wall-clock deadline can expire while ensureSession is still pending.
+      // Resolve optional notes after reserving this run and storing the user's original text.
+      const researchNotes = !this.activeRun?.cancelRequested && recallResearchNotes
+        ? await recallResearchNotes().catch(() => [])
+        : undefined;
+      // A wall-clock deadline can expire during session activation or recall.
       // Never start a runtime run that was already cancelled before it began.
       if (!this.activeRun?.cancelRequested) {
         for await (const event of this.runtime.run({
@@ -327,6 +335,7 @@ export class RunManager {
           runId: run.id,
           content: run.input,
           workspaceContext,
+          ...(researchNotes?.length ? { researchNotes } : {}),
           locale,
         })) {
           this.emit(event, protocol);

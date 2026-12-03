@@ -227,6 +227,24 @@ describe('ThesisService', () => {
     expect(refreshed?.evidenceRefs.map((e) => e.capabilityId)).toContain('market.quote');
   });
 
+  it('retains parallel appends to one thesis history across repository instances', async () => {
+    const { service, impactRepository } = buildService();
+    const thesis = await service.saveFromReport(makeReport());
+    const seed = await service.reEvaluate(thesis.symbol);
+    const otherRepository = new ThesisImpactRepository({ storageDir: dir });
+    const impacts = Array.from({ length: 8 }, (_, index) => ({ ...seed, id: `parallel-${index}` }));
+
+    await Promise.all(impacts.map((impact, index) =>
+      (index % 2 === 0 ? impactRepository : otherRepository).append(impact)
+    ));
+
+    const reopened = new ThesisImpactRepository({ storageDir: dir });
+    expect((await reopened.list(thesis.id)).map((impact) => impact.id)).toEqual([
+      seed.id,
+      ...impacts.map((impact) => impact.id),
+    ]);
+  });
+
   it('throws THESIS_NOT_FOUND when no thesis exists for the symbol', async () => {
     const { service } = buildService();
     await expect(service.reEvaluate('MISSING.US')).rejects.toMatchObject({

@@ -13,6 +13,12 @@ function ipcResult<T>(promise: Promise<unknown>): Promise<ApiResult<T>> {
   return promise as Promise<ApiResult<T>>;
 }
 
+async function ipcValue<T>(promise: Promise<unknown>): Promise<T> {
+  const result = await ipcResult<T>(promise);
+  if (!result.ok) throw Object.assign(new Error(result.error.message), result.error);
+  return result.data;
+}
+
 function createElectronClient(): FinagentClient {
   if (!window.electronAPI) {
     return fallbackClient;
@@ -47,6 +53,12 @@ function createElectronClient(): FinagentClient {
     },
     agent: {
       getTools: () => ipcResult(window.electronAPI.agent.getTools()),
+    },
+    memory: window.electronAPI.memory && {
+      status: () => ipcValue(window.electronAPI.memory.status()),
+      list: (symbol) => ipcValue(window.electronAPI.memory.list(symbol)),
+      remember: (symbol, text) => ipcValue(window.electronAPI.memory.remember(symbol, text)),
+      forget: (symbol, id) => ipcValue(window.electronAPI.memory.forget(symbol, id)),
     },
     market: {
       getQuote: (symbol) => ipcResult(window.electronAPI.market.getQuote(symbol)),
@@ -85,7 +97,7 @@ function createElectronClient(): FinagentClient {
     thesis: {
       list: (symbol?) => ipcResult(window.electronAPI.thesis.list(symbol)),
       getReport: (symbol) => ipcResult(window.electronAPI.thesis.getReport(symbol)),
-      saveFromReport: (symbol) => ipcResult(window.electronAPI.thesis.saveFromReport(symbol)),
+      saveFromReport: (source) => ipcResult(window.electronAPI.thesis.saveFromReport(source)),
       reEvaluate: (symbol) => ipcResult(window.electronAPI.thesis.reEvaluate(symbol)),
       update: (thesis) => ipcResult(window.electronAPI.thesis.update(thesis)),
       listImpacts: (symbol) => ipcResult(window.electronAPI.thesis.listImpacts(symbol)),

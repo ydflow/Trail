@@ -1,99 +1,112 @@
 import React, { useState } from 'react';
 import { MessageSquare, Moon, RefreshCw, Sun } from 'lucide-react';
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai';
 import { useTranslation } from 'react-i18next';
-import { activeSymbolAtom, activeViewAtom, navSectionAtom, agentPanelExpandedAtom, agentPanelVisibleAtom, fetchQuoteAtom, fetchPortfolioAtom, loadAlertsAtom, watchlistAtom, workspaceRefreshAtom } from '../../atoms';
-import { loadPulseAtom } from '../../atoms/pulseAtoms';
+import {
+  activeSymbolAtom, agentPanelExpandedAtom, agentPanelVisibleAtom, fetchPortfolioAtom,
+  fetchQuoteAtom, isManualAccountId, loadAlertsAtom, navSectionAtom, portfolioCacheAtom,
+  selectedAccountIdAtom, watchlistAtom, workspaceRefreshAtom, type NavSection,
+} from '../../atoms';
+import { loadPulseAtom, pulseCacheAtom } from '../../atoms/pulseAtoms';
 import { loadBriefAtom } from '../../atoms/automationAtoms';
 import { useFinagentClient } from '../../client';
 import { useTheme } from './ThemeProvider';
-import type { WorkspaceView } from '@finagent/core';
 
-const TABS: Array<{ labelKey: string; view: WorkspaceView }> = [
-  { labelKey: 'kLines', view: 'chart' },
-  { labelKey: 'statements', view: 'financials' },
-  { labelKey: 'news', view: 'news' },
-  { labelKey: 'reports', view: 'overview' },
-];
+type RefreshOutcome = 'complete' | 'partial' | 'failed' | 'empty';
 
-/** Stitch's persistent center-column header: asset tabs stay available while
- * the existing Trail navigation controls the actual page surface below. */
-export const WorkspaceTopbar: React.FC = () => {
+const WorkspaceRefresh: React.FC<{ section: NavSection; symbol: string | null }> = ({ section, symbol }) => {
   const { t } = useTranslation();
-  const activeSymbol = useAtomValue(activeSymbolAtom);
-  const navSection = useAtomValue(navSectionAtom);
-  const [activeView, setActiveView] = useAtom(activeViewAtom);
+  const store = useStore();
   const client = useFinagentClient();
-  const { setMode } = useTheme();
-  const setExpanded = useSetAtom(agentPanelExpandedAtom);
-  const [panelVisible, setPanelVisible] = useAtom(agentPanelVisibleAtom);
-  const watchlist = useAtomValue(watchlistAtom);
-  const fetchQuote = useSetAtom(fetchQuoteAtom);
-  const fetchPortfolio = useSetAtom(fetchPortfolioAtom);
-  const loadAlerts = useSetAtom(loadAlertsAtom);
-  const loadPulse = useSetAtom(loadPulseAtom);
-  const loadBrief = useSetAtom(loadBriefAtom);
-  const refreshSecurity = useSetAtom(workspaceRefreshAtom);
   const [refreshing, setRefreshing] = useState(false);
-  const [refreshResult, setRefreshResult] = useState('');
-  const canRefresh = ['today', 'sessions', 'watchlist', 'portfolio', 'alerts'].includes(navSection);
-  const showAssetTabs = navSection !== 'today' && navSection !== 'alerts' && navSection !== 'events' && navSection !== 'profile' && navSection !== 'settings';
+  const [outcome, setOutcome] = useState<RefreshOutcome | null>(null);
+  const securityPage = section === 'sessions' || section === 'watchlist';
 
-  const selectTab = (view: WorkspaceView) => {
-    setActiveView(view);
+  const refreshPortfolio = async (): Promise<RefreshOutcome> => {
+    await store.set(fetchPortfolioAtom, client);
+    const { failure } = store.get(portfolioCacheAtom);
+    if (!failure) return 'complete';
+    if (failure.kind === 'empty' || failure.kind === 'partial') return failure.kind;
+    return 'failed';
   };
 
   const refresh = async () => {
-    if (refreshing || !canRefresh) return;
+    if (refreshing) return;
     setRefreshing(true);
-    setRefreshResult('');
+    setOutcome(null);
     try {
-      if (navSection === 'alerts') await loadAlerts(client);
-      else if (navSection === 'portfolio') await fetchPortfolio(client);
-      else {
-        const symbols = navSection === 'today' ? watchlist : activeSymbol ? [activeSymbol] : watchlist;
-        await Promise.all(symbols.map((symbol) => fetchQuote({ client, symbol })));
-        if (navSection === 'today') {
-          await fetchPortfolio(client);
-          await Promise.all([loadPulse(client), loadBrief(client)]);
+      if (section === 'alerts') {
+        setOutcome(await store.set(loadAlertsAtom, client));
+      } else if (section === 'portfolio') {
+        setOutcome(await refreshPortfolio());
+      } else {
+        const symbols = securityPage && symbol ? [symbol] : store.get(watchlistAtom);
+        const results: RefreshOutcome[] = await Promise.all(symbols.map(async (item) =>
+          await store.set(fetchQuoteAtom, { client, symbol: item }) ? 'complete' as const : 'failed' as const
+        ));
+        if (section === 'today') {
+          results.push(await refreshPortfolio());
+          // Pulse uses the freshly read quotes and portfolio as its input.
+          const [snapshot, briefReady] = await Promise.all([store.set(loadPulseAtom, client), store.set(loadBriefAtom, client)]);
+          const pulse = store.get(pulseCacheAtom);
+          const pulseOutcome = pulse.isDemo || pulse.error ? 'failed' : snapshot.failures.length ? 'partial' : 'complete';
+          results.push(pulseOutcome, briefReady ? 'complete' : 'failed');
         }
+        const allUpdated = results.every(result => result === 'complete' || result === 'empty');
+        const someUpdated = results.some(result => result !== 'failed');
+        setOutcome(allUpdated ? 'complete' : someUpdated ? 'partial' : 'failed');
       }
-      refreshSecurity((value) => value + 1);
-      setRefreshResult(t('navigation.refreshComplete'));
+      if (store.get(navSectionAtom) === section && (!securityPage || store.get(activeSymbolAtom) === symbol)) {
+        store.set(workspaceRefreshAtom, (revision) => revision + 1);
+      }
     } catch {
-      setRefreshResult(t('navigation.refreshFailed'));
-    } finally { setRefreshing(false); }
+      setOutcome('failed');
+    } finally {
+      setRefreshing(false);
+    }
   };
 
+  const labels = {
+    complete: securityPage ? 'navigation.quoteRefreshed' : 'navigation.refreshComplete',
+    partial: 'navigation.refreshPartial',
+    failed: securityPage ? 'navigation.quoteRefreshFailed' : 'navigation.refreshFailed',
+    empty: 'navigation.portfolioEmpty',
+  };
+
+  return <div className="flex min-w-0 items-center justify-end gap-1.5">
+    <span role="status" aria-atomic="true" className="min-w-0 text-right text-[11px] leading-tight text-foreground/70">
+      {refreshing ? t('navigation.refreshing') : outcome ? t(labels[outcome]) : ''}
+    </span>
+    <button type="button" data-testid="workspace-refresh" disabled={refreshing} onClick={() => void refresh()}
+      aria-label={t('navigation.refreshData')} title={t('navigation.refreshData')} className="trail-toolbar-icon shrink-0">
+      <RefreshCw className={`h-4 w-4 ${refreshing ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
+    </button>
+  </div>;
+};
+
+export const WorkspaceTopbar: React.FC = () => {
+  const { t } = useTranslation();
+  const section = useAtomValue(navSectionAtom);
+  const symbol = useAtomValue(activeSymbolAtom);
+  const account = useAtomValue(selectedAccountIdAtom);
+  const watchlist = useAtomValue(watchlistAtom);
+  const { setMode } = useTheme();
+  const setExpanded = useSetAtom(agentPanelExpandedAtom);
+  const [panelVisible, setPanelVisible] = useAtom(agentPanelVisibleAtom);
+  const securityPage = section === 'sessions' || section === 'watchlist';
+  const canRefresh = section === 'today' || section === 'alerts' || (section === 'portfolio' && !isManualAccountId(account))
+    || (securityPage && (symbol !== null || watchlist.length > 0));
+  const refreshScope = securityPage ? symbol : section === 'portfolio' ? account : '';
+
   return (
-    <header className="trail-workspace-topbar flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border bg-surface px-6">
-      <div className="flex min-w-0 items-center gap-7">
-        <div className="trail-workspace-topbar-title shrink-0">{t('navigation.workbenchTitle')}</div>
-        {showAssetTabs && (
-          <nav aria-label={t('navigation.workspaceTabs')} className="trail-workspace-topbar-tabs flex h-full items-center gap-5">
-            {TABS.map((tab) => (
-              <button
-                key={tab.labelKey}
-                type="button"
-                aria-pressed={activeSymbol != null && navSection === 'watchlist' && activeView === tab.view}
-                onClick={() => selectTab(tab.view)}
-                className={`trail-workspace-topbar-tab ${activeSymbol != null && navSection === 'watchlist' && activeView === tab.view ? 'trail-workspace-topbar-tab--active' : ''}`}
-              >
-                {t(`navigation.${tab.labelKey}`)}
-              </button>
-            ))}
-          </nav>
-        )}
-      </div>
-      <div className="flex shrink-0 items-center gap-3 text-foreground/48">
-        <button type="button" data-testid="workspace-refresh" disabled={refreshing || !canRefresh} onClick={() => void refresh()} aria-label={t('navigation.refreshData')} title={t(canRefresh ? 'navigation.refreshData' : 'navigation.refreshUnavailable')} className="trail-toolbar-icon">
-          <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
-        </button>
-        <button type="button" data-testid="workspace-theme-toggle" onClick={() => setMode(document.documentElement.classList.contains('dark') ? 'light' : 'dark')} aria-label={t('navigation.toggleTheme')} title={t('navigation.toggleTheme')} className="trail-toolbar-icon">
+    <header className="trail-workspace-topbar flex h-16 shrink-0 items-center justify-between gap-2 border-b border-border bg-surface px-6">
+      <div className="trail-workspace-topbar-title min-w-0 truncate">{t(securityPage ? 'navigation.workbenchTitle' : `navigation.${section}`)}</div>
+      <div className="flex min-w-0 items-center gap-2 text-foreground/48">
+        {canRefresh && <WorkspaceRefresh key={`${section}-${refreshScope}`} section={section} symbol={symbol} />}
+        <button type="button" data-testid="workspace-theme-toggle" onClick={() => setMode(document.documentElement.classList.contains('dark') ? 'light' : 'dark')} aria-label={t('navigation.toggleTheme')} title={t('navigation.toggleTheme')} className="trail-toolbar-icon shrink-0">
           <Moon className="trail-theme-moon h-4 w-4" aria-hidden="true" /><Sun className="trail-theme-sun h-4 w-4" aria-hidden="true" />
         </button>
-        <button type="button" data-testid="workspace-agent-toggle" onClick={() => { setExpanded(window.innerWidth < 900); setPanelVisible(window.innerWidth < 900 || !panelVisible); }} aria-pressed={panelVisible} className="trail-workspace-status trail-toolbar-agent"><MessageSquare size={15} />{t(panelVisible && window.innerWidth >= 900 ? 'navigation.hideAssistant' : 'navigation.openAssistant')}</button>
-        <span className="sr-only" role="status">{refreshResult}</span>
+        <button type="button" data-testid="workspace-agent-toggle" onClick={() => { setExpanded(window.innerWidth < 900); setPanelVisible(window.innerWidth < 900 || !panelVisible); }} aria-pressed={panelVisible && window.innerWidth >= 900} className="trail-workspace-status trail-toolbar-agent shrink-0"><MessageSquare size={15} />{t(panelVisible && window.innerWidth >= 900 ? 'navigation.hideAssistant' : 'navigation.openAssistant')}</button>
       </div>
     </header>
   );

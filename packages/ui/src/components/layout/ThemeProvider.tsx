@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 const STORAGE_KEY = 'trail.theme';
@@ -11,13 +11,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [mode, setMode] = useState<ThemeMode>(() => {
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY);
-      return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'light';
+      return saved === 'light' || saved === 'dark' ? saved : 'system';
     } catch {
-      return 'light';
+      return 'system';
     }
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const apply = () => document.documentElement.classList.toggle('dark', mode === 'dark' || (mode === 'system' && systemIsDark()));
     apply();
     try { window.localStorage.setItem(STORAGE_KEY, mode); } catch { /* optional persistence */ }

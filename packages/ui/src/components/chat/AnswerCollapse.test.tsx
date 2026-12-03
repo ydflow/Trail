@@ -96,6 +96,55 @@ describe('answer collapse', () => {
     expect(container.querySelector('[data-testid="answer-toggle"]')?.getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('uses one observer and does no layout reads for a batch of already-measured short answers', async () => {
+    const observed = new Set<Element>();
+    let observers = 0;
+    type Entry = Pick<ResizeObserverEntry, 'target' | 'contentRect'>;
+    let deliver!: (entries: Entry[]) => void;
+    const previous = Object.getOwnPropertyDescriptor(globalThis, 'ResizeObserver');
+    class Observer {
+      constructor(callback: typeof deliver) { deliver = callback; observers++; }
+      observe(target: Element) { observed.add(target); }
+      unobserve(target: Element) { observed.delete(target); }
+      disconnect() { observed.clear(); }
+    }
+    Object.defineProperty(globalThis, 'ResizeObserver', { configurable: true, value: Observer });
+    try {
+      short = true;
+      const { container } = await render([message, { ...message, id: 'second' }]);
+      expect(observers).toBe(1);
+      expect(observed.size).toBe(2);
+      const deliverSizes = (height: number) => {
+        deliver(Array.from(observed, (target) => ({ target, contentRect: rect(0, height) })));
+      };
+      rectSpy.mockClear();
+      await act(async () => {
+        window.dispatchEvent(new Event('resize'));
+        deliverSizes(100);
+      });
+      expect(rectSpy).not.toHaveBeenCalled();
+      expect(container.querySelector('[data-answer-toggle]')).toBeNull();
+
+      short = false;
+      await act(async () => deliverSizes(650));
+      const toggle = container.querySelector<HTMLButtonElement>('[data-testid="answer-toggle"]')!;
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      await act(async () => toggle.click());
+      short = true;
+      await act(async () => deliverSizes(100));
+      expect(container.querySelector('[data-answer-toggle]')).toBeNull();
+      short = false;
+      await act(async () => deliverSizes(650));
+      expect(container.querySelector('[data-testid="answer-toggle"]')?.getAttribute('aria-expanded')).toBe('true');
+      await act(async () => root!.unmount());
+      root = undefined;
+      expect(observed.size).toBe(0);
+    } finally {
+      if (previous) Object.defineProperty(globalThis, 'ResizeObserver', previous);
+      else Reflect.deleteProperty(globalThis, 'ResizeObserver');
+    }
+  });
+
   it('keeps a hidden citation out of keyboard order when late evidence turns it into a button', async () => {
     const pending = { ...message, content: `${content}⟦cite:quote⟧`, toolCalls: undefined };
     const { container, store } = await render([pending]);

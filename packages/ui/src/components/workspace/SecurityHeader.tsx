@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
-import type { Quote, StaticInfo, MarketStatus } from '@finagent/core';
-import { activeSymbolAtom, navSectionAtom } from '../../atoms';
+import type { StaticInfo, MarketStatus } from '@finagent/core';
+import { activeSymbolAtom, fetchQuoteAtom, navSectionAtom, quoteCacheAtomFamily } from '../../atoms';
 import { useFinagentClient } from '../../client';
 import { DataFreshness } from '../primitives/DataFreshness';
 const DASH = '\u2014';
@@ -33,77 +33,40 @@ export const SecurityHeader: React.FC = () => {
   const client = useFinagentClient();
   const symbol = useAtomValue(activeSymbolAtom);
   const setNavSection = useSetAtom(navSectionAtom);
-  const [quote, setQuote] = useState<Quote | null>(null);
+  const fetchQuote = useSetAtom(fetchQuoteAtom);
+  const cache = useAtomValue(quoteCacheAtomFamily(symbol ?? ''));
+  const quote = cache.isDemo ? null : cache.data;
+  const error = cache.error;
   const [info, setInfo] = useState<StaticInfo | null>(null);
   const [marketStatus, setMarketStatus] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const hasLiveQuote = quote !== null;
 
   useEffect(() => {
-    if (!symbol) {
-      setQuote(null);
-      setInfo(null);
-      setMarketStatus(null);
-      setLoading(false);
-      setError(null);
-      return;
-    }
+    if (symbol) void fetchQuote({ client, symbol });
+  }, [client, symbol, fetchQuote]);
 
+  useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
-    setQuote(null);
     setInfo(null);
     setMarketStatus(null);
-
+    if (!symbol || !hasLiveQuote) return;
     const marketSuffix = symbol.split('.').pop()?.toUpperCase();
-
-    const load = async () => {
-      const quoteRes = await client.market.getQuote(symbol);
-      if (cancelled) return;
-      if (!quoteRes.ok) {
-        setError(quoteRes.error.message);
-        setLoading(false);
-        return;
-      }
-      setQuote(quoteRes.data);
-
-      client.market
-        .getStaticInfo(symbol)
-        .then((res) => {
-          if (!cancelled && res.ok) setInfo(res.data);
-        })
-        .catch(() => {
-          /* leave info null -> "—" */
-        });
-
-      client.market
-        .getMarketStatus()
-        .then((res) => {
-          if (cancelled || !res.ok) return;
-          const match = marketSuffix
-            ? res.data.find(
-                (s: MarketStatus) => s.market.toUpperCase() === marketSuffix
-              )
-            : undefined;
-          setMarketStatus(match ? match.status : null);
-        })
-        .catch(() => {
-          /* leave market status null -> "—" */
-        });
-
-      setLoading(false);
-    };
-
-    void load();
+    void client.market.getStaticInfo(symbol).then(res => {
+      if (!cancelled && res.ok) setInfo(res.data);
+    }).catch(() => undefined);
+    void client.market.getMarketStatus().then(res => {
+      if (cancelled || !res.ok) return;
+      const match = res.data.find((status: MarketStatus) => status.market.toUpperCase() === marketSuffix);
+      setMarketStatus(match?.status ?? null);
+    }).catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [client, symbol]);
+  }, [client, symbol, hasLiveQuote]);
 
   if (!symbol) return null;
 
-  if (error) {
+  if (error && !quote) {
     return (
       <div className="mx-4 mt-4 rounded-[16px] border border-[var(--mac-border)] bg-white px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
         <div
@@ -119,7 +82,7 @@ export const SecurityHeader: React.FC = () => {
     );
   }
 
-  if (loading || !quote) {
+  if (!quote) {
     return (
       <div className="mx-4 mt-4 rounded-[16px] border border-[var(--mac-border)] bg-white px-5 py-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
         <div className="flex items-center gap-2">
@@ -181,6 +144,7 @@ export const SecurityHeader: React.FC = () => {
             updatedAtMs={quote.timestamp ? quote.timestamp * 1000 : undefined}
             className="mt-1.5"
           />
+          {error && <span className="mt-1 text-[11px] text-foreground/65">{t('navigation.quoteStale')}</span>}
           </div>
         <div className="flex items-center gap-2">
           <button

@@ -12,6 +12,9 @@ let loginHandler: (options: StartLoginOptions) => Promise<LoginOutcome> = async 
 let connectionUpdates: Array<Record<string, unknown>> = [];
 let listedProviders: AnyProvider[] = [];
 let storedConnection: ConnectionState | undefined;
+type TestReport = { id: string; symbol: string };
+let storedReports: TestReport[] = [];
+let savedThesisSources: TestReport[] = [];
 const routerFetchers = { getQuote: async () => ({ symbol: 'AAPL.US' }) };
 
 class FakeMarketDataService {
@@ -137,15 +140,17 @@ mock.module('@finagent/shared', () => ({
     cancel = async () => undefined;
     listRuns = async () => [];
     getRun = async () => undefined;
-    listReports = async () => [];
-    getReport = async () => undefined;
+    listReports = async (symbol: string) => storedReports.filter((report) => report.symbol === symbol);
+    getReport = async (id: string) => storedReports.find((report) => report.id === id);
   },
   ResearchReportRepository: class extends noopStore {},
   LocalResearchSynthesizer: class {},
   createAgentSynthesizer: (runner: unknown) => runner,
   createAgentEvaluator: (runner: unknown) => runner,
   createLocalThesisEvaluator: () => ({}),
-  ThesisService: class {},
+  ThesisService: class {
+    saveFromReport = async (report: TestReport) => { savedThesisSources.push(report); return { symbol: report.symbol }; };
+  },
   ThesisRepository: class {
     list = async () => [];
     getBySymbol = async () => [];
@@ -365,6 +370,8 @@ const { AgentKernelHost } = await import('./kernelHost.ts');
 const originalPiExtension = process.env.FINAGENT_PI_EXTENSION;
 
 beforeEach(() => {
+  storedReports = [];
+  savedThesisSources = [];
   lastKernelOptions = null;
   lastMarketData = null;
   lastAutomationContext = null;
@@ -384,6 +391,20 @@ afterEach(() => {
 });
 
 describe('AgentKernelHost', () => {
+  it('saves the selected report after a newer one arrives and preserves symbol-only legacy calls', async () => {
+    const host = new AgentKernelHost();
+    storedReports = [{ id: 'R2', symbol: 'AAPL.US' }, { id: 'R1', symbol: 'AAPL.US' }];
+    try {
+      await host.thesisSaveFromReport({ symbol: 'AAPL.US', reportId: 'R1' });
+      await host.thesisSaveFromReport('aapl.us');
+      await expect(host.thesisSaveFromReport({ symbol: 'NVDA.US', reportId: 'R1' }))
+        .rejects.toMatchObject({ code: 'REPORT_NOT_FOUND' });
+      await expect(host.thesisSaveFromReport({ symbol: 'AAPL.US', reportId: 'missing' }))
+        .rejects.toMatchObject({ code: 'REPORT_NOT_FOUND' });
+      expect(savedThesisSources.map((source) => source.id)).toEqual(['R1', 'R2']);
+    } finally { await host.dispose(); }
+  });
+
   it('trims session names and rejects invalid or missing sessions', async () => {
     const host = new AgentKernelHost();
     expect(await host.renameSession('s1', '  财报分析  ')).toMatchObject({ id: 's1', title: '财报分析' });
