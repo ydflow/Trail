@@ -132,15 +132,21 @@ function unable(
  * prices from before the opinion existed never set the entry and never count
  * toward drawdown, because the author could not have acted on them.
  *
- * Entry resolution: `opinion.entryPrice` when snapshotted at creation;
- * otherwise the FIRST close inside the window (never a backfilled quote).
- * Exit is the close of the last bar inside the window; when the series is
- * shorter than the horizon, that last observable close stands in (an honest
- * measurement of the observable window).
+ * Price validity: a bar counts only when its close is finite and greater than
+ * zero. A halted session or provider placeholder is not a traded price, so it is
+ * skipped rather than allowed to anchor the entry, set the exit, or enter the
+ * drawdown series. Skipping keeps one bad print from discarding an otherwise
+ * measurable opinion; when nothing valid remains the outcome is `unable`.
  *
- * When no bar falls inside the window — the opinion is too new, or the symbol
- * stopped trading before it — the outcome is `unable`/`no-window-data` rather
- * than a figure derived from unrelated history.
+ * Entry resolution: `opinion.entryPrice` when snapshotted at creation;
+ * otherwise the FIRST valid close inside the window (never a backfilled quote).
+ * Exit is the last valid close inside the window; when the series is shorter
+ * than the horizon, that last observable close stands in (an honest measurement
+ * of the observable window).
+ *
+ * When no valid bar falls inside the window — the opinion is too new, the symbol
+ * stopped trading, or every close in range was invalid — the outcome is
+ * `unable`/`no-window-data` rather than a figure derived from unrelated history.
  */
 export class OutcomeEngine {
   evaluate(
@@ -169,25 +175,39 @@ export class OutcomeEngine {
     // The measured window is [createdAt, horizonEnd]. Bars from before the
     // opinion existed are not part of its outcome: using them would let history
     // the author never saw set the entry price and inflate drawdown.
+    //
+    // Closes are also validated here rather than at each read: a bar whose close
+    // is non-finite or non-positive is not a traded price (a halted session, a
+    // provider placeholder), so it must not anchor the entry, set the exit, or
+    // enter the drawdown series. Dropping them in one place keeps entry, exit and
+    // drawdown reading the same clean series, and lets a single bad print be
+    // skipped instead of discarding an otherwise measurable opinion.
     const windowBars = bars.filter((bar) => {
       const ms = barMs(bar)
-      return ms >= opinion.createdAt && ms <= end
+      return (
+        ms >= opinion.createdAt &&
+        ms <= end &&
+        Number.isFinite(bar.close) &&
+        bar.close > 0
+      )
     })
     if (windowBars.length === 0) {
-      // The series does not overlap the committed window at all — either no
-      // price reached it yet, or the symbol stopped trading. Never fabricate.
+      // Nothing observable inside the window: no price reached it yet, the
+      // symbol stopped trading, or every close in range was invalid. Never
+      // fabricate a figure from unrelated history.
       return unable(opinion, 'no-window-data', opinion.entryPrice, evaluatedAt, version)
     }
 
-    // Entry: opinion snapshot first, else the first close INSIDE the window.
+    // Entry: opinion snapshot first, else the first VALID close inside the window.
     const entry = opinion.entryPrice ?? windowBars[0].close
     if (typeof entry !== 'number' || !Number.isFinite(entry) || entry <= 0) {
+      // Reachable only for a bad snapshot: windowBars[0].close is already valid.
       return unable(opinion, 'entry-unknown', entry, evaluatedAt, version)
     }
 
-    // Exit: close of the last bar inside the window. When the series is shorter
-    // than the horizon this is the last observable close (honest measurement of
-    // the observable window).
+    // Exit: close of the last VALID bar inside the window. When the series is
+    // shorter than the horizon this is the last observable close (honest
+    // measurement of the observable window).
     const exit = windowBars[windowBars.length - 1].close
     const windowCloses = windowBars.map((bar) => bar.close)
     const returnPercent = ((exit - entry) / entry) * 100
