@@ -71,4 +71,18 @@ describe('formatters (spec §52–59)', () => {
     expect(formatCurrency(100, 'USD')).not.toContain('US$');
     i18nSetCurrentLocale('zh-CN');
   });
+
+  it('normalizes -0 and values rounding to zero without +/- signs', () => {
+    expect(formatNumber(-0, 'en-US')).toBe('0');
+    expect(formatNumber(-0.004, 'en-US')).toBe('0');
+    expect(formatCompactNumber(-0, 'en-US')).toBe('0');
+    expect(formatCurrency(-0, 'USD', 'en-US')).toBe('$0.00');
+    expect(formatSignedCurrency(-0, 'USD', 'en-US')).toBe('$0.00');
+    expect(formatSignedCurrency(0.004, 'USD', 'en-US')).toBe('$0.00');
+    expect(formatSignedCurrency(-3, 'USD', 'en-US')).toBe('-$3.00');
+    expect(formatPercent(-0, 'en-US')).toBe('0%');
+    expect(formatPercent(0.004, 'en-US')).toBe('0%');
+    expect(formatPercent(-0.004, 'en-US')).toBe('0%');
+    expect(formatPercentRatio(-0, 'en-US')).toBe('0%');
+  });
 });
