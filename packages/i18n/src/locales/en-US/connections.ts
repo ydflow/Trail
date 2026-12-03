@@ -19,6 +19,8 @@ export const connections = {
   loading: 'Loading connections…',
   noneConfigured: 'No providers configured yet.',
   capabilityMatrix: 'Capability matrix',
+  capabilitySupported: 'Supported',
+  capabilityUnsupported: 'Not supported',
   noCoverage: 'Coverage data will appear once providers are registered.',
   provider: 'Provider',
   kindFinancialData: 'Financial Data',

@@ -54,8 +54,9 @@ function scheduleSummary(rule: AutomationRule, t: TFunc): string {
     case 'watchlist-daily-review':
     case 'portfolio-daily-brief': {
       const decimal = rule.hour ?? 16.5
-      const hour = Math.floor(decimal)
-      const minute = Math.round((decimal - hour) * 60)
+      const totalMinutes = Math.round(decimal * 60)
+      const hour = Math.floor(totalMinutes / 60)
+      const minute = totalMinutes % 60
       const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
       const days = rule.days !== undefined && rule.days.length > 0 ? rule.days : WEEKDAYS
       return `${daySummary(days, t)} ${time}`

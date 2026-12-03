@@ -115,7 +115,7 @@ export const ThesisPanel: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [lastImpact, setLastImpact] = useState<string | null>(null);
-  const [justSaved, setJustSaved] = useState(false);
+  const [savedReportId, setSavedReportId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!symbol) return;
@@ -133,7 +133,6 @@ export const ThesisPanel: React.FC = () => {
 
   useEffect(() => {
     refresh();
-    setJustSaved(false);
   }, [refresh]);
 
   if (!symbol) {
@@ -157,10 +156,11 @@ export const ThesisPanel: React.FC = () => {
   const symbolImpacts = getImpactsForSymbol(impacts, symbol);
 
   const handleSaveFromReport = async () => {
-    const created = await saveThesisFromReport(symbol);
+    if (!report || report.symbol !== symbol) return;
+    const created = await saveThesisFromReport(report);
     if (created) {
       setTheses((current) => [created, ...current.filter((t) => t.id !== created.id)]);
-      setJustSaved(true);
+      setSavedReportId(report.id);
     }
   };
 
@@ -238,7 +238,7 @@ export const ThesisPanel: React.FC = () => {
         </div>
       )}
 
-      {justSaved && (
+      {report && report.id === savedReportId && (
         <div className="mt-3">
           <NextAction
             testId="thesis-next-action"

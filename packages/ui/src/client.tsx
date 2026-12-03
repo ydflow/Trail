@@ -196,6 +196,12 @@ export interface FinagentClient {
   agent: {
     getTools: () => Promise<ApiResult<ToolDefinition[]>>;
   };
+  memory?: {
+    status: () => Promise<{ enabled: boolean }>;
+    list: (symbol: string) => Promise<Array<{ id: string; text: string }>>;
+    remember: (symbol: string, text: string) => Promise<void>;
+    forget: (symbol: string, id: string) => Promise<void>;
+  };
   market: {
     getQuote: (symbol: string) => Promise<ApiResult<Quote>>;
     getKline: (request: KlineRequest) => Promise<ApiResult<Kline[]>>;
@@ -260,7 +266,7 @@ export interface FinagentClient {
   thesis?: {
     list: (symbol?: string) => Promise<ApiResult<InvestmentThesis[]>>;
     getReport: (symbol: string) => Promise<ApiResult<ResearchReport | null>>;
-    saveFromReport: (symbol: string) => Promise<ApiResult<InvestmentThesis>>;
+    saveFromReport: (source: string | { symbol: string; reportId: string }) => Promise<ApiResult<InvestmentThesis>>;
     reEvaluate: (symbol: string) => Promise<ApiResult<ThesisImpact>>;
     update: (thesis: InvestmentThesis) => Promise<ApiResult<InvestmentThesis>>;
     listImpacts: (symbol: string) => Promise<ApiResult<ThesisImpact[]>>;

@@ -192,6 +192,22 @@ ipcMain.handle('skills:readiness', async () =>
   toIpcResult(() => agentKernelHost.listSkillReadiness())
 );
 
+ipcMain.handle('memory:status', () =>
+  toIpcResult(() => agentKernelHost.mem0Status())
+);
+
+ipcMain.handle('memory:list', (_event, symbol: unknown) =>
+  toIpcResult(() => agentKernelHost.listMemories(symbol))
+);
+
+ipcMain.handle('memory:remember', (_event, symbol: unknown, text: unknown) =>
+  toIpcResult(() => agentKernelHost.rememberMemory(symbol, text))
+);
+
+ipcMain.handle('memory:forget', (_event, symbol: unknown, id: unknown) =>
+  toIpcResult(() => agentKernelHost.forgetMemory(symbol, id))
+);
+
 ipcMain.handle('research:start', async (_event, input: unknown) =>
   toIpcResult(() => agentKernelHost.researchStart(input))
 );
@@ -234,8 +250,8 @@ ipcMain.handle('thesis:getReport', async (_event, symbol: unknown) =>
   toIpcResult(() => agentKernelHost.thesisGetReport(symbol))
 );
 
-ipcMain.handle('thesis:saveFromReport', async (_event, symbol: unknown) =>
-  toIpcResult(() => agentKernelHost.thesisSaveFromReport(symbol))
+ipcMain.handle('thesis:saveFromReport', async (_event, source: unknown) =>
+  toIpcResult(() => agentKernelHost.thesisSaveFromReport(source))
 );
 
 ipcMain.handle('thesis:reEvaluate', async (_event, symbol: unknown) =>

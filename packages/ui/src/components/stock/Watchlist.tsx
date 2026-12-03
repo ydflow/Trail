@@ -106,7 +106,6 @@ export const Watchlist: React.FC<{ showHeader?: boolean }> = ({ showHeader = tru
             <span className="flex min-w-0 items-center gap-2">
               {quotesAreDemo && <DemoBadge />}
               <DataFreshness
-                providerName="Longbridge"
                 updatedAtMs={
                   latestTimestamp ? latestTimestamp * 1000 : undefined
                 }
@@ -185,6 +184,9 @@ const WatchlistRow: React.FC<WatchlistRowProps> = ({
   }, [client, symbol, fetchQuote]);
 
   const quote = cache.data;
+  const status = !quote ? null : cache.isDemo ? t('demo.badge') : cache.error ? t('common.refreshFailed') : null;
+  const statusHint = cache.isDemo ? t('demo.hint') : t('common.previousQuote');
+  const statusId = React.useId();
   const loading = !quote && !cache.error;
   const changeColor = quote
     ? quote.change >= 0
@@ -194,55 +196,44 @@ const WatchlistRow: React.FC<WatchlistRowProps> = ({
 
   return (
     <div
-      role="button"
-      tabIndex={0}
-      aria-label={symbol}
-      data-testid={`watchlist-row-${symbol}`}
-      onClick={onSelect}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          onSelect();
-        }
-      }}
       className={`trail-watchlist-row group relative flex cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 transition-colors ${
         active
           ? 'trail-watchlist-row--active bg-[var(--mac-blue-soft)]'
           : 'hover:bg-[var(--mac-sidebar-hover)]'
       }`}
     >
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-1.5">
-          <span className="text-[12px] font-bold uppercase tracking-tight text-foreground">
+      <button type="button" aria-label={symbol} aria-describedby={status ? statusId : undefined}
+        data-testid={`watchlist-row-${symbol}`} onClick={onSelect}
+        className="flex min-w-0 flex-1 items-center gap-1.5 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[12px] font-bold uppercase tracking-tight text-foreground">
             {symbol}
           </span>
-          <span className="truncate text-[11px] text-foreground/48">{name}</span>
-        </div>
-      </div>
+          <span className="flex items-baseline gap-1">
+            {status && (
+              <span id={statusId} title={statusHint} className="shrink-0 text-[10px] leading-tight text-foreground/70">{status}</span>
+            )}
+            {name !== symbol && <span className="truncate text-[11px] text-foreground/48">{name}</span>}
+          </span>
+        </span>
 
-      <div className="shrink-0 text-right tabular-nums">
-        {loading ? (
-          <div className="h-3.5 w-14 animate-pulse rounded bg-foreground/10" />
-        ) : quote ? (
-          <>
-            <div className="text-[12px] font-semibold text-foreground">
-              {formatPrice(quote.lastPrice)}
-            </div>
-            <div className="text-[11px]" style={{ color: changeColor }}>
-              {formatPercent(quote.changePercent)}
-            </div>
-          </>
-        ) : (
-          <div className="text-[12px] text-foreground/40">{DASH}</div>
-        )}
-      </div>
+        <span className="shrink-0 text-right tabular-nums">
+          {loading ? (
+            <span className="block h-3.5 w-14 animate-pulse rounded bg-foreground/10" />
+          ) : quote ? (
+            <>
+              <span className="block text-[12px] font-semibold text-foreground">{formatPrice(quote.lastPrice)}</span>
+              <span className="block text-[11px]" style={{ color: changeColor }}>{formatPercent(quote.changePercent)}</span>
+            </>
+          ) : (
+            <span className="text-[12px] text-foreground/40">{DASH}</span>
+          )}
+        </span>
+      </button>
 
       <button
-        onClick={(e) => {
-          e.stopPropagation();
-          onRemove();
-        }}
-        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-foreground/38 opacity-0 transition-smooth hover:bg-foreground/8 hover:text-[var(--negative)] group-hover:opacity-100"
+        type="button" onClick={onRemove}
+        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-foreground/38 opacity-0 transition-smooth hover:bg-foreground/8 hover:text-[var(--negative)] group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
         aria-label={t('navigation.watchlistRemoveSymbol', { symbol })}
       >
         <X className="h-3 w-3" strokeWidth={1.8} />

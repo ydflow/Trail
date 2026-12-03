@@ -153,6 +153,24 @@ function completedScript(answer: string): (input: AgentRunInput) => AsyncIterabl
 }
 
 describe('RunManager', () => {
+  it('uses recalled notes only for the runtime, and can answer if recall is unavailable', async () => {
+    const inputs: AgentRunInput[] = [];
+    const { sessions, runs } = makeKernel(async function* (input) {
+      inputs.push(input);
+      yield* completedScript('Done')(input);
+    });
+    const session = await sessions.createSession('Notes');
+    const workspace = { activeSymbol: 'AAPL.US' };
+    await runs.startRun(session.id, 'first question', workspace, undefined, undefined, async () => ['Use GAAP.']);
+    await waitFor(async () => !runs.isRunning());
+    await runs.startRun(session.id, 'second question', workspace, undefined, undefined, async () => {
+      throw new Error('Mem0 offline');
+    });
+    await waitFor(async () => !runs.isRunning());
+    expect(inputs.map(input => input.researchNotes)).toEqual([['Use GAAP.'], undefined]);
+    expect((await sessions.listMessages(session.id)).map(message => message.content))
+      .toEqual(['first question', 'Done', 'second question', 'Done']);
+  });
   for (const sameSession of [true, false]) {
     it(`rejects concurrent starts during session lookup (${sameSession ? 'same' : 'different'} session)`, async () => {
       const setup = Promise.withResolvers<void>();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { createPhaseTwoCapabilities, createMarketCapitalFlowCapability, createMarketDepthCapability, createResearchEventsCapability, createPortfolioPositionsCapability } from './manifests/phase-two.ts';
+import { createPhaseTwoCapabilities, createMarketCapitalFlowCapability, createMarketTradesCapability, createMarketDepthCapability, createResearchEventsCapability, createPortfolioPositionsCapability } from './manifests/phase-two.ts';
 import type { CapabilityFetchers } from './fetchers.ts';
 
 function fetchers(overrides: Partial<CapabilityFetchers> = {}): CapabilityFetchers {
@@ -122,6 +122,26 @@ describe('phase-2 manifest input validation', () => {
       marketTime: 1710000000_000,
     });
     expect(result.provenance.marketTime! > 1e12).toBe(true);
+  });
+
+  it('stamps trades provenance.marketTime in epoch MS', async () => {
+    const trades = createMarketTradesCapability(
+      fetchers({
+        getTrades: async () => [
+          { timestamp: 1710000000, price: 100, volume: 10, direction: 'Up', type: '' },
+          { timestamp: 1709999990, price: 99, volume: 5, direction: 'Down', type: '' },
+        ],
+      })
+    );
+    const result = await trades.execute({ symbol: 'NVDA.US' }, { now: () => 12345 });
+    expect(result.provenance.marketTime).toBe(1710000000_000);
+    expect(result.provenance.marketTime! > 1e12).toBe(true);
+  });
+
+  it('leaves trades provenance.marketTime unset when there are no trades', async () => {
+    const trades = createMarketTradesCapability(fetchers());
+    const result = await trades.execute({ symbol: 'NVDA.US' }, { now: () => 12345 });
+    expect(result.provenance.marketTime).toBeUndefined();
   });
 
   it('validates research.events requires a known eventType', async () => {

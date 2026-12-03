@@ -19,6 +19,19 @@ mkdirSync(join(userDataDir, 'store'), { recursive: true });
 writeFileSync(join(userDataDir, 'app-preferences.json'), JSON.stringify({ locale: 'zh-CN' }));
 writeFileSync(join(userDataDir, 'onboarding.json'), JSON.stringify({ completed: true }));
 const now = Date.now();
+const thesisDir = join(userDataDir, 'thesis');
+mkdirSync(thesisDir, { recursive: true });
+const thesisIndex = {};
+for (let i = 0; i < 5; i++) {
+  const thesis = {
+    id: `qa-thesis-${i}`, symbol: 'AAPL.US', stance: 'neutral', summary: '原始投资逻辑',
+    bullCase: [], bearCase: [], catalysts: [], risks: [], evidenceRefs: [],
+    createdAt: now, updatedAt: now - i, lastReviewedAt: now,
+  };
+  writeFileSync(join(thesisDir, `${thesis.id}.json`), JSON.stringify(thesis));
+  thesisIndex[thesis.id] = { symbol: thesis.symbol, updatedAt: thesis.updatedAt };
+}
+writeFileSync(join(thesisDir, 'index.json'), JSON.stringify(thesisIndex));
 const sessions = ['英伟达财报分析', '新能源行业跟踪', 'New Session'].map((title, i) => ({
   id: `qa-session-${i}`, title, status: 'idle', createdAt: now - 86400000 * i,
   updatedAt: now - 86400000 * i, messageCount: i === 2 ? 0 : i === 1 ? 8 : 12,
@@ -69,6 +82,66 @@ try {
  await launch();
  const entry=page.getByTestId('sidebar').getByRole('button',{name:'研迹助手',exact:true});
  assert.equal(await entry.evaluate(el=>el.previousElementSibling?.textContent),'提醒');
+ await page.getByTestId('watchlist-row-AAPL.US').click();
+ await page.getByRole('button', {name: '投资逻辑', exact: true}).click();
+ await page.getByTestId('thesis-card').first().getByRole('button', {name: '编辑'}).click();
+ const editor = page.getByRole('textbox', {name: '核心逻辑', exact: true});
+ const text = '未保存的投资逻辑草稿';
+ await editor.fill(text);
+ await editor.evaluate(el => el.setSelectionRange(3, 7));
+ const sash = await page.locator('.sash.sash-vertical').last().boundingBox();
+ assert.ok(sash);
+ const assistantWidth = () => page.getByTestId('agent-panel').evaluate(el => el.getBoundingClientRect().width);
+ const widthBefore = await assistantWidth();
+ const x = sash.x + sash.width / 2;
+ const y = sash.y + sash.height / 2;
+ await page.mouse.move(x, y);
+ await page.mouse.down();
+ await page.mouse.move(x - 52, y, {steps: 4});
+ await page.mouse.up();
+ assert.ok(Math.abs((await assistantWidth()) - widthBefore) >= 40);
+ assert.deepEqual(await editor.evaluate(el => [document.activeElement === el, el.selectionStart, el.selectionEnd]), [true, 3, 7]);
+ await page.keyboard.insertText('新的');
+ assert.equal(await editor.inputValue(), text.slice(0, 3) + '新的' + text.slice(7));
+ await editor.fill(text);
+ console.log('PASS real sash drag preserves the thesis selection and subsequent typing');
+ const originalEditor = await editor.elementHandle();
+ const thesisPanel = page.getByTestId('thesis-panel');
+ const scrollTop = await thesisPanel.evaluate(el => { el.scrollTop = 120; return el.scrollTop; });
+ assert.ok(scrollTop > 0);
+ const verifyEditor = async () => {
+   assert.equal(await editor.inputValue(), text);
+   assert.ok(await editor.evaluate((el, original) => el === original, originalEditor));
+   assert.equal(await thesisPanel.evaluate(el => el.scrollTop), scrollTop);
+ };
+ const toggle = page.getByTestId('workspace-agent-toggle');
+ await toggle.click(); await verifyEditor();
+ await toggle.click(); await verifyEditor();
+ await entry.click();
+ await page.getByTestId('assistant-focus').waitFor();
+ assert.equal(await page.getByTestId('agent-panel').count(), 1);
+ assert.ok(await originalEditor.evaluate(el => {
+   el.focus();
+   return !!el.closest('[inert]') && document.activeElement !== el;
+ }));
+ await page.getByRole('button', {name: '返回工作台', exact: true}).click();
+ await verifyEditor();
+ assert.ok(await entry.evaluate(el => document.activeElement === el));
+ const expand = page.getByTestId('assistant-expand');
+ await expand.click();
+ await page.getByTestId('assistant-focus').waitFor();
+ await expand.click();
+ await verifyEditor();
+ assert.ok(await expand.evaluate(el => document.activeElement === el));
+ await page.getByTestId('assistant-collapse').click();
+ assert.ok(await toggle.evaluate(el => document.activeElement === el));
+ await toggle.click();
+ await resize(899, 900); await verifyEditor();
+ assert.equal(await page.getByTestId('agent-panel').count(), 0);
+ await resize(1536, 1024); await verifyEditor();
+ assert.equal(await page.getByTestId('agent-panel').count(), 1);
+ await originalEditor.dispose();
+ console.log('PASS unsaved thesis and reading position across assistant modes and breakpoints');
  await entry.click(); await page.getByTestId('assistant-focus').waitFor();
  assert.equal(await page.locator('.trail-agent-header').getByRole('button',{name:'模型',exact:true}).count(),0);
  assert.equal(await page.locator('.trail-assistant-composer-options').count(),1);

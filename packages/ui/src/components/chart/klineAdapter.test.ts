@@ -54,6 +54,53 @@ describe('normalizeKlines', () => {
     ]);
     expect(result.map((b) => b.timestamp)).toEqual([1, 6]);
   });
+
+  it('sorts unordered input ascending so the last bar is the newest', () => {
+    // Regression: the adapter preserved input order, so a chart that reads the
+    // last bar for its "as of" time could show a middle bar as the latest.
+    // 1700172800 is the newest, but arrives first here.
+    const newest = 1700172800;
+    const oldest = 1700000000;
+    const middle = 1700086400;
+
+    const result = normalizeKlines([
+      kline({ timestamp: newest }),
+      kline({ timestamp: oldest }),
+      kline({ timestamp: middle }),
+    ]);
+
+    expect(result.map((b) => b.timestamp)).toEqual([oldest, middle, newest]);
+    expect(result[result.length - 1].timestamp).toBe(newest);
+  });
+
+  it('does not reorder or mutate the caller input array', () => {
+    // Sorting must happen on the adapter's own array: the same Kline[] may be
+    // reused by callers after normalization.
+    const input: Kline[] = [
+      kline({ timestamp: 300 }),
+      kline({ timestamp: 100 }),
+      kline({ timestamp: 200 }),
+    ];
+    const before = input.map((k) => k.timestamp);
+
+    const result = normalizeKlines(input);
+
+    expect(result.map((b) => b.timestamp)).toEqual([100, 200, 300]);
+    expect(input.map((k) => k.timestamp)).toEqual(before);
+  });
+
+  it('keeps input order among bars sharing a timestamp', () => {
+    // Array.prototype.sort is stable, so equal timestamps stay in arrival order.
+    // Pinning it keeps the "last bar is newest" contract from depending on ties.
+    const result = normalizeKlines([
+      kline({ timestamp: 100, close: 1 }),
+      kline({ timestamp: 200, close: 2 }),
+      kline({ timestamp: 200, close: 3 }),
+    ]);
+
+    expect(result.map((b) => b.timestamp)).toEqual([100, 200, 200]);
+    expect(result.map((b) => b.close)).toEqual([1, 2, 3]);
+  });
 });
 
 describe('computeMA', () => {

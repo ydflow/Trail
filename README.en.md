@@ -103,6 +103,7 @@ All three answers were executed in the current Electron client with the determin
 ### 3. A context-aware agent copilot
 
 - Pi runtime powers persistent conversations, streaming, model selection, thinking levels and stop controls. A deterministic local runtime supports development and demonstrations.
+- Optional local research memory with Mem0 and Milvus Lite. Run `start-trail.cmd --milvus` on a trusted, single-user Windows PC to save notes for a security and retrieve them in later Pi chats using local multilingual embeddings. [Setup and storage](docs/mem0-research-memory.md)
 - The active security, page and selected position supply workspace context.
 - Markdown, structured quote/portfolio cards, tool progress and run tracing; invalid structured blocks fall back to text.
 - The main process owns sessions, messages and runs, which can reload after restart. Internal research synthesis sessions stay out of the visible chat history.
@@ -187,6 +188,14 @@ start-trail.cmd
 
 The launcher discovers Longbridge in its standard user directory and prefers a native `bunx.exe` that Pi subprocesses can execute. Bun workspace installation on Windows needs symlink permissions; enabling Developer Mode is recommended.
 
+**Optional research memory on Windows (Mem0 + Milvus Lite)**
+
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) on a trusted, single-user PC. After the source build above, run `.\start-trail.cmd --milvus` from the repository root. The first launch downloads an embedding model of about 135 MB.
+2. Open a security, select **Research memory** in the assistant, and enter “For this company, I compare year-over-year operating cash flow first.” Select **Save note**.
+3. Select a working model in **Settings → LLM**, start a new Pi chat, and select the same security. Ask “Which metric did I want to compare first?” and check whether the answer mentions year-over-year operating cash flow.
+
+See the [research memory guide](docs/mem0-research-memory.md) for data locations, service commands, and self-hosted configuration.
+
 **macOS / Linux source entry point:**
 
 ```bash
@@ -249,7 +258,14 @@ Optionally set `FINAGENT_DEMO_DATA=1` for capability-level sample fallback when 
 | [Evaluation](docs/EVALUATION.md) · [Benchmark](docs/EVALUATION-BENCHMARK.md) | Datasets, evaluators and experiments |
 | [Langfuse tracing](docs/langfuse-tracing.md) | Optional tracing and privacy boundaries |
 | [Release gates](docs/release-gates.md) · [Provider coverage](docs/provider-b-decision.md) | Delivery checks and known limits |
+| [First PR guide](docs/first-pr-guide.md) | Choosing and claiming an issue, offline test report, screenshots and opening a PR |
 | [Contributing](CONTRIBUTING.md) | Commit conventions, test evidence and screenshots |
+
+### Starter tasks
+
+Browse [open good first issues with no assignee and no linked PR](https://github.com/ydflow/Trail/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+-linked%3Apr).
+
+Pick a small scoped issue, confirm no one else is already working on it, then comment `/claim` before you start. Full rules: [Contributing](CONTRIBUTING.md).
 
 Issues and focused contributions are welcome around provider adapters, research quality, evidence inspection, desktop interaction and reproducible regressions. Priorities include broader provider coverage, report reading/comparison, more reliable model output contracts and cross-platform distribution.
 
