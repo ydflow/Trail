@@ -3,6 +3,7 @@ import type { alerts as enAlerts } from '../en-US/alerts.ts';
 
 /** Alerts slice (spec §33, §48) — Simplified Chinese (glossary-aligned). */
 export const alerts = {
+  saveFailed: '提醒修改未保存，请重试。',
   count: '提醒（{{count}}）',
   new: '+ 新建',
   loading: '加载提醒中…',

@@ -100,6 +100,7 @@
 .trail-agent-composer .trail-agent-send { width: 2.7rem; height: 2.7rem; bottom: 1rem; right: .7rem; border-radius: 999px !important; background: var(--primary); color: var(--primary-foreground); box-shadow: none; }
 .trail-agent-send svg { width: 1.45rem; height: 1.45rem; }
 .trail-agent-input-hint { margin: .55rem .2rem 0; font-size: .72rem; line-height: 1.5; color: var(--foreground-subtle); }
+.trail-jump-latest { align-self: center; z-index: 1; height: 28px; margin-top: -32px; margin-bottom: 4px; padding: 0 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--foreground); font-size: .75rem; }
 @container (max-width: 360px) {
   .trail-agent-panel .trail-agent-header { padding: .9rem .8rem 0; }
   .trail-agent-context { padding-inline: .8rem; }

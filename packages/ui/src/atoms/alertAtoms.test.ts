@@ -19,13 +19,15 @@ const sampleEvents: AlertTriggerEvent[] = [
 ];
 
 function makeClient(rules: AlertRule[] = [], events: AlertTriggerEvent[] = []): FinagentClient {
-  savedRules = [...rules];
+  let persisted = [...rules];
+  savedRules = persisted;
   const client = {
     alerts: {
-      loadRules: async () => ({ ok: true as const, data: rules }),
+      loadRules: async () => ({ ok: true as const, data: persisted }),
       listEvents: async () => ({ ok: true as const, data: events }),
       saveRules: async (next: AlertRule[]) => {
-        savedRules = [...next];
+        persisted = [...next];
+        savedRules = persisted;
         return { ok: true as const, data: undefined };
       },
     },
@@ -119,6 +121,48 @@ describe('alert atoms', () => {
 
     expect(store.get(alertStateAtom).rules).toHaveLength(1);
     expect(savedRules).toHaveLength(1);
+  });
+
+  it('keeps the previous rules and exposes refresh failure when the channel is offline', async () => {
+    const store = createStore();
+    const rules = [makeRule('r1', 'price_above')];
+    expect(await store.set(loadAlertsAtom, makeClient(rules))).toBe('complete');
+    expect(await store.set(loadAlertsAtom, {} as FinagentClient)).toBe('failed');
+    expect(store.get(alertStateAtom).rules).toEqual(rules);
+    expect(store.get(alertStateAtom).error).not.toBeNull();
+  });
+
+  it('keeps successfully loaded rules when events fail and preserves them on create', async () => {
+    const store = createStore();
+    const rules = [makeRule('existing', 'earnings')];
+    const client = makeClient(rules);
+    client.alerts!.listEvents = async () => { throw new Error('event storage unavailable'); };
+    expect(await store.set(loadAlertsAtom, client)).toBe('partial');
+    expect(store.get(alertStateAtom).rules).toEqual(rules);
+    expect(await store.set(addAlertAtom, { client, rule: makeRule('new', 'dividend') })).toBe(true);
+    expect(savedRules.map(rule => rule.id)).toEqual(['existing', 'new']);
+  });
+
+  it('keeps recent events when rules fail and never replaces unread rules', async () => {
+    const store = createStore();
+    const rules = [makeRule('existing', 'earnings')];
+    const client = makeClient(rules, sampleEvents);
+    client.alerts!.loadRules = async () => ({ ok: false, error: { code: 'OFFLINE', message: 'offline' } });
+    expect(await store.set(loadAlertsAtom, client)).toBe('partial');
+    expect(store.get(alertStateAtom).events).toEqual(sampleEvents);
+    expect(await store.set(addAlertAtom, { client, rule: makeRule('new', 'dividend') })).toBe(false);
+    expect(savedRules).toEqual(rules);
+  });
+
+  it('serializes full-list edits and keeps the confirmed list when persistence fails', async () => {
+    const store = createStore();
+    const client = makeClient();
+    await Promise.all(['a', 'b'].map(id => store.set(addAlertAtom, { client, rule: makeRule(id, 'earnings') })));
+    expect(savedRules.map(rule => rule.id)).toEqual(['a', 'b']);
+    client.alerts!.saveRules = async () => { throw new Error('storage unavailable'); };
+    expect(await store.set(removeAlertAtom, { client, ruleId: 'a' })).toBe(false);
+    expect(store.get(alertStateAtom).rules.map(rule => rule.id)).toEqual(['a', 'b']);
+    expect(store.get(alertStateAtom).error).toBe('alerts.saveFailed');
   });
 
   it('removes a rule and persists the pruned list', async () => {
