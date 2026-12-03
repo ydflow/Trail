@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
-import { Check, Search } from 'lucide-react';
-import type { ResearchRunSummary, ResearchReport, StrategyId } from '@finagent/core';
+import { Search } from 'lucide-react';
+import type { ResearchReport, ResearchRunSummary, StrategyId } from '@finagent/core';
 import { activeSymbolAtom, navSectionAtom } from '../../atoms';
 import { pendingResearchStrategyAtom, researchOriginAtom } from '../../atoms/discoverAtoms';
 import {
@@ -13,7 +13,6 @@ import {
   cancelResearch,
   loadResearchRuns,
   loadResearchRun,
-  loadSymbolReports,
   loadResearchReport,
   TERMINAL_RUN_STATUSES,
 } from '../../atoms/researchAtoms';
@@ -22,7 +21,6 @@ import { ResearchReportView } from './ResearchReportView';
 import { ResearchMarketWorkspace } from './ResearchMarketWorkspace';
 import { DEFAULT_STRATEGY_ID, StrategyPicker } from './StrategyPicker';
 import { NextAction } from '../primitives/NextAction';
-import { semanticCapabilityLabelKey } from '../../lib/agentPresentation';
 import { readPersisted, writePersisted } from '../../lib/persistedPrefs';
 import { ContentReveal } from '../motion/ContentReveal';
 import { useFinagentClient } from '../../client';
@@ -43,7 +41,6 @@ export const ResearchPanel: React.FC = () => {
   const setActiveSymbol = useSetAtom(activeSymbolAtom);
   const setNavSection = useSetAtom(navSectionAtom);
   const [runs, setRuns] = useAtom(researchRunsAtom);
-  const [reports, setReports] = useState<ResearchReport[]>([]);
   const [report, setReport] = useAtom(researchReportAtom);
   const [loading, setLoading] = useAtom(researchLoadingAtom);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +50,8 @@ export const ResearchPanel: React.FC = () => {
   const [recommendedStrategy, setRecommendedStrategy] = useState<StrategyId | null>(null);
   const [symbolInput, setSymbolInput] = useState('');
   const [symbolError, setSymbolError] = useState<string | null>(null);
-  const [thesisSaved, setThesisSaved] = useState(false);
+  const [failedReportId, setFailedReportId] = useState<string | null>(null);
+  const [reportAttempt, setReportAttempt] = useState(0);
   const [quoteCurrency, setQuoteCurrency] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
@@ -92,22 +90,23 @@ export const ResearchPanel: React.FC = () => {
     return () => { alive = false; };
   }, [setRuns, setActiveSymbol]);
 
+  const latestReportId = runs.find((run) => run.symbol === symbol && run.reportId)?.reportId;
   useEffect(() => {
-    if (!symbol) {
-      setReports([]);
-      setReport(null);
-      setThesisSaved(false);
-      return;
-    }
-    setThesisSaved(false);
-    void loadSymbolReports(symbol).then(setReports);
-    const latest = runs.find((run) => run.symbol === symbol && run.reportId);
-    if (latest?.reportId && !report) {
-      void loadResearchReport(latest.reportId).then((loaded) => {
-        if (loaded) setReport(loaded);
+    let alive = true;
+    setReport((current) => current?.symbol === symbol ? current : null);
+    if (latestReportId) {
+      void loadResearchReport(latestReportId).then((loaded) => {
+        if (!alive) return;
+        if (loaded?.symbol === symbol && loaded?.id === latestReportId) {
+          setReport(loaded);
+          setFailedReportId(null);
+        } else {
+          setFailedReportId(latestReportId);
+        }
       });
     }
-  }, [symbol, setReport, setReports, runs, report]);
+    return () => { alive = false; };
+  }, [symbol, latestReportId, reportAttempt, setReport]);
 
   // Poll the newest active run for this symbol while it is non-terminal.
   const activeRun = runs.find(
@@ -116,26 +115,22 @@ export const ResearchPanel: React.FC = () => {
   useEffect(() => {
     if (!activeRun) return;
     let alive = true;
-    const timer = setInterval(async () => {
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
       const updated = await loadResearchRun(activeRun.id);
-      if (!alive || !updated) return;
-      setRuns((current) => {
-        const next = [updated, ...current.filter((run) => run.id !== updated.id)];
-        return next;
-      });
-      if (updated.status in TERMINAL_RUN_STATUSES && updated.reportId) {
-        const loaded = await loadResearchReport(updated.reportId);
-        if (alive && loaded) {
-          setReport(loaded);
-          void loadSymbolReports(updated.symbol).then(setReports);
-        }
+      if (!alive) return;
+      if (updated) {
+        setRuns((current) => [updated, ...current.filter((run) => run.id !== updated.id)]);
+        if (updated.status in TERMINAL_RUN_STATUSES) return;
       }
-    }, POLL_MS);
+      timer = setTimeout(poll, POLL_MS);
+    };
+    timer = setTimeout(poll, POLL_MS);
     return () => {
       alive = false;
-      clearInterval(timer);
+      clearTimeout(timer);
     };
-  }, [activeRun?.id, setRuns, setReport]);
+  }, [activeRun?.id, setRuns]);
 
   const handleStart = async (targetSymbol = symbol) => {
     if (!targetSymbol || loading || activeRun) return;
@@ -180,16 +175,9 @@ export const ResearchPanel: React.FC = () => {
     await cancelResearch(activeRun.id);
   };
 
-  /** V9: research complete → one-click save as investment thesis. */
-  const handleSaveThesis = async () => {
-    if (!symbol) return;
-    const created = await saveThesisFromReport(symbol);
-    if (created) {
-      setThesisSaved(true);
-    } else {
-      setError(t('research.notAvailable'));
-    }
-  };
+  const currentReport = report?.symbol === symbol && report?.id === latestReportId ? report : null;
+  const reportStatus = latestReportId && !currentReport
+    ? (failedReportId === latestReportId ? 'failed' : 'loading') : undefined;
 
   /** V9: return to the section the user came from (Discover results / Portfolio). */
   const handleBackToOrigin = (): void => {
@@ -322,7 +310,9 @@ export const ResearchPanel: React.FC = () => {
         {symbol && (
           <ResearchMarketWorkspace
             symbol={symbol}
-            report={report && report.symbol === symbol ? report : null}
+            report={currentReport}
+            reportStatus={reportStatus}
+            onRetryReport={() => { setFailedReportId(null); setReportAttempt((attempt) => attempt + 1); }}
             activeRun={activeRun?.status ?? null}
             loading={loading}
             onStart={() => void handleStart()}
@@ -351,24 +341,16 @@ export const ResearchPanel: React.FC = () => {
 
         {report && symbol && report.symbol === symbol && (
           <ContentReveal testId="research-report-reveal">
+            {(activeRun || !currentReport) && (
+              <p className="mb-2 text-xs text-text-muted">
+                {t('research.previousReport', { date: new Date(report.generatedAt).toLocaleString() })}
+              </p>
+            )}
             <ResearchReportView
               report={report}
-              nextAction={
-                thesisSaved ? (
-                  <div data-testid="thesis-saved-banner" className="trail-pilot-next-action text-[12.5px] font-medium text-positive">
-                    {t('research.next.thesisSaved')}
-                  </div>
-                ) : (
-                  <NextAction
-                    testId="research-next-action"
-                    primaryLabel={t('research.next.saveThesis')}
-                    onPrimary={() => void handleSaveThesis()}
-                    secondaryLabel={t('research.next.viewThesis')}
-                    onSecondary={() => setNavSection('thesis')}
-                    hint={t('research.next.saveThesisHint')}
-                  />
-                )
-              }
+              nextAction={!activeRun && !loading && currentReport && (
+                <ReportSaveAction key={currentReport.id} report={currentReport} onView={() => setNavSection('thesis')} />
+              )}
             />
           </ContentReveal>
         )}
@@ -385,6 +367,31 @@ export const ResearchPanel: React.FC = () => {
       </div>
     </div>
   );
+};
+
+/** Each report owns its pending save and receipt, including across symbol switches. */
+const ReportSaveAction: React.FC<{ report: ResearchReport; onView: () => void }> = ({ report, onView }) => {
+  const { t } = useTranslation();
+  const [state, setState] = useState<'ready' | 'saving' | 'saved' | 'failed'>('ready');
+  const pending = useRef(false);
+  async function save() {
+    if (pending.current) return;
+    pending.current = true;
+    setState('saving');
+    const created = await saveThesisFromReport(report);
+    setState(created ? 'saved' : 'failed');
+    pending.current = false;
+  }
+  if (state === 'saved' || state === 'saving') return (
+    <div role="status" data-testid={state === 'saved' ? 'thesis-saved-banner' : undefined} className="trail-pilot-next-action text-[12.5px] font-medium">
+      {t(state === 'saved' ? 'research.next.thesisSaved' : 'thesis.editor.saving')}
+    </div>
+  );
+  return <>
+    {state === 'failed' && <p role="alert" className="text-xs text-destructive">{t('research.saveThesisFailed')}</p>}
+    <NextAction testId="research-next-action" primaryLabel={t('research.next.saveThesis')} onPrimary={() => void save()}
+      secondaryLabel={t('research.next.viewThesis')} onSecondary={onView} hint={t('research.next.saveThesisHint')} />
+  </>;
 };
 
 /** V9: first-time research start — "What are you researching?" with a primary action. */
@@ -431,50 +438,30 @@ const SymbolEntry: React.FC<{
 const RunProgressCard: React.FC<{ run: ResearchRunSummary }> = ({ run }) => {
   const { t } = useTranslation();
   const planned = run.plannedCapabilities.length;
-  const done = run.completedCapabilities.length;
+  const settled = new Set([...run.completedCapabilities, ...run.failedCapabilities]);
+  const checked = run.plannedCapabilities.filter((id) => settled.has(id)).length;
   const failed = run.failedCapabilities.length;
-  const humanized = (id: string): string => {
-    return t(semanticCapabilityLabelKey(id));
-  };
+  const showProgress = run.status === 'fetching' && planned > 0;
+  const detail = t('research.capabilitiesCount', { done: checked, planned }) +
+    (failed > 0 ? ' ' + t('research.failedCount', { failed }) : '');
   return (
     <div className="trail-pilot-progress mb-3">
       <div className="flex items-center justify-between">
-        <span className="text-[12.5px] font-semibold text-foreground">
-          {run.status === 'fetching' ? t('research.fetching') : t('research.synthesizing')}
+        <span role="status" className="text-[12.5px] font-semibold text-foreground">
+          {t(`research.runStatus.${run.status}`)}
         </span>
-        <span className="tnum text-[11px] text-text-muted">
-          {t('research.capabilitiesCount', { done, planned })}
-          {failed > 0 ? ` ${t('research.failedCount', { failed })}` : ''}
-        </span>
+        {planned > 0 && (run.status === 'fetching' || run.status === 'synthesizing') && (
+          <span className="tnum text-[11px] text-text-muted">{detail}</span>
+        )}
       </div>
-      <div className="trail-pilot-progress-bar mt-2">
-        <div
-          className="h-full rounded-full bg-accent transition-all"
-          style={{ width: `${planned === 0 ? 100 : Math.round((done / planned) * 100)}%` }}
-        />
-      </div>
-      <SemanticStageList run={run} />
-      <div className="hidden" aria-hidden="true">
-        {run.plannedCapabilities.map((capabilityId) => {
-          const doneCap = run.completedCapabilities.includes(capabilityId);
-          const failedCap = run.failedCapabilities.includes(capabilityId);
-          return (
-            <span
-              key={capabilityId}
-              className={`inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 text-[10.5px] font-medium ${
-                doneCap
-                  ? 'bg-positive/12 text-positive'
-                  : failedCap
-                    ? 'bg-negative/12 text-negative'
-                    : 'bg-foreground/8 text-text-muted'
-              }`}
-            >
-              {doneCap && <Check className="h-2.5 w-2.5" strokeWidth={2.2} />}
-              {humanized(capabilityId)}
-            </span>
-          );
-        })}
-      </div>
+      {showProgress && (
+        <div role="progressbar" aria-label={t('research.dataProgress')} aria-valuemin={0}
+          aria-valuemax={planned} aria-valuenow={checked} aria-valuetext={detail}
+          className="trail-pilot-progress-bar mt-2">
+          <div style={{ transform: `scaleX(${checked / planned})` }} />
+        </div>
+      )}
+      {planned > 0 && <SemanticStageList run={run} />}
     </div>
   );
 };
@@ -500,44 +487,33 @@ function stageForCapability(capabilityId: string): ResearchStageKey {
 
 const SemanticStageList: React.FC<{ run: ResearchRunSummary }> = ({ run }) => {
   const { t } = useTranslation();
-  const openStage = RESEARCH_STAGES.find((stage) => {
-    const capabilities = run.plannedCapabilities.filter(
-      (capabilityId) => stageForCapability(capabilityId) === stage.key
-    );
-    return capabilities.some(
-      (capabilityId) =>
-        !run.completedCapabilities.includes(capabilityId) &&
-        !run.failedCapabilities.includes(capabilityId)
-    );
-  })?.key;
-
-  const stateFor = (stage: ResearchStageKey): ResearchStageState => {
+  const stateFor = (stage: ResearchStageKey, capabilities: string[]): ResearchStageState => {
     if (stage === 'synthesis' && run.status === 'synthesizing') return 'active';
-    const capabilities = run.plannedCapabilities.filter(
-      (capabilityId) => stageForCapability(capabilityId) === stage
-    );
     if (capabilities.length > 0 && capabilities.every((capabilityId) => run.completedCapabilities.includes(capabilityId))) {
       return 'done';
     }
     if (capabilities.some((capabilityId) => run.failedCapabilities.includes(capabilityId))) {
       return 'failed';
     }
-    return openStage === stage ? 'active' : 'pending';
+    return 'pending';
   };
 
   return (
-    <div className="trail-pilot-stage-list" aria-label={t('research.stages.label')}>
+    <ul className="trail-pilot-stage-list" aria-label={t('research.stages.label')}>
       {RESEARCH_STAGES.map((stage) => {
-        const state = stateFor(stage.key);
+        const capabilities = run.plannedCapabilities.filter((id) => stageForCapability(id) === stage.key);
+        if (stage.key !== 'synthesis' && capabilities.length === 0) return null;
+        const state = stateFor(stage.key, capabilities);
         const marker = state === 'done' ? '✓' : state === 'failed' ? '!' : state === 'active' ? '•' : '·';
         return (
-          <div key={stage.key} className={'trail-pilot-stage trail-pilot-stage--' + state}>
+          <li key={stage.key} className={'trail-pilot-stage trail-pilot-stage--' + state}>
             <span className="trail-pilot-stage-marker" aria-hidden="true">{marker}</span>
             <span>{t('research.stages.' + stage.key)}</span>
-          </div>
+            <span className="sr-only">{t('research.stageState.' + state)}</span>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 };
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { InvestmentThesis, ThesisStance } from '@finagent/core';
 import { updateThesis } from '../../client/thesis';
@@ -48,9 +48,14 @@ export const ThesisEditor: React.FC<{
   const [risks, setRisks] = useState(thesis.risks.join('\n'));
   const [targetPrice, setTargetPrice] = useState(thesis.targetPrice?.toString() ?? '');
   const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const savePending = useRef(false);
 
   const handleSave = async () => {
+    if (savePending.current) return;
+    savePending.current = true;
     setSaving(true);
+    setSaveFailed(false);
     const parsedPrice = Number(targetPrice.trim());
     const edited: InvestmentThesis = {
       ...thesis,
@@ -63,13 +68,14 @@ export const ThesisEditor: React.FC<{
       ...(Number.isFinite(parsedPrice) && targetPrice.trim() !== '' ? { targetPrice: parsedPrice } : {}),
     };
     const saved = await updateThesis(edited);
+    savePending.current = false;
     setSaving(false);
-    // Channel absent → keep the local edit so the editor still behaves gracefully.
-    onSaved(saved ?? edited);
+    if (saved) onSaved(saved);
+    else setSaveFailed(true);
   };
 
   return (
-    <div className="trail-thesis-editor space-y-3 rounded-[12px] border border-[#bfd2ff] border-l-2 border-l-[#0052ff] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.035)]">
+    <fieldset disabled={saving} className="trail-thesis-editor min-w-0 space-y-3 rounded-[12px] border border-[#bfd2ff] border-l-2 border-l-[#0052ff] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.035)]">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#68778c]">
           {t('thesis.editor.stance')}
@@ -120,6 +126,7 @@ export const ThesisEditor: React.FC<{
         />
       </label>
 
+      {saveFailed && <p role="alert" className="text-xs text-destructive">{t('thesis.editor.saveFailed')}</p>}
       <div className="flex justify-end gap-2">
         <Button variant="ghost" size="sm" onClick={onCancel} disabled={saving}>
           {t('common.cancel')}
@@ -130,9 +137,9 @@ export const ThesisEditor: React.FC<{
           disabled={saving}
           className="bg-[#0052ff] text-white hover:bg-[#0045d8]"
         >
-          {saving ? t('thesis.editor.saving') : t('common.save')}
+          {saving ? t('thesis.editor.saving') : saveFailed ? t('thesis.editor.retrySave') : t('common.save')}
         </Button>
       </div>
-    </div>
+    </fieldset>
   );
 };

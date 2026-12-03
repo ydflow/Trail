@@ -10,6 +10,7 @@ import type {
   Quote,
   SymbolAlertRuleBase,
 } from '@finagent/core';
+import { currencyForSymbol } from '../agent/answer-block-emitter.ts';
 import type { AlertRuleSnapshot } from './rules-repository.ts';
 
 /**
@@ -207,11 +208,27 @@ async function evaluatePrice(
   const crossed = rule.type === 'price_above' ? lastPrice > targetPrice : lastPrice < targetPrice;
   if (!crossed) return null;
   const direction = rule.type === 'price_above' ? 'above' : 'below';
+  const formattedTarget = formatAlertPrice(rule.symbol, targetPrice);
+  const formattedLast = formatAlertPrice(rule.symbol, lastPrice);
   return makeEvent(rule, ctx.now(), {
-    title: `${rule.symbol} crossed ${direction} $${targetPrice.toFixed(2)}`,
-    message: `Last price $${lastPrice.toFixed(2)} crossed ${direction} target $${targetPrice.toFixed(2)}.`,
+    title: `${rule.symbol} crossed ${direction} ${formattedTarget}`,
+    message: `Last price ${formattedLast} crossed ${direction} target ${formattedTarget}.`,
     payload: { price: lastPrice, targetPrice },
   });
+}
+
+function formatAlertPrice(symbol: string, price: number): string {
+  const formatted = price.toFixed(2);
+  switch (currencyForSymbol(symbol)) {
+    case 'CNY':
+      return `¥${formatted}`;
+    case 'HKD':
+      return `HK$${formatted}`;
+    case 'SGD':
+      return `S$${formatted}`;
+    default:
+      return `$${formatted}`;
+  }
 }
 
 async function evaluateNews(

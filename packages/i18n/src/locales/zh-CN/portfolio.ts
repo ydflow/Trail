@@ -29,6 +29,7 @@ export const portfolio = {
   noPortfolioData: '暂无投资组合数据。',
   freshnessUpdated: '更新于 {{time}}',
   freshnessUpdatedUnknown: '更新时间未知',
+  showingLastSnapshot: '刷新失败，当前显示上次取得的持仓数据。',
   analyzing: '分析中…',
   analyzePortfolio: '分析投资组合',
   riskAnalysisFailed: '风险分析失败：{{message}}',

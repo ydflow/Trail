@@ -101,6 +101,26 @@ describe('watchlistQuotesAreDemoAtom', () => {
 });
 
 describe('fetchQuoteAtom demo fallback', () => {
+  it('shares concurrent requests and keeps the live quote and its timestamp after a failed refresh', async () => {
+    const store = createStore();
+    const symbol = 'AAPL.US';
+    const live = quote(200);
+    let calls = 0;
+    const client = { ...fallbackClient, market: { ...fallbackClient.market, getQuote: async () => {
+      calls++;
+      return calls === 1 ? { ok: true as const, data: live }
+        : { ok: false as const, error: { code: 'OFFLINE', message: 'offline' } };
+    } } };
+    const refresh = () => store.set(fetchQuoteAtom, { client, symbol });
+    const [first, second] = await Promise.all([refresh(), refresh()]);
+    expect(calls).toBe(1);
+    expect(first).toEqual(live);
+    expect(second).toEqual(live);
+    const before = store.get(quoteCacheAtomFamily(symbol));
+    expect(await refresh()).toBeNull();
+    expect(store.get(quoteCacheAtomFamily(symbol))).toEqual({ ...before, error: 'offline' });
+  });
+
   it('falls back to badged sample data when the provider fails', async () => {
     const store = createStore();
     const failingClient = {

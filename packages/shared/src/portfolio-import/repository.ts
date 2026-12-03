@@ -8,8 +8,8 @@
  * writes anything.
  */
 import type { Holding, ManualPortfolio } from '@finagent/core'
-import { resolve as resolvePath } from 'node:path'
 import type { JsonFileStore } from '../storage/json-file-store.ts'
+import { withWriteLock } from '../storage/write-lock.ts'
 import { createPortfolioId } from './draft.ts'
 
 export interface ManualPortfolioInput {
@@ -25,7 +25,6 @@ export interface ManualPortfolioInput {
  */
 export class ManualPortfolioRepository {
   private static readonly FILE = 'manual-portfolios.json'
-  private static readonly mutations = new Map<string, Promise<void>>()
 
   private readonly store: JsonFileStore
 
@@ -33,22 +32,8 @@ export class ManualPortfolioRepository {
     this.store = store
   }
 
-  /** Serialize the whole read-modify-write transaction across repository instances. */
-  private async mutate<T>(operation: () => Promise<T>): Promise<T> {
-    const path = resolvePath(this.store.resolve(ManualPortfolioRepository.FILE))
-    const key = process.platform === 'win32' ? path.toLowerCase() : path
-    const previous = ManualPortfolioRepository.mutations.get(key) ?? Promise.resolve()
-    const result = previous.then(operation)
-    // A failed mutation must not poison later writes to the same file.
-    const settled = result.then(() => undefined, () => undefined)
-    ManualPortfolioRepository.mutations.set(key, settled)
-    try {
-      return await result
-    } finally {
-      if (ManualPortfolioRepository.mutations.get(key) === settled) {
-        ManualPortfolioRepository.mutations.delete(key)
-      }
-    }
+  private mutate<T>(operation: () => Promise<T>): Promise<T> {
+    return withWriteLock(this.store.resolve(ManualPortfolioRepository.FILE), operation)
   }
 
   async list(): Promise<ManualPortfolio[]> {
