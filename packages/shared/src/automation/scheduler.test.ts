@@ -100,6 +100,14 @@ describe('scheduler nextRunAt', () => {
     expect(nextRunAt(rule({}), now)).toBe(now)
   })
 
+  it('returns a slot that rounded from the previous day at midnight', () => {
+    const monday = rule({ days: [1], hour: 23.999 })
+    const midnight = local('2026-12-01', 0)
+    expect(nextRunAt(monday, local('2026-11-30', 23, 58))).toBe(midnight)
+    expect(nextRunAt(monday, midnight)).toBe(midnight)
+    expect(nextRunAt(monday, local('2026-12-01', 0, 1))).toBe(local('2026-12-08', 0))
+  })
+
   it('honors custom days and hour overrides', () => {
     const weekendOnly = rule({ days: [0, 6], hour: 9 })
     expect(nextRunAt(weekendOnly, local('2026-08-14', 10, 0))).toBe(local('2026-08-15', 9, 0))
@@ -136,6 +144,18 @@ describe('scheduler runDue / isDueAt', () => {
     const thesis = rule({ type: 'weekly-thesis-review' })
     expect(isDueAt(thesis, local('2026-08-10', 10, 0))).toBe(false) // Monday
     expect(isDueAt(thesis, local('2026-08-16', 9, 0))).toBe(true) // Sunday 09:00
+  })
+
+  it('is due on the date a slot rounded into, without carrying ordinary slots forward', () => {
+    const monday = rule({ days: [1], hour: 23.999 })
+    const regular = rule({ id: 'regular', days: [1], hour: 16.5 })
+    expect(isDueAt(monday, local('2026-11-30', 23, 58))).toBe(false)
+    expect(isDueAt(monday, local('2026-12-01', 0))).toBe(true)
+    expect(runDue([monday, regular], local('2026-12-01', 0, 1))).toEqual([monday])
+    expect(isDueAt(monday, local('2026-12-02', 0))).toBe(false)
+    expect(isDueAt(regular, local('2026-11-30', 16, 29))).toBe(false)
+    expect(isDueAt(regular, local('2026-11-30', 16, 30))).toBe(true)
+    expect(isDueAt(regular, local('2026-12-01', 16, 30))).toBe(false)
   })
 
   it('filters to enabled rules only', () => {
