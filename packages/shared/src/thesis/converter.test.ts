@@ -165,6 +165,27 @@ describe('parseImpactJson', () => {
     expect(parsed.updatedThesis.symbol).toBe('NVDA.US');
   });
 
+  it('preserves Markdown code fences inside a raw JSON summary', () => {
+    const summary = 'See example: ```text\nfixture\n```';
+    const parsed = parseImpactJson(impact({ summary }));
+
+    expect(parsed.summary).toBe(summary);
+    expect(parsed.kind).toBe('weakened');
+    expect(parsed.updatedThesis.symbol).toBe('NVDA.US');
+  });
+
+  it('accepts an impact wrapped in a JSON fence and prose', () => {
+    const parsed = parseImpactJson('Here is the impact:\n```json\n' + impact() + '\n```');
+
+    expect(parsed.summary).toBe('Rating downgraded.');
+    expect(parsed.kind).toBe('weakened');
+    expect(parsed.updatedThesis.symbol).toBe('NVDA.US');
+  });
+
+  it('rejects malformed JSON', () => {
+    expect(codeOf(() => parseImpactJson('{"summary":'))).toBe('THESIS_PARSE_ERROR');
+  });
+
   it('rejects an unknown kind', () => {
     expect(codeOf(() => parseImpactJson(impact({ kind: 'exploded' })))).toBe('THESIS_PARSE_ERROR');
   });
