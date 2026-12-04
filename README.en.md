@@ -238,6 +238,8 @@ Optionally set `FINAGENT_DEMO_DATA=1` for capability-level sample fallback when 
 | `bun run release:check` | Release gates |
 | `bun run release:package` | Current macOS arm64 packaging workflow |
 
+Use `bun run typecheck` and `bun run i18n:check` for static verification before opening a PR (there is no root `lint` script).
+
 ## Engineering and current boundaries
 
 - **Local-first:** sessions, messages, reports and checkpoints live on the device. Configured models, market providers and enabled tracing still receive their respective requests; local-first does not mean all processing is offline.
