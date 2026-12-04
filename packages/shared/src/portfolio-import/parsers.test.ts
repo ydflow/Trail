@@ -273,6 +273,11 @@ describe('parsePaste (spec §46)', () => {
     expect(row).toMatchObject({ symbol: 'AAPL.US', quantity: 10, costPrice: 1180.5, currency: 'USD', issues: [] })
   })
 
+  it('treats a tab after a comma as whitespace padding, not a TSV delimiter (CSV compatibility)', () => {
+    const [row] = parsePaste('AAPL.US,\t 10, 180.5, USD')
+    expect(row).toMatchObject({ symbol: 'AAPL.US', quantity: 10, costPrice: 180.5, currency: 'USD', issues: [] })
+  })
+
   it('keeps blank quantity column in tab-delimited paste', () => {
     const [row] = parsePaste('AAPL.US\t\t180.5\tUSD')
     expect(row.quantity).toBeUndefined()

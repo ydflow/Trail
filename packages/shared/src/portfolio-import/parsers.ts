@@ -364,8 +364,16 @@ export function splitPasteLines(text: string): string[] {
 export function parsePasteLine(line: string): PortfolioImportRow {
   // A tab means spreadsheet TSV: columns are tab-delimited, so commas inside
   // cells ("1,180.50") are thousands separators and blank edge columns are kept.
+  // A tab that only appears after a comma is whitespace padding in a CSV cell,
+  // not a TSV delimiter. Treat as TSV only when a tab appears before the first
+  // comma, or when there are more tabs than commas.
   const stripped = line.replace(/^ +| +$/g, '')
-  const parts = stripped.includes('\t')
+  const firstTab = stripped.indexOf('\t')
+  const firstComma = stripped.indexOf(',')
+  const tabCount = (stripped.match(/\t/g) ?? []).length
+  const commaCount = (stripped.match(/,/g) ?? []).length
+  const isTsv = firstTab !== -1 && (firstComma === -1 || firstTab < firstComma || tabCount > commaCount)
+  const parts = isTsv
     ? stripped.split('\t').map((part) => part.trim() || undefined)
     : stripped.includes(',')
       ? // Empty cells still occupy a column; dropping them shifts holdings data.
