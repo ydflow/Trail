@@ -23,6 +23,8 @@ interface FixtureOptions {
   symbols?: string[]
   klineLimit?: number
   brokenQuote?: (symbol: string) => boolean
+  /** Overrides the quote's day change for a symbol. */
+  changePercent?: (symbol: string) => number | undefined
 }
 
 function makeFixture(options: FixtureOptions = {}): FixtureRegistry {
@@ -35,7 +37,7 @@ function makeFixture(options: FixtureOptions = {}): FixtureRegistry {
       'market.quote': {
         symbol,
         lastPrice: 100 + idx,
-        changePercent: idx % 2 === 0 ? 6.2 : -3.4,
+        changePercent: options.changePercent?.(symbol) ?? (idx % 2 === 0 ? 6.2 : -3.4),
         change: 0,
         volume: 1_500_000,
         timestamp: NOW_SECONDS,
@@ -160,6 +162,20 @@ describe('ScreeningService.runScreening', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
+  it.each([
+    ['top-gainers', { 'AAPL.US': 11, 'MSFT.US': 25 }, 'MSFT.US'],
+    ['top-losers', { 'AAPL.US': -11, 'MSFT.US': -25 }, 'MSFT.US'],
+  ] as const)('%s keeps the larger move first when both are past 10%%, whatever the input order', async (strategy, moves, top) => {
+    for (const universe of [['AAPL.US', 'MSFT.US'], ['MSFT.US', 'AAPL.US']]) {
+      const fixture = makeFixture({ symbols: universe, changePercent: (symbol) => moves[symbol as keyof typeof moves] })
+      const run = await makeService(fixture, dir).runScreening({ strategy, universe, limit: 1 }, { persist: false })
+
+      expect(run.candidates.map((c) => c.symbol)).toEqual([top])
+      // Scores stay on the existing linear scale; both moves are past 10%, so both clamp to 1.
+      expect(run.candidates[0].score).toBe(1)
+    }
+  })
+
   it('fetches capability data, applies the rule, sorts by score desc, and persists', async () => {
     const fixture = makeFixture({ symbols: ['AAPL.US', 'MSFT.US', 'NVDA.US'] })
     const service = makeService(fixture, dir)
@@ -169,6 +185,7 @@ describe('ScreeningService.runScreening', () => {
     // AAPL +6.2% and NVDA +6.2% are gainers; MSFT -3.4% is excluded.
     expect(run.candidates.map((c) => c.symbol)).toEqual(['AAPL.US', 'NVDA.US'])
     expect(run.candidates[0].score).toBeCloseTo(0.62, 6)
+    expect(Math.round((run.candidates[0].score ?? 0) * 100)).toBe(62)
     expect(run.candidates[0].reasons[0]).toContain('+6.2%')
     // Evidence references the capability run id.
     expect(run.candidates[0].evidence.length).toBeGreaterThan(0)
