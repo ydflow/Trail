@@ -54,12 +54,21 @@ requires (see rules below). All levels must be green before a release tag.
 
 | What | Command |
 |---|---|
-| Golden path A–H | `FINAGENT_AGENT_PROVIDER=local bun run test:e2e` |
+| Golden path A–H | `bun run test:e2e` |
 | Interaction contract sweep | `cd apps/electron && bun run test:interactions` |
 | Skills interactions | `cd apps/electron && bun run test:skills-interactions` |
 | Packaged app smoke | `bun run test:package-smoke` |
 | Fresh-install onboarding | `cd apps/electron && bun run test:fresh-install` |
 
+- The golden-path [runner](../apps/electron/e2e/run.mjs) currently requires macOS:
+  it looks for `Electron.app/Contents/MacOS/Electron` and sets
+  `FINAGENT_AGENT_PROVIDER=local` for the spawned app itself. Run the command
+  above from the repository root; no provider prefix is needed.
+- On Windows, run the offline [Agent Panel component tests](../packages/ui/src/components/agent/AgentPanel.test.tsx)
+  from the repository root with
+  `bun test packages/ui/src/components/agent/AgentPanel.test.tsx`. They cover
+  streaming scroll behavior and stop-request handling, but do not launch
+  Electron or satisfy the golden-path E2E gate.
 - Every harness launches the real Electron app **hidden**: it sets
   `FINAGENT_E2E=1` and `FINAGENT_E2E_HIDDEN=1` in the spawn env.
 - **Hidden mode is real, not simulated (spec §61):** `FINAGENT_E2E_HIDDEN=1`
@@ -111,7 +120,7 @@ CDP port on the next run. To clean up a kept-open instance:
 | Unit/integration | `bun run test:unit` | 0 fail |
 | Typecheck | `bun run typecheck` | clean |
 | Build | `bun run build` | clean (renderer + preload + main + extension) |
-| Electron E2E | `FINAGENT_AGENT_PROVIDER=local bun run test:e2e` | golden path A–H green |
+| Electron E2E (macOS) | `bun run test:e2e` | golden path A–H green |
 | Packaged smoke | `bun run test:package-smoke` | green (from outside repo) |
 | Fresh-install E2E | clean `userData`, no repo, onboarding → workbench → quote → portfolio → skills → research → thesis → alert → restart | green |
 | Interaction audit | Playwright button-contract suite | every control: behavior OR disabled OR removed |

@@ -53,12 +53,19 @@
 
 | 内容 | 命令 |
 |---|---|
-| 黄金路径 A–H | `FINAGENT_AGENT_PROVIDER=local bun run test:e2e` |
+| 黄金路径 A–H | `bun run test:e2e` |
 | 交互契约扫描 | `cd apps/electron && bun run test:interactions` |
 | 技能交互 | `cd apps/electron && bun run test:skills-interactions` |
 | 打包应用冒烟测试 | `bun run test:package-smoke` |
 | 全新安装引导 | `cd apps/electron && bun run test:fresh-install` |
 
+- 黄金路径[测试运行器](../apps/electron/e2e/run.mjs)目前要求 macOS：它查找
+  `Electron.app/Contents/MacOS/Electron`，并在启动应用时自行设置
+  `FINAGENT_AGENT_PROVIDER=local`。从仓库根目录运行上面的命令，无需添加提供商前缀。
+- Windows 上可在仓库根目录运行离线的
+  [Agent 面板组件测试](../packages/ui/src/components/agent/AgentPanel.test.tsx)：
+  `bun test packages/ui/src/components/agent/AgentPanel.test.tsx`。它们覆盖流式输出
+  滚动行为和停止请求处理，但不会启动 Electron，也不满足黄金路径 E2E 门槛。
 - 每个测试框架都以**隐藏**方式启动真实 Electron 应用：在 spawn 环境中设置
   `FINAGENT_E2E=1` 与 `FINAGENT_E2E_HIDDEN=1`。
 - **隐藏模式是真实的，不是模拟（规格 §61）：** `FINAGENT_E2E_HIDDEN=1`
@@ -106,7 +113,7 @@
 | 单元/集成测试 | `bun run test:unit` | 0 失败 |
 | 类型检查 | `bun run typecheck` | 干净 |
 | 构建 | `bun run build` | 干净（渲染进程 + preload + 主进程 + 扩展） |
-| Electron E2E | `FINAGENT_AGENT_PROVIDER=local bun run test:e2e` | 黄金路径 A–H 全绿 |
+| Electron E2E（macOS） | `bun run test:e2e` | 黄金路径 A–H 全绿 |
 | 打包冒烟测试 | `bun run test:package-smoke` | 全绿（在仓库外运行） |
 | 全新安装 E2E | 干净的 `userData`、无仓库，引导 → 工作台 → 行情 → 投资组合 → 技能 → 研究 → 论点 → 提醒 → 重启 | 全绿 |
 | 交互审计 | Playwright 按钮契约套件 | 每个控件：有行为 或 已禁用 或 已移除 |
