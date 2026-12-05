@@ -191,4 +191,60 @@ describe('DailyBriefSection', () => {
     })
     container.remove()
   })
+
+  it('derives the summary and quiet line from the counts in Simplified Chinese', async () => {
+    const { container, root } = render(clientWithBrief(BRIEF))
+
+    await act(async () => {
+      root.render(
+        <I18nextProvider i18n={makeTestI18n('zh-CN')}>
+          <FinagentClientProvider client={clientWithBrief(BRIEF)}>
+            <DailyBriefSection onManage={() => undefined} />
+          </FinagentClientProvider>
+        </I18nextProvider>
+      )
+    })
+    await flushAsync()
+
+    const text = container.textContent ?? ''
+    expect(text).toContain('2 条事项需要关注。')
+    expect(text).toContain('3 只监控标的：无重大变化')
+    expect(text).not.toContain('monitored securities')
+    expect(text).not.toContain('things need your attention')
+
+    await act(async () => {
+      root.unmount()
+    })
+    container.remove()
+  })
+
+  it('uses the singular forms for one item and one quiet security', async () => {
+    const single: DailyBrief = {
+      generatedAt: 1_700_000_000_000,
+      summary: '1 thing needs your attention.',
+      items: [BRIEF.items[0]],
+      quiet: { count: 1, message: '1 monitored security: no material change' },
+    }
+    const { container, root } = render(clientWithBrief(single))
+
+    await act(async () => {
+      root.render(
+        <I18nextProvider i18n={makeTestI18n('en-US')}>
+          <FinagentClientProvider client={clientWithBrief(single)}>
+            <DailyBriefSection onManage={() => undefined} />
+          </FinagentClientProvider>
+        </I18nextProvider>
+      )
+    })
+    await flushAsync()
+
+    const text = container.textContent ?? ''
+    expect(text).toContain('1 thing needs your attention.')
+    expect(text).toContain('1 monitored security: no material change')
+
+    await act(async () => {
+      root.unmount()
+    })
+    container.remove()
+  })
 })
