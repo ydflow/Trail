@@ -62,7 +62,35 @@ function resolveCanonicalInstrumentId(symbol: string): string | undefined {
   return resolution.status === 'resolved' ? resolution.instrument.instrumentId : undefined;
 }
 
+/** Known listing suffixes. Anything else stays unlabeled rather than defaulting to USD. */
+const SUFFIX_CURRENCY: Record<string, string> = {
+  HK: 'HKD',
+  SH: 'CNY',
+  SZ: 'CNY',
+  US: 'USD',
+  SG: 'SGD',
+};
+
+function tradingCurrency(symbol: string): string | undefined {
+  const resolution = DEFAULT_INSTRUMENT_RESOLVER.resolve(symbol, { providerId: 'longbridge' });
+  if (resolution.status === 'resolved') {
+    const listed = resolution.instrument.currency.trim().toUpperCase();
+    if (listed) return listed;
+  }
+  const normalized = symbol.trim().toUpperCase();
+  const dot = normalized.lastIndexOf('.');
+  if (dot <= 0 || dot === normalized.length - 1) return undefined;
+  return SUFFIX_CURRENCY[normalized.slice(dot + 1)];
+}
+
+function formatTradingPrice(value: number, currency: string | undefined): string {
+  const amount = value.toFixed(2);
+  return currency ? `${amount} ${currency}` : amount;
+}
+
 function formatQuote(quote: Quote) {
+  const currency = tradingCurrency(quote.symbol);
+  const price = (value: number) => formatTradingPrice(value, currency);
   const changeIcon = quote.change >= 0 ? '[up]' : '[down]';
   const changeStr = quote.change >= 0
     ? `+${quote.change.toFixed(2)} (+${quote.changePercent.toFixed(2)}%)`
@@ -70,11 +98,11 @@ function formatQuote(quote: Quote) {
   const asOf = quote.timestamp > 0 ? new Date(quote.timestamp * 1000).toLocaleString() : 'Not supplied by the provider';
 
   return [
-    `${changeIcon} ${quote.symbol}: $${quote.lastPrice.toFixed(2)}`,
+    `${changeIcon} ${quote.symbol}: ${price(quote.lastPrice)}`,
     `Change: ${changeStr}`,
     `Volume: ${quote.volume.toLocaleString()}`,
-    `High: $${quote.high.toFixed(2)} | Low: $${quote.low.toFixed(2)}`,
-    `Open: $${quote.open.toFixed(2)} | Prev Close: $${quote.prevClose.toFixed(2)}`,
+    `High: ${price(quote.high)} | Low: ${price(quote.low)}`,
+    `Open: ${price(quote.open)} | Prev Close: ${price(quote.prevClose)}`,
     `As of: ${asOf}`,
   ].join('\n');
 }
