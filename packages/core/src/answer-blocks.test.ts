@@ -115,6 +115,21 @@ describe('validateAnswerBlock', () => {
     expect(result.reason).toBe('unsupported_version');
   });
 
+  it('orders time series points by instant across timezone offsets', () => {
+    const chart = (first: string, second: string) =>
+      validateAnswerBlock({ ...timeSeries, points: [{ t: first, v: 1 }, { t: second, v: 2 }] });
+
+    // 01:00Z then 02:00Z, although the strings sort the other way round.
+    expect(chart('2026-03-02T09:00:00+08:00', '2026-03-02T02:00:00Z').ok).toBe(true);
+    expect(chart('2026-03-02T02:00:00Z', '2026-03-02T09:00:00+08:00').reason).toBe('invalid_schema');
+    // The same instant written two ways is a duplicate, in either order.
+    expect(chart('2026-03-02T01:00:00Z', '2026-03-02T09:00:00+08:00').reason).toBe('invalid_schema');
+    expect(chart('2026-03-02T09:00:00+08:00', '2026-03-02T01:00:00Z').reason).toBe('invalid_schema');
+    // Date-only and single-offset series keep working.
+    expect(chart('2026-03-02', '2026-03-03').ok).toBe(true);
+    expect(chart('2026-03-02T09:00:00+08:00', '2026-03-02T10:00:00+08:00').ok).toBe(true);
+  });
+
   it('rejects unknown block types', () => {
     const result = validateAnswerBlock({ ...metricGrid, type: 'dashboard' });
     expect(result.ok).toBe(false);
