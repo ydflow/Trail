@@ -813,6 +813,15 @@ export function parseCashFlowResponse(output: string): CashFlowRecord[] {
  * epoch seconds), numeric strings (`"1772064000"`), `YYYY.MM.DD`, `YYYY 年 M 月
  * D 日`, and ISO date strings. Returns `undefined` when unparseable.
  */
+function validUtcCalendarSeconds(year: number, month: number, day: number): number | undefined {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return undefined;
+  const d = new Date(Date.UTC(year, month - 1, day));
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) {
+    return undefined;
+  }
+  return Math.floor(d.getTime() / 1000);
+}
+
 function toEpochSeconds(value: unknown): number | undefined {
   if (typeof value === 'number' && Number.isFinite(value)) {
     return value;
@@ -826,14 +835,18 @@ function toEpochSeconds(value: unknown): number | undefined {
     }
     const dotMatch = /(\d{4})\.(\d{1,2})\.(\d{1,2})/.exec(trimmed);
     if (dotMatch) {
-      return Math.floor(
-        Date.UTC(Number(dotMatch[1]), Number(dotMatch[2]) - 1, Number(dotMatch[3])) / 1000
+      return validUtcCalendarSeconds(
+        Number(dotMatch[1]),
+        Number(dotMatch[2]),
+        Number(dotMatch[3])
       );
     }
     const zhMatch = /(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/.exec(trimmed);
     if (zhMatch) {
-      return Math.floor(
-        Date.UTC(Number(zhMatch[1]), Number(zhMatch[2]) - 1, Number(zhMatch[3])) / 1000
+      return validUtcCalendarSeconds(
+        Number(zhMatch[1]),
+        Number(zhMatch[2]),
+        Number(zhMatch[3])
       );
     }
     const parsed = Date.parse(trimmed);
