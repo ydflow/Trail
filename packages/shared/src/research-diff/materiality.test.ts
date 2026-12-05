@@ -26,6 +26,14 @@ describe('isMaterial', () => {
     expect(MATERIAL_PRICE_MOVE_PCT).toBe(5)
   })
 
+  it('includes exact 5% price moves with fractional base prices', () => {
+    expect(isMaterial(change({ before: 0.20, after: 0.21 }))).toBe(true)
+    expect(isMaterial(change({ before: 0.20, after: 0.19, direction: 'worsened' }))).toBe(true)
+    expect(isMaterial(change({ before: 0.20, after: 0.20999999999999996 }))).toBe(false)
+    expect(isMaterial(change({ before: 0.20, after: 0.2099 }))).toBe(false)
+    expect(isMaterial(change({ before: 0.20, after: 0.1901, direction: 'worsened' }))).toBe(false)
+  })
+
   it('never treats a missing or zero base price as material', () => {
     expect(isMaterial(change({ before: undefined, after: 105 }))).toBe(false)
     expect(isMaterial(change({ before: 0, after: 10 }))).toBe(false)
