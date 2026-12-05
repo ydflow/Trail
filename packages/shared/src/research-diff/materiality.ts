@@ -21,6 +21,16 @@ import type { ResearchChange } from '@finagent/core'
 /** Absolute price move (percent) at or above which a price change is material. */
 export const MATERIAL_PRICE_MOVE_PCT = 5
 
+/**
+ * Slack used when comparing a computed move against MATERIAL_PRICE_MOVE_PCT.
+ *
+ * Binary floating point puts an exact 5% move a hair below the constant — a
+ * 0.20 → 0.21 move computes to 4.99999999999999 — so the bar is applied with a
+ * relative tolerance instead of exact equality. Moves that are genuinely below
+ * the bar (by any amount larger than 1e-9 relative) still fail.
+ */
+const PRICE_MOVE_TOLERANCE_PCT = MATERIAL_PRICE_MOVE_PCT * 1e-9
+
 /** Report confidence delta (0..1) at or above which a confidence change is material. */
 export const MATERIAL_CONFIDENCE_DELTA = 0.25
 
@@ -56,7 +66,8 @@ export function isMaterial(change: ResearchChange): boolean {
     const before = asFiniteNumber(change.before)
     const after = asFiniteNumber(change.after)
     if (before === null || after === null || before === 0) return false
-    return (Math.abs(after - before) / Math.abs(before)) * 100 >= MATERIAL_PRICE_MOVE_PCT
+    const movePct = (Math.abs(after - before) / Math.abs(before)) * 100
+    return movePct >= MATERIAL_PRICE_MOVE_PCT - PRICE_MOVE_TOLERANCE_PCT
   }
   if (change.label === CONFIDENCE_LABEL) {
     const before = asFiniteNumber(change.before)
