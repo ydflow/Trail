@@ -26,6 +26,20 @@ describe('isMaterial', () => {
     expect(MATERIAL_PRICE_MOVE_PCT).toBe(5)
   })
 
+  it('treats an exact 5% move as material despite float error', () => {
+    // 0.20 → 0.21 computes to 4.99999999999999 in binary floating point.
+    expect(isMaterial(change({ before: 0.2, after: 0.21 }))).toBe(true)
+    expect(isMaterial(change({ before: 0.2, after: 0.19 }))).toBe(true)
+    expect(isMaterial(change({ before: 12.5, after: 13.125 }))).toBe(true)
+    expect(isMaterial(change({ before: 12.5, after: 11.875 }))).toBe(true)
+  })
+
+  it('keeps price moves just below 5% immaterial', () => {
+    expect(isMaterial(change({ before: 0.2, after: 0.209 }))).toBe(false)
+    expect(isMaterial(change({ before: 0.2, after: 0.191 }))).toBe(false)
+    expect(isMaterial(change({ before: 0.2, after: 0.2099 }))).toBe(false)
+  })
+
   it('never treats a missing or zero base price as material', () => {
     expect(isMaterial(change({ before: undefined, after: 105 }))).toBe(false)
     expect(isMaterial(change({ before: 0, after: 10 }))).toBe(false)
