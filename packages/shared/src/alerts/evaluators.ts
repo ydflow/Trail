@@ -346,17 +346,22 @@ async function evaluatePositionWeight(
 
   // Market value comes from `portfolio.summary` (enriched holdings); the raw
   // `portfolio.positions` holding confirms the symbol is actually in the book.
-  const enriched = summary.holdings.find((p) => sameSymbol(p.symbol, rule.symbol));
+  const enrichedPositions = summary.holdings.filter((p) => sameSymbol(p.symbol, rule.symbol));
   const held =
-    enriched !== undefined || (rawPositions?.some((p) => sameSymbol(p.symbol, rule.symbol)) ?? false);
+    enrichedPositions.length > 0 || (rawPositions?.some((p) => sameSymbol(p.symbol, rule.symbol)) ?? false);
   if (!held) return null;
-  // Raw marketValue is denominated in the holding currency. Only compare it
-  // with totalAssets when both currencies are known to match.
-  const holdingCurrency = enriched?.currency?.trim().toUpperCase();
   const baseCurrency = summary.baseCurrency?.trim().toUpperCase();
-  const sameCurrency = Boolean(holdingCurrency && baseCurrency && holdingCurrency === baseCurrency);
-  const holdingValue = enriched?.marketValueBase ?? (sameCurrency ? enriched?.marketValue : undefined);
-  if (typeof holdingValue !== 'number') return null; // held, value unknown
+  let holdingValue = 0;
+  for (const enriched of enrichedPositions) {
+    // Raw marketValue is denominated in the holding currency. Only compare it
+    // with totalAssets when both currencies are known to match.
+    const holdingCurrency = enriched.currency?.trim().toUpperCase();
+    const sameCurrency = Boolean(holdingCurrency && baseCurrency && holdingCurrency === baseCurrency);
+    const positionValue = enriched.marketValueBase ?? (sameCurrency ? enriched.marketValue : undefined);
+    if (typeof positionValue !== 'number' || !Number.isFinite(positionValue)) return null;
+    holdingValue += positionValue;
+  }
+  if (enrichedPositions.length === 0) return null; // held, value unknown
 
   const weight = holdingValue / summary.totalAssets;
   const minWeight = rule.minWeight ?? 0;
