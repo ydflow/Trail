@@ -87,7 +87,7 @@ export const DailyBriefSection: React.FC<DailyBriefSectionProps> = ({ onManage }
             <span className="h-1.5 w-1.5 rounded-full bg-[#12b76a]" />
             {t('today.dailyBriefUpdated')}
           </div>
-          <span className="sr-only">{activeBrief.summary}</span>
+          <span className="sr-only">{t('today.dailyBriefSummary', { count: activeBrief.items.length })}</span>
         </div>
         <ul className="trail-daily-brief-list" data-testid="brief-items">
           {activeBrief.items.map((item) => (
@@ -105,7 +105,7 @@ export const DailyBriefSection: React.FC<DailyBriefSectionProps> = ({ onManage }
           <div className="trail-daily-brief-quiet" data-testid="brief-quiet">
             <span className="trail-daily-brief-quiet-dot" />
             <span>{t('today.dailyBriefQuietLabel')}</span>
-            <span className="text-foreground/45">{activeBrief.quiet.message}</span>
+            <span className="text-foreground/45">{t('today.dailyBriefQuiet', { count: activeBrief.quiet.count })}</span>
           </div>
         )}
       </div>
