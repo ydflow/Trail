@@ -37,6 +37,7 @@ export const trace = {
     run: '运行记录',
     evaluation: '评测记录',
     langsmith: 'LangSmith',
+    langfuse: 'Langfuse',
   },
   overview: {
     title: '追踪',
@@ -82,6 +83,7 @@ export const trace = {
   },
   actions: {
     openLangSmith: '在 LangSmith 中打开',
+    openLangfuse: '在 Langfuse 中打开',
     close: '关闭',
   },
   footer: {
