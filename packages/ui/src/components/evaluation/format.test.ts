@@ -205,6 +205,22 @@ describe('regression (spec §75–78)', () => {
     expect(info?.regressed.map((entry) => entry.metricId)).toEqual(['task_completion']);
   });
 
+  it('treats an exact drop of the allowed delta as not regressed', () => {
+    // Same boundary as the gate: 0.82 - 0.87 is -0.050000000000000044 in floats.
+    const nearBaseline: EvaluationBaseline = {
+      ...baseline,
+      metrics: { ...baselineMetrics(0.8), task_completion: 0.87 },
+      thresholds: { task_completion: 0.05 },
+    };
+    const regressed = (score: number) =>
+      regressionFor(experiment('exp-new', {}, [aggregate('task_completion', score, 10)]), [
+        nearBaseline,
+      ])?.regressed.map((entry) => entry.metricId) ?? [];
+    expect(regressed(0.8201)).toEqual([]);
+    expect(regressed(0.82)).toEqual([]);
+    expect(regressed(0.8199)).toEqual(['task_completion']);
+  });
+
   it('ignores baselines from a different dataset version', () => {
     const exp = experiment(
       'exp-new',

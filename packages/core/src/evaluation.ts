@@ -426,6 +426,18 @@ export const EVALUATION_METRICS: readonly EvaluationMetric[] = [
   },
 ] as const;
 
+/**
+ * Scores are floats, so a drop that is exactly the allowed delta can land a few
+ * ulps past it (`0.82 - 0.87 = -0.050000000000000044`). Both the gate and the
+ * UI comparison share this slack so "exactly at the limit" always passes.
+ */
+export const REGRESSION_DELTA_TOLERANCE = 1e-9;
+
+/** True when a metric dropped past its allowed delta. Exactly at the limit is not a regression. */
+export function exceedsMaxDelta(delta: number, maxDelta: number): boolean {
+  return delta < -(maxDelta + REGRESSION_DELTA_TOLERANCE);
+}
+
 export type EvaluationScoreMap = Partial<Record<EvaluationMetricId, number | null>>;
 
 export interface EvaluationScore {
