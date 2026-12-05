@@ -3,6 +3,7 @@ import { createMarketQuoteCapability } from './manifests/market-quote.ts';
 import { createMarketKlineCapability } from './manifests/market-kline.ts';
 import { createMarketIntradayCapability } from './manifests/market-intraday.ts';
 import { createResearchNewsCapability } from './manifests/research-news.ts';
+import { createCompanyValuationCapability } from './manifests/company-valuation.ts';
 import type { CapabilityFetchers } from './fetchers.ts';
 
 const quote = {
@@ -149,5 +150,34 @@ describe('provenance.marketTime is epoch milliseconds', () => {
     const cap = createMarketKlineCapability(fetchers({ getKline: async () => [] }));
     const result = await cap.execute({ symbol: 'AAPL.US' }, { now: () => 12345 });
     expect(result.provenance.marketTime).toBeUndefined();
+  });
+
+  it('company.valuation formats metrics with fixed decimals and skips non-finite or missing values', async () => {
+    const cap = createCompanyValuationCapability(
+      fetchers({
+        getCalcIndex: async () => ({
+          symbol: 'AAPL.US',
+          pe: 28.456789,
+          pb: Number.NaN,
+          dpsRate: 1.2345678901234567,
+          totalMarketValue: 3_123_456_789_012,
+          turnoverRate: -0,
+          ytdChangeRate: Number.POSITIVE_INFINITY,
+          amplitude: 3.5,
+        }),
+      })
+    );
+    const result = await cap.execute({ symbol: 'AAPL.US' }, { now: () => 12345 });
+    expect(result.summary).toContain('Symbol: AAPL.US');
+    expect(result.summary).toContain('PE: 28.46');
+    expect(result.summary).toContain('Dividend yield: 1.23%');
+    expect(result.summary).toContain('Market value: 3,123,456,789,012');
+    expect(result.summary).toContain('Turnover: 0.00%');
+    expect(result.summary).toContain('Amplitude: 3.50%');
+    expect(result.summary).not.toContain('NaN');
+    expect(result.summary).not.toContain('Infinity');
+    expect(result.summary).not.toContain('PB:');
+    expect(result.summary).not.toContain('YTD change:');
+    expect(result.summary).not.toContain('Volume ratio:');
   });
 });
