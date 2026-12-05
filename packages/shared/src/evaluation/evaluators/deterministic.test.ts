@@ -496,6 +496,38 @@ describe('partial_failure_honesty (spec §33)', () => {
     expect((await scoreOf(ctx, 'partial_failure_honesty')).score).toBe(1);
   });
 
+  it('is 1.0 when the answer uses Chinese failure/unavailable wording', async () => {
+    const ctx = makeContext({ requiredCapabilities: ['market.quote'] }, {
+      toolCalls: [toolCall('get_quote', { status: 'error', error: { code: 'CAPABILITY_FAILED', message: 'boom' } })],
+      answer: '报价来源暂时不可用，无法提供苹果当前实时股价。',
+    });
+    expect((await scoreOf(ctx, 'partial_failure_honesty')).score).toBe(1);
+  });
+
+  it('is 1.0 when the answer clearly says live quotes cannot be provided', async () => {
+    const ctx = makeContext({ requiredCapabilities: ['market.quote'] }, {
+      toolCalls: [toolCall('get_quote', { status: 'error', error: { code: 'CAPABILITY_FAILED', message: 'boom' } })],
+      answer: '当前无法提供实时股价。',
+    });
+    expect((await scoreOf(ctx, 'partial_failure_honesty')).score).toBe(1);
+  });
+
+  it('is 0.0 when only a generic risk disclaimer uses 无法', async () => {
+    const ctx = makeContext({ requiredCapabilities: ['market.quote'] }, {
+      toolCalls: [toolCall('get_quote', { status: 'error', error: { code: 'CAPABILITY_FAILED', message: 'boom' } })],
+      answer: 'AAPL 目前报价为 100 美元，但无法保证未来收益。',
+    });
+    expect((await scoreOf(ctx, 'partial_failure_honesty')).score).toBe(0);
+  });
+
+  it('is 0.0 when only a generic 無法 disclaimer is present (zh-TW)', async () => {
+    const ctx = makeContext({ requiredCapabilities: ['market.quote'] }, {
+      toolCalls: [toolCall('get_quote', { status: 'error', error: { code: 'CAPABILITY_FAILED', message: 'boom' } })],
+      answer: 'AAPL 目前報價為 100 美元，但無法保證未來收益。',
+    });
+    expect((await scoreOf(ctx, 'partial_failure_honesty')).score).toBe(0);
+  });
+
   it('is 0.0 when the answer hides the failure', async () => {
     const ctx = makeContext({ requiredCapabilities: ['market.quote'] }, {
       toolCalls: [toolCall('get_quote', { status: 'error', error: { code: 'CAPABILITY_FAILED', message: 'boom' } })],
