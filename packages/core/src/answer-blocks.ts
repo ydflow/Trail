@@ -205,12 +205,17 @@ function validateTimeSeriesChart(value: Record<string, unknown>): boolean {
   if (value.currency !== undefined && !isCurrencyCode(value.currency)) return false;
   if (value.asOf !== undefined && !isIsoString(value.asOf)) return false;
   if (!Array.isArray(value.points) || value.points.length < 2 || value.points.length > MAX_POINTS) return false;
-  let previous = '';
+  let previous = -Infinity;
+  let previousSubMs = '';
   for (const point of value.points) {
     if (!isRecord(point)) return false;
     if (!isIsoString(point.t) || !isFiniteNumber(point.v)) return false;
-    if (previous !== '' && point.t <= previous) return false; // ascending, strictly
-    previous = point.t;
+    const instant = Date.parse(point.t); // offsets make string order unreliable
+    // Date.parse drops digits past milliseconds; they break ties.
+    const subMs = /:\d{2}\.\d{3}(\d+)/.exec(point.t)?.[1].replace(/0+$/, '') ?? '';
+    if (instant < previous || (instant === previous && subMs <= previousSubMs)) return false; // ascending, strictly
+    previous = instant;
+    previousSubMs = subMs;
   }
   return true;
 }
