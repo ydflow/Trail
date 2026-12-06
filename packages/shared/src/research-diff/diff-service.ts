@@ -286,7 +286,11 @@ function extractPrice(summary: string): number | undefined {
   if (close) return Number(close[1])
   // Quote summaries lead with the last price, e.g. "[up] NVDA.US: $128.45".
   const dollar = /\$([0-9]+(?:\.[0-9]+)?)/.exec(summary)
-  return dollar ? Number(dollar[1]) : undefined
+  if (dollar) return Number(dollar[1])
+  // Quotes in the trading currency lead with the price and an ISO code, e.g.
+  // "[up] 0700.HK: 110.00 HKD", or no code at all when the listing is unknown.
+  const lead = /^\s*\[(?:up|down)\]\s+\S+:\s*([0-9]+(?:\.[0-9]+)?)(?:\s+[A-Z]{3})?\s*$/m.exec(summary)
+  return lead ? Number(lead[1]) : undefined
 }
 
 function extractRating(summary: string): string | undefined {

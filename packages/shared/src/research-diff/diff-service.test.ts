@@ -171,6 +171,39 @@ describe('buildDiff', () => {
     })
   })
 
+  it('reads the price from market.quote summaries in either format', () => {
+    const quoteReport = (id: string, summary: string) =>
+      report(id, {
+        symbol: '0700.HK',
+        sections: [
+          section('quote', 'neutral', 'Quote', 'Quote', [
+            evidence('market.quote', `run-${id}`, summary),
+          ]),
+        ],
+      })
+    const priceChange = (before: string, after: string) =>
+      findChange(
+        buildDiff(quoteReport('prev', before), quoteReport('curr', after)),
+        (c) => c.label === 'Price'
+      )
+
+    // Historical reports keep the dollar-prefixed summary.
+    expect(
+      priceChange('[up] 0700.HK: $100.00\nChange: +1.00', '[up] 0700.HK: $110.00\nChange: +10.00')
+    ).toMatchObject({ before: 100, after: 110, material: true })
+    // Current reports carry the trading currency, or nothing for an unknown listing.
+    expect(
+      priceChange('[up] 0700.HK: 100.00 HKD\nChange: +1.00', '[up] 0700.HK: 110.00 HKD\nChange: +10.00')
+    ).toMatchObject({ before: 100, after: 110, material: true })
+    expect(
+      priceChange('[up] 0700.HK: 100.00\nChange: +1.00', '[up] 0700.HK: 110.00\nChange: +10.00')
+    ).toMatchObject({ before: 100, after: 110, material: true })
+    // A pair that mixes the two formats still compares.
+    expect(
+      priceChange('[up] 0700.HK: $100.00', '[up] 0700.HK: 110.00 HKD')
+    ).toMatchObject({ before: 100, after: 110 })
+  })
+
   it('extracts rating label change and target price change', () => {
     const { previous, current } = fixturePair()
     const diff = buildDiff(previous, current)
