@@ -74,6 +74,41 @@ describe('validateAnswerBlock', () => {
     }
   });
 
+  it('rejects a comparison table whose columns share an id', () => {
+    const duplicated = {
+      ...comparisonTable,
+      columns: [
+        { id: 'AAPL.US', label: 'Apple' },
+        { id: 'AAPL.US', label: 'Microsoft' },
+      ],
+    };
+    const result = validateAnswerBlock(duplicated);
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe('invalid_schema');
+  });
+
+  it('accepts the same comparison table once the second column id is unique', () => {
+    const fixed = {
+      ...comparisonTable,
+      columns: [
+        { id: 'AAPL.US', label: 'Apple' },
+        { id: 'MSFT.US', label: 'Microsoft' },
+      ],
+    };
+    expect(validateAnswerBlock(fixed).ok).toBe(true);
+  });
+
+  it('allows two columns with the same display name when their ids differ', () => {
+    const sameLabel = {
+      ...comparisonTable,
+      columns: [
+        { id: 'AAPL.US', label: 'Last' },
+        { id: 'MSFT.US', label: 'Last' },
+      ],
+    };
+    expect(validateAnswerBlock(sameLabel).ok).toBe(true);
+  });
+
   it('rejects a wrong schema version without throwing', () => {
     const result = validateAnswerBlock({ ...metricGrid, version: 2 });
     expect(result.ok).toBe(false);

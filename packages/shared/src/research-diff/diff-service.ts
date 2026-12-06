@@ -400,12 +400,12 @@ function compareList(
   const changes: ResearchChange[] = []
   const previousItems = new Set(previous[key])
   const currentItems = new Set(current[key])
-  for (const item of current[key]) {
+  for (const item of currentItems) {
     if (!previousItems.has(item)) {
       changes.push(change(category, label, undefined, item, 'new', []))
     }
   }
-  for (const item of previous[key]) {
+  for (const item of previousItems) {
     if (!currentItems.has(item)) {
       changes.push(change(category, label, item, undefined, 'removed', []))
     }
@@ -523,7 +523,7 @@ function sortChanges(changes: ResearchChange[]): ResearchChange[] {
     const categoryDelta = CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category)
     if (categoryDelta !== 0) return categoryDelta
     if (a.label !== b.label) return a.label.localeCompare(b.label)
-    return String(a.before ?? '').localeCompare(String(b.before ?? ''))
+    return 0
   })
 }
 

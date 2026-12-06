@@ -40,9 +40,10 @@ export const OnboardingWizard: React.FC<{ onComplete: () => void }> = ({ onCompl
   const [report, setReport] = useState<HealthCheckReport | null>(null);
   const [healthLoading, setHealthLoading] = useState(true);
 
-  // Keep the current step in sync if the sequence shrinks (e.g. AI configured).
+  // Keep the current step in sync if the sequence shrinks (e.g. AI configured): move on to
+  // the step that follows the removed one rather than back to the start.
   useEffect(() => {
-    if (!steps.includes(current)) setCurrent(steps[0]);
+    if (!steps.includes(current)) setCurrent(nextStep(steps, current));
   }, [steps, current]);
 
   const refresh = useCallback(async () => {

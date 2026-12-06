@@ -86,7 +86,19 @@ node e2e/visual.mjs
 bun test
 bun run typecheck
 bun run build
-FINAGENT_AGENT_PROVIDER=local bun run test:e2e
+bun run test:e2e
 ```
+
+Electron E2E 命令目前要求 macOS：[测试运行器](../apps/electron/e2e/run.mjs)
+查找 `Electron.app/Contents/MacOS/Electron`，并自行选择本地 Agent 提供商。
+Windows 上可在仓库根目录改运行离线的
+[Agent 面板组件测试](../packages/ui/src/components/agent/AgentPanel.test.tsx)：
+
+```sh
+bun test packages/ui/src/components/agent/AgentPanel.test.tsx
+```
+
+这些测试覆盖 Agent 面板的流式输出滚动行为和停止请求处理；它们不会启动
+Electron，也不能替代 macOS 上的 E2E 冒烟测试。
 
 在发布新页面之前，在 1440×900、1280×800 以及更大的视口下检查：溢出、被裁切的焦点环、难以阅读的弱化文字，以及侧栏/次级面板是否会在金融工作区变得不可用之前折叠。

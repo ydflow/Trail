@@ -20,8 +20,9 @@ import { DiscoverView } from '../discover/DiscoverView';
 import { EvaluationCenter } from '../evaluation/EvaluationCenter';
 import { EventsView } from '../events/EventsView';
 import { ProfileSecurityView } from '../profile/ProfileSecurityView';
-import { Tabs, TabsList, TabsTrigger } from '../ui/tabs';
+import { TabPanel, Tabs, TabsList, TabsTrigger, tabTriggerProps } from '../ui/tabs';
 const WORKSPACE_TABS = ['overview', 'chart', 'financials', 'news'] as const;
+const isWorkspaceTab = (view: WorkspaceView) => (WORKSPACE_TABS as readonly string[]).includes(view);
 
 export const FinanceWorkspace: React.FC = () => {
   const navSection = useAtomValue(navSectionAtom);
@@ -104,13 +105,17 @@ const SecurityWorkspace: React.FC = () => {
       <div className="border-b border-border bg-surface px-4">
         <Tabs value={activeView} onValueChange={(value) => setActiveView(value as WorkspaceView)}>
           <TabsList aria-label={t('navigation.workspaceTabs')} className="gap-0 border-0">
-            {WORKSPACE_TABS.map((tab) => <TabsTrigger key={tab} value={tab}>{t(`security.workspace.tabs.${tab}`)}</TabsTrigger>)}
+            {WORKSPACE_TABS.map((tab) => <TabsTrigger key={tab} value={tab} {...tabTriggerProps('workspace', tab)}>{t(`security.workspace.tabs.${tab}`)}</TabsTrigger>)}
           </TabsList>
         </Tabs>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <TabPanel
+        idPrefix="workspace"
+        value={isWorkspaceTab(activeView) ? activeView : undefined}
+        className="min-h-0 flex-1 overflow-y-auto"
+      >
         <ActiveView view={activeView} />
-      </div>
+      </TabPanel>
     </div>
   );
 };

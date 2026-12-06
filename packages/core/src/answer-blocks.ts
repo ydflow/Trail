@@ -217,9 +217,13 @@ function validateTimeSeriesChart(value: Record<string, unknown>): boolean {
 
 function validateComparisonTable(value: Record<string, unknown>): boolean {
   if (!Array.isArray(value.columns) || value.columns.length < 2 || value.columns.length > MAX_COLUMNS) return false;
+  const ids = new Set<string>();
   for (const column of value.columns) {
     if (!isRecord(column)) return false;
     if (!isShortString(column.id) || !isShortString(column.label)) return false;
+    // The React header and cells key off this id; two columns sharing one cannot be told apart.
+    if (ids.has(column.id)) return false;
+    ids.add(column.id);
   }
   if (!Array.isArray(value.rows) || value.rows.length === 0 || value.rows.length > MAX_ROWS) return false;
   for (const row of value.rows) {

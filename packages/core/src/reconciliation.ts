@@ -9,6 +9,8 @@ export function reconcileFinancialFacts(candidates:FinancialFactCandidate[], pol
  const first=candidates[0];
  const comparable=candidates.every(c=>c.period===first.period&&c.currency===first.currency&&c.unit===first.unit&&c.adjustment===first.adjustment);
  if(!comparable)return {...base,state:'incomparable',sourceCount:candidates.length,reason:'Candidates use different period, currency, unit, or adjustment semantics.'};
+ // An omitted instrument is not treated as a mismatch; only two distinct explicit IDs are.
+ if(new Set(candidates.map(c=>c.instrument).filter(id=>id!==undefined)).size>1)return {...base,state:'incomparable',sourceCount:candidates.length,reason:'Candidates identify different instruments.'};
  const values=candidates.map(c=>c.value), min=Math.min(...values), max=Math.max(...values), discrepancy=max-min, scale=Math.max(...values.map(v=>Math.abs(v)),1);
  const within=(policy.absoluteTolerance!=null&&discrepancy<=policy.absoluteTolerance)||(policy.relativeTolerance!=null&&discrepancy/scale<=policy.relativeTolerance);
  const prioritySelected=(policy.providerPriority??[]).map(p=>candidates.find(c=>c.provider===p)).find(Boolean);

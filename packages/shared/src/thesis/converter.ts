@@ -63,6 +63,11 @@ export function reportToThesis(
  */
 export function extractJsonObject(text: string): unknown {
   const trimmed = text.trim();
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    // Only inspect Markdown wrappers when the response is not already valid JSON.
+  }
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/);
   const candidate = fenced ? fenced[1].trim() : trimmed;
 

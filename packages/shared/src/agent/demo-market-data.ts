@@ -74,23 +74,45 @@ function demoQuoteResult(symbol: string): CapabilityFetchResult<Quote> {
   };
 }
 
-/** Deterministic daily close series ending at the demo quote's last price. */
-function demoKlinesFor(symbol: string, limit?: number): Kline[] {
+type KlineOptions = Parameters<MarketDataFetchers['getKline']>[0];
+
+const PERIOD_SECONDS: Record<NonNullable<KlineOptions['period']>, number> = {
+  '1m': 60,
+  '5m': 300,
+  '15m': 900,
+  '1h': 3_600,
+  '1d': 86_400,
+  '1w': 604_800,
+};
+
+/** Start (epoch seconds, UTC) of the current bar; weekly bars start on Monday. */
+function currentBarStart(period: NonNullable<KlineOptions['period']>): number {
+  if (period === '1w') {
+    const today = new Date();
+    const daysSinceMonday = (today.getUTCDay() + 6) % 7;
+    return Math.floor(today.setUTCHours(0, 0, 0, 0) / 1000) - daysSinceMonday * PERIOD_SECONDS['1d'];
+  }
+  const seconds = PERIOD_SECONDS[period];
+  return Math.floor(Date.now() / 1000 / seconds) * seconds;
+}
+
+/** Deterministic close series, one bar per period, ending at the demo quote's last price. */
+function demoKlinesFor({ symbol, period = '1d', limit }: KlineOptions): Kline[] {
   const count = Math.max(2, Math.min(limit ?? 30, 400));
   const quote = demoQuoteFor(symbol);
   const klines: Kline[] = [];
-  const daySeconds = 86_400;
-  const todayUtc = Math.floor(new Date().setUTCHours(0, 0, 0, 0) / 1000);
+  const periodSeconds = PERIOD_SECONDS[period];
+  const latestStart = currentBarStart(period);
   for (let index = count - 1; index >= 0; index -= 1) {
     // Bars are appended oldest → newest, so the exponent must equal the bar's
-    // distance from today (`index`), not the distance from the first bar.
+    // distance from the latest bar (`index`), not the distance from the first bar.
     const step = index;
     const drift = (seeded(symbol, index + 3) - 0.5) * 0.02;
     const close = round2(quote.lastPrice / Math.pow(1 + drift, step));
     const open = round2(close * (1 + (seeded(symbol, index + 61) - 0.5) * 0.008));
     klines.push({
       symbol: quote.symbol,
-      timestamp: todayUtc - index * daySeconds,
+      timestamp: latestStart - index * periodSeconds,
       open,
       high: round2(Math.max(open, close) * 1.006),
       low: round2(Math.min(open, close) * 0.994),
@@ -175,10 +197,10 @@ export function withDemoDataFallback<F extends Partial<MarketDataFetchers> & { g
         try {
           return await real(options);
         } catch {
-          return demoKlinesFor(options.symbol, typeof options.limit === 'number' ? options.limit : 30);
+          return demoKlinesFor(options);
         }
       }
-      return demoKlinesFor(options.symbol, typeof options.limit === 'number' ? options.limit : 30);
+      return demoKlinesFor(options);
     },
     getPortfolio: async () => {
       const real = fetchers.getPortfolio;

@@ -89,6 +89,7 @@ export const settings = {
     retry: 'Retry',
     noneInstalled: 'No skills installed',
     noMatch: 'No skills match your search or filter',
+    updateFailed: 'Failed to update skill.',
     enabled: 'Enabled',
     activeDesc: 'This skill is active',
     disabledDesc: 'This skill is disabled',
