@@ -90,4 +90,13 @@ describe('TraceInspector provider labels', () => {
     expect(opened).toEqual([url]);
     await cleanup();
   });
+
+  it.each(['local', 'none'] as const)('hides the external action for a %s trace reference that has a URL', async (backend) => {
+    const opened: string[] = [];
+    const trace: TrailTrace = { ...traceWith('completed'), sources: [backend], traceRef: { backend, url: 'https://example.test/trace/1' } };
+    const { button, cleanup } = await render(trace, (u) => opened.push(u));
+    expect(button).toBeNull();
+    expect(opened).toEqual([]);
+    await cleanup();
+  });
 });

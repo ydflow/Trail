@@ -88,7 +88,8 @@ export const TraceInspector: React.FC<{
     );
   }
 
-  const hasTraceUrl = Boolean(trace.traceRef?.url);
+  const externalBackend = trace.traceRef?.backend;
+  const hasTraceUrl = Boolean(trace.traceRef?.url) && (externalBackend === 'langsmith' || externalBackend === 'langfuse');
   const durationSec = trace.latencyMs != null ? Math.max(0, Math.round(trace.latencyMs / 100) / 10) : undefined;
 
   return (
@@ -119,7 +120,7 @@ export const TraceInspector: React.FC<{
               className="flex items-center gap-1.5 rounded-[8px] border border-border px-2.5 py-1.5 text-[11.5px] font-medium text-foreground/70 transition-smooth hover:border-border-strong hover:text-foreground"
             >
               <ExternalLink className="h-3 w-3" />
-              {t(trace.traceRef?.backend === 'langfuse' ? 'trace.actions.openLangfuse' : 'trace.actions.openLangSmith')}
+              {t(externalBackend === 'langfuse' ? 'trace.actions.openLangfuse' : 'trace.actions.openLangSmith')}
             </button>
           )}
         </div>
