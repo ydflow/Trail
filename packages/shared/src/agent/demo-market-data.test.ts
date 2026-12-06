@@ -54,6 +54,45 @@ describe('demo market data kline series', () => {
     }
   });
 
+  it('spaces bars by the requested period and still ends at the quote', async () => {
+    const periods = [
+      ['1m', 60],
+      ['5m', 300],
+      ['15m', 900],
+      ['1h', 3_600],
+      ['1d', 86_400],
+      ['1w', 604_800],
+    ] as const;
+    const fetchers = demoFetchers();
+    const quote = await fetchers.getQuote!('AAPL.US');
+
+    for (const [period, seconds] of periods) {
+      const klines = await fetchers.getKline!({ symbol: 'AAPL.US', period, limit: 30 });
+
+      expect(klines).toHaveLength(30);
+      for (let index = 1; index < klines.length; index += 1) {
+        expect(klines[index]!.timestamp - klines[index - 1]!.timestamp).toBe(seconds);
+      }
+      expect(klines[klines.length - 1]!.close).toBe(quote.lastPrice);
+      // The newest bar belongs to the current period.
+      const age = Date.now() / 1000 - klines[klines.length - 1]!.timestamp;
+      expect(age).toBeGreaterThanOrEqual(0);
+      expect(age).toBeLessThan(seconds + 1);
+    }
+  });
+
+  it('keeps the requested period when the real provider fails', async () => {
+    const fetchers = withDemoDataFallback<DemoFetchers>({
+      getKline: async () => {
+        throw new Error('provider unavailable');
+      },
+    });
+
+    const klines = await fetchers.getKline!({ symbol: 'AAPL.US', period: '1h', limit: 2 });
+
+    expect(klines[1]!.timestamp - klines[0]!.timestamp).toBe(3_600);
+  });
+
   it('keeps every bar internally consistent', async () => {
     const { klines } = await series('NVDA.US', 60);
 
