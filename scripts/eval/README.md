@@ -47,6 +47,24 @@ Without an LLM credential (`ANTHROPIC_API_KEY` or any key listed in
 exits 0; without `LANGSMITH_PI_API_KEY` the prompt still runs but the LangSmith
 query step is skipped.
 
+## `i18n-smoke.mjs`
+
+Runs the zh-CN subset (`trail-agent-v1-zh`) in deterministic fixture mode, so
+the eval runner exercises the bilingual path (case locale `zh-CN` → runtime
+language instruction) without LLM credentials, network, or touching the `en`
+baseline. It wraps `run.ts --smoke --dataset trail-agent-v1-zh --mode fixture`
+with a throwaway store dir and propagates its exit code.
+
+```sh
+bun run eval:i18n-smoke          # from the repo root
+bun run scripts/eval/i18n-smoke.mjs
+```
+
+Only the installed dev dependencies are needed (`bun install`). Exit codes
+are the same as `run.ts` (below): `0` = valid run, `1` = quality gate
+regression or usage error, `2` = invalid/inconclusive execution, `3` =
+cancelled.
+
 ## `run.ts` — experiment runner CLI (spec §70-71, §79)
 
 Runs the benchmark experiment through the `ExperimentService` and prints a
