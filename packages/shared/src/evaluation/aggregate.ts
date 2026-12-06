@@ -28,7 +28,7 @@ import type {
   MetricAggregate,
   RegressionResult,
 } from '@finagent/core';
-import { EVALUATION_METRICS, isRuntimeInfraCode } from '@finagent/core';
+import { EVALUATION_METRICS, exceedsMaxDelta, isRuntimeInfraCode } from '@finagent/core';
 
 type FailureModeDisposition = 'fail' | 'partial' | 'not-applicable';
 
@@ -289,7 +289,7 @@ export function compareToBaseline(
     const passed =
       delta === null || baselineValue === null || currentValue === null
         ? true
-        : delta >= -maxDelta;
+        : !exceedsMaxDelta(delta, maxDelta);
     return {
       metric: aggregate.metric,
       baseline: baselineValue,

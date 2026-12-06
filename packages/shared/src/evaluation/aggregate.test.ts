@@ -544,6 +544,19 @@ describe('compareToBaseline / gatePassed (spec §76-77)', () => {
     expect(gatePassed(regressions)).toBe(false);
   });
 
+  it('passes an exact drop of the allowed delta despite float error', () => {
+    // 0.82 - 0.87 computes to -0.050000000000000044, a hair past the 0.05 limit.
+    const near = makeBaseline({
+      metrics: makeBaselineMetrics({ task_completion: 0.87 }),
+      thresholds: { task_completion: 0.05 },
+    });
+    const passed = (score: number) =>
+      compareToBaseline(summaryWith(score), near).find((r) => r.metric === 'task_completion')?.passed;
+    expect(passed(0.8201)).toBe(true);
+    expect(passed(0.82)).toBe(true);
+    expect(passed(0.8199)).toBe(false);
+  });
+
   it('treats a metric with no baseline value as not regressed', () => {
     // A store-backed baseline is a raw JSON entry (`EvaluationStore.load()`
     // validates no per-entry shape), so one persisted by another version can

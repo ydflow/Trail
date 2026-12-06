@@ -3,7 +3,7 @@ import type {
   EvaluationExperiment,
   EvaluationMetricId,
 } from '@finagent/core';
-import { EVALUATION_METRICS } from '@finagent/core';
+import { EVALUATION_METRICS, exceedsMaxDelta } from '@finagent/core';
 
 /**
  * Pure display helpers for the Evaluation Center (spec §64–68, §111). Kept
@@ -220,7 +220,8 @@ export function regressionFor(
       comparable.thresholds[metricId] ??
       EVALUATION_METRICS.find((metric) => metric.id === metricId)?.defaultMaxDelta ??
       0.05;
-    return delta < -maxDelta;
+    // Same comparison as the gate, so the UI never disagrees with it.
+    return exceedsMaxDelta(delta, maxDelta);
   });
 
   return {
