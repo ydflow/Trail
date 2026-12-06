@@ -56,7 +56,8 @@ export function isMaterial(change: ResearchChange): boolean {
     const before = asFiniteNumber(change.before)
     const after = asFiniteNumber(change.after)
     if (before === null || after === null || before === 0) return false
-    return (Math.abs(after - before) / Math.abs(before)) * 100 >= MATERIAL_PRICE_MOVE_PCT
+    // Scale before subtracting to avoid losing an exact decimal boundary to cancellation.
+    return Math.abs(after * 100 - before * 100) >= Math.abs(before) * MATERIAL_PRICE_MOVE_PCT
   }
   if (change.label === CONFIDENCE_LABEL) {
     const before = asFiniteNumber(change.before)
