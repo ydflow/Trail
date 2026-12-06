@@ -130,6 +130,17 @@ describe('validateAnswerBlock', () => {
     expect(chart('2026-03-02T09:00:00+08:00', '2026-03-02T10:00:00+08:00').ok).toBe(true);
   });
 
+  it('keeps sub-millisecond precision when ordering time series points', () => {
+    const chart = (first: string, second: string) =>
+      validateAnswerBlock({ ...timeSeries, points: [{ t: first, v: 1 }, { t: second, v: 2 }] });
+
+    // 1 µs apart: Date.parse alone puts both in the same millisecond.
+    expect(chart('2026-03-02T01:00:00.000001Z', '2026-03-02T01:00:00.000002Z').ok).toBe(true);
+    expect(chart('2026-03-02T01:00:00.000002Z', '2026-03-02T01:00:00.000001Z').reason).toBe('invalid_schema');
+    // Same sub-millisecond instant, written with another offset and trailing zeros.
+    expect(chart('2026-03-02T01:00:00.000001Z', '2026-03-02T09:00:00.000001000+08:00').reason).toBe('invalid_schema');
+  });
+
   it('rejects unknown block types', () => {
     const result = validateAnswerBlock({ ...metricGrid, type: 'dashboard' });
     expect(result.ok).toBe(false);
