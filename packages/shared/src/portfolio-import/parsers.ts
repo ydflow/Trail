@@ -343,14 +343,17 @@ export function parseCsv(text: string, headerMapping?: CsvHeaderMapping): Portfo
 
 // ── Paste ──────────────────────────────────────────────────────────────────
 
-/** Split pasted text into non-empty lines (CRLF/LF safe). */
+/**
+ * Split pasted text into non-blank lines (CRLF/LF safe). Only spaces are
+ * trimmed from line ends: leading/trailing tabs are empty TSV columns.
+ */
 export function splitPasteLines(text: string): string[] {
   return text
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n')
     .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '')
+    .map((line) => line.replace(/^ +| +$/g, ''))
+    .filter((line) => line.trim() !== '')
 }
 
 /**
@@ -359,13 +362,23 @@ export function splitPasteLines(text: string): string[] {
  * An optional fourth token is read as currency. Extra tokens are ignored.
  */
 export function parsePasteLine(line: string): PortfolioImportRow {
-  const trimmed = line.trim()
-  const parts = trimmed.includes(',')
-    ? trimmed
-        .split(',')
-        // Empty cells still occupy a column; dropping them shifts holdings data.
-        .map((part) => part.trim() || undefined)
-    : trimmed.split(/\s+/)
+  // A tab means spreadsheet TSV: columns are tab-delimited, so commas inside
+  // cells ("1,180.50") are thousands separators and blank edge columns are kept.
+  // A tab that only appears after a comma is whitespace padding in a CSV cell,
+  // not a TSV delimiter. Treat as TSV only when a tab appears before the first
+  // comma, or when there are more tabs than commas.
+  const stripped = line.replace(/^ +| +$/g, '')
+  const firstTab = stripped.indexOf('\t')
+  const firstComma = stripped.indexOf(',')
+  const tabCount = (stripped.match(/\t/g) ?? []).length
+  const commaCount = (stripped.match(/,/g) ?? []).length
+  const isTsv = firstTab !== -1 && (firstComma === -1 || firstTab < firstComma || tabCount > commaCount)
+  const parts = isTsv
+    ? stripped.split('\t').map((part) => part.trim() || undefined)
+    : stripped.includes(',')
+      ? // Empty cells still occupy a column; dropping them shifts holdings data.
+        stripped.split(',').map((part) => part.trim() || undefined)
+      : stripped.trim().split(/\s+/)
 
   const fields: ParsedFields = { symbol: '', name: undefined, quantity: undefined, cost: undefined, currency: undefined, account: undefined }
   if (parts.length >= 1) fields.symbol = parts[0] ?? ''
