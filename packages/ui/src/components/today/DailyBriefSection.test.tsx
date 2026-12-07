@@ -155,6 +155,37 @@ describe('DailyBriefSection', () => {
     expect(container.querySelector('[data-testid="demo-badge"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="brief-items"]')).not.toBeNull()
     expect(text).toContain('AAPL regulatory risk may pressure Q4 margins')
+    // The sample brief keeps its own demo copy (demo.brief.*); the
+    // count-based wording is reserved for real briefs.
+    expect(text).toContain('2 monitored securities stayed below the materiality bar.')
+    expect(text).toContain('2 things need your attention today')
+
+    await act(async () => {
+      root.unmount()
+    })
+    container.remove()
+  })
+
+  it('keeps the localized demo copy in the Simplified Chinese sample brief', async () => {
+    const { container, root } = render(fallbackClient)
+
+    await act(async () => {
+      root.render(
+        <I18nextProvider i18n={makeTestI18n('zh-CN')}>
+          <FinagentClientProvider client={fallbackClient}>
+            <DailyBriefSection onManage={() => undefined} />
+          </FinagentClientProvider>
+        </I18nextProvider>
+      )
+    })
+    await flushAsync()
+
+    const text = container.textContent ?? ''
+    // demo.brief.quiet / demo.brief.summary in zh-CN, not the count-based
+    // dailyBriefQuiet/dailyBriefSummary wording.
+    expect(text).toContain('2 只监控标的未超过关注阈值。')
+    expect(text).toContain('今天有 2 项内容需要你关注')
+    expect(text).not.toContain('无重大变化')
 
     await act(async () => {
       root.unmount()
