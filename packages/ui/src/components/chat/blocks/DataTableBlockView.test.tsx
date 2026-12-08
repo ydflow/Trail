@@ -15,6 +15,55 @@ const sampleBlock: any = {
   rows: [{ name: 'AAPL' }],
 };
 
+describe('DataTableBlockView sorting', () => {
+  const mixedBlock: any = {
+    id: 'b2',
+    type: 'data_table',
+    title: 'Scores',
+    columns: [
+      { key: 'name', label: 'Name' },
+      { key: 'score', label: 'Score' },
+    ],
+    rows: [
+      { name: 'missing', score: null },
+      { name: 'twenty', score: 20 },
+      { name: 'ten', score: 10 },
+    ],
+  };
+
+  it('keeps missing values last in both directions', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(withI18n(<DataTableBlockView block={mixedBlock} />));
+    });
+    const order = () =>
+      Array.from(container.querySelectorAll('tbody tr')).map(
+        (row) => row.querySelector('td')?.textContent ?? ''
+      );
+    const scoreHeader = Array.from(container.querySelectorAll('th')).find((th) =>
+      th.textContent?.startsWith('Score')
+    );
+    expect(scoreHeader).not.toBeUndefined();
+
+    await act(async () => {
+      scoreHeader!.click();
+    });
+    expect(order()).toEqual(['ten', 'twenty', 'missing']);
+
+    await act(async () => {
+      scoreHeader!.click();
+    });
+    expect(order()).toEqual(['twenty', 'ten', 'missing']);
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+});
+
 describe('DataTableBlockView copy state', () => {
   it('only shows copied after clipboard write resolves and stays retryable on reject', async () => {
     let resolveWrite!: () => void;
