@@ -39,6 +39,43 @@ describe('parseSynthesisJson', () => {
     expect(parseSynthesisJson(fenced)).toEqual(VALID);
   });
 
+  const FENCE = String.fromCharCode(96).repeat(3);
+  const WITH_INNER_FENCE: ResearchSynthesis = {
+    ...VALID,
+    sections: [
+      {
+        ...VALID.sections[0],
+        summary: 'Example:\n' + FENCE + 'text\nAAPL\n' + FENCE,
+      },
+    ],
+  };
+
+  it('parses direct JSON whose section summary contains a code fence', () => {
+    expect(parseSynthesisJson(JSON.stringify(WITH_INNER_FENCE))).toEqual(WITH_INNER_FENCE);
+  });
+
+  it('parses an outer fenced json block whose section summary contains a code fence', () => {
+    const fenced = FENCE + 'json\n' + JSON.stringify(WITH_INNER_FENCE, null, 2) + '\n' + FENCE;
+    expect(parseSynthesisJson(fenced)).toEqual(WITH_INNER_FENCE);
+  });
+
+  it('parses a fenced json block followed by a later unrelated fence in prose', () => {
+    const text =
+      'Here:\n' + FENCE + 'json\n' + JSON.stringify(VALID) + '\n' + FENCE +
+      '\nSee ' + FENCE + '{x}' + FENCE + ' too';
+    expect(parseSynthesisJson(text)).toEqual(VALID);
+  });
+
+  it('still rejects an invalid shape inside direct JSON that contains a code fence', () => {
+    const invalid = { ...WITH_INNER_FENCE, stance: 'apocalyptic' };
+    try {
+      parseSynthesisJson(JSON.stringify(invalid));
+      throw new Error('expected SYNTHESIS_PARSE_ERROR');
+    } catch (error) {
+      expect((error as { code?: string }).code).toBe('SYNTHESIS_PARSE_ERROR');
+    }
+  });
+
   it('clamps confidence into 0..1', () => {
     expect(parseSynthesisJson(JSON.stringify({ ...VALID, confidence: 5 })).confidence).toBe(1);
   });
