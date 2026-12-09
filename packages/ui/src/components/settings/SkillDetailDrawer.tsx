@@ -132,12 +132,23 @@ export const SkillDetailDrawer: React.FC<SkillDetailDrawerProps> = ({
     };
   }, [client, skill.id, skill.enabled]);
 
+  //changes
+  const referenceRequestRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      referenceRequestRef.current += 1;
+    };
+  }, [client, skill.id, skill.enabled]);
+
   const openReference = async (path: string) => {
+    const requestId = ++referenceRequestRef.current;
     setActivePath(path);
     setContentLoading(true);
     setContentError(null);
     setContent(null);
     const result = await client.skills.readResource(skill.id, path);
+    if (requestId !== referenceRequestRef.current) return;
     setContentLoading(false);
     if (result.ok) {
       setContent(result.data);
