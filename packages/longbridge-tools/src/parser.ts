@@ -809,6 +809,23 @@ export function parseCashFlowResponse(output: string): CashFlowRecord[] {
 }
 
 /**
+ * Epoch seconds for a calendar date, or `undefined` when the day does not exist.
+ * `Date.UTC` rolls invalid dates forward (`2026-02-29` → March 1, month 13 →
+ * next January), so the constructed date has to round-trip to the input.
+ */
+function utcSecondsIfValid(year: number, month: number, day: number): number | undefined {
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return undefined;
+  }
+  return Math.floor(date.getTime() / 1000);
+}
+
+/**
  * Normalize a timestamp-like value to epoch seconds. Handles numbers (assumed
  * epoch seconds), numeric strings (`"1772064000"`), `YYYY.MM.DD`, `YYYY 年 M 月
  * D 日`, and ISO date strings. Returns `undefined` when unparseable.
@@ -826,15 +843,11 @@ function toEpochSeconds(value: unknown): number | undefined {
     }
     const dotMatch = /(\d{4})\.(\d{1,2})\.(\d{1,2})/.exec(trimmed);
     if (dotMatch) {
-      return Math.floor(
-        Date.UTC(Number(dotMatch[1]), Number(dotMatch[2]) - 1, Number(dotMatch[3])) / 1000
-      );
+      return utcSecondsIfValid(Number(dotMatch[1]), Number(dotMatch[2]), Number(dotMatch[3]));
     }
     const zhMatch = /(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/.exec(trimmed);
     if (zhMatch) {
-      return Math.floor(
-        Date.UTC(Number(zhMatch[1]), Number(zhMatch[2]) - 1, Number(zhMatch[3])) / 1000
-      );
+      return utcSecondsIfValid(Number(zhMatch[1]), Number(zhMatch[2]), Number(zhMatch[3]));
     }
     const parsed = Date.parse(trimmed);
     if (Number.isFinite(parsed)) {
