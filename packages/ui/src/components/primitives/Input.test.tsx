@@ -22,8 +22,8 @@ describe('Input label association', () => {
         </div>,
       );
     });
-    const labels = [...container.querySelectorAll('label')];
-    const inputs = [...container.querySelectorAll('input')];
+    const labels = Array.from(container.querySelectorAll('label'));
+    const inputs = Array.from(container.querySelectorAll('input'));
     expect(labels.length).toBe(3);
     expect(labels[0]!.getAttribute('for')).toBe('price');
     expect(inputs[0]!.id).toBe('price');
