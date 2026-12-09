@@ -55,6 +55,43 @@ describe('OutcomeEngine direction matrix', () => {
     ).toBe(false)
   })
 
+  it('neutral bounded: an exact ±2% move is correct at any price scale', () => {
+    for (const [entry, exit] of [
+      [0.5, 0.51],
+      [0.5, 0.49],
+      [100, 102],
+      [100, 98],
+    ]) {
+      const outcome = engine.evaluate(
+        makeOpinion({ stance: 'neutral', entryPrice: entry }),
+        dailyBars(startSec, [entry, exit])
+      )
+      expect(outcome.directionCorrect).toBe(true)
+      expect(outcome.returnPercent).toBe(((exit - entry) / entry) * 100)
+    }
+  })
+
+  it('neutral bounded: a move just past ±2% is incorrect', () => {
+    for (const [entry, exit] of [
+      [0.5, 0.51005],
+      [0.5, 0.48995],
+      [100, 102.01],
+      [100, 97.99],
+    ]) {
+      expect(
+        engine.evaluate(
+          makeOpinion({ stance: 'neutral', entryPrice: entry }),
+          dailyBars(startSec, [entry, exit])
+        ).directionCorrect
+      ).toBe(false)
+    }
+  })
+
+  it('bullish and bearish keep the raw sign of tiny returns', () => {
+    expect(directionCorrectFor('bullish', 1e-12)).toBe(true)
+    expect(directionCorrectFor('bearish', -1e-12)).toBe(true)
+  })
+
   it('unbounded neutral makes no directional claim', () => {
     expect(directionCorrectFor('neutral', 5, { kind: 'neutral', bounded: false })).toBeUndefined()
   })

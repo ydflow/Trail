@@ -33,6 +33,13 @@ export const HORIZON_MS: Record<OpinionHorizon, number> = {
 /** Neutral opinions count as correct when the move stays within ±2.0%. */
 export const NEUTRAL_BOUND_PCT = 2.0
 
+/**
+ * Tolerance (percentage points) for the neutral bound only. `returnPercent`
+ * is derived from float prices, so an exact 2% move can land a few ULPs past
+ * the bound (0.50 → 0.51 gives 2.0000000000000018). Far below any real move.
+ */
+const NEUTRAL_BOUND_EPSILON_PCT = 1e-9
+
 export type OutcomeUnableReason = 'no-price-data' | 'delisted' | 'entry-unknown' | 'no-window-data'
 
 export interface EvaluateOptions {
@@ -83,7 +90,9 @@ export function directionCorrectFor(
     case 'bearish':
       return expectation.negativeReturn ? returnPercent < 0 : returnPercent > 0
     case 'neutral':
-      return expectation.bounded ? Math.abs(returnPercent) <= NEUTRAL_BOUND_PCT : undefined
+      return expectation.bounded
+        ? Math.abs(returnPercent) <= NEUTRAL_BOUND_PCT + NEUTRAL_BOUND_EPSILON_PCT
+        : undefined
   }
 }
 
