@@ -233,7 +233,7 @@ describe('regression (spec §75–78)', () => {
   it('matches the gate at exact decimal boundary drops (0.87 - 0.05)', () => {
     const b: EvaluationBaseline = {
       ...baseline,
-      metrics: { task_completion: 0.87 },
+      metrics: { ...baseline.metrics, task_completion: 0.87 },
       thresholds: { task_completion: 0.05 },
     };
     expect(regressionFor(experiment('e1', {}, [aggregate('task_completion', 0.8201, 10)]), [b])?.regressed).toEqual([]);
