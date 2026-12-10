@@ -3,7 +3,7 @@ import { createMarketQuoteCapability } from './manifests/market-quote.ts';
 import { createMarketKlineCapability } from './manifests/market-kline.ts';
 import { createMarketIntradayCapability } from './manifests/market-intraday.ts';
 import { createResearchNewsCapability } from './manifests/research-news.ts';
-import { createCompanyValuationCapability } from './manifests/company-valuation.ts';
+import { createCompanyValuationCapability, formatCalcIndex } from './manifests/company-valuation.ts';
 import type { CapabilityFetchers } from './fetchers.ts';
 
 const quote = {
@@ -179,5 +179,17 @@ describe('provenance.marketTime is epoch milliseconds', () => {
     expect(result.summary).not.toContain('PB:');
     expect(result.summary).not.toContain('YTD change:');
     expect(result.summary).not.toContain('Volume ratio:');
+  });
+
+  it('rounds negative valuation metrics and preserves the full P/E in the summary', () => {
+    const lines = formatCalcIndex({
+      symbol: 'AAPL.US',
+      pe: 1234.567,
+      ytdChangeRate: -0.005,
+      turnoverRate: -0.004,
+    }).split('\n');
+    expect(lines).toContain('PE: 1234.57');
+    expect(lines).toContain('YTD change: -0.01%');
+    expect(lines).toContain('Turnover: 0.00%');
   });
 });

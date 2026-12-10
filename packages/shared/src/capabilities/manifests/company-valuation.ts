@@ -33,28 +33,29 @@ export function createCompanyValuationCapability(
   });
 }
 
-function formatMetric(
-  value: number | undefined,
-  options: { minDigits: number; maxDigits: number; suffix?: string }
-): string | undefined {
+type MetricFormat = { minDigits: number; maxDigits: number; suffix?: string; useGrouping?: boolean };
+
+function formatMetric(value: number | undefined, options: MetricFormat): string | undefined {
   if (value === undefined || !Number.isFinite(value)) return undefined;
-  const factor = 10 ** options.maxDigits;
-  const normalized = Math.round(value * factor) === 0 ? 0 : value;
-  const formatted = normalized.toLocaleString('en-US', {
+  const formatter = new Intl.NumberFormat('en-US', {
     minimumFractionDigits: options.minDigits,
     maximumFractionDigits: options.maxDigits,
+    useGrouping: options.useGrouping,
   });
+  const rounded = formatter.format(value);
+  const formatted = value <= 0 && rounded === formatter.format(-0) ? formatter.format(0) : rounded;
   return options.suffix ? `${formatted}${options.suffix}` : formatted;
 }
 
-function formatCalcIndex(index: CalcIndex) {
+export function formatCalcIndex(index: CalcIndex) {
   const lines = [
     'Valuation',
     '-----------------',
     `Symbol: ${index.symbol}`,
   ];
-  const entries: Array<[string, number | undefined, { minDigits: number; maxDigits: number; suffix?: string }]> = [
-    ['PE', index.pe, { minDigits: 2, maxDigits: 2 }],
+  const entries: Array<[string, number | undefined, MetricFormat]> = [
+    // 研究报告对比从摘要中读取 PE，数值中需要保留连续的数字。
+    ['PE', index.pe, { minDigits: 2, maxDigits: 2, useGrouping: false }],
     ['PB', index.pb, { minDigits: 2, maxDigits: 2 }],
     ['Dividend yield', index.dpsRate, { minDigits: 2, maxDigits: 2, suffix: '%' }],
     ['Market value', index.totalMarketValue, { minDigits: 0, maxDigits: 2 }],
