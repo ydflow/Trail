@@ -33,19 +33,40 @@ export function createCompanyValuationCapability(
   });
 }
 
-function formatCalcIndex(index: CalcIndex) {
+type MetricFormat = { minDigits: number; maxDigits: number; suffix?: string; useGrouping?: boolean };
+
+function formatMetric(value: number | undefined, options: MetricFormat): string | undefined {
+  if (value === undefined || !Number.isFinite(value)) return undefined;
+  const formatter = new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: options.minDigits,
+    maximumFractionDigits: options.maxDigits,
+    useGrouping: options.useGrouping,
+  });
+  const rounded = formatter.format(value);
+  const formatted = value <= 0 && rounded === formatter.format(-0) ? formatter.format(0) : rounded;
+  return options.suffix ? `${formatted}${options.suffix}` : formatted;
+}
+
+export function formatCalcIndex(index: CalcIndex) {
   const lines = [
     'Valuation',
     '-----------------',
     `Symbol: ${index.symbol}`,
   ];
-  if (index.pe !== undefined) lines.push(`PE: ${index.pe}`);
-  if (index.pb !== undefined) lines.push(`PB: ${index.pb}`);
-  if (index.dpsRate !== undefined) lines.push(`Dividend yield: ${index.dpsRate}%`);
-  if (index.totalMarketValue !== undefined) lines.push(`Market value: ${index.totalMarketValue}`);
-  if (index.turnoverRate !== undefined) lines.push(`Turnover: ${index.turnoverRate}%`);
-  if (index.ytdChangeRate !== undefined) lines.push(`YTD change: ${index.ytdChangeRate}%`);
-  if (index.volumeRatio !== undefined) lines.push(`Volume ratio: ${index.volumeRatio}`);
-  if (index.amplitude !== undefined) lines.push(`Amplitude: ${index.amplitude}%`);
+  const entries: Array<[string, number | undefined, MetricFormat]> = [
+    // 研究报告对比从摘要中读取 PE，数值中需要保留连续的数字。
+    ['PE', index.pe, { minDigits: 2, maxDigits: 2, useGrouping: false }],
+    ['PB', index.pb, { minDigits: 2, maxDigits: 2 }],
+    ['Dividend yield', index.dpsRate, { minDigits: 2, maxDigits: 2, suffix: '%' }],
+    ['Market value', index.totalMarketValue, { minDigits: 0, maxDigits: 2 }],
+    ['Turnover', index.turnoverRate, { minDigits: 2, maxDigits: 2, suffix: '%' }],
+    ['YTD change', index.ytdChangeRate, { minDigits: 2, maxDigits: 2, suffix: '%' }],
+    ['Volume ratio', index.volumeRatio, { minDigits: 2, maxDigits: 2 }],
+    ['Amplitude', index.amplitude, { minDigits: 2, maxDigits: 2, suffix: '%' }],
+  ];
+  for (const [label, value, options] of entries) {
+    const formatted = formatMetric(value, options);
+    if (formatted !== undefined) lines.push(`${label}: ${formatted}`);
+  }
   return lines.join('\n');
 }
