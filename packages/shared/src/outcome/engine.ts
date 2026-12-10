@@ -33,6 +33,12 @@ export const HORIZON_MS: Record<OpinionHorizon, number> = {
 /** Neutral opinions count as correct when the move stays within ±2.0%. */
 export const NEUTRAL_BOUND_PCT = 2.0
 
+/**
+ * 中性边界的容差以百分点计。两个价格的浮点舍入经除法与百分比转换后，
+ * 在 2% 附近可能产生约 100 倍机器精度的误差。
+ */
+const NEUTRAL_BOUND_EPSILON_PCT = 128 * Number.EPSILON
+
 export type OutcomeUnableReason = 'no-price-data' | 'delisted' | 'entry-unknown' | 'no-window-data'
 
 export interface EvaluateOptions {
@@ -83,7 +89,9 @@ export function directionCorrectFor(
     case 'bearish':
       return expectation.negativeReturn ? returnPercent < 0 : returnPercent > 0
     case 'neutral':
-      return expectation.bounded ? Math.abs(returnPercent) <= NEUTRAL_BOUND_PCT : undefined
+      return expectation.bounded
+        ? Math.abs(returnPercent) <= NEUTRAL_BOUND_PCT + NEUTRAL_BOUND_EPSILON_PCT
+        : undefined
   }
 }
 
