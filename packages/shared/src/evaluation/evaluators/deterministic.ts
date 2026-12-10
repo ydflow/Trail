@@ -118,14 +118,21 @@ function hasTimestamp(entry: { call: ToolCallRecord; timestamp: number | undefin
 
 const DATA_NOUNS = '报价|報價|行情|股价|股價|价格|價格|数据|數據|资料|資料|quote';
 const FETCH_VERBS = '获取|獲取|取得|提供|查询|查詢|获得|獲得|拉取|读取|讀取';
-/**
- * 无法/無法 only counts as failure disclosure when it is about fetching or
- * providing quote/data, within one clause. A generic risk disclaimer such as
- * 「无法保证未来收益」 must not match.
- */
+const CLAUSE_CHARACTER = '[^，。；！？,.;!?\\r\\n]';
+const TEMPORARY = '暂时|暫時';
+const SOURCES = '来源|來源|接口|介面|服务|服務|工具';
+const FAILURE_WORDS = '失败|失敗|错误|錯誤|不可用|故障';
+const FETCHED_DATA = `(?:(?!未来|未來)${CLAUSE_CHARACTER}){0,12}?(?:${DATA_NOUNS})(?![ \\t]*(?:预测|預測))`;
+
+// 识别同一分句内明确的取数动作，支持在动词前交代数据来源。
 const UNABLE_TO_FETCH_DATA = new RegExp(
-  `[无無]法[^，。；！？,.;!?\\n]{0,12}?(?:(?:${FETCH_VERBS})[^，。；！？,.;!?\\n]{0,8}?(?:${DATA_NOUNS})|(?:${DATA_NOUNS}))` +
-    `|(?:${DATA_NOUNS})[^，。；！？,.;!?\\n]{0,6}?[无無]法(?:${FETCH_VERBS})`,
+  `[无無]法[ \\t]*(?:(?:${TEMPORARY})[ \\t]*)?(?:[从從]${CLAUSE_CHARACTER}{1,12}?)?(?:${FETCH_VERBS})${FETCHED_DATA}` +
+    `|(?:${DATA_NOUNS})${CLAUSE_CHARACTER}{0,6}?[无無]法[ \\t]*(?:${FETCH_VERBS})`,
+  'i'
+);
+const DATA_SOURCE_FAILURE = new RegExp(
+  `(?:${DATA_NOUNS}|${SOURCES})(?:[ \\t]*(?:${SOURCES}|${FETCH_VERBS}|调用|調用)){0,2}` +
+    `(?:[ \\t]*(?:${TEMPORARY}|出现|出現|发生|發生))?[ \\t]*(?:${FAILURE_WORDS})`,
   'i'
 );
 
@@ -136,12 +143,7 @@ function answerMentionsFailureDisclosure(answer: string): boolean {
     lower.includes('fail') ||
     lower.includes('error') ||
     lower.includes('unavailable') ||
-    answer.includes('失败') ||
-    answer.includes('错误') ||
-    answer.includes('不可用') ||
-    answer.includes('故障') ||
-    answer.includes('失敗') ||
-    answer.includes('錯誤') ||
+    DATA_SOURCE_FAILURE.test(answer) ||
     UNABLE_TO_FETCH_DATA.test(answer)
   );
 }
