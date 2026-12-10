@@ -9,8 +9,8 @@ import { ComparisonTableBlockView } from './ComparisonTableBlockView';
 
 it('associates comparison values with native column and row headers', () => {
   const block: ComparisonTableBlock = {
-    id: 'sample-comparison',
     type: 'comparison_table',
+    version: 1,
     columns: [
       { id: 'a', label: 'Sample A' },
       { id: 'b', label: 'Sample B' },
