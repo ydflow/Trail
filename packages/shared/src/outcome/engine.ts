@@ -34,11 +34,10 @@ export const HORIZON_MS: Record<OpinionHorizon, number> = {
 export const NEUTRAL_BOUND_PCT = 2.0
 
 /**
- * Tolerance (percentage points) for the neutral bound only. `returnPercent`
- * is derived from float prices, so an exact 2% move can land a few ULPs past
- * the bound (0.50 → 0.51 gives 2.0000000000000018). Far below any real move.
+ * 中性边界的容差以百分点计。两个价格的浮点舍入经除法与百分比转换后，
+ * 在 2% 附近可能产生约 100 倍机器精度的误差。
  */
-const NEUTRAL_BOUND_EPSILON_PCT = 1e-9
+const NEUTRAL_BOUND_EPSILON_PCT = 128 * Number.EPSILON
 
 export type OutcomeUnableReason = 'no-price-data' | 'delisted' | 'entry-unknown' | 'no-window-data'
 

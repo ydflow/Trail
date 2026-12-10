@@ -59,6 +59,8 @@ describe('OutcomeEngine direction matrix', () => {
     for (const [entry, exit] of [
       [0.5, 0.51],
       [0.5, 0.49],
+      [0.000977895, 0.0009974529],
+      [4.0934005, 4.01153249],
       [100, 102],
       [100, 98],
     ]) {
@@ -77,6 +79,8 @@ describe('OutcomeEngine direction matrix', () => {
       [0.5, 0.48995],
       [100, 102.01],
       [100, 97.99],
+      [100, 102.0000000001],
+      [100, 97.9999999999],
     ]) {
       expect(
         engine.evaluate(
