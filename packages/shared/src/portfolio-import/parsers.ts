@@ -364,15 +364,21 @@ export function splitPasteLines(text: string): string[] {
 export function parsePasteLine(line: string): PortfolioImportRow {
   // A tab means spreadsheet TSV: columns are tab-delimited, so commas inside
   // cells ("1,180.50") are thousands separators and blank edge columns are kept.
-  // A tab that only appears after a comma is whitespace padding in a CSV cell,
-  // not a TSV delimiter. Treat as TSV only when a tab appears before the first
-  // comma, or when there are more tabs than commas.
+  // Tabs that are outnumbered by commas are whitespace padding in a CSV row, not
+  // delimiters; a tie goes to TSV only when the first tab comes before the first
+  // comma.
   const stripped = line.replace(/^ +| +$/g, '')
   const firstTab = stripped.indexOf('\t')
   const firstComma = stripped.indexOf(',')
   const tabCount = (stripped.match(/\t/g) ?? []).length
   const commaCount = (stripped.match(/,/g) ?? []).length
-  const isTsv = firstTab !== -1 && (firstComma === -1 || firstTab < firstComma || tabCount > commaCount)
+  // Compare counts, not only position: a CSV row pasted from a spreadsheet can
+  // start with an indent tab ("\tAAPL.US, 10, 180.5, USD"), which is whitespace,
+  // not an empty first column. A real TSV row has at least one tab per column,
+  // so it wins on count once its cells are read.
+  const isTsv =
+    firstTab !== -1 &&
+    (tabCount > commaCount || (firstTab < firstComma && tabCount >= commaCount))
   const parts = isTsv
     ? stripped.split('\t').map((part) => part.trim() || undefined)
     : stripped.includes(',')

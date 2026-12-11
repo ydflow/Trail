@@ -278,6 +278,17 @@ describe('parsePaste (spec §46)', () => {
     expect(row).toMatchObject({ symbol: 'AAPL.US', quantity: 10, costPrice: 180.5, currency: 'USD', issues: [] })
   })
 
+  it('treats a leading indent tab as whitespace on a CSV row', () => {
+    const [row] = parsePaste('\tAAPL.US, 10, 180.5, USD')
+    expect(row).toMatchObject({ symbol: 'AAPL.US', quantity: 10, costPrice: 180.5, currency: 'USD', issues: [] })
+  })
+
+  it('keeps a real TSV row without a symbol beside an indented CSV row', () => {
+    const [row] = parsePaste('\t10\t1,180.50\tUSD')
+    expect(row).toMatchObject({ symbol: '', quantity: 10, costPrice: 1180.5, currency: 'USD' })
+    expect(row.issues).toContain('Missing symbol')
+  })
+
   it('keeps blank quantity column in tab-delimited paste', () => {
     const [row] = parsePaste('AAPL.US\t\t180.5\tUSD')
     expect(row.quantity).toBeUndefined()
