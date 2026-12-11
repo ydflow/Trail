@@ -43,6 +43,8 @@ export const thesis = {
     targetPriceOptional: 'Target price (optional)',
     targetPricePlaceholder: 'e.g. 250.00',
     saving: 'Saving…',
+    saveFailed: 'Couldn’t save your changes. Your draft is still here.',
+    retrySave: 'Retry save',
   },
   impact: {
     noneYet: 'No re-evaluations yet.',

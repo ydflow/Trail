@@ -250,8 +250,8 @@ ipcMain.handle('thesis:getReport', async (_event, symbol: unknown) =>
   toIpcResult(() => agentKernelHost.thesisGetReport(symbol))
 );
 
-ipcMain.handle('thesis:saveFromReport', async (_event, symbol: unknown) =>
-  toIpcResult(() => agentKernelHost.thesisSaveFromReport(symbol))
+ipcMain.handle('thesis:saveFromReport', async (_event, source: unknown) =>
+  toIpcResult(() => agentKernelHost.thesisSaveFromReport(source))
 );
 
 ipcMain.handle('thesis:reEvaluate', async (_event, symbol: unknown) =>

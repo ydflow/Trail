@@ -4,12 +4,7 @@ import {
   Activity,
   ArrowUpRight,
   BarChart3,
-  ChevronDown,
-  CircleHelp,
-  Ellipsis,
-  Maximize2,
   Search,
-  SlidersHorizontal,
   Sparkles,
   Star,
 } from 'lucide-react';
@@ -30,6 +25,8 @@ interface ResearchMarketWorkspaceProps {
   report: ResearchReport | null;
   activeRun: ResearchRunStatus | null;
   loading: boolean;
+  reportStatus?: 'loading' | 'failed';
+  onRetryReport?: () => void;
   onStart: () => void;
 }
 
@@ -67,9 +64,11 @@ const STANCE_TONE = {
  */
 export const ResearchMarketWorkspace: React.FC<ResearchMarketWorkspaceProps> = ({
   symbol,
-  report,
+  report: lastReport,
   activeRun,
   loading,
+  reportStatus,
+  onRetryReport,
   onStart,
 }) => {
   const { t } = useTranslation();
@@ -86,6 +85,7 @@ export const ResearchMarketWorkspace: React.FC<ResearchMarketWorkspaceProps> = (
   const [chartError, setChartError] = useState<string | null>(null);
 
   const watched = watchlist.includes(symbol);
+  const report = activeRun || loading ? null : lastReport;
   const quote = quoteCache.data;
   const currency = info?.currency ?? 'USD';
   const companyName = info?.name ?? symbol;
@@ -137,17 +137,18 @@ export const ResearchMarketWorkspace: React.FC<ResearchMarketWorkspaceProps> = (
             ...ref,
             sectionTitle: section.title,
           }))
-        )
-        .slice(0, 5) ?? [],
+        ) ?? [],
     [report]
   );
 
   const confidence = report ? Math.round(report.confidence * 100) : 0;
   const stance = report?.stance ?? 'neutral';
   const stanceTone = report ? STANCE_TONE[stance] : 'trail-research-decision--empty';
-  const stanceLabel = report
-    ? t(`research.stance.${stance}`)
-    : t('research.workspace.awaitingDecision');
+  const stanceLabel = activeRun ? t(`research.runStatus.${activeRun}`)
+    : loading ? t('research.starting')
+    : reportStatus === 'loading' ? t('research.loadingReport')
+    : reportStatus === 'failed' ? t('research.reportUnavailable')
+    : report ? t(`research.stance.${stance}`) : t('research.workspace.awaitingDecision');
   const ambientState: AgentMotionState = activeRun === 'synthesizing'
     ? 'synthesizing'
     : activeRun
@@ -190,17 +191,14 @@ export const ResearchMarketWorkspace: React.FC<ResearchMarketWorkspaceProps> = (
               <Star className="h-3.5 w-3.5" fill={watched ? 'currentColor' : 'none'} />
               {watched ? t('research.workspace.inWatchlist') : t('research.workspace.addToWatchlist')}
             </button>
-            <button type="button" className="trail-research-icon-button" aria-label={t('research.workspace.moreActions')}>
-              <Ellipsis className="h-4 w-4" />
-            </button>
           </div>
         </div>
 
         <nav className="trail-research-tabs" aria-label={t('research.workspace.tabsAria')}>
-          <a className="trail-research-tab trail-research-tab--active" href="#research-overview">{t('research.workspace.overview')}</a>
-          <a className="trail-research-tab" href="#research-signals">{t('research.workspace.signals')}</a>
-          <a className="trail-research-tab" href="#research-evidence">{t('research.workspace.evidence')}</a>
-          <a className="trail-research-tab" href="#research-thesis">{t('research.workspace.thesis')}</a>
+          <a className="trail-research-tab" href="#research-overview">{t('research.workspace.overview')}</a>
+          {report && <a className="trail-research-tab" href="#research-signals">{t('research.workspace.signals')}</a>}
+          {report && <a className="trail-research-tab" href="#research-evidence">{t('research.workspace.evidence')}</a>}
+          <a className="trail-research-tab" href="#research-decision">{t('research.workspace.decision')}</a>
         </nav>
 
         <div id="research-overview" className="trail-research-chart-panel">
@@ -220,10 +218,6 @@ export const ResearchMarketWorkspace: React.FC<ResearchMarketWorkspaceProps> = (
                 </button>
               ))}
               </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <button type="button" className="trail-research-toolbar-control"><SlidersHorizontal className="h-3.5 w-3.5" />{t('research.workspace.indicators')}<ChevronDown className="h-3 w-3" /></button>
-              <button type="button" className="trail-research-icon-button" aria-label={t('research.workspace.expandChart')}><Maximize2 className="h-3.5 w-3.5" /></button>
             </div>
           </div>
           <div className="trail-research-chart-canvas">
@@ -251,51 +245,57 @@ export const ResearchMarketWorkspace: React.FC<ResearchMarketWorkspaceProps> = (
           </div>
         </div>
 
-        <EvidencePreview report={report} rows={evidenceRows} />
+        {report && <EvidencePreview rows={evidenceRows} />}
       </div>
 
-      <aside className={`trail-research-decision-rail ${stanceTone}`} aria-label={t('research.workspace.decision')}>
+      <aside id="research-decision" className={`trail-research-decision-rail ${stanceTone}`} aria-label={t('research.workspace.decision')}>
         <div className="trail-research-rail-heading">
           <div>
             <span className="trail-research-rail-kicker">{t('research.workspace.signals')}</span>
             <h2>{t('research.workspace.decision')}</h2>
           </div>
-          <CircleHelp className="h-3.5 w-3.5" />
         </div>
         <div className="trail-research-decision-status">
           {activeRun && <AgentAmbientField state={ambientState} />}
           <div className="trail-research-decision-card">
             {report ? <ArrowUpRight className="trail-research-decision-icon h-7 w-7" /> : <Sparkles className="trail-research-decision-icon h-6 w-6" />}
             <div>
-              <strong>{stanceLabel}</strong>
-              <p>{report ? t('research.workspace.decisionSummary') : t('research.workspace.decisionEmptyHint')}</p>
+              <strong role="status">{stanceLabel}</strong>
+              {!loading && !activeRun && !reportStatus && <p>{report ? t('research.workspace.decisionSummary') : t('research.workspace.decisionEmptyHint')}</p>}
+              {!loading && !activeRun && reportStatus === 'failed' && (
+                <button type="button" onClick={onRetryReport} className="mac-secondary-button rounded-lg px-3 py-1 text-xs">
+                  {t('common.retry')}
+                </button>
+              )}
             </div>
           </div>
         </div>
-        <div className="trail-research-confidence-row">
+        {report && <div className="trail-research-confidence-row">
           <span>{t('research.confidence')}</span>
           <div className="trail-research-confidence-ring" style={{ '--confidence': `${confidence * 3.6}deg` } as React.CSSProperties}>
-            <span>{report ? `${confidence}%` : '—'}</span>
+            <span>{confidence}%</span>
           </div>
-        </div>
-        <DecisionRow label={t('research.workspace.horizon')} value="—" />
-        <DecisionRow label={t('research.workspace.priceTarget')} value="—" />
-        <DecisionRow label={t('research.workspace.potentialReturn')} value="—" />
-        <DecisionRow label={t('research.workspace.keyRisk')} value={report?.risks[0] ?? '—'} multiline />
-        <div id="research-thesis" className="trail-research-next-action-block">
+        </div>}
+        {report?.risks[0] && <div className="trail-research-decision-row trail-research-decision-row--multiline">
+          <span>{t('research.workspace.keyRisk')}</span><strong>{report.risks[0]}</strong>
+        </div>}
+        {!activeRun && !loading && !reportStatus && <div className="trail-research-next-action-block">
           <div className="trail-research-next-action-label">{t('research.workspace.nextAction')}</div>
-          <button type="button" onClick={onStart} disabled={loading || Boolean(activeRun) || Boolean(report)} className="trail-research-next-action-button">
+          {report ? <a className="trail-research-next-action-button" href="#research-signals">
+            <ArrowUpRight className="h-4 w-4" />
+            <span><strong>{t('research.workspace.reportReady')}</strong><small>{t('research.workspace.reportReadyHint')}</small></span>
+          </a> : <button type="button" onClick={onStart} className="trail-research-next-action-button">
             <Activity className="h-4 w-4" />
             <span>
-              <strong>{report ? t('research.workspace.reportReady') : activeRun ? t('research.synthesizing') : t('research.deepResearch')}</strong>
-              <small>{report ? t('research.workspace.reportReadyHint') : t('research.workspace.startResearchHint')}</small>
+              <strong>{t('research.deepResearch')}</strong>
+              <small>{t('research.workspace.startResearchHint')}</small>
             </span>
-          </button>
-        </div>
-        <div className="trail-research-source-count">
+          </button>}
+        </div>}
+        {report && <div className="trail-research-source-count">
           <span>{t('research.workspace.sources')}</span>
-          <strong>{evidenceRows.length || '—'}</strong>
-        </div>
+          <strong>{new Set(evidenceRows.map((row) => row.runId)).size}</strong>
+        </div>}
       </aside>
     </section>
   );
@@ -308,45 +308,31 @@ const ResearchStat: React.FC<{ label: string; value: string }> = ({ label, value
   </div>
 );
 
-const DecisionRow: React.FC<{ label: string; value: string; multiline?: boolean }> = ({ label, value, multiline = false }) => (
-  <div className={`trail-research-decision-row ${multiline ? 'trail-research-decision-row--multiline' : ''}`}>
-    <span>{label}</span>
-    <strong>{value}</strong>
-  </div>
-);
-
 const EvidencePreview: React.FC<{
-  report: ResearchReport | null;
   rows: Array<ResearchReport['sections'][number]['evidence'][number] & { sectionTitle: string }>;
-}> = ({ report, rows }) => {
+}> = ({ rows }) => {
   const { t } = useTranslation();
   return (
     <section id="research-evidence" className="trail-research-evidence-panel" data-testid="research-evidence-preview">
       <div className="trail-research-section-heading">
         <div>
           <div className="trail-research-section-kicker"><Search className="h-3.5 w-3.5" />{t('research.workspace.evidence')}</div>
-          <h2>{t('research.workspace.evidenceTitle')} <span>{rows.length || '—'}</span></h2>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <button type="button" className="trail-research-toolbar-control"><SlidersHorizontal className="h-3.5 w-3.5" />{t('research.workspace.filters')}</button>
-          <button type="button" className="trail-research-toolbar-control"><BarChart3 className="h-3.5 w-3.5" />{t('research.workspace.columns')}</button>
-          <button type="button" className="trail-research-icon-button" aria-label={t('research.workspace.moreActions')}><Ellipsis className="h-4 w-4" /></button>
+          <h2>{t('research.workspace.evidenceTitle')} <span>{rows.length}</span></h2>
         </div>
       </div>
       {rows.length === 0 ? (
         <div className="trail-research-evidence-empty">
           <Sparkles className="h-4 w-4" />
-          <span>{report ? t('research.workspace.noEvidence') : t('research.workspace.evidenceEmptyHint')}</span>
+          <span>{t('research.workspace.noEvidence')}</span>
         </div>
       ) : (
         <div className="trail-research-evidence-table">
-          <div className="trail-research-evidence-head"><span>{t('research.workspace.source')}</span><span>{t('research.workspace.claim')}</span><span>{t('research.workspace.freshness')}</span><span>{t('research.confidence')}</span></div>
-          {rows.map((row) => (
-            <div key={row.runId} className="trail-research-evidence-table-row">
+          <div className="trail-research-evidence-head"><span>{t('research.workspace.source')}</span><span>{t('research.workspace.claim')}</span><span>{t('research.workspace.freshness')}</span></div>
+          {rows.slice(0, 5).map((row) => (
+            <div key={JSON.stringify([row.sectionTitle, row.runId, row.claim])} className="trail-research-evidence-table-row">
               <span className="trail-research-evidence-source"><span className="trail-research-source-mark">{row.sectionTitle.slice(0, 1)}</span>{t(semanticCapabilityLabelKey(row.capabilityId))}</span>
               <span className="trail-research-evidence-claim">{row.claim}</span>
               <span className="trail-research-evidence-freshness">{new Date(row.fetchedAt).toLocaleDateString()}</span>
-              <span className="trail-research-evidence-confidence"><i /><i /><i /><i /><i /></span>
             </div>
           ))}
         </div>

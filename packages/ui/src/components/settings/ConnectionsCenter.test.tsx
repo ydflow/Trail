@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { ApiResult } from '@finagent/core';
+import type { SupportedLocale } from '@finagent/i18n';
 import {
   fallbackClient,
   FinagentClientProvider,
@@ -10,6 +11,7 @@ import {
 import type { ConnectionEntry } from '../../client/connections';
 import { installHappyDom } from '../../test/setupHappyDom';
 import { initI18nForSettingsTests } from '../../test/i18nSettings';
+import { withI18n } from '../../test/i18n';
 import { ConnectionsCenter } from './ConnectionsCenter';
 
 let restoreDom: (() => void) | undefined;
@@ -58,16 +60,17 @@ function clientWith(overrides: Partial<FinagentClient['connections']> = {}): Fin
   };
 }
 
-async function render(client: FinagentClient) {
+async function render(client: FinagentClient, locale?: SupportedLocale) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
+  const content = (
+    <FinagentClientProvider client={client}>
+      <ConnectionsCenter />
+    </FinagentClientProvider>
+  );
   await act(async () => {
-    root.render(
-      <FinagentClientProvider client={client}>
-        <ConnectionsCenter />
-      </FinagentClientProvider>
-    );
+    root.render(locale ? withI18n(content, locale) : content);
   });
   return { container, root };
 }
@@ -114,13 +117,22 @@ describe('ConnectionsCenter', () => {
     expect(opened).toEqual(['https://example.test/authorize']);
   });
 
-  it('renders the capability matrix from coverage', async () => {
-    const { container } = await render(clientWith());
+  it.each([
+    ['en-US', 'Supported', 'Not supported'],
+    ['zh-CN', '支持', '不支持'],
+  ] as const)('renders accessible capability states in %s', async (locale, supported, unsupported) => {
+    const { container } = await render(clientWith(), locale);
     const matrix = container.querySelector('[data-testid="capability-matrix"]');
     expect(matrix).not.toBeNull();
-    const cells = matrix?.querySelectorAll('tbody td');
-    const hasCheck = cells ? Array.from(cells).some((cell) => cell.textContent === '✓') : false;
-    expect(hasCheck).toBe(true);
+    const cells = Array.from(matrix?.querySelectorAll('tbody td:not(:first-child)') ?? []);
+    const glyphs = cells.map((cell) => cell.querySelector('[aria-hidden="true"]')?.textContent);
+    expect(glyphs).toContain('✓');
+    expect(glyphs).toContain('—');
+    for (const [index, cell] of cells.entries()) {
+      const glyph = glyphs[index] ?? '';
+      expect(['✓', '—']).toContain(glyph);
+      expect(cell.querySelector('.sr-only')?.textContent).toBe(glyph === '✓' ? supported : unsupported);
+    }
   });
 
   it('shows a notice when the channel is not wired', async () => {

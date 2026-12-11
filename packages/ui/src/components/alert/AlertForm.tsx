@@ -31,14 +31,17 @@ export const AlertForm: React.FC<AlertFormProps> = ({
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const needsSymbol = type !== 'portfolio_drawdown';
+  // Validation and the submitted draft must see the same value: a pasted
+  // ` AAPL.US ` is accepted and stored without the surrounding whitespace.
+  const normalizedSymbol = symbol.trim();
 
   const validate = (): boolean => {
     const next: Record<string, string> = {};
 
     if (needsSymbol) {
-      if (!symbol.trim()) {
+      if (!normalizedSymbol) {
         next.symbol = t('alerts.form.symbolRequired');
-      } else if (!SYMBOL_REGEX.test(symbol)) {
+      } else if (!SYMBOL_REGEX.test(normalizedSymbol)) {
         next.symbol = t('alerts.form.symbolInvalid');
       }
     }
@@ -91,7 +94,7 @@ export const AlertForm: React.FC<AlertFormProps> = ({
     if (!validate()) return;
 
     const draft: AlertRuleDraft = { type };
-    if (needsSymbol) draft.symbol = symbol.trim();
+    if (needsSymbol) draft.symbol = normalizedSymbol;
     if (type === 'price_above' || type === 'price_below') {
       draft.targetPrice = parseFloat(targetPrice);
     }

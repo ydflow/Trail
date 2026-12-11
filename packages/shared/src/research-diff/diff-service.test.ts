@@ -217,6 +217,53 @@ describe('buildDiff', () => {
     expect(riskAdded).toMatchObject({ category: 'risk', after: 'Regulatory scrutiny', material: true })
   })
 
+  it('emits one new risk per distinct text and counts it once in the summary', () => {
+    const current = report('c', { risks: ['Supply disruption', 'Supply disruption'] })
+    const diff = buildDiff(report('p'), current)
+
+    expect(diff.changes).toMatchObject([
+      { label: 'Risk', after: 'Supply disruption', direction: 'new', material: true },
+    ])
+    expect(diff.summary).toBe('1 material change(s): Risk (risk).')
+    expect(current.risks).toEqual(['Supply disruption', 'Supply disruption'])
+  })
+
+  it('emits one removed risk per distinct text and counts it once in the summary', () => {
+    const previous = report('p', { risks: ['Supply disruption', 'Supply disruption'] })
+    const diff = buildDiff(previous, report('c'))
+
+    expect(diff.changes).toMatchObject([
+      { label: 'Risk', before: 'Supply disruption', direction: 'removed' },
+    ])
+    expect(diff.summary).toBe('1 minor change(s) since the previous report — nothing material.')
+    expect(previous.risks).toEqual(['Supply disruption', 'Supply disruption'])
+  })
+
+  it('keeps distinct risk changes in first appearance order', () => {
+    const risks = ['Supply disruption', 'Regulatory scrutiny', 'Supply disruption']
+    const added = buildDiff(report('p'), report('c', { risks }))
+    const removed = buildDiff(report('p', { risks }), report('c'))
+
+    expect(added.changes.map((item) => item.after)).toEqual(['Supply disruption', 'Regulatory scrutiny'])
+    expect(removed.changes.map((item) => item.before)).toEqual(['Supply disruption', 'Regulatory scrutiny'])
+  })
+
+  it('ignores duplicate count changes when risk text exists in both reports', () => {
+    const addedDuplicate = buildDiff(
+      report('p', { risks: ['Supply disruption'] }),
+      report('c', { risks: ['Supply disruption', 'Supply disruption'] })
+    )
+    const removedDuplicate = buildDiff(
+      report('p', { risks: ['Supply disruption', 'Supply disruption'] }),
+      report('c', { risks: ['Supply disruption'] })
+    )
+
+    expect(addedDuplicate.changes).toEqual([])
+    expect(removedDuplicate.changes).toEqual([])
+    expect(addedDuplicate.summary).toBe('No changes since the previous report.')
+    expect(removedDuplicate.summary).toBe('No changes since the previous report.')
+  })
+
   it('attaches run ids + fetchedAt as evidence on section changes', () => {
     const { previous, current } = fixturePair()
     const diff = buildDiff(previous, current)

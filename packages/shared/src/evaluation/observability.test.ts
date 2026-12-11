@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import type { EvaluationRun, TraceReference } from '@finagent/core';
 import { JsonFileStore } from '../storage/json-file-store.ts';
 import {
+  type EvaluationBackend,
   EvaluationRedactor,
   EvaluationStore,
   LangSmithEvaluationBackend,
@@ -151,6 +152,33 @@ describe('backend failure isolation (spec §87, §89)', () => {
       expect(ref.backend).toBe('langsmith');
       expect(ref.traceId).toBeUndefined();
     });
+  });
+
+  it('prefers the trace that started inside the run over a later one from the next turn (#229)', async () => {
+    const traces = [
+      { traceId: 'trace-A', startTime: 101_000 },
+      { traceId: 'trace-B', startTime: 110_000 },
+    ];
+    for (const returned of [traces, [...traces].reverse()]) {
+      await withStore(async (store) => {
+        const backend: EvaluationBackend = {
+          kind: 'langsmith',
+          status: async () => ({ kind: 'langsmith', available: true }),
+          findTraces: async ({ startedAfter = 0, startedBefore = Infinity }) =>
+            returned.filter((t) => t.startTime >= startedAfter && t.startTime <= startedBefore),
+        };
+        const correlation = new TraceCorrelationService({ backend, store });
+        const ref = await correlation.recordRun({
+          trailRunId: 'run-A',
+          threadId: 't',
+          startedAt: 100_000,
+          completedAt: 105_000,
+        });
+        expect(ref.traceId).toBe('trace-A');
+        const link = await store.lookupTraceLink('run-A');
+        expect(link?.traceRef.traceId).toBe('trace-A');
+      });
+    }
   });
 
   it('resolveBackend returns noop when tracing is off or the key is missing', () => {

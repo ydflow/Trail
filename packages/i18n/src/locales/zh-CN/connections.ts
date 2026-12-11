@@ -20,6 +20,8 @@ export const connections = {
   loading: '正在加载连接…',
   noneConfigured: '尚未配置提供方。',
   capabilityMatrix: '能力矩阵',
+  capabilitySupported: '支持',
+  capabilityUnsupported: '不支持',
   noCoverage: '注册提供方后将显示覆盖数据。',
   provider: '提供方',
   kindFinancialData: '金融数据',

@@ -132,7 +132,7 @@ export function createMem0Memory(options: Mem0MemoryOptions) {
     },
     async search(symbol: string, query: string): Promise<Mem0Note[]> {
       const userId = partition(options.profileId, symbol);
-      const text = typeof query === 'string' ? query.trim().slice(0, 1000) : '';
+      const text = typeof query === 'string' ? Array.from(query.trim()).slice(0, 1000).join('') : '';
       if (!text) throw new Error('A memory search query is required.');
       return readNotes(await request('/search', 'POST', {
         query: text, filters: { user_id: userId }, top_k: 3,

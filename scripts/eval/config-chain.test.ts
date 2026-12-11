@@ -139,6 +139,38 @@ describe('--max-cases', () => {
   });
 });
 
+describe('inline CLI values', () => {
+  it('continues parsing options after equals-form values', () => {
+    const positional = parseFlags([
+      '--dataset',
+      'trail-agent-v1-zh',
+      '--smoke',
+      '--max-cases',
+      '2',
+      '--mode',
+      'fixture',
+      '--help',
+    ]);
+    const inline = parseFlags([
+      '--dataset=trail-agent-v1-zh',
+      '--smoke',
+      '--max-cases=2',
+      '--mode=fixture',
+      '--help',
+    ]);
+
+    expect(inline).toEqual(positional);
+  });
+
+  it('preserves values containing additional equals signs', () => {
+    expect(parseFlags(['--out=results/run.json?view=a=b']).out).toBe('results/run.json?view=a=b');
+  });
+
+  it('still rejects a missing positional value', () => {
+    expect(() => parseFlags(['--dataset', '--smoke'])).toThrow('Flag --dataset requires a value.');
+  });
+});
+
 describe('CLI → service → runtime → metadata chain', () => {
   it('applies the split shorthand before startRun and records the readback model', async () => {
     // CLI boundary: --model provider/model-id + --thinking.

@@ -120,13 +120,24 @@ export function createAgentSynthesizer(
 function extractJson(text: string): unknown {
   const trimmed = text.trim();
 
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/);
-  if (fenced) {
-    return tryParse(fenced[1]);
-  }
-
+  // Try the whole reply first: a JSON string value may itself contain a
+  // Markdown code fence, which the fence match below would cut through.
   const direct = tryParse(trimmed);
   if (direct !== undefined) return direct;
+
+  // Fenced Markdown blocks around the JSON. The first closing fence is tried
+  // first (the common case), then the last one: the first covers a fenced
+  // block followed by a later unrelated fence, and the last covers a code
+  // fence inside a JSON string value. A reply that has both, plus trailing
+  // prose containing "}", is not handled here; the {...} fallback below may
+  // still recover it when the trailing text has no "}".
+  for (const pattern of [/```(?:json)?\s*([\s\S]*?)```/, /```(?:json)?\s*([\s\S]*)```/]) {
+    const fenced = trimmed.match(pattern);
+    if (fenced) {
+      const parsed = tryParse(fenced[1]);
+      if (parsed !== undefined) return parsed;
+    }
+  }
 
   // Last resort: find the first balanced-looking {...} span.
   const start = trimmed.indexOf('{');

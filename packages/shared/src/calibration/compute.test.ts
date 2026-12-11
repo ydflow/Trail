@@ -88,7 +88,7 @@ function rawWeight(reliability: number, unablePenalty: number): number {
 }
 
 describe('computeSkillCalibrations', () => {
-  it('computes reliability as correct over evaluated and the bounded weight formula', () => {
+  it('computes reliability as correct over judged and the bounded weight formula', () => {
     // 40 evaluated: 30 correct, 10 wrong → reliability 0.75, confidence 0.4.
     const [opinions, outcomes] = group(40, 's1')
     for (let i = 0; i < 10; i += 1) {
@@ -347,3 +347,53 @@ describe('computeStrategyCalibrations', () => {
     expect(second).toEqual(first)
   })
 })
+
+for (const { name, makeGroup, compute } of [
+  { name: 'computeSkillCalibrations', makeGroup: group, compute: computeSkillCalibrations },
+  { name: 'computeStrategyCalibrations', makeGroup: strategyGroup, compute: computeStrategyCalibrations },
+]) {
+  describe(`${name} with unjudged outcomes`, () => {
+    it('reports full reliability when all available judgments are correct', () => {
+      const [opinions, outcomes] = makeGroup(30, 'g1')
+      for (const record of outcomes.slice(15)) {
+        delete record.directionCorrect
+      }
+      // Persisted outcomes may have null even though the current type omits it.
+      outcomes[15].directionCorrect = null as unknown as boolean
+
+      const [cal] = compute(opinions, outcomes, '1m')
+      expect(cal.samples).toBe(30)
+      expect(cal.historicalReliability).toBe(1)
+      expect(cal.finalBoundedWeight).toBeCloseTo(WEIGHT_BOUNDS.max)
+    })
+
+    it('counts false as a miss when judgments are sparse', () => {
+      const [opinions, outcomes] = makeGroup(MIN_CALIBRATION_SAMPLES, 'g1')
+      outcomes[0].directionCorrect = false
+      for (const record of outcomes.slice(3)) {
+        delete record.directionCorrect
+      }
+
+      const [cal] = compute(opinions, outcomes, '1m')
+      expect(cal.samples).toBe(MIN_CALIBRATION_SAMPLES)
+      expect(cal.insufficientData).toBe(false)
+      expect(cal.historicalReliability).toBeCloseTo(2 / 3)
+      expect(cal.finalBoundedWeight).toBeCloseTo(rawWeight(2 / 3, 0))
+    })
+
+    it('leaves reliability and weight null when no outcome has a judgment', () => {
+      const [opinions, outcomes] = makeGroup(MIN_CALIBRATION_SAMPLES, 'g1')
+      for (const record of outcomes) {
+        delete record.directionCorrect
+      }
+
+      const [cal] = compute(opinions, outcomes, '1m')
+      expect(cal.samples).toBe(MIN_CALIBRATION_SAMPLES)
+      expect(cal.insufficientData).toBe(false)
+      expect(cal.sampleConfidence).toBeCloseTo(MIN_CALIBRATION_SAMPLES / SAMPLE_CONFIDENCE_FULL_SAMPLES)
+      expect(cal.unablePenalty).toBe(0)
+      expect(cal.historicalReliability).toBeNull()
+      expect(cal.finalBoundedWeight).toBeNull()
+    })
+  })
+}

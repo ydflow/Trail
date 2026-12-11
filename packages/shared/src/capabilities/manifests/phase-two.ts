@@ -66,13 +66,19 @@ export function createMarketTradesCapability(
     async execute(input, ctx) {
       const symbol = normalizeSymbol(input.symbol);
       const trades = await fetchers.getTrades(symbol, input.count ?? 20);
-      const latest = trades[0];
+      // Pick by trade time, not list position: Longbridge returns trades in
+      // ascending time order. Ties go to the later entry so the choice is stable.
+      const latest = trades.reduce<TradeTick | undefined>(
+        (best, trade) => (!best || trade.timestamp >= best.timestamp ? trade : best),
+        undefined
+      );
       return {
         data: trades,
         provenance: {
           provider: 'longbridge',
           fetchedAt: (ctx?.now ?? Date.now)(),
-          marketTime: latest?.timestamp,
+          // TradeTick.timestamp is epoch seconds; provenance.marketTime is epoch MS.
+          marketTime: latest ? latest.timestamp * 1000 : undefined,
           stale: false,
         },
         summary: `${trades.length} recent trades for ${symbol}${latest ? `, latest @ $${latest.price.toFixed(2)}` : ''}.`,

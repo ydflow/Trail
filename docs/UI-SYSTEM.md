@@ -119,8 +119,21 @@ checks are:
 bun test
 bun run typecheck
 bun run build
-FINAGENT_AGENT_PROVIDER=local bun run test:e2e
+bun run test:e2e
 ```
+
+The Electron E2E command currently requires macOS: its [runner](../apps/electron/e2e/run.mjs)
+looks for `Electron.app/Contents/MacOS/Electron` and selects the local agent
+provider itself. On Windows, run the offline
+[Agent Panel component tests](../packages/ui/src/components/agent/AgentPanel.test.tsx)
+from the repository root instead:
+
+```sh
+bun test packages/ui/src/components/agent/AgentPanel.test.tsx
+```
+
+These tests cover streaming scroll behavior and stop-request handling in the
+Agent Panel. They do not launch Electron or replace the macOS E2E smoke test.
 
 Before shipping a new page, check 1440×900, 1280×800, and a larger viewport
 for overflow, clipped focus rings, unreadable muted text, and a rail/secondary

@@ -6,6 +6,7 @@ set -u
 SYM="${SYMBOL:-NVDA.US}"
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fixtures"
 mkdir -p "$DIR"
+FAILURES=0
 
 run() {
   local name="$1"; shift
@@ -30,6 +31,7 @@ run() {
   else
     { echo "exit_code=$rc"; [ -n "$stderr" ] && echo "--- stderr ---" && echo "$stderr"; [ -n "$stdout" ] && echo "--- stdout ---" && echo "$stdout"; } > "$err"
     echo "ERR  $name (rc=$rc)"
+    FAILURES=$((FAILURES + 1))
   fi
 }
 
@@ -53,3 +55,7 @@ run static static "$SYM"
 run calc-index calc-index "$SYM"
 run market-status market-status
 run news news "$SYM" --count 20
+
+if [ "$FAILURES" -gt 0 ]; then
+  exit 1
+fi

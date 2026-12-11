@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PortfolioView } from '../../atoms/portfolioAtoms';
-import { formatCurrency, formatSignedCurrency, formatPercent } from '@finagent/i18n';
+import { formatCurrency, formatDateTime, formatSignedCurrency, formatPercent } from '@finagent/i18n';
 import { DemoBadge } from '../primitives/DemoBadge';
 
 interface PortfolioCardProps {
@@ -23,9 +23,18 @@ export const PortfolioCard: React.FC<PortfolioCardProps> = ({ view, isDemo = fal
   const totalPnL = view.totalPnL ?? 0;
   const isPositive = totalPnL >= 0;
   const pnlColor = isPositive ? 'text-[var(--mac-green)]' : 'text-[var(--mac-red)]';
+  const todayColor = (view.todayPnL ?? 0) >= 0 ? 'text-[var(--mac-green)]' : 'text-[var(--mac-red)]';
 
   return (
     <div className="trail-portfolio-summary-card rounded-[16px] border border-[var(--mac-border)] bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+      {view.showingLastSnapshot && (
+        <p role="status" className="mb-3 text-xs text-foreground/72">
+          {t('portfolio.showingLastSnapshot')}{' '}
+          {view.snapshot.fetchedAt > 0
+            ? t('portfolio.freshnessUpdated', { time: formatDateTime(view.snapshot.fetchedAt) })
+            : t('portfolio.freshnessUpdatedUnknown')}
+        </p>
+      )}
       <div className="flex items-start justify-between gap-5">
         <div>
           <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-foreground/48">{t('portfolio.totalValue')}</div>
@@ -51,7 +60,7 @@ export const PortfolioCard: React.FC<PortfolioCardProps> = ({ view, isDemo = fal
         </div>
         <div className="flex flex-col gap-1 sm:border-l sm:border-[var(--mac-border)] sm:pl-3">
           <span className="text-foreground/54">{t('portfolio.today')}: </span>
-          <span className={`text-[13px] font-medium tabular-nums ${pnlColor}`}>
+          <span className={`text-[13px] font-medium tabular-nums ${todayColor}`}>
             {formatSignedCurrency(view.todayPnL, view.baseCurrency)}
           </span>
         </div>

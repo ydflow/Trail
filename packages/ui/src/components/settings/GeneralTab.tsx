@@ -29,8 +29,7 @@ export const GeneralTab: React.FC = () => {
     toast.success(
       next === 'system'
         ? t('settings.languageChanged')
-        : `${t('settings.languageChanged')} (${LOCALE_LABELS[next]})`,
-      { description: t('settings.languageSystem') }
+        : `${t('settings.languageChanged')} (${LOCALE_LABELS[next]})`
     );
   };
 

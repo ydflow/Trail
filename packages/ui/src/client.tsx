@@ -266,7 +266,7 @@ export interface FinagentClient {
   thesis?: {
     list: (symbol?: string) => Promise<ApiResult<InvestmentThesis[]>>;
     getReport: (symbol: string) => Promise<ApiResult<ResearchReport | null>>;
-    saveFromReport: (symbol: string) => Promise<ApiResult<InvestmentThesis>>;
+    saveFromReport: (source: string | { symbol: string; reportId: string }) => Promise<ApiResult<InvestmentThesis>>;
     reEvaluate: (symbol: string) => Promise<ApiResult<ThesisImpact>>;
     update: (thesis: InvestmentThesis) => Promise<ApiResult<InvestmentThesis>>;
     listImpacts: (symbol: string) => Promise<ApiResult<ThesisImpact[]>>;

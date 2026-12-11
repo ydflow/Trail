@@ -52,4 +52,19 @@ describe('translation resources (spec §7–9, §81–82)', () => {
       }
     }
   });
+
+  it('reports type-mismatch when a leaf key is an array in one locale and a string in the other', () => {
+    const zhSuggestions = (resources['zh-CN'].agent as Record<string, Record<string, unknown>>).suggestions;
+    const before = zhSuggestions.research;
+    zhSuggestions.research = '一个示例问题';
+    try {
+      const mismatches = checkKeyParity().filter(
+        (issue) => issue.type === 'type-mismatch' && issue.key === 'agent.suggestions.research',
+      );
+      expect(mismatches.length).toBeGreaterThan(0);
+      expect(mismatches[0]?.detail).toMatch(/array vs string|string vs array/);
+    } finally {
+      zhSuggestions.research = before;
+    }
+  });
 });

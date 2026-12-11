@@ -77,23 +77,51 @@ export function interpolationVars(template: string): string[] {
 }
 
 export interface LocaleParityIssue {
-  type: 'missing' | 'extra' | 'interpolation-mismatch';
+  type: 'missing' | 'extra' | 'interpolation-mismatch' | 'type-mismatch';
   locale: SupportedLocale;
   key: string;
   detail?: string;
 }
 
 /** Structural parity check between the two locales (used by i18n:check + boot). */
+function walkKinds(prefix: string, table: Record<string, unknown>, out: Record<string, 'string' | 'array'>): void {
+  for (const [key, value] of Object.entries(table)) {
+    const full = prefix === '' ? key : `${prefix}.${key}`;
+    if (typeof value === 'string') out[full] = 'string';
+    else if (Array.isArray(value)) out[full] = 'array';
+    else if (value !== null && typeof value === 'object') walkKinds(full, value as Record<string, unknown>, out);
+  }
+}
+
+function flattenLocaleKinds(locale: SupportedLocale): Record<string, 'string' | 'array'> {
+  const bundle = resources[locale] ?? {};
+  const kinds: Record<string, 'string' | 'array'> = {};
+  for (const [ns, table] of Object.entries(bundle)) {
+    walkKinds(ns, table as Record<string, unknown>, kinds);
+  }
+  return kinds;
+}
+
 export function checkKeyParity(): LocaleParityIssue[] {
   const issues: LocaleParityIssue[] = [];
   for (const locale of SUPPORTED_LOCALES_FOR_RESOURCES) {
     const other = locale === 'en-US' ? 'zh-CN' : 'en-US';
     const flat = flattenLocale(locale);
     const otherFlat = flattenLocale(other);
+    const kinds = flattenLocaleKinds(locale);
+    const otherKinds = flattenLocaleKinds(other);
     for (const key of Object.keys(flat)) {
       if (!(key in otherFlat)) {
         issues.push({ type: 'missing', locale: other, key });
       } else {
+        if (kinds[key] && otherKinds[key] && kinds[key] !== otherKinds[key]) {
+          issues.push({
+            type: 'type-mismatch',
+            locale,
+            key,
+            detail: `${kinds[key]} vs ${otherKinds[key]}`,
+          });
+        }
         const aVars = interpolationVars(flat[key]);
         const bVars = interpolationVars(otherFlat[key]);
         if (aVars.length > 0 || bVars.length > 0) {
