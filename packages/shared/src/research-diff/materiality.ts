@@ -1,4 +1,5 @@
 import type { ResearchChange } from '@finagent/core'
+import Decimal from 'decimal.js'
 
 /**
  * Deterministic materiality rules for research diffs (spec §25).
@@ -20,6 +21,9 @@ import type { ResearchChange } from '@finagent/core'
 
 /** Absolute price move (percent) at or above which a price change is material. */
 export const MATERIAL_PRICE_MOVE_PCT = 5
+
+// 价格接近门槛时，40 位有效数字足以精确比较两个 number 的十进制表示。
+const PriceDecimal = Decimal.clone({ defaults: true, precision: 40 })
 
 /** Report confidence delta (0..1) at or above which a confidence change is material. */
 export const MATERIAL_CONFIDENCE_DELTA = 0.25
@@ -56,7 +60,9 @@ export function isMaterial(change: ResearchChange): boolean {
     const before = asFiniteNumber(change.before)
     const after = asFiniteNumber(change.after)
     if (before === null || after === null || before === 0) return false
-    return (Math.abs(after - before) / Math.abs(before)) * 100 >= MATERIAL_PRICE_MOVE_PCT
+    const base = new PriceDecimal(before)
+    const move = new PriceDecimal(after).minus(base).abs()
+    return move.times(100).gte(base.abs().times(MATERIAL_PRICE_MOVE_PCT))
   }
   if (change.label === CONFIDENCE_LABEL) {
     const before = asFiniteNumber(change.before)

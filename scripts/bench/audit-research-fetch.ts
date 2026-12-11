@@ -76,6 +76,7 @@ export function audit(dir: string) {
   const eligible=pairs.filter(p=>p.eligible); const serial=stat(eligible.map(p=>p.serialMs)); const parallel=stat(eligible.map(p=>p.parallelMs));
   const reductionPct=serial.medianMs&&parallel.medianMs?(1-parallel.medianMs/serial.medianMs)*100:null;
   if (eligible.length!==reported.eligiblePairs || serial.medianMs!==reported.serial.medianMs || parallel.medianMs!==reported.parallel.medianMs) errors.push('summary does not match raw JSONL');
+  if (reductionPct!==reported.reductionOfMediansPct) errors.push('summary does not match raw JSONL: reductionOfMediansPct');
   // Deterministic paired bootstrap, stratified by case (10 observations per case).
   let seed=20261019; const random=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;};
   const boot:number[]=[];

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseAnswerBlock } from '@finagent/core';
+import { parsePortfolioResponse } from '@finagent/longbridge-tools';
 import type { Kline, PortfolioSnapshot, Quote } from '@finagent/core';
 import {
   appendBlocksToAnswer,
@@ -121,6 +124,65 @@ describe('buildPortfolioTableBlock', () => {
       expect(block.rows).toHaveLength(2);
       expect(parseAnswerBlock(JSON.stringify(block)).ok).toBe(true);
     }
+  });
+
+  describe('base-currency value', () => {
+    const sample = readFileSync(
+      join(import.meta.dir, '../../../longbridge-tools/src/testing/fixtures/portfolio.sample.json'),
+      'utf8'
+    );
+    const rowsOf = (snapshot: PortfolioSnapshot) => {
+      const block = buildPortfolioTableBlock(snapshot, ['get_portfolio-1']);
+      if (block?.type !== 'data_table') throw new Error('expected data_table');
+      return { block, rows: block.rows as Array<Record<string, unknown>> };
+    };
+
+    it('keeps 4,850 USD and 9.7% for the sample when the converted value is present', () => {
+      const { block, rows } = rowsOf(parsePortfolioResponse(sample));
+      expect(block.columns.find((c) => c.key === 'value')?.currency).toBe('USD');
+      const tencent = rows.find((r) => r.symbol === '0700.HK');
+      expect(tencent?.value).toBe(4850);
+      expect(tencent?.weight).toBeCloseTo(0.097, 6);
+    });
+
+    it('shows value and weight as missing for an HK holding without a converted value', () => {
+      const raw = JSON.parse(sample);
+      delete raw.holdings[0].market_value_usd;
+      const { rows } = rowsOf(parsePortfolioResponse(JSON.stringify(raw)));
+      const tencent = rows.find((r) => r.symbol === '0700.HK');
+      expect(tencent).toMatchObject({ symbol: '0700.HK', qty: 100, value: null, weight: null });
+      expect(tencent?.pnlPct).not.toBeNull();
+      const apple = rows.find((r) => r.symbol === 'AAPL.US');
+      expect(apple?.value).toBe(2000);
+    });
+
+    it('uses the local market value directly when the holding currency equals the base currency', () => {
+      const raw = JSON.parse(sample);
+      delete raw.holdings[1].market_value_usd;
+      const { rows } = rowsOf(parsePortfolioResponse(JSON.stringify(raw)));
+      const apple = rows.find((r) => r.symbol === 'AAPL.US');
+      expect(apple?.value).toBe(2000);
+      expect(apple?.weight).toBeCloseTo(0.04, 6);
+    });
+
+    it('does not assume a base currency when the snapshot has none', () => {
+      const raw = JSON.parse(sample);
+      delete raw.overview.currency;
+      delete raw.holdings[1].market_value_usd;
+      const { rows } = rowsOf(parsePortfolioResponse(JSON.stringify(raw)));
+      expect(rows.find((row) => row.symbol === 'AAPL.US')).toMatchObject({ value: null, weight: null });
+    });
+
+    it('treats a holding with an unknown currency and no converted value as missing', () => {
+      const snapshot: PortfolioSnapshot = {
+        accounts: [],
+        holdings: [{ symbol: 'X.US', name: 'X', quantity: 1, marketValue: 100 }],
+        baseCurrency: 'USD',
+        totalAssets: 1000,
+        fetchedAt: Date.now(),
+      };
+      expect(rowsOf(snapshot).rows[0]).toMatchObject({ value: null, weight: null });
+    });
   });
 
   it('returns null for an empty portfolio instead of an empty block', () => {

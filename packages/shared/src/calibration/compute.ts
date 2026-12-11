@@ -20,7 +20,7 @@ import {
  * this version (runtime weighting stays future work, spec §42).
  *
  * Formula (skills and strategies alike):
- *   reliability        = directionHitRate among evaluated samples (0..1)
+ *   reliability        = directionHitRate among evaluated samples with a directional judgment (0..1)
  *   sampleConfidence   = min(1, samples / SAMPLE_CONFIDENCE_FULL_SAMPLES)
  *   unablePenalty      = unableRate × UNABLE_PENALTY_MAX_RATE (capped)
  *   raw                = BASE_WEIGHT + (reliability − 0.5) × RELIABILITY_SENSITIVITY − unablePenalty
@@ -28,6 +28,7 @@ import {
  *
  * Below MIN_CALIBRATION_SAMPLES (30) a group is Observational Only: the
  * derived numbers stay null and only `samples` + `insufficientData` are set.
+ * Reliability and weight also stay null without any directional judgments.
  */
 
 /** 100 evaluated samples = full confidence (documented constant, spec §41). */
@@ -48,6 +49,7 @@ interface Pair {
 interface GroupStats {
   total: number
   evaluated: number
+  directional: number
   correct: number
   unable: number
 }
@@ -71,7 +73,7 @@ function pairByOpinion(
 function accumulate(stats: Map<string, GroupStats>, key: string, pair: Pair): void {
   let group = stats.get(key)
   if (group === undefined) {
-    group = { total: 0, evaluated: 0, correct: 0, unable: 0 }
+    group = { total: 0, evaluated: 0, directional: 0, correct: 0, unable: 0 }
     stats.set(key, group)
   }
   group.total += 1
@@ -80,6 +82,7 @@ function accumulate(stats: Map<string, GroupStats>, key: string, pair: Pair): vo
     return
   }
   group.evaluated += 1
+  if (typeof pair.outcome.directionCorrect === 'boolean') group.directional += 1
   if (pair.outcome.directionCorrect === true) group.correct += 1
 }
 
@@ -111,12 +114,13 @@ function numbersFor(group: GroupStats, bounds: WeightBounds): Pick<
       insufficientData: true,
     }
   }
-  const reliability = group.correct / samples
+  const reliability = group.directional > 0 ? group.correct / group.directional : null
   const sampleConfidence = Math.min(1, samples / SAMPLE_CONFIDENCE_FULL_SAMPLES)
   const unableRate = group.total > 0 ? group.unable / group.total : 0
   const unablePenalty = Math.min(UNABLE_PENALTY_MAX_RATE, unableRate * UNABLE_PENALTY_MAX_RATE)
-  const raw = BASE_WEIGHT + (reliability - 0.5) * RELIABILITY_SENSITIVITY - unablePenalty
-  const finalBoundedWeight = clamp(raw, bounds)
+  const finalBoundedWeight = reliability === null
+    ? null
+    : clamp(BASE_WEIGHT + (reliability - 0.5) * RELIABILITY_SENSITIVITY - unablePenalty, bounds)
   return {
     historicalReliability: reliability,
     sampleConfidence,

@@ -89,12 +89,14 @@ export class TraceCorrelationService {
 
   private pickMatch(matches: TraceMatch[], input: TraceCorrelationInput): TraceMatch | undefined {
     if (matches.length === 0) return undefined;
-    // Latest trace whose start falls inside the run window (agent runs are the
-    // only "Pi agent run" roots the extension creates per prompt).
+    // Agent runs are the only "Pi agent run" roots the extension creates per
+    // prompt. A trace that started inside the run window wins over one that is
+    // only within the clock-skew tolerance (e.g. the session's next turn).
     const candidates = matches
       .filter((m) => m.startTime >= input.startedAt - 60_000)
       .sort((a, b) => b.startTime - a.startTime);
-    return candidates[0];
+    const completedAt = input.completedAt ?? this.now();
+    return candidates.find((m) => m.startTime >= input.startedAt && m.startTime <= completedAt) ?? candidates[0];
   }
 
   private async persist(runId: string, ref: TraceReference): Promise<void> {

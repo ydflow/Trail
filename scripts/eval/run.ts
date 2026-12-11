@@ -150,9 +150,14 @@ export function parseFlags(argv: string[]): CliOptions {
   };
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index];
-    const [name, inlineValue] = flag.startsWith('--') ? flag.split('=', 2) : [flag, undefined];
+    const equalsAt = flag.startsWith('--') ? flag.indexOf('=') : -1;
+    const name = equalsAt < 0 ? flag : flag.slice(0, equalsAt);
+    const inlineValue = equalsAt < 0 ? undefined : flag.slice(equalsAt + 1);
     const value = (positional: string, next: number): string | undefined =>
       inlineValue ?? (positional === name ? take(name, next) : undefined);
+    const advance = () => {
+      if (inlineValue === undefined) index += 1;
+    };
     switch (name) {
       case '--help':
         options.help = true;
@@ -167,7 +172,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.dataset = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -176,7 +181,7 @@ export function parseFlags(argv: string[]): CliOptions {
         if (next !== undefined) {
           if (next !== 'fixture' && next !== 'live') throw new Error(`Invalid --mode ${next}; expected fixture|live.`);
           options.mode = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -184,7 +189,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.model = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -192,7 +197,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.provider = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -200,7 +205,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.thinking = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -208,7 +213,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.strategy = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -216,7 +221,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.judgeProvider = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -224,7 +229,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.judgeModel = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -232,7 +237,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.judgeApiKey = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -240,7 +245,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.judgeBaseUrl = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -251,7 +256,7 @@ export function parseFlags(argv: string[]): CliOptions {
           if (!Number.isInteger(options.maxCases) || options.maxCases <= 0) {
             throw new Error(`Invalid --max-cases ${next}; expected a positive integer.`);
           }
-          index += 1;
+          advance();
         }
         break;
       }
@@ -259,7 +264,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.caseIds = [...(options.caseIds ?? []), next];
-          index += 1;
+          advance();
         }
         break;
       }
@@ -267,7 +272,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.tags = [...(options.tags ?? []), next];
-          index += 1;
+          advance();
         }
         break;
       }
@@ -278,7 +283,7 @@ export function parseFlags(argv: string[]): CliOptions {
           if (!Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0) {
             throw new Error(`Invalid --timeout-ms ${next}; expected a positive integer.`);
           }
-          index += 1;
+          advance();
         }
         break;
       }
@@ -286,7 +291,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.baseline = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -294,7 +299,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.saveBaseline = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -302,7 +307,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.out = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -310,7 +315,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.storeDir = next;
-          index += 1;
+          advance();
         }
         break;
       }

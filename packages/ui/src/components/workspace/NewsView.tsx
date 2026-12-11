@@ -7,8 +7,27 @@ import { useFinagentClient } from '../../client';
 
 type TFunc = (key: string, vars?: Record<string, unknown>) => string;
 
+/**
+ * Largest second-based timestamp a `Date` can represent: `Date` accepts
+ * ±8.64e15 milliseconds, so a feed timestamp above 8.64e12 seconds would make
+ * `toISOString()` throw a RangeError.
+ */
+const MAX_TIMESTAMP_SECONDS = 8.64e12;
+
+/** A publication time we can safely format: finite, positive and in Date range. */
+const isDisplayableTimestamp = (timestamp: number): boolean =>
+  Number.isFinite(timestamp) && timestamp > 0 && timestamp <= MAX_TIMESTAMP_SECONDS;
+
+/** Sort key that keeps unusable publication times after the real ones. */
+const sortKey = (timestamp: number): number =>
+  isDisplayableTimestamp(timestamp) ? timestamp : 0;
+
+/** Publication time as a `Date`, or `null` when the feed value is unusable. */
+const displayDate = (timestamp: number): Date | null =>
+  isDisplayableTimestamp(timestamp) ? new Date(timestamp * 1000) : null;
+
 const relativeTime = (timestamp: number, t: TFunc): string => {
-  if (!Number.isFinite(timestamp) || timestamp <= 0) return t('common.unknown');
+  if (!isDisplayableTimestamp(timestamp)) return t('common.unknown');
   const diff = Date.now() - timestamp * 1000;
   if (diff < 0) return t('security.news.justNow');
   const minutes = Math.floor(diff / 60000);
@@ -50,7 +69,7 @@ export const NewsView: React.FC = () => {
     client.market.getNews(symbol).then((res) => {
       if (cancelled) return;
       if (res.ok) {
-        setNews([...res.data].sort((a, b) => b.timestamp - a.timestamp));
+        setNews([...res.data].sort((a, b) => sortKey(b.timestamp) - sortKey(a.timestamp)));
       } else {
         setError(res.error.message);
       }
@@ -114,8 +133,8 @@ export const NewsView: React.FC = () => {
               )}
             </div>
             <time
-              dateTime={item.timestamp > 0 ? new Date(item.timestamp * 1000).toISOString() : undefined}
-              title={item.timestamp > 0 ? new Date(item.timestamp * 1000).toLocaleString() : t('common.unknown')}
+              dateTime={displayDate(item.timestamp)?.toISOString()}
+              title={displayDate(item.timestamp)?.toLocaleString() ?? t('common.unknown')}
               className="shrink-0 pt-0.5 text-[11px] tabular-nums text-foreground/42">
               {relativeTime(item.timestamp, t)}
             </time>

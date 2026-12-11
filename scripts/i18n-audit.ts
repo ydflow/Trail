@@ -79,11 +79,14 @@ for (const file of files) {
 }
 
 const suspicious = hits.filter((h) => h.suspicious);
-console.log(`i18n-audit: scanned ${files.length} files, ${reviewed} candidate literals (${suspicious.length} suspicious)`);
-if (process.argv.includes('--json')) {
+const jsonOutput = process.argv.includes('--json');
+const summary = `i18n-audit: scanned ${files.length} files, ${reviewed} candidate literals (${suspicious.length} suspicious)`;
+if (jsonOutput) {
+  console.error(summary);
   console.log(JSON.stringify({ total: hits.length, suspicious: suspicious.length, hits: hits.slice(0, 200) }, null, 2));
   process.exit(0);
 }
+console.log(summary);
 const byFile = new Map<string, number>();
 for (const h of suspicious) byFile.set(h.file, (byFile.get(h.file) ?? 0) + 1);
 const top = [...byFile.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20);

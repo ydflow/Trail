@@ -252,6 +252,8 @@ start-trail.cmd
 | `bun run release:check` | 发布门槛检查 |
 | `bun run release:package` | 当前 macOS arm64 打包流程 |
 
+提交 PR 前请使用 `bun run typecheck` 和 `bun run i18n:check` 进行静态检查（根目录没有 `lint` 脚本）。
+
 ## 工程落地与当前边界
 
 - **本地优先：** 会话、消息、报告与 checkpoint 保存在本机。使用外部模型、行情或启用追踪后，相应请求仍会发往配置的服务；本地优先不等于所有处理离线。

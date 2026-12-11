@@ -10,7 +10,7 @@ import { SkillsView } from './SkillsView';
 import { DiagnosticsTab } from './DiagnosticsTab';
 import { EvaluationSettingsTab } from './EvaluationSettingsTab';
 import { PerformanceView } from '../performance/PerformanceView';
-import { Tabs, TabsList, TabsTrigger } from '../ui/tabs';
+import { TabPanel, Tabs, TabsList, TabsTrigger, tabTriggerProps } from '../ui/tabs';
 
 const TABS: Array<{ id: SettingsTab; labelKey: string }> = [
   { id: 'general', labelKey: 'settings.tabs.general' },
@@ -42,15 +42,15 @@ export const SettingsView: React.FC = () => {
         </div>
         <Tabs value={tab} onValueChange={(value) => setTab(value as SettingsTab)} className="mt-6">
           <TabsList className="w-full gap-0">
-            {TABS.map((tabDef) => <TabsTrigger key={tabDef.id} value={tabDef.id} className="px-4 py-3 text-[13px]">{t(tabDef.labelKey)}</TabsTrigger>)}
+            {TABS.map((tabDef) => <TabsTrigger key={tabDef.id} value={tabDef.id} {...tabTriggerProps('settings', tabDef.id)} className="px-4 py-3 text-[13px]">{t(tabDef.labelKey)}</TabsTrigger>)}
             <span className="mx-3 flex items-center border-l border-border pl-5 text-[10px] font-semibold uppercase tracking-[.14em] text-foreground/35">
               {t('settings.tabs.advanced')}
             </span>
-            {ADVANCED_TABS.map((tabDef) => <TabsTrigger key={tabDef.id} value={tabDef.id} className="px-4 py-3 text-[13px]">{t(tabDef.labelKey)}</TabsTrigger>)}
+            {ADVANCED_TABS.map((tabDef) => <TabsTrigger key={tabDef.id} value={tabDef.id} {...tabTriggerProps('settings', tabDef.id)} className="px-4 py-3 text-[13px]">{t(tabDef.labelKey)}</TabsTrigger>)}
           </TabsList>
         </Tabs>
       </header>
-      <div className="flex-1 overflow-y-auto px-8 py-7">
+      <TabPanel idPrefix="settings" value={tab} className="flex-1 overflow-y-auto px-8 py-7">
         {tab === 'general' && <GeneralTab />}
         {tab === 'llm' && <ModelsTab />}
         {tab === 'connections' && <ConnectionsCenter />}
@@ -58,7 +58,7 @@ export const SettingsView: React.FC = () => {
         {tab === 'diagnostics' && <DiagnosticsTab />}
         {tab === ('performance') && <PerformanceView />}
         {tab === 'evaluation' && <EvaluationSettingsTab />}
-      </div>
+      </TabPanel>
     </main>
   );
 };

@@ -3,6 +3,7 @@ import { LongBridgeError } from './errors.ts';
 import {
   parseCapitalFlowResponse,
   parseDepthResponse,
+  parseDividendResponse,
   parseInstitutionRatingResponse,
   parseIntradayResponse,
   parseKlineResponse,
@@ -203,5 +204,24 @@ describe('other parsers with empty-value markers', () => {
       JSON.stringify([{ id: 1, title: 'headline', published_at: '' }])
     );
     expect(news[0]?.timestamp).toBeGreaterThan(0);
+  });
+});
+
+describe('dividend ex_date calendar validation', () => {
+  const exDate = (value: string) =>
+    parseDividendResponse(JSON.stringify({ list: [{ id: '1', desc: 'Dividend', ex_date: value }] }))[0]
+      ?.exDate;
+
+  it('treats a day that does not exist as an unknown date instead of rolling it forward', () => {
+    expect(exDate('2026.02.29')).toBe(0);
+    expect(exDate('2026 年 2 月 29 日')).toBe(0);
+    expect(exDate('2026 年 13 月 5 日')).toBe(0);
+    expect(exDate('2026.04.31')).toBe(0);
+  });
+
+  it('keeps real calendar dates, including a leap day', () => {
+    expect(exDate('2024.02.29')).toBe(Date.UTC(2024, 1, 29) / 1000);
+    expect(exDate('2026.08.18')).toBe(Date.UTC(2026, 7, 18) / 1000);
+    expect(exDate('2026 年 8 月 18 日')).toBe(Date.UTC(2026, 7, 18) / 1000);
   });
 });
