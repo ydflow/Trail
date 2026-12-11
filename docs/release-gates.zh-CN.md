@@ -2,10 +2,21 @@
 
 # Trail V4 — 发布门槛
 
+本文的发布门槛适用于 macOS。Windows x64 Beta 有独立的打包和验证流程。
+
 发布流水线：`internal` → `beta` → `stable`。V4 交付首个 **Beta** 候选版本。
 门槛由 `bun run release:check`（或 CI 步骤）在打标签前强制执行。任何一项门槛
 未通过的构建均为 `NOT RELEASEABLE`（不可发布），必须标记为 internal/未签名构建
 （规格 §38–40）。
+
+| 平台 | 发布流程 |
+|---|---|
+| macOS | `bun run release:check` 包含 macOS Electron E2E，`bun run release:package` 生成 DMG。参见 [macOS 发布工作流](../.github/workflows/release.yml)。 |
+| Windows x64 | 按 [beta.3 Windows 发布记录](releases/v0.4.0-beta.3-windows.md)中的配方打包，入口为 [`node scripts/package-windows.cjs`](../scripts/package-windows.cjs)。 |
+
+beta.3 发布记录确认 NSIS 安装版和便携版均已实测，两者均未签名。
+该版本的签名和其他平台尚未验证。Windows x64 打包应用仍待补充可重复运行的离线冒烟测试，
+见 [#56](https://github.com/ydflow/Trail/issues/56)。
 
 ## 硬性发布阻断项（任一项存在 → 不满足 Beta 就绪，规格 §64）
 

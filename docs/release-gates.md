@@ -1,9 +1,22 @@
 # Trail V4 — Release Gates
 
+This guide covers the macOS release gates. Windows x64 Beta uses its own
+packaging and validation path.
+
 Release pipeline: `internal` → `beta` → `stable`. V4 ships the first **Beta**
 candidate. Gates are enforced by `bun run release:check` (or CI step) before a
 tag may be cut. A build that fails ANY gate is `NOT RELEASEABLE` and must be
 labeled as an internal/unsigned build (spec §38–40).
+
+| Platform | Release path |
+|---|---|
+| macOS | `bun run release:check` includes macOS Electron E2E. `bun run release:package` builds the DMG. See the [macOS release workflow](../.github/workflows/release.yml). |
+| Windows x64 | Follow the [beta.3 Windows release recipe](releases/v0.4.0-beta.3-windows.md), which packages the app with [`node scripts/package-windows.cjs`](../scripts/package-windows.cjs). |
+
+The beta.3 record confirms testing of the NSIS installer and portable build,
+both unsigned. Signing and other platforms remain unverified for beta.3.
+A repeatable offline smoke test for the packaged Windows x64 app is still
+pending ([#56](https://github.com/ydflow/Trail/issues/56)).
 
 ## Hard release blockers (any present → not Beta-ready, spec §64)
 
