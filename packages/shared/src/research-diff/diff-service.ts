@@ -280,7 +280,7 @@ function extractReportMetrics(report: ResearchReport): Partial<Record<MetricKind
 
 function extractPrice(summary: string): number | undefined {
   // Target-price summaries would otherwise read the consensus target as price.
-  if (/target\b/i.test(summary)) return undefined
+  if (/\btarget\b/i.test(summary)) return undefined
   // Kline summaries render closes as C$123.45 — take the first (deterministic).
   const close = /\bC\$([0-9]+(?:\.[0-9]+)?)/i.exec(summary)
   if (close) return Number(close[1])
