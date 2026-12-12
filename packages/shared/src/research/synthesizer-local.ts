@@ -155,7 +155,9 @@ function summaryText(symbol: string, verdicts: ResearchVerdict[]): string {
 function field(data: unknown, key: string): number | null {
   if (data && typeof data === 'object') {
     const value = (data as Record<string, unknown>)[key];
-    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      return key === 'pe' && value <= 0 ? null : value;
+    }
   }
   return null;
 }
