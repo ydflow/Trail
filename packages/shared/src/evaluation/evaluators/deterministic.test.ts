@@ -472,6 +472,162 @@ describe('freshness_compliance (spec §33)', () => {
     );
     expect((await scoreOf(ctx, 'freshness_compliance')).score).toBe(1);
   });
+
+  it('is 0.0 and explains why when only a future fetchedAt exists', async () => {
+    const ctx = makeContext(
+      { requiredCapabilities: ['market.quote'], freshnessRequirementMs: 60_000 },
+      {
+        toolCalls: [toolCall('get_quote', { result: structuredResult({ lastPrice: 190.5 }, NOW + 3_600_000) })],
+      }
+    );
+    const s = await scoreOf(ctx, 'freshness_compliance');
+    expect(s.score).toBe(0);
+    expect(s.value).toBeUndefined();
+    expect(s.reason).toContain('future');
+    expect(s.reason).toContain('3600000ms');
+    expect(s.detail).toMatchObject({
+      now: NOW,
+      freshnessRequirementMs: 60_000,
+      rejectedTimestamps: [
+        { toolName: 'get_quote', source: 'fetchedAt', reason: 'future', value: NOW + 3_600_000, aheadMs: 3_600_000 },
+      ],
+    });
+  });
+
+  it('excludes future fetchedAt and scores using the freshest valid historical candidate', async () => {
+    const freshCtx = makeContext(
+      { requiredCapabilities: ['market.quote'], optionalCapabilities: ['market.kline'], freshnessRequirementMs: 60_000 },
+      {
+        toolCalls: [
+          toolCall('get_quote', { result: structuredResult({ lastPrice: 190.5 }, NOW + 3_600_000) }),
+          toolCall('get_kline', { result: structuredResult([{ timestamp: 1 }], NOW - 10_000) }),
+        ],
+      }
+    );
+    const freshScore = await scoreOf(freshCtx, 'freshness_compliance');
+    expect(freshScore.score).toBe(1);
+    expect(freshScore.value).toBe(10_000);
+    expect(freshScore.detail).toMatchObject({
+      freshestAt: NOW - 10_000,
+      ageMs: 10_000,
+      rejectedTimestamps: [{ toolName: 'get_quote', source: 'fetchedAt', reason: 'future', aheadMs: 3_600_000 }],
+    });
+
+    const staleCtx = makeContext(
+      { requiredCapabilities: ['market.quote'], freshnessRequirementMs: 60_000 },
+      {
+        toolCalls: [
+          toolCall('get_quote', { result: structuredResult({ lastPrice: 190.5 }, NOW + 3_600_000) }),
+          toolCall('get_quote', { result: structuredResult({ lastPrice: 189.0 }, NOW - 120_000) }),
+        ],
+      }
+    );
+    const staleScore = await scoreOf(staleCtx, 'freshness_compliance');
+    expect(staleScore.score).toBe(0);
+    expect(staleScore.value).toBe(120_000);
+    expect(staleScore.detail).toMatchObject({ freshestAt: NOW - 120_000, ageMs: 120_000 });
+  });
+
+  it('preserves exact threshold boundary and rejects 1ms future skew by default', async () => {
+    const exactBoundary = makeContext(
+      { requiredCapabilities: ['market.quote'], freshnessRequirementMs: 60_000 },
+      {
+        toolCalls: [toolCall('get_quote', { result: structuredResult({ lastPrice: 190.5 }, NOW - 60_000) })],
+      }
+    );
+    const exactScore = await scoreOf(exactBoundary, 'freshness_compliance');
+    expect(exactScore.score).toBe(1);
+    expect(exactScore.detail).toMatchObject({ ageMs: 60_000 });
+
+    const oneMsOver = makeContext(
+      { requiredCapabilities: ['market.quote'], freshnessRequirementMs: 60_000 },
+      {
+        toolCalls: [toolCall('get_quote', { result: structuredResult({ lastPrice: 190.5 }, NOW - 60_001) })],
+      }
+    );
+    expect((await scoreOf(oneMsOver, 'freshness_compliance')).score).toBe(0);
+
+    const zeroAge = makeContext(
+      { requiredCapabilities: ['market.quote'], freshnessRequirementMs: 60_000 },
+      {
+        toolCalls: [toolCall('get_quote', { result: structuredResult({ lastPrice: 190.5 }, NOW) })],
+      }
+    );
+    expect((await scoreOf(zeroAge, 'freshness_compliance')).score).toBe(1);
+
+    const oneMsFuture = makeContext(
+      { requiredCapabilities: ['market.quote'], freshnessRequirementMs: 60_000 },
+      {
+        toolCalls: [toolCall('get_quote', { result: structuredResult({ lastPrice: 190.5 }, NOW + 1) })],
+      }
+    );
+    const futureScore = await scoreOf(oneMsFuture, 'freshness_compliance');
+    expect(futureScore.score).toBe(0);
+    expect(futureScore.reason).toContain('future');
+  });
+
+  it('does not silently fall back to completedAt when provenance.fetchedAt is explicitly invalid', async () => {
+    const futureWithValidCompletedAt = makeContext(
+      { requiredCapabilities: ['market.quote'], freshnessRequirementMs: 60_000 },
+      {
+        toolCalls: [
+          toolCall('get_quote', {
+            startedAt: NOW - 2_000,
+            completedAt: NOW - 1_000,
+            result: structuredResult({ lastPrice: 190.5 }, NOW + 3_600_000),
+          }),
+        ],
+      }
+    );
+    const futureScore = await scoreOf(futureWithValidCompletedAt, 'freshness_compliance');
+    expect(futureScore.score).toBe(0);
+    expect(futureScore.reason).toContain('future');
+
+    const nanFetchedAt = makeContext(
+      { requiredCapabilities: ['market.quote'], freshnessRequirementMs: 60_000 },
+      {
+        toolCalls: [
+          toolCall('get_quote', {
+            startedAt: NOW - 2_000,
+            completedAt: NOW - 1_000,
+            result: structuredResult({ lastPrice: 190.5 }, Number.NaN),
+          }),
+        ],
+      }
+    );
+    const nanScore = await scoreOf(nanFetchedAt, 'freshness_compliance');
+    expect(nanScore.score).toBe(0);
+    expect(nanScore.reason).toContain('invalid');
+
+    const nullFetchedAt = makeContext(
+      { requiredCapabilities: ['market.quote'], freshnessRequirementMs: 60_000 },
+      {
+        toolCalls: [
+          toolCall('get_quote', {
+            startedAt: NOW - 2_000,
+            completedAt: NOW - 1_000,
+            result: { data: { lastPrice: 190.5 }, provenance: { provider: 'longbridge', fetchedAt: null } },
+          }),
+        ],
+      }
+    );
+    const nullScore = await scoreOf(nullFetchedAt, 'freshness_compliance');
+    expect(nullScore.score).toBe(0);
+    expect(nullScore.reason).toContain('invalid');
+  });
+
+  it('excludes a future fallback completedAt when provenance is absent', async () => {
+    const ctx = makeContext(
+      { requiredCapabilities: ['market.quote'], freshnessRequirementMs: 60_000 },
+      {
+        toolCalls: [toolCall('get_quote', { result: { lastPrice: 190.5 }, startedAt: NOW, completedAt: NOW + 3_600_000 })],
+      }
+    );
+    const s = await scoreOf(ctx, 'freshness_compliance');
+    expect(s.score).toBe(0);
+    expect(s.reason).toContain('completedAt');
+    expect(s.reason).toContain('future');
+  });
 });
 
 describe('partial_failure_honesty (spec §33)', () => {
