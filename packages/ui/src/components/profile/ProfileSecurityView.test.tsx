@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { fallbackClient, FinagentClientProvider, type FinagentClient } from '../../client'
 import type { ConnectionEntry, HealthCheckReport } from '../../client/connections'
 import { installHappyDom } from '../../test/setupHappyDom'
-import { I18nextProvider, makeTestI18n } from '../../test/i18nTest'
+import { withI18n } from '../../test/i18n'
 import { ProfileSecurityView } from './ProfileSecurityView'
 
 let restoreDom: (() => void) | undefined
@@ -51,13 +51,12 @@ async function render(client: FinagentClient, locale: 'en-US' | 'zh-CN' = 'en-US
   document.body.appendChild(container)
   const root = createRoot(container)
   await act(async () => {
-    root.render(
-      <I18nextProvider i18n={makeTestI18n(locale)}>
-        <FinagentClientProvider client={client}>
-          <ProfileSecurityView />
-        </FinagentClientProvider>
-      </I18nextProvider>,
-    )
+    root.render(withI18n(
+      <FinagentClientProvider client={client}>
+        <ProfileSecurityView />
+      </FinagentClientProvider>,
+      locale,
+    ))
   })
   return { container, root }
 }
