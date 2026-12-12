@@ -42,7 +42,13 @@ function pushList(lines: string[], points: string[]): void {
     lines.push('_None listed._')
     return
   }
-  for (const point of points) lines.push(`- ${point}`)
+  for (const point of points) {
+    const [first = '', ...rest] = point.split(/\r\n|\r|\n/)
+    lines.push(`- ${first}`)
+    for (const line of rest) {
+      lines.push(line.trim() === '' ? '' : `  ${line}`)
+    }
+  }
 }
 
 export function reportToMarkdown(report: ResearchReport, options: MarkdownOptions = {}): string {
