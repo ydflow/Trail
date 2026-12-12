@@ -80,6 +80,43 @@ describe('routeFinanceIntent', () => {
     });
   });
 
+  it('keeps the class-share dot in BRK.B.US for quote and kline routes', () => {
+    expect(routeFinanceIntent('BRK.B.US 行情')).toMatchObject({
+      intent: 'quote',
+      symbol: 'BRK.B.US',
+    });
+    expect(routeFinanceIntent('BRK.B.US K线')).toMatchObject({
+      intent: 'kline',
+      symbol: 'BRK.B.US',
+    });
+  });
+
+  it('extracts ordinary symbols followed by punctuation and normalizes case', () => {
+    expect(routeFinanceIntent('AAPL.US 行情。')).toMatchObject({
+      intent: 'quote',
+      symbol: 'AAPL.US',
+    });
+    expect(routeFinanceIntent('0700.HK K线?')).toMatchObject({
+      intent: 'kline',
+      symbol: '0700.HK',
+    });
+    expect(routeFinanceIntent('brk.b.us quote, please')).toMatchObject({
+      intent: 'quote',
+      symbol: 'BRK.B.US',
+    });
+  });
+
+  it('prefers an explicit full symbol over recent session symbols', () => {
+    expect(routeFinanceIntent('BRK.B.US 行情', {
+      id: 's1',
+      recentSymbols: ['TSLA.US'],
+      toolCalls: [],
+    })).toMatchObject({
+      intent: 'quote',
+      symbol: 'BRK.B.US',
+    });
+  });
+
   it('routes unsupported input to a friendly boundary', () => {
     expect(routeFinanceIntent('hello')).toMatchObject({
       intent: 'unsupported',
