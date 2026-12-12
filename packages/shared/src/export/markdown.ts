@@ -99,8 +99,10 @@ export function reportToMarkdown(report: ResearchReport, options: MarkdownOption
     } else {
       for (const ref of refs) {
         lines.push('')
-        const fetchedAt = new Date(ref.fetchedAt)
-        const timestamp = Number.isNaN(fetchedAt.getTime()) ? '' : ` · Fetched ${fetchedAt.toISOString()}`
+        const fetchedAt = typeof ref.fetchedAt === 'number' ? new Date(ref.fetchedAt) : undefined
+        const timestamp = fetchedAt && Number.isFinite(fetchedAt.getTime())
+          ? ` · Fetched ${fetchedAt.toISOString()}`
+          : ''
         lines.push(`- ${ref.sectionTitle}: ${ref.claim || '(claim not recorded)'} — ${ref.capabilityId} (run ${ref.runId})${timestamp}`)
       }
     }

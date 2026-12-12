@@ -61,6 +61,17 @@ describe('reportToMarkdown', () => {
     expect(md).not.toContain('Fetched')
   })
 
+  it('omits unavailable retrieval times when exporting a saved report', () => {
+    const report = reportFixture()
+    report.sections[0].evidence[0].fetchedAt = Number.NaN
+    const savedReport = JSON.parse(JSON.stringify(report))
+    expect(savedReport.sections[0].evidence[0].fetchedAt).toBeNull()
+
+    const evidenceLines = reportToMarkdown(savedReport).split('\n')
+    expect(evidenceLines.find((line) => line.includes('(run run_g1)'))).not.toContain('Fetched')
+    expect(evidenceLines.find((line) => line.includes('(run run_v1)'))).toContain('Fetched')
+  })
+
   it('omits the evidence list when includeEvidence is false', () => {
     const md = reportToMarkdown(reportFixture(), { includeEvidence: false })
     expect(md).not.toContain('## Evidence')
