@@ -299,6 +299,24 @@ describe('parsePaste (spec §46)', () => {
     expect(row.issues).toContain('Missing symbol')
   })
 
+  it('keeps grouped quantities in their column when the TSV symbol is empty', () => {
+    const [row] = parsePaste('\t1,000,000\t1,180,000.50\tUSD')
+    expect(row).toMatchObject({
+      symbol: '', quantity: 1000000, costPrice: 1180000.5, currency: 'USD', issues: ['Missing symbol'],
+    })
+  })
+
+  it('keeps an empty cost after a grouped quantity with no symbol', () => {
+    const [row] = parsePaste('\t1,000\t')
+    expect(row).toMatchObject({ symbol: '', quantity: 1000, issues: ['Missing symbol'] })
+    expect(row.costPrice).toBeUndefined()
+  })
+
+  it('keeps a numeric ticker in an indented CSV row with tab padding', () => {
+    const [row] = parsePaste('\t700,\t10,\t180.5,\tHKD')
+    expect(row).toMatchObject({ symbol: '700', quantity: 10, costPrice: 180.5, currency: 'HKD' })
+  })
+
   it('keeps blank quantity column in tab-delimited paste', () => {
     const [row] = parsePaste('AAPL.US\t\t180.5\tUSD')
     expect(row.quantity).toBeUndefined()

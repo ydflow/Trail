@@ -356,50 +356,28 @@ export function splitPasteLines(text: string): string[] {
     .filter((line) => line.trim() !== '')
 }
 
+function pasteCells(line: string): string[] {
+  if (!line.includes('\t')) {
+    return line.includes(',') ? splitCsvLine(line, ',') : line.trim().split(/\s+/)
+  }
+  const cells = splitCsvLine(line, '\t')
+  if (!line.includes(',') || csvDelimiter(line.trim()) === '\t') return cells
+
+  // 首列空白的 TSV 可能以千分位数字开头。缩进的 CSV 则从标的开始。
+  const firstValue = cells.find((cell) => cell.trim() !== '')?.trim()
+  if (cells[0].trim() === '' && firstValue && /^[+-]?\$?\d{1,3}(,\d{3})+(\.\d+)?$/.test(firstValue)) {
+    return cells
+  }
+  return splitCsvLine(line, ',')
+}
+
 /**
  * Parse one pasted line into fields. Supported formats (spec §46):
  *   SYMBOL QTY COST | SYMBOL, QTY, COST | symbol cost
  * An optional fourth token is read as currency. Extra tokens are ignored.
  */
-function looksLikeSymbolCell(cell: string | undefined): boolean {
-  const trimmed = (cell ?? '').trim().toUpperCase()
-  return trimmed !== '' && (SYMBOL_RE.test(trimmed) || BARE_TICKER_RE.test(trimmed))
-}
-
 export function parsePasteLine(line: string): PortfolioImportRow {
-  // A tab means spreadsheet TSV: columns are tab-delimited, so commas inside
-  // cells ("1,180.50") are thousands separators and blank edge columns are kept.
-  // Tabs that are outnumbered by commas are whitespace padding in a CSV row, not
-  // delimiters; a tie goes to TSV only when the first tab comes before the first
-  // comma.
-  const stripped = line.replace(/^ +| +$/g, '')
-  const firstTab = stripped.indexOf('\t')
-  const firstComma = stripped.indexOf(',')
-  const tabCount = (stripped.match(/\t/g) ?? []).length
-  const commaCount = (stripped.match(/,/g) ?? []).length
-  // Compare counts, not only position: a CSV row pasted from a spreadsheet can
-  // start with an indent tab ("\tAAPL.US, 10, 180.5, USD"), which is whitespace,
-  // not an empty first column. A real TSV row has at least one tab per column,
-  // so it wins on count once its cells are read.
-  let isTsv =
-    firstTab !== -1 &&
-    (tabCount > commaCount || (firstTab < firstComma && tabCount >= commaCount))
-  const tabFields = firstTab !== -1 ? stripped.split('\t').map((part) => part.trim() || undefined) : []
-  // Empty cells still occupy a column; dropping them shifts holdings data.
-  const commaFields = firstComma !== -1 ? stripped.split(',').map((part) => part.trim() || undefined) : []
-  // The counts alone pick wrong in both directions: a thousands comma ("1,000,000")
-  // inflates the comma count, and a tab used as padding inflates the tab count. The
-  // symbol cell is the tie-breaker — the delimiter that leaves it exactly a ticker
-  // is the one the row uses. A row with an empty symbol keeps the count rule.
-  if (tabFields.length > 0 && commaFields.length > 0) {
-    const tabSymbol = looksLikeSymbolCell(tabFields[0])
-    if (tabSymbol !== looksLikeSymbolCell(commaFields[0])) isTsv = tabSymbol
-  }
-  const parts = isTsv
-    ? tabFields
-    : commaFields.length > 0
-      ? commaFields
-      : stripped.trim().split(/\s+/)
+  const parts = pasteCells(line).map((part) => part.trim() || undefined)
 
   const fields: ParsedFields = { symbol: '', name: undefined, quantity: undefined, cost: undefined, currency: undefined, account: undefined }
   if (parts.length >= 1) fields.symbol = parts[0] ?? ''
