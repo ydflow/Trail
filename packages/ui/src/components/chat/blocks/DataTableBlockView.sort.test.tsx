@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { ANSWER_BLOCK_SCHEMA_VERSION, type DataTableBlock } from '@finagent/core';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { installHappyDom } from '../../../test/setupHappyDom';
@@ -14,21 +15,29 @@ describe('DataTableBlockView keyboard sorting', () => {
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
-    const block: any = {
-      id: 'b-sort', type: 'data_table', title: 'Scores',
-      columns: [{ key: 'val', label: 'Value', unit: 'number' }],
-      rows: [{ val: 20 }, { val: 10 }],
+    const block: DataTableBlock = {
+      version: ANSWER_BLOCK_SCHEMA_VERSION,
+      type: 'data_table',
+      title: 'Scores',
+      columns: [{ key: 'val', label: 'Value', unit: 'count' }],
+      rows: [{ val: 20 }, { val: null }, { val: 10 }],
     };
     act(() => { root.render(withI18n(<DataTableBlockView block={block} />)); });
     const th = container.querySelector('thead th')!;
     const btn = th.querySelector('button')!;
-    expect(th.getAttribute('aria-sort')).toBe('none');
+    const values = () => Array.from(container.querySelectorAll('tbody td'), (cell) => cell.textContent);
+    btn.focus();
+    expect(document.activeElement).toBe(btn);
+    expect(th.getAttribute('aria-sort')).toBeNull();
     act(() => { btn.click(); });
     expect(th.getAttribute('aria-sort')).toBe('ascending');
-    expect(container.querySelectorAll('tbody td')[0]!.textContent).toContain('10');
+    expect(values()).toEqual(['10', '20', '—']);
     act(() => { btn.click(); });
     expect(th.getAttribute('aria-sort')).toBe('descending');
-    expect(container.querySelectorAll('tbody td')[0]!.textContent).toContain('20');
+    expect(values()).toEqual(['20', '10', '—']);
+    act(() => { btn.click(); });
+    expect(th.getAttribute('aria-sort')).toBeNull();
+    expect(values()).toEqual(['20', '—', '10']);
     act(() => { root.unmount(); });
     container.remove();
   });
