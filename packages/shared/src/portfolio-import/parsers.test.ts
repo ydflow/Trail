@@ -445,3 +445,27 @@ describe('flagDuplicates', () => {
     expect(flagged[1].issues).toEqual([])
   })
 })
+
+describe('parseCsv quote handling', () => {
+  it('flags unterminated quote at EOF and preserves prior rows', () => {
+    const csv = 'Symbol,Quantity,Cost,Name\nNVDA.US,1,100,NVIDIA\nAAPL.US,10,125.5,"Apple\nMSFT.US,8,405,Microsoft'
+    const rows = parseCsv(csv)
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toMatchObject({ symbol: 'NVDA.US', quantity: 1, costPrice: 100, name: 'NVIDIA', confidence: 1, issues: [] })
+    expect(rows[1]).toMatchObject({ symbol: 'AAPL.US', confidence: 0 })
+    expect(rows[1].issues.some((i) => /unterminated.*quote/i.test(i) && /line\s*3\b/i.test(i))).toBe(true)
+  })
+  it('parses valid CRLF multiline quoted fields', () => {
+    const csv = 'Symbol,Quantity,Cost,Name\r\nAAPL.US,10,125.5,"Apple\r\nInc."\r\nMSFT.US,8,405,Microsoft\r\n'
+    const rows = parseCsv(csv)
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toMatchObject({ symbol: 'AAPL.US', quantity: 10, costPrice: 125.5, name: 'Apple\nInc.', confidence: 1, issues: [] })
+    expect(rows[1]).toMatchObject({ symbol: 'MSFT.US', quantity: 8, costPrice: 405, name: 'Microsoft', confidence: 1, issues: [] })
+  })
+  it('parses escaped double quotes inside quoted fields', () => {
+    const csv = 'Symbol,Quantity,Cost,Name\r\nNVDA.US,2,100,"NVDA ""AI"" Corp"\r\n'
+    const rows = parseCsv(csv)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ symbol: 'NVDA.US', quantity: 2, costPrice: 100, name: 'NVDA "AI" Corp', confidence: 1, issues: [] })
+  })
+})
