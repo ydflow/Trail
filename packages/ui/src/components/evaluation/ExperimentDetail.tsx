@@ -48,7 +48,7 @@ const STATUS_KEY: Record<string, string> = {
 export const ExperimentDetail: React.FC<{
   experimentId: string;
   detail: EvaluationExperimentDetail | null;
-  onLoadDetail: () => void;
+  onLoadDetail: () => Promise<EvaluationExperimentDetail | null>;
   onBack: () => void;
   onOpenCase: (caseRef: CaseRef) => void;
 }> = ({ experimentId, detail, onLoadDetail, onBack, onOpenCase }) => {
@@ -62,7 +62,8 @@ export const ExperimentDetail: React.FC<{
     setLoading(true);
     setError(null);
     void (async () => {
-      await onLoadDetail();
+      const loaded = await onLoadDetail();
+      if (!loaded) setError(t('evaluation.experimentError', { id: experimentId }));
       setLoading(false);
     })();
   }, [detail, onLoadDetail]);

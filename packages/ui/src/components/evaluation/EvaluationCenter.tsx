@@ -137,7 +137,7 @@ export const EvaluationCenter: React.FC = () => {
       <ExperimentDetail
         experimentId={selectedExperimentId}
         detail={details[selectedExperimentId] ?? null}
-        onLoadDetail={() => void loadDetail(selectedExperimentId)}
+        onLoadDetail={() => loadDetail(selectedExperimentId)}
         onBack={() => setSelectedExperimentId(null)}
         onOpenCase={openCase}
       />
