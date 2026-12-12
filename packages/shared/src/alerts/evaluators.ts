@@ -70,6 +70,7 @@ export interface CalendarEventData {
   date: number; // epoch seconds
   type?: string; // raw calendar type; earnings announcements carry 'financial'
   symbol?: string;
+  localDate?: string; // feed calendar date (`ext.local_date`), e.g. '2026-05-20'
 }
 
 /** `portfolio.positions` → raw account holdings (no market value). */
@@ -127,6 +128,37 @@ function formatCalendarDate(epochSeconds: number): string {
   return new Date(secondsToMs(epochSeconds)).toLocaleDateString(undefined, {
     timeZone: 'UTC',
   });
+}
+
+const LOCAL_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * A calendar event's date string: the feed's own calendar date when it is a
+ * valid `YYYY-MM-DD`, otherwise the UTC calendar date of the timestamp.
+ *
+ * The calendar feed reports the announcement day in `ext.local_date` (parsed to
+ * `localDate`), so the alert shows that day rather than deriving one from the
+ * timestamp. The day is rendered through `formatCalendarDate`, so the wording
+ * matches the ex-dividend alert. Events without a usable `localDate` (older
+ * records, malformed or impossible dates such as 2026-02-30) fall back to the
+ * UTC calendar date of the timestamp.
+ */
+function formatEventDate(event: CalendarEventData): string {
+  const match = typeof event.localDate === 'string' ? LOCAL_DATE_RE.exec(event.localDate) : null;
+  if (match) {
+    const year = Number(match[1]);
+    const month = Number(match[2]) - 1;
+    const day = Number(match[3]);
+    const utcMidnight = new Date(Date.UTC(year, month, day));
+    if (
+      utcMidnight.getUTCFullYear() === year &&
+      utcMidnight.getUTCMonth() === month &&
+      utcMidnight.getUTCDate() === day
+    ) {
+      return formatCalendarDate(utcMidnight.getTime() / SECOND_MS);
+    }
+  }
+  return formatCalendarDate(event.date);
 }
 
 /**
@@ -288,7 +320,7 @@ async function evaluateEarnings(
   const next = upcoming[0];
   return makeEvent(rule, now, {
     title: `${rule.symbol} earnings upcoming`,
-    message: `Earnings expected ${new Date(secondsToMs(next.date)).toLocaleDateString()}.`,
+    message: `Earnings expected ${formatEventDate(next)}.`,
     payload: { date: secondsToMs(next.date) },
   });
 }
