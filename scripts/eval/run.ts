@@ -43,6 +43,7 @@ import { validateGoldCaseDataset } from '../../packages/core/src/evaluation.ts';
 import {
   createBaselineFromExperiment,
   ExperimentService,
+  MAX_EVALUATION_TIMEOUT_MS,
   type GateEvaluation,
 } from '../../packages/shared/src/evaluation/experiment-service.ts';
 import { isInfrastructureRun, isQualityRun } from '../../packages/shared/src/evaluation/aggregate.ts';
@@ -131,6 +132,14 @@ FINAGENT_JUDGE_BASE_URL + FINAGENT_JUDGE_HEADERS (JSON headers for relays),
 TRACE_TO_LANGSMITH + LANGSMITH_PI_API_KEY (live LangSmith tracing),
 LANGFUSE_TRACING + LANGFUSE_PUBLIC_KEY + LANGFUSE_SECRET_KEY (+ optional LANGFUSE_HOST),
 ANTHROPIC_API_KEY or FINAGENT_PROVIDER_OVERRIDES (live agent), FINAGENT_PI_VERSION.`;
+
+function parseTimeoutMs(raw: string): number {
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > MAX_EVALUATION_TIMEOUT_MS) {
+    throw new Error(`Invalid --timeout-ms ${raw}; expected an integer between 1 and ${MAX_EVALUATION_TIMEOUT_MS}.`);
+  }
+  return parsed;
+}
 
 export function parseFlags(argv: string[]): CliOptions {
   const options: CliOptions = {
@@ -279,10 +288,7 @@ export function parseFlags(argv: string[]): CliOptions {
       case '--timeout-ms': {
         const next = value(name, index);
         if (next !== undefined) {
-          options.timeoutMs = Number(next);
-          if (!Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0) {
-            throw new Error(`Invalid --timeout-ms ${next}; expected a positive integer.`);
-          }
+          options.timeoutMs = parseTimeoutMs(next);
           advance();
         }
         break;
