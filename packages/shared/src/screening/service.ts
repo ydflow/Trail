@@ -194,7 +194,7 @@ export class ScreeningService {
       const candidate = strategy.compute({
         symbol: entry.symbol,
         data: symbolData,
-        market: query.market ?? marketForSymbol(entry.symbol),
+        market: marketForSymbol(entry.symbol),
         nowSeconds: Math.floor(this.now() / 1000),
       })
       if (candidate) candidates.push(candidate)
@@ -266,7 +266,12 @@ export class ScreeningService {
         dedupe.set(symbol, { symbol, ...(entry.name ? { name: entry.name } : {}) })
       }
     }
-    return [...dedupe.values()].slice(0, MAX_UNIVERSE)
+    const market = query.market?.trim().toUpperCase()
+    const values = [...dedupe.values()]
+    const filtered = market
+      ? values.filter((entry) => marketForSymbol(entry.symbol) === market)
+      : values
+    return filtered.slice(0, MAX_UNIVERSE)
   }
 
   private buildSpecs(
