@@ -289,7 +289,7 @@ export function compareToBaseline(
     const passed =
       delta === null || baselineValue === null || currentValue === null
         ? true
-        : delta >= -maxDelta;
+        : delta + 1e-12 >= -maxDelta;
     return {
       metric: aggregate.metric,
       baseline: baselineValue,
