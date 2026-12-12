@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import type { ResearchSynthesisInput } from '@finagent/core';
+import { parseCalcIndexResponse } from '../../../longbridge-tools/src/parser.ts';
 import { LocalResearchSynthesizer } from './synthesizer-local.ts';
 
 const synthesizer = new LocalResearchSynthesizer();
@@ -56,6 +57,54 @@ describe('LocalResearchSynthesizer', () => {
     });
     const floored = await synthesizer.synthesize(tenPlanned);
     expect(floored.confidence).toBe(0.2);
+  });
+
+  it('treats non-positive P/E from real calc-index fixture as unavailable while preserving positive valuation thresholds', async () => {
+    const fixtureText = await Bun.file(
+      new URL('../../../longbridge-tools/src/testing/fixtures/calc-index.json', import.meta.url)
+    ).text();
+
+    const assertValuation = async (
+      valuation: ReturnType<typeof parseCalcIndexResponse>,
+      verdict: 'unavailable' | 'positive' | 'neutral' | 'negative',
+      stance: 'bullish' | 'neutral' | 'bearish'
+    ) => {
+      const synthesis = await synthesizer.synthesize(
+        input({
+          plannedCapabilities: ['company.valuation'],
+          runs: [{ capabilityId: 'company.valuation', status: 'success' }],
+          dataBundle: JSON.stringify({
+            'company.valuation': valuation,
+          }),
+        })
+      );
+
+      expect(synthesis.sections).toHaveLength(1);
+      expect(synthesis.sections[0]?.key).toBe('company.valuation');
+      expect(synthesis.sections[0]?.verdict).toBe(verdict);
+      expect(synthesis.stance).toBe(stance);
+    };
+
+    const realValuation = parseCalcIndexResponse(fixtureText);
+    expect(realValuation.pe).toBe(34.12);
+    await assertValuation(realValuation, 'neutral', 'neutral');
+
+    const [baseRow] = JSON.parse(fixtureText) as Array<Record<string, unknown>>;
+    if (!baseRow) {
+      throw new Error('Expected calc-index fixture row');
+    }
+
+    const cases = [
+      { pe: '-5', verdict: 'unavailable', stance: 'neutral' },
+      { pe: '0', verdict: 'unavailable', stance: 'neutral' },
+      { pe: '12', verdict: 'positive', stance: 'bullish' },
+      { pe: '45', verdict: 'negative', stance: 'bearish' },
+    ] as const;
+
+    for (const testCase of cases) {
+      const valuation = parseCalcIndexResponse(JSON.stringify([{ ...baseRow, pe: testCase.pe }]));
+      await assertValuation(valuation, testCase.verdict, testCase.stance);
+    }
   });
 
   it('marks valuation unavailable when PE is missing', async () => {
