@@ -108,6 +108,16 @@ describe('splitCsvLine', () => {
 })
 
 describe('parseCsv', () => {
+  it('flags altered ticker text for review while accepting edge whitespace and case', () => {
+    const rows = parseCsv('symbol,quantity,cost\nAA#PL.US,2,100\n"aa pl.us",2,100')
+    expect(rows[0].confidence).toBe(0.3)
+    expect(rows[0].issues.join(' ')).toContain('AA#PL.US')
+    expect(rows[1].confidence).toBe(0.3)
+    expect(rows[1].issues.join(' ')).toContain('aa pl.us')
+    const [valid] = parseCsv('symbol,quantity,cost\n" aaPl.us ",2,100')
+    expect(valid).toMatchObject({ symbol: 'AAPL.US', confidence: 1, issues: [] })
+  })
+
   it('keeps thousands separators inside tab-delimited numeric cells', () => {
     const [row] = parseCsv('Symbol\tQuantity\tCost\tCurrency\nAAPL.US\t1,000\t1,234.50\tUSD')
     expect(row).toMatchObject({ symbol: 'AAPL.US', quantity: 1000, costPrice: 1234.5, currency: 'USD', confidence: 1, issues: [] })
