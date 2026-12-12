@@ -343,14 +343,32 @@ export function parseCsv(text: string, headerMapping?: CsvHeaderMapping): Portfo
 
 // ── Paste ──────────────────────────────────────────────────────────────────
 
-/** Split pasted text into non-empty lines (CRLF/LF safe). */
+/**
+ * Split pasted text into non-blank lines (CRLF/LF safe). Only spaces are
+ * trimmed from line ends: leading/trailing tabs are empty TSV columns.
+ */
 export function splitPasteLines(text: string): string[] {
   return text
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n')
     .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '')
+    .map((line) => line.replace(/^ +| +$/g, ''))
+    .filter((line) => line.trim() !== '')
+}
+
+function pasteCells(line: string): string[] {
+  if (!line.includes('\t')) {
+    return line.includes(',') ? splitCsvLine(line, ',') : line.trim().split(/\s+/)
+  }
+  const cells = splitCsvLine(line, '\t')
+  if (!line.includes(',') || csvDelimiter(line.trim()) === '\t') return cells
+
+  // 首列空白的 TSV 可能以千分位数字开头。缩进的 CSV 则从标的开始。
+  const firstValue = cells.find((cell) => cell.trim() !== '')?.trim()
+  if (cells[0].trim() === '' && firstValue && /^[+-]?\$?\d{1,3}(,\d{3})+(\.\d+)?$/.test(firstValue)) {
+    return cells
+  }
+  return splitCsvLine(line, ',')
 }
 
 /**
@@ -359,13 +377,7 @@ export function splitPasteLines(text: string): string[] {
  * An optional fourth token is read as currency. Extra tokens are ignored.
  */
 export function parsePasteLine(line: string): PortfolioImportRow {
-  const trimmed = line.trim()
-  const parts = trimmed.includes(',')
-    ? trimmed
-        .split(',')
-        // Empty cells still occupy a column; dropping them shifts holdings data.
-        .map((part) => part.trim() || undefined)
-    : trimmed.split(/\s+/)
+  const parts = pasteCells(line).map((part) => part.trim() || undefined)
 
   const fields: ParsedFields = { symbol: '', name: undefined, quantity: undefined, cost: undefined, currency: undefined, account: undefined }
   if (parts.length >= 1) fields.symbol = parts[0] ?? ''
