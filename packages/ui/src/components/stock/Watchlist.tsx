@@ -21,6 +21,10 @@ import { DemoBadge } from '../primitives/DemoBadge';
 
 const SYMBOL_REGEX = /^[A-Z0-9]{1,6}\.(US|HK|SG|SH|SZ|HAS)$/;
 const DASH = '\u2014';
+// How long a failed static-info lookup stays ineligible for a retry. A fresh attempt is
+// made on the first render after the cooldown, so the name recovers on the next quote
+// refresh without firing a lookup on every render.
+const NAME_RETRY_MS = 30_000;
 
 const formatPrice = (value: number): string => `$${value.toFixed(2)}`;
 const formatPercent = (value: number): string =>
@@ -44,29 +48,38 @@ export const Watchlist: React.FC<{ showHeader?: boolean }> = ({ showHeader = tru
   // Local static-info name cache: symbol -> display name.
   const nameCache = useRef(new Map<string, string>());
   const inflight = useRef(new Set<string>());
+  // When a lookup fails, the ticker is NOT cached as the name. The failure time is
+  // remembered so the next render does not retry on every keystroke or quote tick;
+  // the symbol becomes eligible for one fresh attempt after the cooldown elapses.
+  const failedAt = useRef(new Map<string, number>());
   const [, force] = useReducer((x: number) => x + 1, 0);
 
   const resolveName = (symbol: string): string => {
     const cached = nameCache.current.get(symbol);
     if (cached !== undefined) return cached;
-    if (!inflight.current.has(symbol)) {
-      inflight.current.add(symbol);
-      client.market
-        .getStaticInfo(symbol)
-        .then((res) => {
-          nameCache.current.set(
-            symbol,
-            res.ok && res.data.name ? res.data.name : symbol
-          );
-        })
-        .catch(() => {
+    if (inflight.current.has(symbol)) return symbol;
+    const lastFailed = failedAt.current.get(symbol);
+    if (lastFailed !== undefined && Date.now() - lastFailed < NAME_RETRY_MS) return symbol;
+    inflight.current.add(symbol);
+    client.market
+      .getStaticInfo(symbol)
+      .then((res) => {
+        if (res.ok && res.data.name) {
+          nameCache.current.set(symbol, res.data.name);
+        } else if (res.ok) {
+          // The provider answered but has no name; keep the ticker and stop retrying.
           nameCache.current.set(symbol, symbol);
-        })
-        .finally(() => {
-          inflight.current.delete(symbol);
-          force();
-        });
-    }
+        } else {
+          failedAt.current.set(symbol, Date.now());
+        }
+      })
+      .catch(() => {
+        failedAt.current.set(symbol, Date.now());
+      })
+      .finally(() => {
+        inflight.current.delete(symbol);
+        force();
+      });
     return symbol;
   };
 

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, it } from 'bun:test';
+import { afterAll, beforeAll, expect, it, setSystemTime } from 'bun:test';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Provider, createStore } from 'jotai';
@@ -51,6 +51,56 @@ it('labels mixed quote sources without a header and separates keyboard removal f
     expect(store.get(watchlistAtom)).toEqual(['TSLA.US']);
     expect(store.get(activeSymbolAtom)).toBe('TSLA.US');
   } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+it('recovers the security name on a later quote refresh after the provider recovers', async () => {
+  const store = createStore();
+  store.set(watchlistAtom, ['AAPL.US']);
+  let calls = 0;
+  let tick = 0;
+  const client = {
+    ...fallbackClient,
+    market: {
+      ...fallbackClient.market,
+      getQuote: async () => {
+        // A fresh timestamp on every refresh so the watchlist re-renders.
+        tick += 1;
+        return { ok: true as const, data: { ...demoQuote('AAPL.US')!, timestamp: 1000 + tick } };
+      },
+      getStaticInfo: async () => {
+        calls += 1;
+        if (calls === 1) return { ok: false as const, error: { code: 'OFFLINE', message: 'Offline' } };
+        return { ok: true as const, data: { symbol: 'AAPL.US', name: 'Apple' } };
+      },
+    },
+  };
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(
+      <Provider store={store}><TestI18n><FinagentClientProvider client={client}>
+        <Watchlist showHeader={false} />
+      </FinagentClientProvider></TestI18n></Provider>
+    ));
+    const row = container.querySelector<HTMLButtonElement>('[data-testid="watchlist-row-AAPL.US"]')!;
+    // The first lookup failed: the ticker stays, no name line.
+    expect(row.textContent).toContain('AAPL.US');
+    expect(row.textContent).not.toContain('Apple');
+    expect(calls).toBe(1);
+    // A quote refresh inside the cooldown re-renders but does not fire a second lookup.
+    await act(async () => { await store.set(fetchQuoteAtom, { client, symbol: 'AAPL.US' }); });
+    expect(calls).toBe(1);
+    // Once the cooldown has passed, the next quote refresh retries and the name appears.
+    setSystemTime(Date.now() + 31_000);
+    await act(async () => { await store.set(fetchQuoteAtom, { client, symbol: 'AAPL.US' }); });
+    expect(calls).toBe(2);
+    expect(row.textContent).toContain('Apple');
+  } finally {
+    setSystemTime();
     await act(async () => root.unmount());
     container.remove();
   }
