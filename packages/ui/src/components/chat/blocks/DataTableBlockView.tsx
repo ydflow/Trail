@@ -61,14 +61,21 @@ export const DataTableBlockView: React.FC<{ block: DataTableBlock; streaming?: b
                 return (
                   <th
                     key={column.key}
-                    onClick={() => toggleSort(sort, setSort, column.key)}
-                    className={`cursor-pointer whitespace-nowrap border-b mac-section-divider px-2 py-1.5 font-semibold text-foreground/72 select-none hover:text-foreground ${
-                      column.unit ? 'text-right' : ''
-                    }`}
-                    title={t('agent.blocks.sortHint')}
+                    scope="col"
+                    aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+                    className="whitespace-nowrap border-b mac-section-divider p-0 font-semibold text-foreground/72 select-none"
                   >
-                    {column.label}
-                    <span className="ml-0.5 text-[9px] text-foreground/38">{active ? (sort.dir === 'asc' ? '↑' : '↓') : ''}</span>
+                    <button
+                      type="button"
+                      onClick={() => toggleSort(sort, setSort, column.key)}
+                      title={t('agent.blocks.sortHint')}
+                      className={`flex w-full cursor-pointer items-center px-2 py-1.5 hover:text-foreground focus-visible:underline ${
+                        column.unit ? 'justify-end' : ''
+                      }`}
+                    >
+                      {column.label}
+                      <span className="ml-0.5 text-[9px] text-foreground/38" aria-hidden="true">{active ? (sort.dir === 'asc' ? '↑' : '↓') : ''}</span>
+                    </button>
                   </th>
                 );
               })}
