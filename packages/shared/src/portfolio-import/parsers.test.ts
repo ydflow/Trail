@@ -273,6 +273,16 @@ describe('parsePaste (spec §46)', () => {
     expect(row).toMatchObject({ symbol: 'AAPL.US', quantity: 10, costPrice: 1180.5, currency: 'USD', issues: [] })
   })
 
+  it('keeps every column when a TSV row has thousands commas in two cells', () => {
+    const [row] = parsePaste('AAPL.US\t1,000,000\t1,180,000.50\tUSD')
+    expect(row).toMatchObject({ symbol: 'AAPL.US', quantity: 1000000, costPrice: 1180000.5, currency: 'USD', issues: [] })
+  })
+
+  it('keeps each field when the commas define the cells and the tabs only pad them', () => {
+    const [row] = parsePaste('AAPL.US,\t\t10,\t180.5,\tUSD\t')
+    expect(row).toMatchObject({ symbol: 'AAPL.US', quantity: 10, costPrice: 180.5, currency: 'USD', issues: [] })
+  })
+
   it('treats a tab after a comma as whitespace padding, not a TSV delimiter (CSV compatibility)', () => {
     const [row] = parsePaste('AAPL.US,\t 10, 180.5, USD')
     expect(row).toMatchObject({ symbol: 'AAPL.US', quantity: 10, costPrice: 180.5, currency: 'USD', issues: [] })
