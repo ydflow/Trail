@@ -11,7 +11,7 @@ import { isStrategyId, RESEARCH_STRATEGIES } from '../strategies/index.ts'
  */
 
 export interface MarkdownOptions {
-  /** Append the evidence list (section title + claim + capability + run id). Default true. */
+  /** Append the evidence list (section title + claim + capability + run id + retrieval time). Default true. */
   includeEvidence?: boolean
   /** Print the research strategy badge line. Default true. */
   includeStrategy?: boolean
@@ -90,6 +90,7 @@ export function reportToMarkdown(report: ResearchReport, options: MarkdownOption
         claim: ref.claim,
         capabilityId: ref.capabilityId,
         runId: ref.runId,
+        fetchedAt: ref.fetchedAt,
       }))
     )
     if (refs.length === 0) {
@@ -98,7 +99,11 @@ export function reportToMarkdown(report: ResearchReport, options: MarkdownOption
     } else {
       for (const ref of refs) {
         lines.push('')
-        lines.push(`- ${ref.sectionTitle}: ${ref.claim || '(claim not recorded)'} — ${ref.capabilityId} (run ${ref.runId})`)
+        const fetchedAt = typeof ref.fetchedAt === 'number' ? new Date(ref.fetchedAt) : undefined
+        const timestamp = fetchedAt && Number.isFinite(fetchedAt.getTime())
+          ? ` · Fetched ${fetchedAt.toISOString()}`
+          : ''
+        lines.push(`- ${ref.sectionTitle}: ${ref.claim || '(claim not recorded)'} — ${ref.capabilityId} (run ${ref.runId})${timestamp}`)
       }
     }
   }
