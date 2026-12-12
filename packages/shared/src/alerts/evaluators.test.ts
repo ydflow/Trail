@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import type { AlertRule, AlertRuleBase, Quote } from '@finagent/core';
+import { parseDividendResponse } from '@finagent/longbridge-tools';
 import { evaluateRule } from './evaluators.ts';
 import { base, makeRegistry, makeSnapshotContext } from './testing.ts';
 
@@ -306,6 +307,50 @@ describe('dividend', () => {
       // the host sits west of UTC. Comparing the non-digit skeleton keeps this
       // assertion independent of the host locale.
       expect(pinned.replace(/\d/g, '#')).toBe(unpinned.replace(/\d/g, '#'));
+    });
+  });
+
+  /**
+   * Regression: a date-only ex-date stays a candidate for its whole UTC day.
+   *
+   * The parser stores `ex_date: "2026.06.04"` as UTC midnight, the same UTC
+   * calendar the message formats with. The window compares UTC calendar days,
+   * so the record no longer drops out once the clock passes midnight.
+   */
+  describe('date-only ex-date window', () => {
+    const records = parseDividendResponse(
+      JSON.stringify({ list: [{ id: 'd1', desc: 'cash dividend', ex_date: '2026.06.04' }] })
+    );
+    const r = rule({}, { symbol: 'NVDA.US', type: 'dividend' });
+
+    async function evaluateAt(fixedNowMs: number) {
+      const registry = makeRegistry({ 'company.dividends': records });
+      return evaluateRule(r, registry, { now: () => fixedNowMs });
+    }
+
+    it('triggers on the day before the ex-date', async () => {
+      expect(await evaluateAt(Date.UTC(2026, 5, 3, 12))).not.toBeNull();
+    });
+
+    it('triggers at midnight and at noon of the ex-date', async () => {
+      expect(await evaluateAt(Date.UTC(2026, 5, 4, 0))).not.toBeNull();
+      const event = await evaluateAt(Date.UTC(2026, 5, 4, 12));
+      expect(event).not.toBeNull();
+      expect(event?.payload?.exDate).toBe(Date.UTC(2026, 5, 4));
+    });
+
+    it('triggers until the last second of the ex-date', async () => {
+      expect(await evaluateAt(Date.UTC(2026, 5, 4, 23, 59, 59))).not.toBeNull();
+    });
+
+    it('does not trigger one day after the ex-date', async () => {
+      expect(await evaluateAt(Date.UTC(2026, 5, 5, 0))).toBeNull();
+      expect(await evaluateAt(Date.UTC(2026, 5, 5, 12))).toBeNull();
+    });
+
+    it('includes an ex-date exactly 7 calendar days ahead, not 8', async () => {
+      expect(await evaluateAt(Date.UTC(2026, 4, 28, 12))).not.toBeNull();
+      expect(await evaluateAt(Date.UTC(2026, 4, 27, 12))).toBeNull();
     });
   });
 });

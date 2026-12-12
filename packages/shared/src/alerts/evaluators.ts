@@ -129,6 +129,17 @@ function formatCalendarDate(epochSeconds: number): string {
   });
 }
 
+/**
+ * Epoch ms → whole days since the epoch on the UTC calendar.
+ *
+ * A date-only ex-date is stored as UTC midnight (see `formatCalendarDate`), so
+ * the reminder window compares UTC calendar days, not instants: the record for
+ * June 4 stays a candidate for all of June 4 (UTC), not only until midnight.
+ */
+function utcCalendarDay(epochMs: number): number {
+  return Math.floor(epochMs / DAY_MS);
+}
+
 function ruleSymbol(rule: AlertRule): string | undefined {
   if (rule.type === 'portfolio_drawdown') return undefined;
   return (rule as SymbolAlertRuleBase).symbol;
@@ -318,11 +329,12 @@ async function evaluateDividend(
   );
   if (!records || records.length === 0) return null;
   const now = ctx.now();
-  const windowEnd = now + 7 * DAY_MS;
+  const today = utcCalendarDay(now);
+  const windowEnd = today + 7;
   const upcoming = records
     .filter((record) => {
-      const exDateMs = secondsToMs(record.exDate);
-      return exDateMs >= now && exDateMs <= windowEnd;
+      const exDay = utcCalendarDay(secondsToMs(record.exDate));
+      return exDay >= today && exDay <= windowEnd;
     })
     .sort((a, b) => a.exDate - b.exDate);
   if (upcoming.length === 0) return null;
