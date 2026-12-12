@@ -35,7 +35,8 @@ export type TraceElementSource =
   | 'trace-event'
   | 'run'
   | 'evaluation'
-  | 'langsmith';
+  | 'langsmith'
+  | 'langfuse';
 
 export interface TraceToolExecution {
   id: string;
@@ -98,7 +99,7 @@ export interface TrailTrace {
   answer?: string;
   error?: string;
   completeness: TraceCompleteness;
-  /** Authoritative sources that contributed (run/message/event/trace-event/evaluation/langsmith). */
+  /** Authoritative sources that contributed (run/message/event/trace-event/evaluation/langsmith/langfuse). */
   sources: TraceElementSource[];
   tools: TraceToolExecution[];
   steps: TraceStep[];

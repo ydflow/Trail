@@ -168,6 +168,42 @@ describe('projectTrace (V9.1)', () => {
     expect(trace.sources).toEqual(['langsmith']);
   });
 
+  it('labels a Langfuse trace reference with the langfuse source, not langsmith', () => {
+    const trace = projectTrace({
+      traceRef: { backend: 'langfuse', traceId: 't-2', url: 'https://langfuse.example/trace/t-2' },
+    });
+    expect(trace.sources).toEqual(['langfuse']);
+    expect(trace.traceRef?.url).toBe('https://langfuse.example/trace/t-2');
+  });
+
+  it.each(['local', 'none'] as const)('adds no provider source for a %s trace reference', (backend) => {
+    const trace = projectTrace({ traceRef: { backend, traceId: 't-3' } });
+    expect(trace.sources).toEqual([]);
+  });
+
+  it('applies the same provider label to a trace reference taken from an evaluation run', () => {
+    const evalRunWith = (backend: 'langfuse' | 'langsmith' | 'local' | 'none'): EvaluationRun => ({
+      id: 'eval-run-2',
+      experimentId: 'exp-1',
+      caseId: 'case-1',
+      datasetId: 'ds-1',
+      status: 'completed',
+      startedAt: 1000,
+      completedAt: 9000,
+      latencyMs: 8000,
+      answer: 'ok',
+      toolCalls: [],
+      failureModes: [],
+      traceRef: { backend, traceId: 't-4' },
+    });
+    const sourcesFor = (backend: 'langfuse' | 'langsmith' | 'local' | 'none') =>
+      projectTrace({ evaluationRun: evalRunWith(backend) }).sources;
+    expect(sourcesFor('langfuse')).toEqual(['evaluation', 'langfuse']);
+    expect(sourcesFor('langsmith')).toEqual(['evaluation', 'langsmith']);
+    expect(sourcesFor('local')).toEqual(['evaluation']);
+    expect(sourcesFor('none')).toEqual(['evaluation']);
+  });
+
   it('budget stays absent (never fabricated)', () => {
     const trace = projectTrace(inputWith({}));
     expect(trace.budget).toBeUndefined();
