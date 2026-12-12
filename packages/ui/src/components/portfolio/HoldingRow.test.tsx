@@ -16,9 +16,7 @@ function renderHolding(quantity: number | undefined): string {
   act(() => {
     root.render(withI18n(
       <HoldingRow holding={{
-        id: 'h1', symbol: 'AAPL.US', name: 'Apple', quantity: quantity as number,
-        costPrice: 180.5, currentPrice: 190, marketValue: 47.5, unrealizedPnL: 2.38,
-        unrealizedPnLPercent: 5.26, weight: 100, currency: 'USD',
+        symbol: 'AAPL.US', name: 'Apple', quantity, costPrice: 180.5, currency: 'USD',
       }} />,
     ));
   });
@@ -31,6 +29,9 @@ function renderHolding(quantity: number | undefined): string {
 describe('HoldingRow', () => {
   it('preserves fractional share quantities and handles whole/missing quantities', () => {
     expect(renderHolding(0.25)).toContain('0.25 @');
+    expect(renderHolding(0.001)).toContain('0.001 @');
+    expect(renderHolding(0.00001)).toContain('0.00001 @');
+    expect(renderHolding(0)).toContain('0 @');
     expect(renderHolding(10)).toContain('10 @');
     expect(renderHolding(undefined)).toContain('— @');
   });

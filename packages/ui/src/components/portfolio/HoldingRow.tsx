@@ -36,7 +36,7 @@ export const HoldingRow: React.FC<HoldingRowProps> = ({ holding, onClick, onRese
           </span>
         </div>
         <div className="mt-1 text-[11px] tabular-nums text-foreground/48">
-          {formatNumber(holding.quantity, undefined, { maximumFractionDigits: 4 })} @{' '}
+          {formatNumber(holding.quantity, undefined, { maximumSignificantDigits: 21 })} @{' '}
           {formatCurrency(holding.costPrice, holding.currency)}
         </div>
       </div>
