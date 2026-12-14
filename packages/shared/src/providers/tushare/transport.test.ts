@@ -82,6 +82,15 @@ test('Tushare maps by returned field order and preserves zeros, nulls and numeri
   ]);
 });
 
+test('Tushare refuses an entire directory response if a successful row echoes the token', async () => {
+  for (const name of [marker, 'unexpected prefix ' + marker + ' suffix']) {
+    intercept(() => Response.json({
+      code: 0, data: { fields: ['ts_code', 'name'], items: [['600000.SH', 'A'], ['600001.SH', name]] },
+    }));
+    await expectSafeFailure(requestTushare('stock_basic', {}, ['ts_code', 'name'], marker), 'PARSE_FAILURE');
+  }
+});
+
 test('Tushare rejects malformed envelopes, duplicate or unsolicited columns, wrong widths and nested cells', async () => {
   for (const data of [
     null, [], {}, { fields: [], items: [] }, { fields, items: null },

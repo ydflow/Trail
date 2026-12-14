@@ -95,8 +95,12 @@ export async function requestTushare(
   if (!Array.isArray(names) || !Array.isArray(items) || !names.length || new Set(names).size !== names.length ||
       names.some(name => typeof name !== 'string' || !fields.includes(name))) throw invalid();
   return items.map(row => {
-    if (!Array.isArray(row) || row.length !== names.length || row.some(value =>
-      value !== null && typeof value !== 'number' && typeof value !== 'string')) throw invalid();
+    if (!Array.isArray(row) || row.length !== names.length) throw invalid();
+    // A successful response can also echo credentials into a cacheable field.
+    for (const value of row) {
+      if (value === null || typeof value === 'number') continue;
+      if (typeof value !== 'string' || value.includes(token)) throw invalid();
+    }
     return Object.fromEntries(names.map((key, i) => [key, row[i]]));
   });
 }
