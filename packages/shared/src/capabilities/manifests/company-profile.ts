@@ -21,9 +21,11 @@ export function createCompanyProfileCapability(
     inputSchema: Type.Object({
       symbol: Type.String({ description: 'Stock symbol, e.g. AAPL.US', examples: ['AAPL.US'] }),
     }),
-    async execute(input, ctx) {
+    async execute(input, ctx, reportProvider) {
       const symbol = normalizeSymbol(input.symbol);
-      const info = await fetchers.getStaticInfo(symbol);
+      const fetched = await fetchers.getStaticInfoResult?.(symbol, ctx?.signal);
+      if (fetched) reportProvider?.(fetched.provenance);
+      const info = fetched?.data ?? await fetchers.getStaticInfo(symbol);
       return {
         data: info,
         provenance: { provider: 'longbridge', fetchedAt: (ctx?.now ?? Date.now)(), stale: false },

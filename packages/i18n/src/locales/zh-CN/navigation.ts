@@ -17,8 +17,8 @@ export const navigation = {
 
   brandTagline: '研究留下痕迹',
   workbenchTitle: '研迹工作台',
-  marketSetupNeeded: '行情尚未连接',
-  marketPaused: '行情访问暂缓',
+  marketSetupNeeded: '长桥行情尚未连接',
+  marketPaused: '长桥行情访问暂缓',
   today: '今日',
   discover: '机会发现',
   workspace: '工作台',

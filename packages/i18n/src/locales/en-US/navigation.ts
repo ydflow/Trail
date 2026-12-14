@@ -14,8 +14,8 @@ export const navigation = {
 
   brandTagline: 'Leave a trail of insight',
   workbenchTitle: 'Trail Workbench',
-  marketSetupNeeded: 'Market data is not connected',
-  marketPaused: 'Market data is paused',
+  marketSetupNeeded: 'Longbridge market data is not connected',
+  marketPaused: 'Longbridge market data is paused',
   today: 'Today',
   discover: 'Discover',
   workspace: 'Workspace',

@@ -51,6 +51,8 @@ export interface CapitalFlowSide {
 
 /** Intraday capital-flow distribution snapshot for a symbol. */
 export interface CapitalFlow {
+  source?: 'tushare';
+  netAmount?: number;
   symbol: string;
   /** Epoch seconds of the snapshot. */
   timestamp: number;
@@ -74,6 +76,8 @@ export interface MarketTemperature {
 
 /** One fiscal-period value inside a financial report account. */
 export interface FinancialReportValue {
+  /** Public disclosure timestamp (epoch seconds), when supplied. */
+  announcedAt?: number;
   /** Epoch seconds of the fiscal period end. */
   fpEnd: number;
   /** Display period, e.g. `Q1 2027`. */
@@ -114,6 +118,7 @@ export interface FinancialStatement {
 
 /** Financial statements (IS/BS/CF) for a symbol. */
 export interface FinancialReport {
+  source?: 'tushare';
   symbol: string;
   instrumentId?: string;
   /** Period code the report was generated for (e.g. `qf`). */

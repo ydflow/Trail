@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, expect, it } from 'bun:test'
 import React, { act } from 'react'
 import { getDefaultStore } from 'jotai'
+import { activeSymbolAtom, activeViewAtom, navSectionAtom, watchlistAtom } from '../../atoms'
 import { commandPaletteOpenAtom } from '../../atoms/commandPaletteAtoms'
+import { fallbackClient, FinagentClientProvider, type FinagentClient } from '../../client'
+import { withI18n } from '../../test/i18n'
 import { I18nextProvider, makeTestI18n } from '../../test/i18nTest'
 import { installHappyDom } from '../../test/setupHappyDom'
 
@@ -17,6 +20,91 @@ afterAll(() => {
   if (previousObserver) Object.defineProperty(globalThis, 'ResizeObserver', previousObserver)
   else Reflect.deleteProperty(globalThis, 'ResizeObserver')
   dom.restore()
+})
+
+it('searches one local directory per open, merges duplicate matches and opens a stock without adding it', async () => {
+  const { createRoot } = await import('react-dom/client')
+  const { CommandPalette } = await import('./CommandPalette')
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  const store = getDefaultStore()
+  const previous = {
+    symbol: store.get(activeSymbolAtom), view: store.get(activeViewAtom),
+    section: store.get(navSectionAtom), watchlist: store.get(watchlistAtom),
+  }
+  const reads: boolean[] = []
+  const unexpected = async () => { throw new Error('Unexpected Tushare operation') }
+  const client: FinagentClient = {
+    ...fallbackClient,
+    tushare: {
+      status: unexpected, setEnabled: unexpected, setToken: unexpected, test: unexpected,
+      financials: unexpected, moneyflow: unexpected,
+      stocks: async refresh => {
+        reads.push(refresh)
+        if (reads.length > 1) throw new Error('private diagnostic')
+        return { ok: true, data: { updatedAt: 1, items: [
+          { symbol: '600519.SH', name: '贵州茅台' },
+          { symbol: '000001.SZ', name: '平安银行' },
+          { symbol: '601398.SH', name: '工商银行' },
+          { symbol: '600519.SH', name: '贵州茅台' },
+        ] } }
+      },
+    },
+  }
+  const search = (value: string) => act(async () => {
+    const input = container.querySelector('input')!
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  try {
+    store.set(watchlistAtom, ['000001.SZ'])
+    store.set(activeViewAtom, 'chart')
+    store.set(navSectionAtom, 'settings')
+    await act(async () => root.render(withI18n(
+      <FinagentClientProvider client={client}><CommandPalette /></FinagentClientProvider>, 'zh-CN',
+    )))
+    expect(reads).toEqual([])
+    await act(async () => store.set(commandPaletteOpenAtom, true))
+    await search('000001')
+    expect(container.querySelectorAll('[role="option"]')).toHaveLength(1)
+    expect(container.textContent).toContain('平安银行')
+    await search('600519.sh')
+    expect(container.querySelectorAll('[role="option"]')).toHaveLength(1)
+    expect(container.textContent).toContain('贵州茅台')
+    await search('银行')
+    await act(async () => {
+      container.querySelector('input')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    })
+    expect(container.querySelector('[aria-selected="true"]')?.textContent).toContain('工商银行')
+    await search('茅台')
+    const stock = container.querySelector<HTMLElement>('[data-testid="tushare-stock"]')!
+    expect(stock.dataset.symbol).toBe('600519.SH')
+    expect(reads).toEqual([false])
+    await act(async () => {
+      container.querySelector('input')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }))
+    })
+    expect(store.get(commandPaletteOpenAtom)).toBe(true)
+    await act(async () => stock.click())
+    expect(store.get(activeSymbolAtom)).toBe('600519.SH')
+    expect(store.get(activeViewAtom)).toBe('overview')
+    expect(store.get(navSectionAtom)).toBe('watchlist')
+    expect(store.get(watchlistAtom)).toEqual(['000001.SZ'])
+    expect(store.get(commandPaletteOpenAtom)).toBe(false)
+    await act(async () => store.set(commandPaletteOpenAtom, true))
+    await search('aapl.us')
+    expect(container.textContent).toContain('AAPL.US')
+    expect(container.textContent).not.toContain('private diagnostic')
+    expect(reads).toEqual([false, false])
+  } finally {
+    await act(async () => root.unmount())
+    store.set(commandPaletteOpenAtom, false)
+    store.set(activeSymbolAtom, previous.symbol)
+    store.set(activeViewAtom, previous.view)
+    store.set(navSectionAtom, previous.section)
+    store.set(watchlistAtom, previous.watchlist)
+    container.remove()
+  }
 })
 
 for (const shortcut of ['Ctrl+K', '⌘K', 'Escape']) {
