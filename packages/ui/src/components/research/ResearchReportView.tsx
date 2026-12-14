@@ -1,12 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { useAtom } from 'jotai';
+import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ResearchReport, ResearchSection } from '@finagent/core';
-import { loadResearchDiff, researchDiffAtom } from '../../atoms/diffAtoms';
-import { loadResearchReport } from '../../atoms/researchAtoms';
 import { EvidenceList } from './EvidenceList';
 import { ExportMenu } from './ExportMenu';
-import { WhatChangedSection } from './WhatChangedSection';
 import { MarkdownContent } from '../chat/MarkdownContent';
 
 const STANCE_TONE: Record<ResearchReport['stance'], string> = {
@@ -25,36 +21,14 @@ const VERDICT_TONE: Record<ResearchSection['verdict'], string> = {
 /** Full Deep Research report: stance, sections, cases, catalysts, risks, evidence. */
 export const ResearchReportView: React.FC<{
   report: ResearchReport;
+  comparison?: React.ReactNode;
   nextAction?: React.ReactNode;
-}> = ({ report, nextAction }) => {
+}> = ({ report, nextAction, comparison }) => {
   const { t } = useTranslation();
   const confidence = Math.round(report.confidence * 100);
-  const [diffState, setDiffState] = useAtom(researchDiffAtom);
-  const [previousReport, setPreviousReport] = useState<ResearchReport | null>(null);
-
-  // Fetch the latest diff for this symbol; when a previous report exists the
-  // What Changed section renders. Degrades to a hidden section when the
-  // research:getDiff channel is unwired or the symbol has no history.
-  useEffect(() => {
-    let alive = true;
-    setDiffState({ loading: true, diff: null });
-    setPreviousReport(null);
-    void loadResearchDiff(report.symbol).then((diff) => {
-      if (!alive) return;
-      setDiffState({ loading: false, diff: diff ?? null });
-      if (diff) {
-        void loadResearchReport(diff.previousReportId).then((prev) => {
-          if (alive && prev) setPreviousReport(prev);
-        });
-      }
-    });
-    return () => {
-      alive = false;
-    };
-  }, [report.symbol, report.id, setDiffState]);
 
   return (
-    <div className="trail-pilot-report" data-testid="research-report">
+    <div className="trail-pilot-report" data-testid="research-report" data-report-id={report.id}>
       <div className="trail-pilot-verdict">
         <div className="trail-pilot-verdict-top">
           <div>
@@ -88,12 +62,7 @@ export const ResearchReportView: React.FC<{
         {nextAction}
       </div>
 
-      {diffState.diff && (
-        <WhatChangedSection
-          diff={diffState.diff}
-          previousReport={previousReport ?? undefined}
-        />
-      )}
+      {comparison}
 
       <div id="research-signals" className="trail-pilot-report-sections">
         {report.sections.map((section) => (

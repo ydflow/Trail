@@ -6,8 +6,9 @@ import {
   FolderClosed, Globe2, Sparkle, Waypoints,
 } from 'lucide-react';
 import {
-  activeSessionIdAtom, workspaceContextAtom, desktopPageAtom, selectDesktopSymbolAtom,
+  activeSessionIdAtom, selectedReportAtom, workspaceContextAtom, desktopPageAtom, selectDesktopSymbolAtom,
 } from '../../../atoms';
+import { strategyNameKey } from '../../research/StrategyPicker';
 import { Sparkline } from './Sparkline';
 import { formatNumber } from '@finagent/i18n';
 import { useQuote, type DesktopIndex, type useWatchlist } from './useDesktopData';
@@ -44,10 +45,10 @@ export function ResearchDesk({ index, watchlist, names, series }: DeskProps) {
           <h2>{report ? t('research.reportFor', { symbol: report.symbol }) : t('navigation.startHere')}</h2>
           <p title={report?.summary}>{report?.summary || t('navigation.startHint')}</p>
           <div className="td-actions">
-            {report && <button className="td-primary" onClick={() => select(report.symbol, 'graph')}>
+            {report && <button className="td-primary" onClick={() => select(report.symbol, 'graph', report.id)}>
               <Waypoints size={16} />{t('navigation.openGraph')}
             </button>}
-            <button className={report ? 'td-outline' : 'td-primary'} onClick={() => symbol ? select(symbol, 'research') : navigate('entry')}>
+            <button className={report ? 'td-outline' : 'td-primary'} onClick={() => symbol ? select(symbol, 'research', report?.id) : navigate('entry')}>
               {t(symbol ? 'navigation.openResearch' : 'navigation.entry')}<ChevronRight size={14} />
             </button>
           </div>
@@ -117,7 +118,15 @@ export function ResearchList({ page, index, names, preview, resume }: ListProps)
   const select = useSetAtom(selectDesktopSymbolAtom);
   const navigate = useSetAtom(desktopPageAtom);
   const archive = page === 'archive';
-  const items = archive ? index.reports : index.runs;
+  const items = archive ? (preview ? index.reports : index.versions) : index.runs;
+  const sources = new Map(index.runs?.map(run => [run.reportId, run]));
+  const numbers = new Map<string, number>();
+  const counts = new Map<string, number>();
+  for (const version of (index.versions ?? []).slice().reverse()) {
+    const number = (counts.get(version.symbol) ?? 0) + 1;
+    counts.set(version.symbol, number);
+    numbers.set(version.id, number);
+  }
   return <section className={'td-card td-list' + (resume ? ' td-resume' : '')} data-testid={'desktop-list-' + page}>
     <div className="td-row">
       <h2>{t(resume ? 'navigation.continueResearch' : 'navigation.' + page)}</h2>
@@ -132,20 +141,24 @@ export function ResearchList({ page, index, names, preview, resume }: ListProps)
     {items?.slice(0, preview ? 3 : undefined).map(item => {
       const report = 'generatedAt' in item;
       const time = report ? item.generatedAt : item.startedAt;
-      const status = report ? item.runStatus : item.status;
-      return <button key={item.id} className="td-item" data-item={item.symbol} onClick={() => select(item.symbol, 'research')}>
+      const reportId = report ? item.id : item.reportId;
+      const source = report ? sources.get(reportId) : item;
+      const status = source?.status;
+      return <button key={item.id} className="td-item" data-item={item.symbol}
+        data-report-id={reportId} onClick={() => select(item.symbol, 'research', reportId)}>
         {report && <FolderClosed size={18} />}
         <div>
           <strong>{names[item.symbol] || item.symbol}
             {names[item.symbol] && names[item.symbol] !== item.symbol && <small>{item.symbol}</small>}
+            {reportId && numbers.has(reportId) && <small>v{numbers.get(reportId)}</small>}
           </strong>
-          <span>{report ? item.summary : <>
-            <b className="td-badge" data-status={status}>{t('research.runStatus.' + status)}</b>
-            {item.completedCapabilities.length} / {item.plannedCapabilities.length}
+          <span>{'summary' in item ? String(item.summary) : <>
+            {status && <b className="td-badge" data-status={status}>{t('research.runStatus.' + status)}</b>}
+            {report ? t(strategyNameKey(source?.strategyId)) : item.completedCapabilities.length + ' / ' + item.plannedCapabilities.length}
           </>}</span>
         </div>
         {(!preview || archive) && <time>{new Date(time).toLocaleString(i18n.language, {
-          month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
+          month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: preview ? undefined : '2-digit',
         })}</time>}
         {!archive && (status === 'completed' ? <CircleCheck className="td-done" size={16} /> : <CircleDot size={16} />)}
         {resume && <ChevronRight size={14} />}
@@ -161,11 +174,13 @@ export function AssistantIntro({ index }: { index: DesktopIndex }) {
   const page = useAtomValue(desktopPageAtom);
   const navigate = useSetAtom(desktopPageAtom);
   const select = useSetAtom(selectDesktopSymbolAtom);
-  const report = !comparisonSymbols && index.reports?.find(item => !active || item.symbol === active);
+  const selection = useAtomValue(selectedReportAtom);
+  const report = !comparisonSymbols && (selection ? index.versions?.find(item => item.id === selection.reportId)
+    : index.reports?.find(item => !active || item.symbol === active));
   return <><div className="td-agent-note">
     <h2><Sparkle className="td-gem" size={21} />{active || t('navigation.' + page)} · {t('navigation.agentContext')}</h2>
     <p>{t(session ? 'navigation.agentHint' : 'navigation.noSession')}</p>
-    <button onClick={() => report ? select(report.symbol, 'research') : navigate('entry')}>
+    <button onClick={() => report ? select(report.symbol, 'research', report.id) : navigate('entry')}>
       <FileText size={15} />{report ? t('research.reportFor', { symbol: report.symbol }) : t('navigation.entry')}
       <ArrowUpRight size={15} />
     </button>

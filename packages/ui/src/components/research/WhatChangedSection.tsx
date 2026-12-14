@@ -28,7 +28,7 @@ const IMPACT_TONE: Record<ImpactDirection, string> = {
 export interface WhatChangedSectionProps {
   diff: ResearchDiff;
   /** Previous report — supplies the "Since" date for the header. */
-  previousReport?: ResearchReport;
+  previousReport?: Pick<ResearchReport, 'generatedAt'>;
 }
 
 /**

@@ -15,7 +15,16 @@ import { persistedAtom } from '../lib/persistedPrefs';
 // ---------------------------------------------------------------------------
 
 /** The security the workspace is currently focused on (e.g. "NVDA.US"). */
-export const activeSymbolAtom = atom<string | null>(null);
+export const selectedReportAtom = atom<{ symbol: string; reportId: string } | null>(null);
+const activeSymbol = atom<string | null>(null);
+export const activeSymbolAtom = atom(
+  get => get(activeSymbol),
+  (get, set, next: SetStateAction<string | null>) => {
+    const symbol = typeof next === 'function' ? next(get(activeSymbol)) : next;
+    if (symbol !== get(activeSymbol)) set(selectedReportAtom, null);
+    set(activeSymbol, symbol);
+  },
+);
 
 /** Which workspace view is visible: security views or app sections. */
 export const activeViewAtom = atom<WorkspaceView>('overview');
@@ -64,7 +73,14 @@ const desktopSections = {
   graph: 'thesis', methods: 'skills', lab: 'evaluation',
 } as const satisfies Record<string, NavSection>;
 export type DesktopPage = NavSection | keyof typeof desktopSections;
-export const desktopPageAtom = atom<DesktopPage>('desk');
+const desktopPage = atom<DesktopPage>('desk');
+export const desktopPageAtom = atom(
+  get => get(desktopPage),
+  (_get, set, page: DesktopPage) => {
+    if (page !== 'thesis' && page !== 'graph') set(selectedReportAtom, null);
+    set(desktopPage, page);
+  },
+);
 
 export const navSectionAtom = atom(
   (get): NavSection => {
@@ -75,7 +91,10 @@ export const navSectionAtom = atom(
   (get, set, next: SetStateAction<NavSection>) => {
     const section = typeof next === 'function' ? next(get(navSectionAtom)) : next;
     if (get(desktopEnabledAtom)) set(desktopPageAtom, section);
-    else set(classicSection, section);
+    else {
+      if (section !== 'thesis') set(selectedReportAtom, null);
+      set(classicSection, section);
+    }
   },
 );
 
@@ -84,13 +103,14 @@ export const agentPanelVisibleAtom = atom(
   (get, set, next: SetStateAction<boolean>) => set(get(desktopEnabledAtom) ? desktopPanel : classicPanel, next),
 );
 
-export const selectDesktopSymbolAtom = atom(null, (_get, set, symbol: string, page: DesktopPage = 'watchlist') => {
+export const selectDesktopSymbolAtom = atom(null, (_get, set, symbol: string, page: DesktopPage = 'watchlist', reportId?: string) => {
   set(activeSymbolAtom, symbol);
   set(activeViewAtom, 'overview');
   set(selectedPositionAtom, null);
   set(pendingResearchStrategyAtom, null);
   set(researchOriginAtom, null);
   set(desktopPageAtom, page);
+  set(selectedReportAtom, reportId ? { symbol, reportId } : null);
 });
 /** Temporary layout state; opening the assistant always starts in the normal panel. */
 export const agentPanelExpandedAtom = atom(false);

@@ -113,6 +113,7 @@ var electronAPI = {
     listRuns: () => import_electron.ipcRenderer.invoke("research:listRuns"),
     getRun: (input) => import_electron.ipcRenderer.invoke("research:getRun", input),
     listReports: (input) => import_electron.ipcRenderer.invoke("research:listReports", input),
+    listReportVersions: (input) => import_electron.ipcRenderer.invoke("research:listReportVersions", input),
     getReport: (input) => import_electron.ipcRenderer.invoke("research:getReport", input),
     getDiff: (input) => import_electron.ipcRenderer.invoke("research:getDiff", input)
   },

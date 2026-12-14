@@ -100,6 +100,7 @@ function createElectronClient(): FinagentClient {
       listRuns: () => ipcResult(window.electronAPI.research.listRuns()),
       getRun: (input) => ipcResult(window.electronAPI.research.getRun(input)),
       listReports: (input) => ipcResult(window.electronAPI.research.listReports(input)),
+      listReportVersions: (input) => ipcResult(window.electronAPI.research.listReportVersions(input)),
       getReport: (input) => ipcResult(window.electronAPI.research.getReport(input)),
       getDiff: (input) => ipcResult(window.electronAPI.research.getDiff(input)),
     },

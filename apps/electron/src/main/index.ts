@@ -260,6 +260,10 @@ ipcMain.handle('research:listReports', async (_event, input: unknown) =>
   toIpcResult(() => agentKernelHost.researchListReports(input))
 );
 
+ipcMain.handle('research:listReportVersions', async (_event, input: unknown) =>
+  toIpcResult(() => agentKernelHost.researchListReportVersions(input))
+);
+
 ipcMain.handle('research:getReport', async (_event, input: unknown) =>
   toIpcResult(() => agentKernelHost.researchGetReport(input))
 );

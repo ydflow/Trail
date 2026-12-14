@@ -90,6 +90,9 @@ export interface ResearchReport {
   runStatus: ResearchRunStatus;
 }
 
+/** The version still exists in history if its report body becomes unreadable. */
+export type ResearchReportVersion = Pick<ResearchReport, 'id' | 'symbol' | 'generatedAt'>;
+
 /** Lightweight progress record for the Research UI. */
 export interface ResearchRunSummary {
   id: string;

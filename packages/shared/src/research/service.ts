@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type {
-  CapabilityRegistry, ResearchExecutionIdentity, ResearchReport, ResearchRunSummary,
+  CapabilityRegistry, ResearchExecutionIdentity, ResearchReport, ResearchReportVersion, ResearchRunSummary,
   ResearchSynthesizer, StrategyId, SupportedLocale,
 } from '@finagent/core';
 import { i18nCurrentLocale } from '@finagent/i18n';
@@ -169,10 +169,14 @@ export class ResearchService {
 
   async listReports(symbol?: string): Promise<ResearchReport[]> {
     await this.ready;
-    if (symbol) return this.options.repository.listBySymbol(symbol.trim().toUpperCase());
-    const summaries = await this.options.repository.listSummaries();
-    const reports = await Promise.all(summaries.map((s) => this.options.repository.getReport(s.id)));
-    return reports.filter((r): r is ResearchReport => r !== undefined);
+    return this.options.repository.listBySymbol(symbol?.trim().toUpperCase());
+  }
+
+  async listReportVersions(symbol?: string): Promise<ResearchReportVersion[]> {
+    await this.ready;
+    const summaries = await this.options.repository.listSummaries(symbol?.trim().toUpperCase());
+    // Do not expose a verdict or evidence before the body has been checked.
+    return summaries.map(({ id, symbol, generatedAt }) => ({ id, symbol, generatedAt }));
   }
 
   private assertInactive(symbol: string): void {

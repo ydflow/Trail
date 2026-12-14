@@ -22,6 +22,7 @@ import type {
   ProviderHealth,
   ProviderStatus,
   ResearchReport,
+  ResearchReportVersion,
   ResearchRunSummary,
   ResearchSynthesis,
   ResearchSynthesisInput,
@@ -790,6 +791,13 @@ export class AgentKernelHost {
     return this.researchService.listReports(symbol);
   }
 
+  async researchListReportVersions(input: unknown): Promise<ResearchReportVersion[]> {
+    const { symbol } = requireObject(input);
+    return this.researchService.listReportVersions(
+      symbol === undefined ? undefined : requireString(symbol, 'symbol').toUpperCase()
+    );
+  }
+
   async researchGetReport(input: unknown): Promise<ResearchReport | undefined> {
     const request = requireObject(input);
     return this.researchService.getReport(requireString(request.reportId, 'reportId'));
@@ -806,10 +814,8 @@ export class AgentKernelHost {
 
   /** Latest research report for a symbol (used by "Save as Thesis"). */
   async thesisGetReport(symbol: unknown): Promise<ResearchReport | null> {
-    const reports = await this.researchService.listReports(
-      requireString(symbol, 'symbol').toUpperCase()
-    );
-    return reports[0] ?? null;
+    const [latest] = await this.researchService.listReportVersions(requireString(symbol, 'symbol').toUpperCase());
+    return latest ? await this.researchService.getReport(latest.id) ?? null : null;
   }
 
   async thesisSaveFromReport(source: unknown): Promise<InvestmentThesis> {
@@ -817,7 +823,7 @@ export class AgentKernelHost {
     const request = typeof source === 'string' ? null : requireObject(source);
     const symbol = requireString(request ? request.symbol : source, 'symbol').toUpperCase();
     const report = request ? await this.researchGetReport(request) : await this.thesisGetReport(symbol);
-    if (!report || report.symbol !== symbol) {
+    if (!report || report.symbol !== symbol || (request && report.id !== request.reportId)) {
       throw createCodeError(
         'REPORT_NOT_FOUND',
         'No research report for this symbol. Run Deep Research first.'
@@ -2132,15 +2138,38 @@ export class AgentKernelHost {
   async researchGetDiff(input: unknown): Promise<ResearchDiff | undefined> {
     const request = requireObject(input);
     const symbol = requireString(request.symbol, 'symbol').toUpperCase();
+    const pinned = 'previousReportId' in request || 'currentReportId' in request;
+    const versions = await this.researchService.listReportVersions(symbol);
+    if (!pinned && versions.length < 2) return undefined;
+    const previousId = pinned ? requireString(request.previousReportId, 'previousReportId') : versions[1]!.id;
+    const currentId = pinned ? requireString(request.currentReportId, 'currentReportId') : versions[0]!.id;
+    const before = versions.findIndex(({ id }) => id === previousId);
+    const after = versions.findIndex(({ id }) => id === currentId);
+    if (before < 0 || after < 0) {
+      throw createCodeError('REPORT_NOT_FOUND', 'The selected reports are not available for this symbol.');
+    }
+    if (before <= after) {
+      throw createCodeError('INVALID_ARGUMENT', 'Select two distinct reports in chronological order.');
+    }
+
+    // Read both indexed versions before considering a cached result. A missing
+    // middle report must never turn A → B → C into an implicit A → C diff.
+    const [previous, current] = await Promise.all([
+      this.researchService.getReport(previousId),
+      this.researchService.getReport(currentId),
+    ]);
+    if (!previous || previous.id !== previousId || previous.symbol !== symbol ||
+        !current || current.id !== currentId || current.symbol !== symbol ||
+        previous.generatedAt !== versions[before].generatedAt || current.generatedAt !== versions[after].generatedAt ||
+        (previous.instrumentId && current.instrumentId && previous.instrumentId !== current.instrumentId)) {
+      throw createCodeError('REPORT_NOT_FOUND', 'The selected report versions are unavailable or incompatible.');
+    }
+    // Explicit comparisons are read-only. Today's thesis and the automation
+    // cache describe the latest state, never a historical snapshot.
+    if (pinned) return buildDiff(previous, current);
     const cached = await this.diffRepository.getBySymbol(symbol);
-    if (cached) return cached;
-    // Fallback: build on demand from the two latest reports.
-    const reports = await this.researchService.listReports(symbol);
-    if (reports.length < 2) return undefined;
-    const sorted = [...reports].sort((a, b) => b.generatedAt - a.generatedAt);
-    const diff = await buildDiff(sorted[1]!, sorted[0]!, {
-      thesis: await this.latestThesisFor(symbol),
-    });
+    if (cached?.previousReportId === previousId && cached.currentReportId === currentId) return cached;
+    const diff = buildDiff(previous, current, { thesis: await this.latestThesisFor(symbol) });
     await this.diffRepository.save(diff);
     return diff;
   }
@@ -2214,14 +2243,7 @@ export class AgentKernelHost {
   /** Persist a diff when a symbol gets a NEW report over an older one (spec §17–19). */
   private async saveDiffForReport(report: ResearchReport): Promise<void> {
     try {
-      const older = (await this.researchService.listReports(report.symbol))
-        .filter((other) => other.id !== report.id)
-        .sort((a, b) => b.generatedAt - a.generatedAt);
-      if (older.length === 0) return;
-      const diff = await buildDiff(older[0]!, report, {
-        thesis: await this.latestThesisFor(report.symbol),
-      });
-      await this.diffRepository.save(diff);
+      await this.researchGetDiff({ symbol: report.symbol });
     } catch {
       // Diff persistence is best-effort; the UI can build on demand.
     }

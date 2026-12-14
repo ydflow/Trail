@@ -93,7 +93,7 @@ export function DesktopRail({ collapsed, onToggle, watchlist, names, series, ind
           <span>{t('navigation.recentResearch')}</span><History size={14} />
         </button>
         {index.reports?.slice(0, 3).map(report =>
-          <button className="td-recent" key={report.id} onClick={() => select(report.symbol, 'research')}
+          <button className="td-recent" key={report.id} onClick={() => select(report.symbol, 'research', report.id)}
             title={report.symbol + ' · ' + report.summary}>
             <FileText size={14} /><span>{names[report.symbol] || report.symbol} · {t('navigation.latestReport')}</span>
           </button>)}

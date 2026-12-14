@@ -25,6 +25,7 @@ interface ResearchMarketWorkspaceProps {
   report: ResearchReport | null;
   activeRun: ResearchRunStatus | null;
   loading: boolean;
+  selected?: boolean;
   reportStatus?: 'loading' | 'failed';
   onRetryReport?: () => void;
   onStart: () => void;
@@ -67,6 +68,7 @@ export const ResearchMarketWorkspace: React.FC<ResearchMarketWorkspaceProps> = (
   report: lastReport,
   activeRun,
   loading,
+  selected,
   reportStatus,
   onRetryReport,
   onStart,
@@ -146,8 +148,8 @@ export const ResearchMarketWorkspace: React.FC<ResearchMarketWorkspaceProps> = (
   const stanceTone = report ? STANCE_TONE[stance] : 'trail-research-decision--empty';
   const stanceLabel = activeRun ? t(`research.runStatus.${activeRun}`)
     : loading ? t('research.starting')
-    : reportStatus === 'loading' ? t('research.loadingReport')
-    : reportStatus === 'failed' ? t('research.reportUnavailable')
+    : reportStatus === 'loading' ? t(selected ? 'research.loadingSelected' : 'research.loadingReport')
+    : reportStatus === 'failed' ? t(selected ? 'research.selectedUnavailable' : 'research.reportUnavailable')
     : report ? t(`research.stance.${stance}`) : t('research.workspace.awaitingDecision');
   const ambientState: AgentMotionState = activeRun === 'synthesizing'
     ? 'synthesizing'
@@ -260,7 +262,7 @@ export const ResearchMarketWorkspace: React.FC<ResearchMarketWorkspaceProps> = (
           <div className="trail-research-decision-card">
             {report ? <ArrowUpRight className="trail-research-decision-icon h-7 w-7" /> : <Sparkles className="trail-research-decision-icon h-6 w-6" />}
             <div>
-              <strong role="status">{stanceLabel}</strong>
+              <strong role="status" data-testid={reportStatus === 'failed' ? 'report-unavailable' : undefined}>{stanceLabel}</strong>
               {!loading && !activeRun && !reportStatus && <p>{report ? t('research.workspace.decisionSummary') : t('research.workspace.decisionEmptyHint')}</p>}
               {!loading && !activeRun && reportStatus === 'failed' && (
                 <button type="button" onClick={onRetryReport} className="mac-secondary-button rounded-lg px-3 py-1 text-xs">

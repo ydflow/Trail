@@ -3,7 +3,7 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { Search } from 'lucide-react';
 import type { ResearchReport, ResearchRunSummary, StrategyId } from '@finagent/core';
-import { activeSymbolAtom, navSectionAtom } from '../../atoms';
+import { activeSymbolAtom, navSectionAtom, selectedReportAtom, workspaceRefreshAtom } from '../../atoms';
 import { pendingResearchStrategyAtom, researchOriginAtom } from '../../atoms/discoverAtoms';
 import {
   researchRunsAtom,
@@ -17,6 +17,7 @@ import {
   TERMINAL_RUN_STATUSES,
 } from '../../atoms/researchAtoms';
 import { saveThesisFromReport } from '../../client/thesis';
+import { ReportComparison, useReportVersions, VersionPicker } from './ReportVersions';
 import { ResearchReportView } from './ResearchReportView';
 import { ResearchMarketWorkspace } from './ResearchMarketWorkspace';
 import { DEFAULT_STRATEGY_ID, StrategyPicker } from './StrategyPicker';
@@ -41,6 +42,8 @@ export const ResearchPanel: React.FC = () => {
   const setActiveSymbol = useSetAtom(activeSymbolAtom);
   const setNavSection = useSetAtom(navSectionAtom);
   const [runs, setRuns] = useAtom(researchRunsAtom);
+  const [selection, setSelection] = useAtom(selectedReportAtom);
+  const refresh = useAtomValue(workspaceRefreshAtom);
   const [report, setReport] = useAtom(researchReportAtom);
   const [loading, setLoading] = useAtom(researchLoadingAtom);
   const [error, setError] = useState<string | null>(null);
@@ -90,23 +93,31 @@ export const ResearchPanel: React.FC = () => {
     return () => { alive = false; };
   }, [setRuns, setActiveSymbol]);
 
-  const latestReportId = runs.find((run) => run.symbol === symbol && run.reportId)?.reportId;
+  const versions = useReportVersions(symbol, runs, refresh + reportAttempt);
+  const pinned = selection?.symbol === symbol ? selection.reportId : undefined;
+  const targetId = pinned ?? versions[0]?.id;
+  const position = versions.findIndex(v => v.id === targetId);
+  const previous = position >= 0 ? versions[position + 1] : undefined;
+  const selectVersion = (reportId: string) => {
+    if (symbol) setSelection({ symbol, reportId });
+  };
   useEffect(() => {
     let alive = true;
-    setReport((current) => current?.symbol === symbol ? current : null);
-    if (latestReportId) {
-      void loadResearchReport(latestReportId).then((loaded) => {
+    setFailedReportId(null);
+    setReport(current => !pinned && current?.symbol === symbol && current.id !== targetId ? current : null);
+    if (targetId) {
+      void loadResearchReport(targetId).then((loaded) => {
         if (!alive) return;
-        if (loaded?.symbol === symbol && loaded?.id === latestReportId) {
+        if (loaded?.symbol === symbol && loaded?.id === targetId) {
           setReport(loaded);
           setFailedReportId(null);
         } else {
-          setFailedReportId(latestReportId);
+          setFailedReportId(targetId);
         }
       });
     }
     return () => { alive = false; };
-  }, [symbol, latestReportId, reportAttempt, setReport]);
+  }, [symbol, pinned, targetId, reportAttempt, refresh, setReport]);
 
   // Poll the newest active run for this symbol while it is non-terminal.
   const activeRun = runs.find(
@@ -134,6 +145,7 @@ export const ResearchPanel: React.FC = () => {
 
   const handleStart = async (targetSymbol = symbol) => {
     if (!targetSymbol || loading || activeRun) return;
+    setSelection(null);
     setLoading(true);
     setError(null);
     try {
@@ -175,15 +187,20 @@ export const ResearchPanel: React.FC = () => {
     await cancelResearch(activeRun.id);
   };
 
-  const currentReport = report?.symbol === symbol && report?.id === latestReportId ? report : null;
-  const reportStatus = latestReportId && !currentReport
-    ? (failedReportId === latestReportId ? 'failed' : 'loading') : undefined;
+  const currentReport = report?.symbol === symbol && report?.id === targetId ? report : null;
+  const reportStatus = targetId && !currentReport
+    ? (failedReportId === targetId ? 'failed' : 'loading') : undefined;
+
+  const visibleReport = currentReport ?? (!pinned && report?.symbol === symbol && report.id !== targetId ? report : null);
+  const comparison = currentReport && previous ? <ReportComparison key={JSON.stringify([previous.id, currentReport.id])}
+    current={currentReport} previous={previous} number={versions.length - position} /> : null;
+  const picker = targetId && <VersionPicker versions={versions} id={targetId} onSelect={selectVersion} />;
 
   /** V9: return to the section the user came from (Discover results / Portfolio). */
   const handleBackToOrigin = (): void => {
     const origin = researchOrigin;
     if (!origin) return;
-    setNavSection(origin.from === 'discover' ? 'discover' : 'portfolio');
+    setNavSection(origin.from);
     setResearchOrigin(null);
   };
 
@@ -200,6 +217,7 @@ export const ResearchPanel: React.FC = () => {
       const result = await method({ runId });
       if (!result.ok) throw new Error(result.error.message);
       if (action !== 'discard' && result.data) {
+        setSelection(null);
         setActiveSymbol((result.data as ResearchRunSummary).symbol);
       }
       setRuns(await loadResearchRuns());
@@ -307,8 +325,10 @@ export const ResearchPanel: React.FC = () => {
         ))}
         {!symbol && <SymbolEntry error={symbolError} value={symbolInput} onChange={setSymbolInput} onSubmit={handleSymbolEntrySubmit} />}
 
+        {picker}
         {symbol && (
           <ResearchMarketWorkspace
+            selected={!!pinned}
             symbol={symbol}
             report={currentReport}
             reportStatus={reportStatus}
@@ -339,29 +359,28 @@ export const ResearchPanel: React.FC = () => {
           <RunProgressCard key={activeRun.id} run={activeRun} />
         )}
 
-        {report && symbol && report.symbol === symbol && (
+        {visibleReport && (
           <ContentReveal testId="research-report-reveal">
             {(activeRun || !currentReport) && (
               <p className="mb-2 text-xs text-text-muted">
-                {t('research.previousReport', { date: new Date(report.generatedAt).toLocaleString() })}
+                {t('research.previousReport', { date: new Date(visibleReport.generatedAt).toLocaleString() })}
               </p>
             )}
             <ResearchReportView
-              report={report}
+              key={visibleReport.id}
+              report={visibleReport}
+              comparison={comparison}
               nextAction={!activeRun && !loading && currentReport && (
-                <ReportSaveAction key={currentReport.id} report={currentReport} onView={() => setNavSection('thesis')} />
+                <ReportSaveAction key={currentReport.id} report={currentReport} onView={() => { setNavSection('thesis'); selectVersion(currentReport.id); }} />
               )}
             />
           </ContentReveal>
         )}
 
-        {symbol && !activeRun && !report && (
+        {symbol && !activeRun && !visibleReport && (
           <RunHistory
             runs={symbolRuns}
-            onSelect={async (reportId) => {
-              const loaded = await loadResearchReport(reportId);
-              if (loaded) setReport(loaded);
-            }}
+            onSelect={selectVersion}
           />
         )}
       </div>
@@ -528,6 +547,7 @@ const RunHistory: React.FC<{
       {runs.map((run) => (
         <button
           key={run.id}
+          disabled={!run.reportId}
           onClick={() => {
             if (run.reportId) onSelect(run.reportId);
           }}

@@ -180,3 +180,66 @@ it('hydrates an interrupted run, exposes recovery actions, and shows a resume er
     delete (window as unknown as { electronAPI?: unknown }).electronAPI;
   }
 });
+
+it('pins B across a late C response, binds A → B, and never substitutes C for a missing selection', async () => {
+  const symbol = 'AAPL.US';
+  const reports = ['C', 'B', 'A'].map((id, i): ResearchReport => ({
+    id, symbol, generatedAt: 3 - i, summary: 'Only ' + id, stance: 'neutral', confidence: .5,
+    bullCase: [], bearCase: [], catalysts: [], risks: [], sections: [], capabilityRuns: [], runStatus: 'completed',
+  }));
+  const runs = reports.map(({ id, generatedAt }): ResearchRunSummary => ({
+    id: 'run-' + id, symbol, reportId: id, status: 'completed', startedAt: generatedAt,
+    plannedCapabilities: [], completedCapabilities: [], failedCapabilities: [],
+  }));
+  const pairs: unknown[] = [];
+  let resolveLatest!: (value: ResearchReport) => void;
+  const latest = new Promise<ResearchReport>(resolve => { resolveLatest = resolve; });
+  const research = {
+    ...fallbackClient.research!,
+    listRuns: async () => ({ ok: true as const, data: runs }),
+    listReports: async () => ({ ok: true as const, data: reports }),
+    getReport: async ({ reportId }: { reportId: string }) => ({
+      ok: true as const, data: reportId === 'C' ? await latest : reports.find(r => r.id === reportId),
+    }),
+    getDiff: async (input: { symbol: string }) => {
+      pairs.push(input);
+      return { ok: true as const, data: {
+        symbol, id: 'AB', previousReportId: 'A', currentReportId: 'B', generatedAt: 2, changes: [], material: false,
+      } };
+    },
+  };
+  (window as unknown as { electronAPI: unknown }).electronAPI = { research };
+  const store = createStore();
+  store.set(activeSymbolAtom, symbol);
+  const node = document.createElement('div');
+  const root = createRoot(node);
+  const select = (id: string) => {
+    const control = node.querySelector<HTMLSelectElement>('[data-testid="report-version"]')!;
+    expect(control).not.toBeNull();
+    control.value = id;
+    control.dispatchEvent(new window.Event('change', { bubbles: true }));
+  };
+  try {
+    await act(async () => root.render(<TestI18n><Provider store={store}>
+      <FinagentClientProvider client={{ ...fallbackClient, research }}><ResearchPanel /></FinagentClientProvider>
+    </Provider></TestI18n>));
+    await act(async () => select('B'));
+    await act(async () => resolveLatest(reports[0]!));
+    expect(node.textContent).toContain('Only B');
+    expect(node.textContent).not.toContain('Only C');
+    expect(pairs).toEqual([{ symbol, previousReportId: 'A', currentReportId: 'B' }]);
+    expect(node.querySelector('[data-testid="what-changed"]')).not.toBeNull();
+    await act(async () => select('C'));
+    expect(pairs.at(-1)).toEqual({ symbol, previousReportId: 'B', currentReportId: 'C' });
+    // A stale AB response to the BC request must be discarded.
+    expect(node.querySelector('[data-testid="what-changed"]')).toBeNull();
+    reports.splice(1, 1);
+    await act(async () => select('B'));
+    expect(node.querySelector('[data-testid="report-unavailable"]')).not.toBeNull();
+    expect(node.querySelector('[data-testid="research-report"]')).toBeNull();
+    expect(node.querySelector('[data-testid="research-next-action"]')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    delete (window as unknown as { electronAPI?: unknown }).electronAPI;
+  }
+});

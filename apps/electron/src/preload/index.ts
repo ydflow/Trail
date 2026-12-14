@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import type { ResearchDiffRequest } from '@finagent/core';
 
 interface ProviderSettingsInput {
   apiKey?: string;
@@ -80,8 +81,9 @@ export interface ElectronAPI {
     listRuns: () => Promise<unknown>;
     getRun: (input: { runId: string }) => Promise<unknown>;
     listReports: (input: { symbol?: string }) => Promise<unknown>;
+    listReportVersions: (input: { symbol?: string }) => Promise<unknown>;
     getReport: (input: { reportId: string }) => Promise<unknown>;
-    getDiff: (input: { symbol: string }) => Promise<unknown>;
+    getDiff: (input: ResearchDiffRequest) => Promise<unknown>;
   };
   thesis: {
     list: (symbol?: string) => Promise<unknown>;
@@ -299,8 +301,9 @@ const electronAPI: ElectronAPI = {
     listRuns: () => ipcRenderer.invoke('research:listRuns'),
     getRun: (input: { runId: string }) => ipcRenderer.invoke('research:getRun', input),
     listReports: (input: { symbol?: string }) => ipcRenderer.invoke('research:listReports', input),
+    listReportVersions: (input: { symbol?: string }) => ipcRenderer.invoke('research:listReportVersions', input),
     getReport: (input: { reportId: string }) => ipcRenderer.invoke('research:getReport', input),
-    getDiff: (input: { symbol: string }) => ipcRenderer.invoke('research:getDiff', input),
+    getDiff: (input: ResearchDiffRequest) => ipcRenderer.invoke('research:getDiff', input),
   },
   thesis: {
     list: (symbol?: string) => ipcRenderer.invoke('thesis:list', symbol),

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { join } from 'node:path';
 import type { AgentEvent, AutomationRule } from '@finagent/core';
 import type { AnyProvider, ConnectionState } from '@finagent/shared';
+import { buildDiff } from '@finagent/shared/research-diff';
 import type { LoginOutcome, StartLoginOptions } from '../../../../packages/shared/src/providers/longbridge/auth.ts';
 
 let lastKernelOptions: Record<string, unknown> | null = null;
@@ -12,9 +13,10 @@ let loginHandler: (options: StartLoginOptions) => Promise<LoginOutcome> = async 
 let connectionUpdates: Array<Record<string, unknown>> = [];
 let listedProviders: AnyProvider[] = [];
 let storedConnection: ConnectionState | undefined;
-type TestReport = { id: string; symbol: string };
+type TestReport = { id: string; symbol: string; generatedAt?: number; instrumentId?: string; missing?: boolean };
 let storedReports: TestReport[] = [];
 let savedThesisSources: TestReport[] = [];
+let cachedDiff: ReturnType<typeof buildDiff> | undefined;
 const routerFetchers = { getQuote: async () => ({ symbol: 'AAPL.US' }) };
 
 class FakeMarketDataService {
@@ -142,7 +144,12 @@ mock.module('@finagent/shared', () => ({
     listRuns = async () => [];
     getRun = async () => undefined;
     listReports = async (symbol: string) => storedReports.filter((report) => report.symbol === symbol);
-    getReport = async (id: string) => storedReports.find((report) => report.id === id);
+    listReportVersions = async (symbol?: string) =>
+      storedReports.filter((report) => !symbol || report.symbol === symbol);
+    getReport = async (id: string) => {
+      const report = storedReports.find((item) => item.id === id && !item.missing);
+      return report && { ...report, sections: [], risks: [], catalysts: [], bullCase: [], bearCase: [], capabilityRuns: [] };
+    };
   },
   ResearchReportRepository: class extends noopStore {},
   LocalResearchSynthesizer: class {},
@@ -154,7 +161,7 @@ mock.module('@finagent/shared', () => ({
   },
   ThesisRepository: class {
     list = async () => [];
-    getBySymbol = async () => [];
+    getBySymbol = async () => [{ id: 'latest', sourceReportId: 'C', stance: 'neutral' }];
   },
   ThesisImpactRepository: class extends noopStore {},
   AlertEngine: class {
@@ -226,14 +233,14 @@ mock.module('@finagent/shared', () => ({
   },
   SCREENING_STRATEGIES: [],
   ResearchDiffRepository: class {
-    save = async () => undefined;
-    getBySymbol = async () => undefined;
+    save = async (diff: ReturnType<typeof buildDiff>) => { cachedDiff = diff; };
+    getBySymbol = async () => cachedDiff;
   },
   ManualPortfolioRepository: class {
     list = async () => [];
     create = async () => undefined;
   },
-  buildDiff: async () => ({ changes: [], material: false }),
+  buildDiff,
   createDraft: () => ({ rows: [], warnings: [] }),
   parseCsv: () => [],
   parsePaste: () => [],
@@ -372,6 +379,7 @@ const originalPiExtension = process.env.FINAGENT_PI_EXTENSION;
 
 beforeEach(() => {
   storedReports = [];
+  cachedDiff = undefined;
   savedThesisSources = [];
   lastKernelOptions = null;
   lastMarketData = null;
@@ -392,6 +400,67 @@ afterEach(() => {
 });
 
 describe('AgentKernelHost', () => {
+  it('pins diff and save to B after C arrives, keeping the symbol-only path on B → C', async () => {
+    const host = new AgentKernelHost();
+    const symbol = 'AAPL.US';
+    const pair = { symbol, previousReportId: 'A', currentReportId: 'B' };
+    storedReports = [
+      { id: 'C', symbol, generatedAt: 3 },
+      { id: 'B', symbol, generatedAt: 2 },
+      { id: 'A', symbol, generatedAt: 1 },
+    ];
+    try {
+      expect(await host.researchGetDiff({ symbol: 'aapl.us' })).toMatchObject({
+        symbol, previousReportId: 'B', currentReportId: 'C',
+      });
+      expect(cachedDiff?.thesisImpact).toBeDefined();
+      const historical = await host.researchGetDiff(pair);
+      expect(historical).toMatchObject(pair);
+      expect(historical?.thesisImpact).toBeUndefined();
+      expect(cachedDiff?.currentReportId).toBe('C');
+      await host.thesisSaveFromReport({ symbol, reportId: 'B' });
+      expect(savedThesisSources.map((source) => source.id)).toEqual(['B']);
+      storedReports[1].missing = true;
+      await expect(host.researchGetDiff(pair)).rejects.toMatchObject({ code: 'REPORT_NOT_FOUND' });
+      await expect(host.researchGetDiff({ symbol })).rejects.toMatchObject({ code: 'REPORT_NOT_FOUND' });
+      await expect(host.thesisSaveFromReport({ symbol, reportId: 'B' }))
+        .rejects.toMatchObject({ code: 'REPORT_NOT_FOUND' });
+      expect(savedThesisSources).toHaveLength(1);
+    } finally { await host.dispose(); }
+  });
+
+  it('rejects partial, reversed, repeated and cross-security pairs without falling back', async () => {
+    const host = new AgentKernelHost();
+    const symbol = 'AAPL.US';
+    storedReports = [
+      { id: 'B', symbol, generatedAt: 2 },
+      { id: 'A', symbol, generatedAt: 1 },
+      { id: 'other', symbol: 'NVDA.US', generatedAt: 1 },
+    ];
+    try {
+      for (const ids of [
+        { previousReportId: 'A' }, { currentReportId: 'B' },
+        { previousReportId: undefined, currentReportId: undefined },
+        { previousReportId: 'B', currentReportId: 'A' },
+        { previousReportId: 'A', currentReportId: 'A' },
+      ]) {
+        await expect(host.researchGetDiff({ symbol, ...ids })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+      }
+      for (const previousReportId of ['other', 'missing']) {
+        await expect(host.researchGetDiff({ symbol, previousReportId, currentReportId: 'B' }))
+          .rejects.toMatchObject({ code: 'REPORT_NOT_FOUND' });
+      }
+      storedReports[0].instrumentId = 'listing-1';
+      storedReports[1].instrumentId = 'listing-2';
+      await expect(host.researchGetDiff({ symbol, previousReportId: 'A', currentReportId: 'B' }))
+        .rejects.toMatchObject({ code: 'REPORT_NOT_FOUND' });
+      storedReports = storedReports.slice(1);
+      expect(await host.researchGetDiff({ symbol })).toBeUndefined();
+      await expect(host.researchGetDiff({ symbol, previousReportId: 'A', currentReportId: 'B' }))
+        .rejects.toMatchObject({ code: 'REPORT_NOT_FOUND' });
+    } finally { await host.dispose(); }
+  });
+
   it('saves the selected report after a newer one arrives and preserves symbol-only legacy calls', async () => {
     const host = new AgentKernelHost();
     storedReports = [{ id: 'R2', symbol: 'AAPL.US' }, { id: 'R1', symbol: 'AAPL.US' }];
