@@ -84,7 +84,7 @@ const WorkspaceRefresh: React.FC<{ section: NavSection; symbol: string | null }>
   </div>;
 };
 
-export const WorkspaceTopbar: React.FC = () => {
+export const WorkspaceTopbar: React.FC<{ focusAssistant?: boolean }> = ({ focusAssistant = false }) => {
   const { t } = useTranslation();
   const section = useAtomValue(navSectionAtom);
   const symbol = useAtomValue(activeSymbolAtom);
@@ -94,6 +94,7 @@ export const WorkspaceTopbar: React.FC = () => {
   const setExpanded = useSetAtom(agentPanelExpandedAtom);
   const [panelVisible, setPanelVisible] = useAtom(agentPanelVisibleAtom);
   const securityPage = section === 'sessions' || section === 'watchlist';
+  const requiresFocus = focusAssistant || window.innerWidth < 900;
   const canRefresh = section === 'today' || section === 'alerts' || (section === 'portfolio' && !isManualAccountId(account))
     || (securityPage && (symbol !== null || watchlist.length > 0));
   const refreshScope = securityPage ? symbol : section === 'portfolio' ? account : '';
@@ -106,7 +107,7 @@ export const WorkspaceTopbar: React.FC = () => {
         <button type="button" data-testid="workspace-theme-toggle" onClick={() => setMode(document.documentElement.classList.contains('dark') ? 'light' : 'dark')} aria-label={t('navigation.toggleTheme')} title={t('navigation.toggleTheme')} className="trail-toolbar-icon shrink-0">
           <Moon className="trail-theme-moon h-4 w-4" aria-hidden="true" /><Sun className="trail-theme-sun h-4 w-4" aria-hidden="true" />
         </button>
-        <button type="button" data-testid="workspace-agent-toggle" onClick={() => { setExpanded(window.innerWidth < 900); setPanelVisible(window.innerWidth < 900 || !panelVisible); }} aria-pressed={panelVisible && window.innerWidth >= 900} className="trail-workspace-status trail-toolbar-agent shrink-0"><MessageSquare size={15} />{t(panelVisible && window.innerWidth >= 900 ? 'navigation.hideAssistant' : 'navigation.openAssistant')}</button>
+        <button type="button" data-testid="workspace-agent-toggle" onClick={() => { setExpanded(requiresFocus); setPanelVisible(requiresFocus || !panelVisible); }} aria-pressed={panelVisible && !requiresFocus} className="trail-workspace-status trail-toolbar-agent shrink-0"><MessageSquare size={15} />{t(panelVisible && !requiresFocus ? 'navigation.hideAssistant' : 'navigation.openAssistant')}</button>
       </div>
     </header>
   );

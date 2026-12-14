@@ -1,0 +1,140 @@
+import React, { useEffect, useState } from 'react';
+import { ChevronRight, History, Moon, PanelRightOpen, RefreshCw, Sun } from 'lucide-react';
+import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useTranslation } from 'react-i18next';
+import {
+  activeSymbolAtom, agentPanelVisibleAtom, desktopPageAtom,
+  fetchQuoteAtom, openAssistantAtom, watchlistAtom, watchlistLatestTimestampAtom, workspaceRefreshAtom,
+} from '../../../atoms';
+import { commandPaletteOpenAtom } from '../../../atoms/commandPaletteAtoms';
+import { useFinagentClient } from '../../../client';
+import { AgentPanel } from '../../agent/AgentPanel';
+import { ErrorBoundary } from '../../primitives/ErrorBoundary';
+import { FinanceWorkspace } from '../../workspace/FinanceWorkspace';
+import { useTheme } from '../ThemeProvider';
+import { WorkspaceTopbar } from '../WorkspaceTopbar';
+import { DesktopRail } from './DesktopRail';
+import { AssistantIntro, ResearchDesk, ResearchList } from './ResearchDesk';
+import { NewResearch } from './NewResearch';
+import { ExpandedWorkspace } from './ExpandedWorkspace';
+import { useResearchIndex, useWatchlist } from './useDesktopData';
+
+const narrowQuery = '(max-width: 1119px)';
+
+export function Desktop({ focused }: { focused: boolean }) {
+  const [narrow, setNarrow] = useState(() => window.matchMedia(narrowQuery).matches);
+  const [compact, setCompact] = useState<boolean | null>(null);
+  const [page, navigate] = useAtom(desktopPageAtom);
+  const paletteOpen = useAtomValue(commandPaletteOpenAtom);
+  const visible = useAtomValue(agentPanelVisibleAtom);
+  const wide = page === 'entry' || page === 'graph' || page === 'lab';
+  const collapsed = compact ?? narrow;
+  const docked = visible && !wide && !narrow;
+  const index = useResearchIndex();
+  const watch = useWatchlist();
+
+  useEffect(() => {
+    const query = window.matchMedia(narrowQuery);
+    const resize = () => { setNarrow(query.matches); setCompact(null); };
+    query.addEventListener('change', resize);
+    return () => query.removeEventListener('change', resize);
+  }, []);
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      if (focused || paletteOpen || event.defaultPrevented || event.isComposing || event.repeat
+        || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey
+        || event.key.toLowerCase() !== 'n' || document.querySelector('[role="dialog"], [role="menu"]')) return;
+      event.preventDefault();
+      navigate('entry');
+    };
+    window.addEventListener('keydown', handleShortcut);
+    return () => window.removeEventListener('keydown', handleShortcut);
+  }, [focused, navigate, paletteOpen]);
+
+  function workspace() {
+    switch (page) {
+      case 'desk': return <ResearchDesk index={index} {...watch} />;
+      case 'entry': return <NewResearch index={index} {...watch} />;
+      case 'archive':
+      case 'tasks': return <div className="td-content"><ResearchList page={page} index={index} names={watch.names} /></div>;
+      case 'graph':
+      case 'methods':
+      case 'lab': return <ExpandedWorkspace page={page} index={index} />;
+      default: return null;
+    }
+  }
+  const content = workspace();
+  return <div className="trail-desktop" data-testid="desktop" data-page={page} data-docked={docked}>
+    <DesktopRail collapsed={collapsed} onToggle={() => setCompact(!collapsed)} index={index} {...watch} />
+    <main className={'td-main' + (content ? ' td-page' : ' trail-workspace-center')}>
+      <ErrorBoundary key={page}>
+        {content ? <>
+          <DesktopBar docked={docked} focusAssistant={wide || narrow} />
+          <div className="td-scroll" key={page}>{content}</div>
+        </> : <>
+          <WorkspaceTopbar focusAssistant={narrow} />
+          <div className="min-h-0 flex-1"><FinanceWorkspace /></div>
+        </>}
+      </ErrorBoundary>
+    </main>
+    {docked && !focused && <div className="td-assistant">
+      <ErrorBoundary><AgentPanel desktopIntro={<AssistantIntro index={index} />} /></ErrorBoundary>
+    </div>}
+  </div>;
+}
+
+function DesktopBar({ docked, focusAssistant }: { docked: boolean; focusAssistant: boolean }) {
+  const { t, i18n } = useTranslation();
+  const [page, navigate] = useAtom(desktopPageAtom);
+  const symbol = useAtomValue(activeSymbolAtom);
+  const { setMode } = useTheme();
+  const client = useFinagentClient();
+  const openAssistant = useSetAtom(openAssistantAtom);
+  const setVisible = useSetAtom(agentPanelVisibleAtom);
+  return <header className="td-bar">
+    {page === 'lab' && <><button onClick={() => navigate('evaluation')}>{t('navigation.evaluationCenter')}</button><ChevronRight size={14} /></>}
+    <h1>{t('navigation.' + page)}</h1>
+    {page === 'desk' && <span className="td-date">{new Date().toLocaleDateString(i18n.language, {
+      month: 'long', day: 'numeric', weekday: 'long',
+    })}</span>}
+    {page === 'graph' && symbol && <><ChevronRight size={14} /><strong>{symbol}</strong></>}
+    <div className="td-flex" />
+    {page === 'entry' && <button onClick={() => navigate('archive')}><History size={16} />{t('navigation.quickHistory')}</button>}
+    {['desk', 'archive', 'tasks', 'graph'].includes(page) && <Refresh />}
+    <button type="button" className="td-icon" data-testid="workspace-theme-toggle" aria-label={t('navigation.toggleTheme')}
+      title={t('navigation.toggleTheme')} onClick={() => setMode(document.documentElement.classList.contains('dark') ? 'light' : 'dark')}>
+      <Moon className="trail-theme-moon" size={16} /><Sun className="trail-theme-sun" size={16} />
+    </button>
+    {!docked && <button className="td-icon" data-testid="workspace-agent-toggle" title={t('navigation.openAssistant')}
+      aria-label={t('navigation.openAssistant')} onClick={() => { if (focusAssistant) void openAssistant(client); else setVisible(true); }}>
+      <PanelRightOpen size={18} />
+    </button>}
+  </header>;
+}
+
+function Refresh() {
+  const { t, i18n } = useTranslation();
+  const client = useFinagentClient();
+  const watchlist = useAtomValue(watchlistAtom);
+  const fetchQuote = useSetAtom(fetchQuoteAtom);
+  const refresh = useSetAtom(workspaceRefreshAtom);
+  const time = useAtomValue(watchlistLatestTimestampAtom);
+  const desk = useAtomValue(desktopPageAtom) === 'desk';
+  const [busy, setBusy] = useState(false);
+  async function update() {
+    setBusy(true);
+    try {
+      if (desk) await Promise.all(watchlist.map(symbol => fetchQuote({ client, symbol })));
+      refresh(value => value + 1);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <button type="button" data-testid="workspace-refresh" aria-label={t('navigation.refreshData')}
+    title={t('navigation.refreshData')} disabled={busy} onClick={() => void update()}>
+    <RefreshCw size={15} className={busy ? 'motion-safe:animate-spin' : ''} />
+    {desk && time && <span>{t('navigation.quoteSnapshot')} · {new Date(time * 1000).toLocaleString(i18n.language, {
+      day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit',
+    })}</span>}
+  </button>;
+}

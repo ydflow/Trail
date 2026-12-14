@@ -1,0 +1,49 @@
+// Test-only entry. Install the guards before loading the normal compiled main.
+// No test data or switches are shipped in src/ or the renderer.
+import { app, shell } from 'electron';
+import childProcess from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
+import { Socket } from 'node:net';
+import { fileURLToPath } from 'node:url';
+
+const audit = globalThis.offlineAudit = { network: 0, rejectedCommands: 0, fixtures: {} };
+const deny = () => {
+  audit.network++;
+  throw new Error('Offline Electron test: network disabled');
+};
+Socket.prototype.connect = deny;
+globalThis.fetch = async () => deny();
+shell.openExternal = async () => deny();
+app.on('session-created', (session) => {
+  session.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_, callback) => {
+    audit.network++;
+    callback({ cancel: true });
+  });
+});
+
+// Execa uses cmd.exe on Windows for unresolved programs. Never execute the
+// requested command or a shell. Only pass the fixture name and symbol to Node.
+const fixture = fileURLToPath(new URL('./offline-market.mjs', import.meta.url));
+const spawn = childProcess.spawn;
+function rejectCommand() {
+  audit.rejectedCommands++;
+  throw new Error('Offline Electron test: external commands disabled');
+}
+childProcess.spawn = (file, args = [], options = {}) => {
+  const command = file === 'longbridge' ? [file, ...args].join(' ')
+    : process.platform === 'win32' && /cmd(\.exe)?$/i.test(file)
+      ? args.at(-1).replace(/["^]/g, '') : '';
+  const match = /^longbridge ([\w-]+)(?: ([\w.-]+))?(?: |$)/.exec(command);
+  if (!match) return rejectCommand();
+  const [, method, symbol = ''] = match;
+  audit.fixtures[method] = (audit.fixtures[method] ?? 0) + 1;
+  const operation = method === 'quote' && globalThis.offlineQuoteFailure ? 'unavailable' : method;
+  return spawn(process.env.TEST_NODE, [fixture, operation, symbol], {
+    stdio: options.stdio, windowsHide: true, shell: false,
+  });
+};
+for (const method of ['exec', 'execFile', 'execFileSync', 'execSync', 'spawnSync', 'fork']) {
+  childProcess[method] = rejectCommand;
+}
+syncBuiltinESMExports();
+await import('../src/main/index.js');

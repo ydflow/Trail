@@ -1,7 +1,7 @@
 import React from 'react';
-import { useSetAtom } from 'jotai';
+import { useAtom, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
-import { navSectionAtom, settingsTabAtom } from '../../atoms';
+import { desktopEnabledAtom, navSectionAtom, settingsTabAtom } from '../../atoms';
 import { Button } from './Button';
 
 interface ErrorBoundaryProps {
@@ -55,6 +55,7 @@ const ErrorFallback: React.FC<{
   onOpenDiagnostics?: () => void;
 }> = ({ onRetry, onOpenDiagnostics }) => {
   const { t } = useTranslation();
+  const [desktop, setDesktop] = useAtom(desktopEnabledAtom);
   const setNavSection = useSetAtom(navSectionAtom);
   const setSettingsTab = useSetAtom(settingsTabAtom);
 
@@ -77,6 +78,9 @@ const ErrorFallback: React.FC<{
         {t('errors.sectionUnexpectedDetail')}
       </div>
       <div className="flex gap-2">
+        {desktop && <Button variant="secondary" size="sm" onClick={() => setDesktop(false)}>
+          {t('navigation.classic')}
+        </Button>}
         <Button variant="secondary" size="sm" onClick={onRetry}>
           {t('common.retry')}
         </Button>

@@ -96,7 +96,7 @@ export const SecurityHeader: React.FC = () => {
   }
 
   const isPositive = quote.change >= 0;
-  const changeColor = tushare ? mainlandChangeColor(quote.change) : isPositive ? 'var(--positive)' : 'var(--negative)';
+  const changeColor = tushare ? mainlandChangeColor(quote.change) : isPositive ? 'var(--td-up, var(--positive))' : 'var(--td-down, var(--negative))';
   const name = info?.symbol === symbol && info.name !== quote.symbol ? info.name : undefined;
   const formatPrice = (value: number) => (tushare ? '¥' : '$') + value.toFixed(2);
 

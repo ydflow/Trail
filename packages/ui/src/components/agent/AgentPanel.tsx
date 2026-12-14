@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowUp, ChevronRight, Maximize2, Minimize2, MessageSquare, PanelRightClose, Square } from 'lucide-react';
+import { ArrowUp, ChevronRight, Maximize2, Minimize2, MessageSquare, PanelRightClose, Sparkle, Square, SquarePen } from 'lucide-react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import type { ApiError, TrailTrace, PortfolioSnapshot, Quote, ToolCall } from '@finagent/core';
 import {
@@ -95,7 +95,8 @@ function extractPortfolio(toolCalls: ToolCall[]): PortfolioSnapshot | null {
 // AgentPanel — the right-hand copilot.
 // ---------------------------------------------------------------------------
 
-export const AgentPanel: React.FC = () => {
+export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode }> = ({ desktopIntro }) => {
+  const desktop = !!desktopIntro;
   const { t } = useTranslation();
   const client = useFinagentClient();
   const [messages] = useAtom(activeMessagesAtom);
@@ -268,9 +269,23 @@ export const AgentPanel: React.FC = () => {
       : <button type="button" className="rounded px-2 py-1 text-[11px] text-foreground/65 hover:text-accent" onClick={() => setCommandPaletteOpen(true)}>{t('agent.memory.selectSecurity')}</button>
   );
 
+  const [creating, setCreating] = useState(false);
+  async function newSession() {
+    setCreating(true);
+    setSendError(null);
+    try {
+      if (!await createSession(client)) setSendError(t('navigation.createSessionFailed'));
+    } catch {
+      setSendError(t('navigation.createSessionFailed'));
+    } finally {
+      setCreating(false);
+    }
+  }
+
   const composer = (
     <div className="trail-agent-composer border-t mac-section-divider bg-surface px-3 py-3">
         <div className="relative trail-assistant-composer-box">
+          {desktop && <ContextChip />}
           <textarea
             data-testid="agent-input"
             value={input}
@@ -281,6 +296,11 @@ export const AgentPanel: React.FC = () => {
             rows={2}
             className="mac-input trail-agent-textarea w-full resize-none px-3 py-2.5 pr-11 text-[13px] leading-relaxed text-foreground placeholder:text-foreground/38 focus:border-[rgba(var(--accent-rgb),0.34)] focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:opacity-50"
           />
+          {desktop && <details className="td-agent-options">
+            <summary>{t('navigation.agentOptions')}</summary>
+            <div><ModelSelector disabled={isRunning || sessionLocked} />
+              <ThinkingSelector disabled={isRunning || sessionLocked} />{memoryPanel}</div>
+          </details>}
           {expanded && <div className="trail-assistant-composer-options"><ModelSelector disabled={isRunning || sessionLocked} /><ThinkingSelector disabled={isRunning || sessionLocked} /></div>}
           {isRunning ? (
             <button type="button" onClick={() => void handleStop()} disabled={stopping}
@@ -317,12 +337,16 @@ export const AgentPanel: React.FC = () => {
       {/* Header: model + thinking selectors and collapse affordance */}
       <div className="trail-agent-header">
         <div className="trail-agent-brand">
-          {expanded ? <button className="trail-assistant-drawer-trigger trail-assistant-layout-button" aria-label={t('navigation.showSessions')} onClick={() => setDrawer(true)}><MessageSquare size={16} /></button> : <TrailLogo />}
+          {expanded ? <button className="trail-assistant-drawer-trigger trail-assistant-layout-button" aria-label={t('navigation.showSessions')} onClick={() => setDrawer(true)}><MessageSquare size={16} /></button> : desktop ? <Sparkle className="td-gem" size={22} /> : <TrailLogo />}
           <div className="min-w-0 flex-1">
-            <div className="trail-agent-title">{expanded ? sessionTitle : t('agent.panel.title')}</div>
-            {!expanded && <div className="trail-agent-wordmark">TRAIL</div>}
+            <div className="trail-agent-title">{expanded ? sessionTitle : t(desktop ? 'navigation.agentPanel' : 'agent.panel.title')}</div>
+            {!expanded && !desktop && <div className="trail-agent-wordmark">TRAIL</div>}
           </div>
           <div className="trail-assistant-layout-actions">
+            {desktop && <button type="button" className="trail-assistant-layout-button" disabled={creating || sessionLocked}
+              title={t('navigation.newSession')} aria-label={t('navigation.newSession')} onClick={() => void newSession()}>
+              <SquarePen size={16} />
+            </button>}
             <Tooltip><TooltipTrigger asChild>
               <button type="button" className="trail-assistant-layout-button" data-testid="assistant-expand" aria-pressed={expanded}
                 onClick={() => { setExpanded(!expanded); setDrawer(false); }} aria-label={t(expanded ? 'navigation.restoreAssistant' : 'navigation.expandAssistant')}>
@@ -337,14 +361,14 @@ export const AgentPanel: React.FC = () => {
           </div>
         </div>
 
-        {!expanded && <div className="trail-agent-controls">
+        {!expanded && !desktop && <div className="trail-agent-controls">
           <ModelSelector disabled={isRunning} />
           <ThinkingSelector disabled={isRunning} />
         </div>}
       </div>
 
       {/* Workspace context chip */}
-      {!expanded && <div className="trail-agent-context flex flex-wrap items-center gap-2 border-b mac-section-divider px-3 py-2">
+      {!expanded && !desktop && <div className="trail-agent-context flex flex-wrap items-center gap-2 border-b mac-section-divider px-3 py-2">
         <ContextChip />
         {memoryPanel}
       </div>}
@@ -386,14 +410,16 @@ export const AgentPanel: React.FC = () => {
           {portfolio && <PortfolioRiskCard portfolio={portfolio} />}
           {!expanded && messages.length === 0 && !isRunning && (
             <div className="trail-chat-welcome">
-              <TrailLogo />
-              <span className="trail-brand-rule" aria-hidden="true" />
-              <h2>{t('agent.empty.heading')}</h2>
-              <p>{t('agent.empty.subtitle')}</p>
+              {desktopIntro ?? <>
+                <TrailLogo />
+                <span className="trail-brand-rule" aria-hidden="true" />
+                <h2>{t('agent.empty.heading')}</h2>
+                <p>{t('agent.empty.subtitle')}</p>
+              </>}
               {activeSessionId ? (
                 <SuggestionChips onPick={setInput} />
               ) : (
-                <button type="button" className="mac-primary-button trail-chat-create" onClick={() => void createSession(client)}>
+                <button type="button" className="mac-primary-button trail-chat-create" disabled={creating || sessionLocked} onClick={() => void newSession()}>
                   {t('agent.empty.createSession')}
                 </button>
               )}

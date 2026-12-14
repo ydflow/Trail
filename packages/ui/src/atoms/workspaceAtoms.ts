@@ -1,5 +1,6 @@
 import { compareSymbolsAtom } from './compareAtoms';
-import { atom } from 'jotai';
+import { atom, type SetStateAction } from 'jotai';
+import { pendingResearchStrategyAtom, researchOriginAtom } from './discoverAtoms';
 import type { WorkspaceContext, WorkspaceView } from '@finagent/core';
 import type { FinagentClient } from '../client';
 import { activeSessionIdAtom, createSessionAtom, sessionsAtom } from './sessionAtoms';
@@ -47,10 +48,50 @@ export type NavSection =
   | 'events'
   | 'profile';
 
-export const navSectionAtom = persistedAtom<NavSection>('navSection', 'sessions');
+// Keep the last classic location intact. Shared components and the command
+// palette still navigate via NavSection, regardless of which shell hosts them.
+const classicSection = persistedAtom<NavSection>('navSection', 'sessions');
+const classicPanel = persistedAtom('agentPanelVisible', true);
+const desktopPanel = persistedAtom('desktopAssistant', true);
+const desktopOptIn = persistedAtom('desktop2', false);
+export const desktopEnabledAtom = atom(
+  get => get(desktopOptIn) === true,
+  (_get, set, enabled: boolean) => set(desktopOptIn, enabled),
+);
 
-/** Whether the Agent Panel is visible (collapse/expand in the shell). */
-export const agentPanelVisibleAtom = persistedAtom<boolean>('agentPanelVisible', true);
+const desktopSections = {
+  desk: 'today', entry: 'research', archive: 'research', tasks: 'research',
+  graph: 'thesis', methods: 'skills', lab: 'evaluation',
+} as const satisfies Record<string, NavSection>;
+export type DesktopPage = NavSection | keyof typeof desktopSections;
+export const desktopPageAtom = atom<DesktopPage>('desk');
+
+export const navSectionAtom = atom(
+  (get): NavSection => {
+    if (!get(desktopEnabledAtom)) return get(classicSection);
+    const page = get(desktopPageAtom);
+    return page in desktopSections ? desktopSections[page as keyof typeof desktopSections] : page as NavSection;
+  },
+  (get, set, next: SetStateAction<NavSection>) => {
+    const section = typeof next === 'function' ? next(get(navSectionAtom)) : next;
+    if (get(desktopEnabledAtom)) set(desktopPageAtom, section);
+    else set(classicSection, section);
+  },
+);
+
+export const agentPanelVisibleAtom = atom(
+  get => get(get(desktopEnabledAtom) ? desktopPanel : classicPanel),
+  (get, set, next: SetStateAction<boolean>) => set(get(desktopEnabledAtom) ? desktopPanel : classicPanel, next),
+);
+
+export const selectDesktopSymbolAtom = atom(null, (_get, set, symbol: string, page: DesktopPage = 'watchlist') => {
+  set(activeSymbolAtom, symbol);
+  set(activeViewAtom, 'overview');
+  set(selectedPositionAtom, null);
+  set(pendingResearchStrategyAtom, null);
+  set(researchOriginAtom, null);
+  set(desktopPageAtom, page);
+});
 /** Temporary layout state; opening the assistant always starts in the normal panel. */
 export const agentPanelExpandedAtom = atom(false);
 export const agentSessionsDrawerAtom = atom(false);
@@ -87,11 +128,13 @@ export const workspaceContextAtom = atom<WorkspaceContext>((get) => {
   const activeSymbol = get(activeSymbolAtom);
   const activeView = get(activeViewAtom);
   const selectedPosition = get(selectedPositionAtom);
-  const comparisonSymbols = get(compareSymbolsAtom);
+  const desktop = get(desktopEnabledAtom);
+  const comparisonSymbols = desktop && get(navSectionAtom) !== 'compare' ? [] : get(compareSymbolsAtom);
+  if (desktop && comparisonSymbols.length) return { comparisonSymbols };
   return {
     ...(activeSymbol ? { activeSymbol } : {}),
     ...(activeView ? { activeView } : {}),
-    ...(selectedPosition ? { selectedPosition } : {}),
+    ...(selectedPosition && (!desktop || selectedPosition === activeSymbol) ? { selectedPosition } : {}),
     ...(comparisonSymbols.length > 0 ? { comparisonSymbols } : {}),
   };
 });

@@ -4,6 +4,7 @@
 @import "../../../../../packages/ui/src/styles/theme.css";
 @import "../../../../../packages/ui/src/styles/chat.css";
 @import "../../../../../packages/ui/src/styles/motion.css";
+@import "../../../../../packages/ui/src/styles/desktop.css";
 
 @theme inline {
   --default-transition-duration: var(--motion-fast);

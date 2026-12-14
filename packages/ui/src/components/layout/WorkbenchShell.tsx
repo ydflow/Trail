@@ -1,8 +1,9 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Allotment } from 'allotment';
 import 'allotment/dist/style.css';
-import { useAtom } from 'jotai';
-import { agentPanelExpandedAtom, agentPanelVisibleAtom, agentSessionsDrawerAtom } from '../../atoms';
+import { Desktop } from './desktop/Desktop';
+import { useAtom, useAtomValue } from 'jotai';
+import { desktopEnabledAtom, agentPanelExpandedAtom, agentPanelVisibleAtom, agentSessionsDrawerAtom } from '../../atoms';
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +22,7 @@ const DEFAULT_SIZES = [240, 810, 390];
 const layoutWidth = () => typeof window === 'undefined' ? 1020 : Math.max(899, Math.min(1020, window.innerWidth));
 
 export const WorkbenchShell: React.FC = () => {
+  const desktop = useAtomValue(desktopEnabledAtom);
   const [agentPanelVisible, setAgentPanelVisible] = useAtom(agentPanelVisibleAtom);
   const [expanded, setExpanded] = useAtom(agentPanelExpandedAtom);
   const [drawer, setDrawer] = useAtom(agentSessionsDrawerAtom);
@@ -98,7 +100,7 @@ export const WorkbenchShell: React.FC = () => {
           }
         }}
         onFocusCapture={(event) => { lastWorkbenchFocus.current = event.target; }}>
-        <Allotment
+        {desktop ? <ErrorBoundary><Desktop focused={focused} /></ErrorBoundary> : <Allotment
           className="h-full"
           defaultSizes={normalized}
           onDragEnd={handleDragEnd}
@@ -126,7 +128,7 @@ export const WorkbenchShell: React.FC = () => {
               </ErrorBoundary>
             )}
           </Allotment.Pane>
-        </Allotment>
+        </Allotment>}
       </div>
       {focused && <div ref={focusSurface} role="region" aria-label={t('navigation.agentPanel')} tabIndex={-1}
         className="trail-assistant-focus absolute inset-0 outline-none" data-testid="assistant-focus">
