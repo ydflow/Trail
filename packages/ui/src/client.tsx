@@ -37,7 +37,9 @@ import type {
   ProviderStatus,
   Quote,
   ResearchDiff,
+  ResearchDiffRequest,
   ResearchReport,
+  ResearchReportVersion,
   PerformanceHorizon,
   SkillPerformance,
   StrategyPerformance,
@@ -257,8 +259,10 @@ export interface FinagentClient {
     listRuns: () => Promise<ApiResult<ResearchRunSummary[]>>;
     getRun: (input: { runId: string }) => Promise<ApiResult<ResearchRunSummary | undefined>>;
     listReports: (input: { symbol?: string }) => Promise<ApiResult<ResearchReport[]>>;
+    listReportVersions?: (input: { symbol?: string }) => Promise<ApiResult<ResearchReportVersion[]>>;
+    onProgress?: (callback: (summary: ResearchRunSummary) => void) => () => void;
     getReport: (input: { reportId: string }) => Promise<ApiResult<ResearchReport | undefined>>;
-    getDiff: (input: { symbol: string }) => Promise<ApiResult<ResearchDiff | undefined>>;
+    getDiff: (input: ResearchDiffRequest) => Promise<ApiResult<ResearchDiff | undefined>>;
   };
   screening?: ScreeningChannel;
   outcome?: {

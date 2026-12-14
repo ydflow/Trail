@@ -87,7 +87,7 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
           <div className="td-ticker">
             <button type="button" disabled={creating} aria-label={t('navigation.following')} title={t('navigation.following')}
               onClick={() => setPicking(true)}><AtSign size={16} /></button>
-            <input autoComplete="off" placeholder={t('navigation.ticker')}
+            <input autoComplete="off" placeholder="600519.SH"
               aria-label={t('navigation.ticker')} value={ticker} disabled={creating} data-testid="entry-ticker"
               onChange={event => { setChoice(event.target.value); setError(''); }} />
             {ticker && <button type="button" disabled={creating} aria-label={t('navigation.clearTicker')}

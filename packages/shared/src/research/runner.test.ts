@@ -32,6 +32,25 @@ function collectStatuses(): {
 }
 
 describe('ResearchRunner', () => {
+  it('records the answering provider without guessing a source for unavailable capabilities', async () => {
+    const quote = fakeCap('market.quote');
+    const runner = new ResearchRunner({
+      registry: createCapabilityRegistry([fakeCap('company.profile'), {
+        ...quote,
+        async execute(input, ctx) {
+          const result = await quote.execute(input, ctx);
+          return { ...result, provenance: { ...result.provenance, providerId: 'actual-adapter' } };
+        },
+      }]),
+      synthesizer: new LocalResearchSynthesizer(),
+    });
+    const { report } = await runner.run({ symbol: 'NVDA.US', runId: 'source' });
+    const source = (id: string) => report!.capabilityRuns.find(run => run.capabilityId === id)?.provider;
+    expect(source('market.quote')).toBe('actual-adapter');
+    expect(source('company.profile')).toBe('test');
+    expect(source('company.earnings')).toBeUndefined();
+  });
+
   it('completes a full run and produces an evidence-backed report', async () => {
     const runner = makeRunner(RESEARCH_CAPABILITY_PLAN.map((id) => [id, 'success' as const]));
     const { statuses, onStatus } = collectStatuses();

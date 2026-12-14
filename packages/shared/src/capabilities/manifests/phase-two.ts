@@ -1,3 +1,4 @@
+import { formatMarketPrice } from '../format-price.ts';
 import { Type } from '@sinclair/typebox';
 import type { AccountAssets, CashFlowRecord, FinanceCapability, Holding } from '@finagent/core';
 import type {
@@ -31,7 +32,7 @@ export function createMarketDepthCapability(
     description:
       'Get Level 2 order book depth for a symbol: up to 10 bid and ask price levels with price, volume, and order counts. Use this to gauge near-term support/resistance and order-flow imbalance.',
     inputSchema: Type.Object({
-      symbol: Type.String({ description: 'Stock symbol, e.g. NVDA.US', examples: ['NVDA.US'] }),
+      symbol: Type.String({ description: 'Stock symbol, e.g. 300750.SZ', examples: ['300750.SZ'] }),
     }),
     async execute(input, ctx) {
       const symbol = normalizeSymbol(input.symbol);
@@ -60,7 +61,7 @@ export function createMarketTradesCapability(
     description:
       'Get recent tick-by-tick trades for a symbol with price, volume, direction, and time. Use this to inspect short-term trading activity and order flow.',
     inputSchema: Type.Object({
-      symbol: Type.String({ description: 'Stock symbol, e.g. NVDA.US', examples: ['NVDA.US'] }),
+      symbol: Type.String({ description: 'Stock symbol, e.g. 300750.SZ', examples: ['300750.SZ'] }),
       count: Type.Optional(Type.Number({ default: 20, minimum: 1, maximum: 1000 })),
     }),
     async execute(input, ctx) {
@@ -81,7 +82,7 @@ export function createMarketTradesCapability(
           marketTime: latest ? latest.timestamp * 1000 : undefined,
           stale: false,
         },
-        summary: `${trades.length} recent trades for ${symbol}${latest ? `, latest @ $${latest.price.toFixed(2)}` : ''}.`,
+        summary: `${trades.length} recent trades for ${symbol}${latest ? `, latest @ ${formatMarketPrice(symbol, latest.price)}` : ''}.`,
       };
     },
   });
@@ -102,7 +103,7 @@ export function createMarketCapitalFlowCapability(
     description:
       'Get the capital-flow distribution for a symbol (end-of-day for Tushare Pro): large/medium/small order inflow and outflow. Use this to judge whether money is flowing into or out of a stock.',
     inputSchema: Type.Object({
-      symbol: Type.String({ description: 'Stock symbol, e.g. NVDA.US', examples: ['NVDA.US'] }),
+      symbol: Type.String({ description: 'Stock symbol, e.g. 300750.SZ', examples: ['300750.SZ'] }),
     }),
     async execute(input, ctx, reportProvider) {
       const symbol = normalizeSymbol(input.symbol);
@@ -143,13 +144,13 @@ export function createMarketSentimentCapability(
     inputSchema: Type.Object({
       market: Type.Optional(
         Type.String({
-          description: 'Market code: US, HK, CN (SH/SZ), or SG. Defaults to US.',
-          examples: ['US', 'HK'],
+          description: 'Market code: US, HK, CN (SH/SZ), or SG. Defaults to CN.',
+          examples: ['CN'],
         })
       ),
     }),
     async execute(input, ctx) {
-      const temperature = await fetchers.getMarketTemperature(input.market ?? 'US');
+      const temperature = await fetchers.getMarketTemperature(input.market ?? 'CN');
       return {
         data: temperature,
         provenance: { provider: 'longbridge', fetchedAt: (ctx?.now ?? Date.now)(), stale: false },
@@ -174,7 +175,7 @@ export function createCompanyFinancialsCapability(
     description:
       'Get financial statements (income statement, balance sheet, cash flow) for a symbol. Use this to analyze revenue, earnings, assets, liabilities, and cash generation over time.',
     inputSchema: Type.Object({
-      symbol: Type.String({ description: 'Stock symbol, e.g. NVDA.US', examples: ['NVDA.US'] }),
+      symbol: Type.String({ description: 'Stock symbol, e.g. 300750.SZ', examples: ['300750.SZ'] }),
       kind: Type.Optional(
         Type.Union([
           Type.Literal('IS'),
@@ -218,12 +219,12 @@ export function createCompanyRatingsCapability(
     description:
       'Get institution analyst ratings and target-price consensus for a symbol: recommendation (buy/hold/sell), average target price, and analyst distribution. Use this to gauge institutional sentiment.',
     inputSchema: Type.Object({
-      symbol: Type.String({ description: 'Stock symbol, e.g. NVDA.US', examples: ['NVDA.US'] }),
+      symbol: Type.String({ description: 'Stock symbol, e.g. 300750.SZ', examples: ['300750.SZ'] }),
     }),
     async execute(input, ctx) {
       const symbol = normalizeSymbol(input.symbol);
       const rating = await fetchers.getInstitutionRating(symbol);
-      const target = rating.target !== undefined ? ` target $${rating.target.toFixed(2)}` : '';
+      const target = rating.target !== undefined ? ` target ${formatMarketPrice(symbol, rating.target)}` : '';
       return {
         data: rating,
         provenance: { provider: 'longbridge', fetchedAt: (ctx?.now ?? Date.now)(), stale: false },
@@ -248,7 +249,7 @@ export function createCompanyDividendsCapability(
     description:
       'Get the dividend history for a symbol (ex-dividend, record, and payment dates with descriptions). Use this to assess income yield and dividend consistency.',
     inputSchema: Type.Object({
-      symbol: Type.String({ description: 'Stock symbol, e.g. NVDA.US', examples: ['NVDA.US'] }),
+      symbol: Type.String({ description: 'Stock symbol, e.g. 300750.SZ', examples: ['300750.SZ'] }),
     }),
     async execute(input, ctx) {
       const symbol = normalizeSymbol(input.symbol);
@@ -277,7 +278,7 @@ export function createCompanyEarningsCapability(
     description:
       'Get EPS forecasts and analyst consensus estimates for a symbol across upcoming periods. Use this to judge expected earnings growth and revisions.',
     inputSchema: Type.Object({
-      symbol: Type.String({ description: 'Stock symbol, e.g. NVDA.US', examples: ['NVDA.US'] }),
+      symbol: Type.String({ description: 'Stock symbol, e.g. 300750.SZ', examples: ['300750.SZ'] }),
     }),
     async execute(input, ctx) {
       const symbol = normalizeSymbol(input.symbol);
@@ -388,7 +389,7 @@ export function createPortfolioAssetsCapability(
     description:
       'Get account asset overview: net assets, total cash, buy power, margins, risk level, and per-currency cash breakdown. Use this when the user asks about their account balance or buying power.',
     inputSchema: Type.Object({
-      currency: Type.Optional(Type.String({ description: 'Filter by currency, e.g. USD, HKD' })),
+      currency: Type.Optional(Type.String({ description: 'Filter by currency, e.g. CNY' })),
     }),
     async execute(input, ctx) {
       const assets = await fetchers.getAssets(input.currency);

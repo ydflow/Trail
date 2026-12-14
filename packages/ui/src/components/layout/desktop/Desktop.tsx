@@ -3,11 +3,13 @@ import { ChevronRight, History, Moon, PanelRightOpen, RefreshCw, Sun } from 'luc
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import {
-  activeSymbolAtom, agentPanelVisibleAtom, desktopPageAtom,
+  activeSymbolAtom, agentPanelVisibleAtom, desktopPageAtom, researchContextAtom,
   fetchQuoteAtom, openAssistantAtom, watchlistAtom, watchlistLatestTimestampAtom, workspaceRefreshAtom,
 } from '../../../atoms';
 import { commandPaletteOpenAtom } from '../../../atoms/commandPaletteAtoms';
 import { useFinagentClient } from '../../../client';
+import { researchReportAtom } from '../../../atoms/researchAtoms';
+import { EvidencePanel } from '../../research/ResearchDocument';
 import { AgentPanel } from '../../agent/AgentPanel';
 import { ErrorBoundary } from '../../primitives/ErrorBoundary';
 import { FinanceWorkspace } from '../../workspace/FinanceWorkspace';
@@ -27,6 +29,8 @@ export function Desktop({ focused }: { focused: boolean }) {
   const [page, navigate] = useAtom(desktopPageAtom);
   const paletteOpen = useAtomValue(commandPaletteOpenAtom);
   const visible = useAtomValue(agentPanelVisibleAtom);
+  const focus = useAtomValue(researchContextAtom);
+  const report = useAtomValue(researchReportAtom);
   const wide = page === 'entry' || page === 'graph' || page === 'lab';
   const collapsed = compact ?? narrow;
   const docked = visible && !wide && !narrow;
@@ -72,13 +76,14 @@ export function Desktop({ focused }: { focused: boolean }) {
           <DesktopBar docked={docked} focusAssistant={wide || narrow} />
           <div className="td-scroll" key={page}>{content}</div>
         </> : <>
-          <WorkspaceTopbar focusAssistant={narrow} />
+          {page === 'research' ? <DesktopBar docked={docked} focusAssistant={narrow} /> : <WorkspaceTopbar focusAssistant={narrow} />}
           <div className="min-h-0 flex-1"><FinanceWorkspace /></div>
         </>}
       </ErrorBoundary>
     </main>
     {docked && !focused && <div className="td-assistant">
-      <ErrorBoundary><AgentPanel desktopIntro={<AssistantIntro index={index} />} /></ErrorBoundary>
+      <ErrorBoundary><AgentPanel desktopIntro={<AssistantIntro index={index} />}
+        evidence={focus?.evidenceIndex != null && report && <EvidencePanel report={report} index={focus.evidenceIndex} />} /></ErrorBoundary>
     </div>}
   </div>;
 }
@@ -87,13 +92,18 @@ function DesktopBar({ docked, focusAssistant }: { docked: boolean; focusAssistan
   const { t, i18n } = useTranslation();
   const [page, navigate] = useAtom(desktopPageAtom);
   const symbol = useAtomValue(activeSymbolAtom);
+  const focus = useAtomValue(researchContextAtom);
+  const route = focus?.previousReportId ? 'reviews' : focus?.reportId ? 'archive' : 'tasks';
   const { setMode } = useTheme();
   const client = useFinagentClient();
   const openAssistant = useSetAtom(openAssistantAtom);
   const setVisible = useSetAtom(agentPanelVisibleAtom);
   return <header className="td-bar">
     {page === 'lab' && <><button onClick={() => navigate('evaluation')}>{t('navigation.evaluationCenter')}</button><ChevronRight size={14} /></>}
-    <h1>{t('navigation.' + page)}</h1>
+    {page === 'research' && focus ? <>
+      <button onClick={() => navigate(route === 'reviews' ? 'thesis' : route)}>{t('navigation.' + route)}</button>
+      <ChevronRight size={15} /><h1>{focus.runId ? t('research.deepResearch') : symbol}</h1>
+    </> : <h1>{t('navigation.' + page)}</h1>}
     {page === 'desk' && <span className="td-date">{new Date().toLocaleDateString(i18n.language, {
       month: 'long', day: 'numeric', weekday: 'long',
     })}</span>}

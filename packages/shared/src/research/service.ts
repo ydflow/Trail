@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type {
-  CapabilityRegistry, ResearchExecutionIdentity, ResearchReport, ResearchRunSummary,
+  CapabilityRegistry, ResearchExecutionIdentity, ResearchReport, ResearchReportVersion, ResearchRunSummary,
   ResearchSynthesizer, StrategyId, SupportedLocale,
 } from '@finagent/core';
 import { i18nCurrentLocale } from '@finagent/i18n';
@@ -18,6 +18,8 @@ export interface ResearchServiceOptions {
   synthesizer: ResearchSynthesizer;
   repository: ResearchReportRepository;
   now?: () => number;
+  /** Best-effort projection of visible progress, never the private checkpoint. */
+  onProgress?: (summary: ResearchRunSummary) => Promise<void> | void;
   /** Must be idempotent by report id; replayed after a publication crash. */
   onReport?: (report: ResearchReport) => Promise<void> | void;
   /** Observability runs after durable publication and cannot fail the research run. */
@@ -29,7 +31,18 @@ export interface ResearchServiceOptions {
 interface ActiveRun {
   runId: string;
   controller: AbortController;
+  publishing?: boolean;
   done?: Promise<void>;
+}
+
+/** The renderer and telemetry may disconnect or stall after a durable write. */
+function notify<T>(listener: ((snapshot: T) => Promise<void> | void) | undefined, snapshot: T): void {
+  if (!listener) return;
+  try {
+    void Promise.resolve(listener(structuredClone(snapshot))).catch(() => undefined);
+  } catch {
+    // Observers never own the run, its publication or its retry slot.
+  }
 }
 
 /** Main-process owner of durable research runs. Renderer state is a projection. */
@@ -139,16 +152,17 @@ export class ResearchService {
     let cp: ResearchCheckpoint | undefined;
     try { cp = await this.options.repository.getCheckpoint(runId); } catch { /* Preserve corrupt original. */ }
     if (cp) { cp.summary = cancelled; await this.persist(cp); }
-    else { await this.options.repository.saveRunSummary(cancelled); this.memory.set(runId, cancelled); }
+    else { await this.options.repository.saveRunSummary(cancelled); this.updateProgress(cancelled); }
   }
 
   async cancel(runId: string): Promise<void> {
     await this.ready;
     const active = [...this.active.values()].find((run) => run.runId === runId);
     if (!active) throw createCodeError('RESEARCH_RUN_NOT_FOUND', 'No active research run.');
+    if (active.publishing) throw createCodeError('RESEARCH_RUN_FINISHED', 'Report publication has already started.');
     active.controller.abort();
-    const cp = await this.options.repository.getCheckpoint(runId);
-    if (cp) await this.persist(cp);
+    // Only the worker can commit cancellation. Re-saving an earlier snapshot
+    // here races its last capability result and can undo already accounted work.
     await active.done;
   }
 
@@ -169,10 +183,14 @@ export class ResearchService {
 
   async listReports(symbol?: string): Promise<ResearchReport[]> {
     await this.ready;
-    if (symbol) return this.options.repository.listBySymbol(symbol.trim().toUpperCase());
-    const summaries = await this.options.repository.listSummaries();
-    const reports = await Promise.all(summaries.map((s) => this.options.repository.getReport(s.id)));
-    return reports.filter((r): r is ResearchReport => r !== undefined);
+    return this.options.repository.listBySymbol(symbol?.trim().toUpperCase());
+  }
+
+  async listReportVersions(symbol?: string): Promise<ResearchReportVersion[]> {
+    await this.ready;
+    const summaries = await this.options.repository.listSummaries(symbol?.trim().toUpperCase());
+    // Do not expose a verdict or evidence before the body has been checked.
+    return summaries.map(({ id, symbol, generatedAt }) => ({ id, symbol, generatedAt }));
   }
 
   private assertInactive(symbol: string): void {
@@ -185,7 +203,17 @@ export class ResearchService {
     }
     await this.options.repository.saveCheckpoint(cp);
     await this.options.repository.saveRunSummary(cp.summary);
-    this.memory.set(cp.summary.id, structuredClone(cp.summary));
+    this.updateProgress(cp.summary);
+  }
+
+  private updateProgress(summary: ResearchRunSummary): void {
+    const previous = this.memory.get(summary.id);
+    this.memory.set(summary.id, structuredClone(summary));
+    // Budget and execution metadata can change without any new UI progress.
+    if (previous?.status === summary.status &&
+        previous.completedCapabilities.length === summary.completedCapabilities.length &&
+        previous.failedCapabilities.length === summary.failedCapabilities.length) return;
+    notify(this.options.onProgress, summary);
   }
 
   private launch(cp: ResearchCheckpoint): void {
@@ -200,7 +228,9 @@ export class ResearchService {
       const result = await this.runner.run({
         runId: cp.summary.id, symbol: cp.summary.symbol, strategyId: cp.summary.strategyId,
         locale: cp.summary.locale, signal: active.controller.signal, checkpoint: cp,
-        onCheckpoint: (snapshot) => this.persist(snapshot),
+        onCheckpoint: async (snapshot) => {
+          if (!active.controller.signal.aborted) await this.persist(snapshot);
+        },
         beforeSynthesis: async () => {
           if (JSON.stringify(await this.identity()) !== JSON.stringify(cp.identity)) {
             throw createCodeError('RESEARCH_IDENTITY_CHANGED', 'Provider/model/config changed while fetching. Restore it before resuming.');
@@ -208,7 +238,8 @@ export class ResearchService {
         },
       });
       if (result.report && !active.controller.signal.aborted) {
-        // Preserve : never publish a completed/partial summary before its report.
+        // Once publication starts, the report must not be labelled cancelled.
+        active.publishing = true;
         await this.options.repository.saveReport(result.report);
         await this.options.onReport?.(result.report);
         cp.summary = { ...cp.summary, status: result.report.runStatus,
@@ -219,12 +250,10 @@ export class ResearchService {
       }
       cp.budget.usage.wallClockMs = this.now() - cp.summary.startedAt;
       await this.persist(cp);
-      try {
-        // The runner's checkpoint result is pre-publication; export the committed status.
-        await this.options.onRunComplete?.({ ...result, summary: structuredClone(cp.summary) });
-      } catch {
-        // Telemetry failures must not change a successfully persisted terminal state.
-      }
+      notify(this.options.onRunComplete, {
+        summary: cp.summary,
+        report: cp.summary.reportId ? result.report : undefined,
+      });
     } catch (error) {
       // Reload the last committed checkpoint, not uncommitted worker memory.
       try {
@@ -237,7 +266,7 @@ export class ResearchService {
         // A disk outage must not leave the renderer polling a dead worker forever.
         // Do not claim this diagnostic was persisted; startup reads the last good file.
         const previous = this.memory.get(cp.summary.id) ?? cp.summary;
-        this.memory.set(cp.summary.id, { ...previous, status: 'failed', recoverable: false,
+        this.updateProgress({ ...previous, status: 'failed', recoverable: false,
           error: 'Recovery state could not be saved: ' + redact(storageError instanceof Error ? storageError.message : String(storageError)) });
       }
     }

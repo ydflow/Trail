@@ -1,6 +1,6 @@
 import { atom } from 'jotai';
 import { atomFamily } from 'jotai/utils';
-import { isMainlandStockSymbol, type Quote } from '@finagent/core';
+import { DEFAULT_WATCHLIST_SYMBOLS, isMainlandStockSymbol, type Quote } from '@finagent/core';
 import type { FinagentClient } from '../client';
 import { demoQuote, hasDemoQuote } from '../demo/demoData';
 
@@ -25,7 +25,7 @@ export const mainlandDirectoryRevisionAtom = atom(0);
 export const mainlandSourceRevisionAtom = atom(0);
 
 // Watchlist atoms
-export const watchlistAtom = atom<string[]>(['AAPL.US', 'TSLA.US', 'NVDA.US']);
+export const watchlistAtom = atom<string[]>([...DEFAULT_WATCHLIST_SYMBOLS]);
 
 /** Latest provider timestamp (epoch seconds), excluding generated sample quotes. */
 export const watchlistLatestTimestampAtom = atom<number | undefined>((get) => {

@@ -104,6 +104,22 @@ describe('buildComparison', () => {
     expect(cell(comparison, 'Momentum', 'AAPL.US')?.display).toBe('Strong');
   });
 
+  it('labels A-share prices and market caps in yuan without converting amounts or changing US cells', async () => {
+    const registry = createCapabilityRegistry([
+      makeCap('market.quote', 'get_quote', symbol => ({ symbol, lastPrice: 100.5 })),
+      makeCap('company.valuation', 'get_valuation', symbol => ({
+        symbol, totalMarketValue: symbol === '300750.SZ' ? 6.7e11 : 1.23e12,
+      })),
+    ]);
+    const comparison = await buildComparison(['600519.SH', '300750.SZ', 'AAPL.US'], registry);
+    expect(cell(comparison, 'Price', '600519.SH')).toEqual({ value: 100.5, display: '¥100.50', missing: false });
+    expect(cell(comparison, 'Market Cap', '600519.SH')).toEqual({ value: 1.23e12, display: '¥1.23T', missing: false });
+    expect(cell(comparison, 'Price', '300750.SZ')?.display).toBe('¥100.50');
+    expect(cell(comparison, 'Market Cap', '300750.SZ')?.display).toBe('¥670.00B');
+    expect(cell(comparison, 'Price', 'AAPL.US')?.display).toBe('$100.50');
+    expect(cell(comparison, 'Market Cap', 'AAPL.US')?.display).toBe('$1.23T');
+  });
+
   it('renders missing cells as — when capabilities are absent', async () => {
     const registry = createCapabilityRegistry([
       makeCap('market.quote', 'get_quote', () => FULL_DATA['market.quote']),

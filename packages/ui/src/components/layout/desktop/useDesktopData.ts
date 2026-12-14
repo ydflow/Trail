@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAtomValue, useSetAtom, useStore } from 'jotai';
-import { isMainlandStockSymbol, type ResearchReport, type ResearchRunSummary } from '@finagent/core';
+import { isMainlandStockSymbol, type ResearchReport, type ResearchReportVersion, type ResearchRunSummary } from '@finagent/core';
 import {
-  desktopPageAtom, fetchQuoteAtom, isQuoteStaleAtom, quoteCacheAtomFamily,
+  desktopPageAtom, selectedReportAtom, fetchQuoteAtom, isQuoteStaleAtom, quoteCacheAtomFamily,
   mainlandSourceRevisionAtom,
   watchlistAtom, workspaceRefreshAtom,
 } from '../../../atoms';
@@ -13,8 +13,7 @@ import { useFinagentClient } from '../../../client';
 
 export const SYMBOL_REGEX = /^[A-Z0-9]{1,6}\.(US|HK|SG|SH|SZ|HAS)$/;
 
-// The shared research panel opens the latest result for a symbol. Do not
-// present older versions as individually addressable until it supports IDs.
+// Keep the desk preview light. The archive uses the version index, not these previews.
 export function latestBySymbol<T extends { symbol: string }>(items: T[], time: (item: T) => number): T[] {
   const latest = new Map<string, T>();
   for (const item of items) {
@@ -25,9 +24,12 @@ export function latestBySymbol<T extends { symbol: string }>(items: T[], time: (
 }
 
 interface ResearchIndex {
+  versions: ResearchReportVersion[] | null;
   reports: ResearchReport[] | null;
   runs: ResearchRunSummary[] | null;
   reviews: number | null;
+  firstReviewSymbol?: string;
+  graphReport?: ResearchReport;
   loading: boolean;
   incomplete: boolean;
 }
@@ -36,46 +38,69 @@ export function useResearchIndex(): ResearchIndex {
   const { research, thesis } = useFinagentClient();
   const page = useAtomValue(desktopPageAtom);
   const revision = useAtomValue(workspaceRefreshAtom);
+  const selection = useAtomValue(selectedReportAtom);
+  const graphId = page === 'graph' ? selection?.reportId : undefined;
   const reportCache = useRef(new Map<string, ResearchReport>());
   useEffect(() => { reportCache.current.clear(); }, [research, revision]);
-  const [index, setIndex] = useState<ResearchIndex>({ reports: null, runs: null, reviews: null, loading: true, incomplete: false });
+  const [index, setIndex] = useState<ResearchIndex>({ versions: null, reports: null, runs: null, reviews: null, loading: true, incomplete: false });
   useEffect(() => {
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
+    let sequence = 0;
+    const updates = new Map<string, ResearchRunSummary>();
     async function load() {
-      const [runs, theses] = await Promise.all([
+      const request = ++sequence;
+      const [runs, theses, catalog] = await Promise.all([
         research?.listRuns().catch(() => null),
         thesis?.list().catch(() => null),
+        research?.listReportVersions?.({}).catch(() => null),
       ]);
-      if (disposed) return;
-      // Match the existing panel's latest report-bearing run, even after a
-      // more recent attempt failed. Avoid reading every historical report.
-      const latest = latestBySymbol(runs?.ok ? runs.data.filter(run => run.reportId) : [], run => run.startedAt);
-      const records = await Promise.all(latest.map(async run => {
-        const reportId = run.reportId!;
+      if (disposed || request !== sequence) return;
+      const versions = catalog?.ok ? catalog.data : runs?.ok ? runs.data.flatMap(run => run.reportId
+        ? [{ id: run.reportId, symbol: run.symbol, generatedAt: run.finishedAt ?? run.startedAt }] : []) : null;
+      const latest = latestBySymbol(versions ?? [], item => item.generatedAt);
+      const pinned = versions?.find(v => v.id === graphId);
+      const requested = pinned && !latest.includes(pinned) ? [...latest, pinned] : latest;
+      const records = await Promise.all(requested.map(async run => {
+        const reportId = run.id;
         const cached = reportCache.current.get(reportId);
         if (cached?.symbol === run.symbol) return cached;
         const response = await research?.getReport({ reportId }).catch(() => null);
         const report = response?.ok && response.data;
         return report && report.id === reportId && report.symbol === run.symbol ? report : null;
       }));
-      if (disposed) return;
-      const reports = records.filter((item): item is ResearchReport => !!item);
-      reportCache.current = new Map(reports.map(report => [report.id, report]));
+      if (disposed || request !== sequence) return;
+      const byId = new Map(records.filter((item): item is ResearchReport => !!item).map(report => [report.id, report]));
+      reportCache.current = byId;
+      const reviews = theses?.ok ? thesesNeedingReview(theses.data) : null;
       setIndex({
-        runs: runs?.ok ? latestBySymbol(runs.data, run => run.startedAt) : null,
-        reports: runs?.ok ? reports.sort((a, b) => b.generatedAt - a.generatedAt) : null,
-        incomplete: reports.length !== records.length,
-        reviews: theses?.ok ? thesesNeedingReview(theses.data).length : null,
+        versions,
+        graphReport: graphId ? byId.get(graphId) : undefined,
+        runs: runs?.ok ? [...updates.values(), ...runs.data.filter(run => !updates.has(run.id))] : null,
+        reports: versions ? latest.flatMap(entry => byId.get(entry.id) ?? []) : null,
+        incomplete: records.includes(null) || (!!research?.listReportVersions && !catalog?.ok),
+        reviews: reviews?.length ?? null,
+        firstReviewSymbol: reviews?.[0]?.symbol,
         loading: false,
       });
-      if (runs?.ok && runs.data.some(run => !(run.status in TERMINAL_RUN_STATUSES))) {
+      if (!research?.onProgress && runs?.ok && runs.data.some(run => !(run.status in TERMINAL_RUN_STATUSES))) {
         timer = setTimeout(load, 3000);
       }
     }
     void load();
-    return () => { disposed = true; clearTimeout(timer); };
-  }, [page, research, thesis, revision]);
+    const unsubscribe = research?.onProgress?.(run => {
+      // Read published reports and counts on settlement, and update active rows immediately.
+      if (run.status in TERMINAL_RUN_STATUSES) {
+        updates.delete(run.id);
+        clearTimeout(timer);
+        void load();
+      } else {
+        updates.set(run.id, run);
+        setIndex(last => ({ ...last, runs: [run, ...(last.runs ?? []).filter(item => item.id !== run.id)] }));
+      }
+    });
+    return () => { disposed = true; clearTimeout(timer); unsubscribe?.(); };
+  }, [page, research, thesis, revision, graphId]);
   return index;
 }
 

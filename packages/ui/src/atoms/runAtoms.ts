@@ -8,6 +8,7 @@ import { sessionInteractionLockedAtom, activeSessionIdAtom, answerExpansionAtomF
 export interface RunView {
   runId: string;
   sessionId: string;
+  userMessageId?: string;
   answer: string;
   toolCalls: ToolCall[];
   error?: ApiError;
@@ -34,6 +35,9 @@ export interface LastRunSummary {
 }
 
 export const lastRunSummaryAtom = atom<LastRunSummary | null>(null);
+
+/** Held only until run_started. Rejected sends must not replace the previous turn's context. */
+export const pendingRunContextAtom = atom<{ sessionId: string; context: WorkspaceContext } | null>(null);
 
 export const runViewAtom = atom<RunView | null>(null);
 
@@ -103,6 +107,8 @@ export const applyAgentEventAtom = atom(
     const messages = messagesAtomFamily(sessionId);
 
     if (event.type === 'run_started') {
+      const pending = get(pendingRunContextAtom);
+      set(pendingRunContextAtom, null);
       set(sessionInteractionLockedAtom, true);
       // Kernel persists the user message; surface it in the UI here.
       set(messages, appendMessageIfMissing(get(messages), event.payload.userMessage));
@@ -112,6 +118,7 @@ export const applyAgentEventAtom = atom(
       set(runViewAtom, {
         runId: event.runId,
         sessionId,
+        userMessageId: event.payload.userMessage.id,
         answer: '',
         toolCalls: [],
         infraError: undefined,
@@ -123,7 +130,7 @@ export const applyAgentEventAtom = atom(
         startedAt: event.payload.run.startedAt,
         toolCount: 0,
         // Preserve the live context captured by the AgentPanel at startRun.
-        workspaceContext: get(lastRunSummaryAtom)?.workspaceContext,
+        workspaceContext: pending?.sessionId === sessionId ? pending.context : undefined,
       });
       return;
     }

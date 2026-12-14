@@ -21,8 +21,8 @@ function normalizeMarket(market: string): string {
  * Market sentiment temperature index for a market. The CLI takes a market
  * (`US`/`HK`/`CN`/`SG`), not a symbol.
  */
-export async function getMarketTemperature(market = 'US'): Promise<MarketTemperature> {
+export async function getMarketTemperature(market = 'CN'): Promise<MarketTemperature> {
   const normalized = normalizeMarket(market);
   const output = await executeLongBridge(['market-temp', normalized, '--format', 'json']);
-  return parseMarketTemperatureResponse(output);
+  return parseMarketTemperatureResponse(output, normalized);
 }

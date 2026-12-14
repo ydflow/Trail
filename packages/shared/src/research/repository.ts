@@ -129,26 +129,39 @@ export class ResearchReportRepository {
         stance: report.stance,
         confidence: report.confidence,
       };
-      await this.store.write(INDEX_FILE, {
-        reports: [entry, ...index.reports.filter((r) => r.id !== report.id)],
-      });
+      // Reconciliation replays completed checkpoints in file-system order.
+      // Keep the original position of a replayed entry to break timestamp ties.
+      const position = index.reports.findIndex((r) => r.id === report.id);
+      if (position === -1) index.reports.unshift(entry);
+      else index.reports[position] = entry;
+      await this.store.write(INDEX_FILE, index);
     });
   }
 
   async getReport(reportId: string): Promise<ResearchReport | undefined> {
-    return this.store.read<ResearchReport | undefined>(reportFile(reportId), undefined);
+    reportFile(reportId); // Validate even when the ID isn't in the active profile's index.
+    const index = await this.store.read<IndexFile>(INDEX_FILE, { reports: [] });
+    const entry = index.reports.find(({ id }) => id === reportId);
+    return entry && this.readVersion(entry);
   }
 
-  async listBySymbol(symbol: string): Promise<ResearchReport[]> {
-    const index = await this.store.read<IndexFile>(INDEX_FILE, { reports: [] });
-    const ids = index.reports.filter((r) => r.symbol === symbol).map((r) => r.id);
-    const reports = await Promise.all(ids.map((id) => this.getReport(id)));
+  private async readVersion(entry: ReportSummary): Promise<ResearchReport | undefined> {
+    const report = await this.store.read<ResearchReport | undefined>(reportFile(entry.id), undefined);
+    if (!report || report.id !== entry.id || report.symbol !== entry.symbol ||
+        !Number.isFinite(report.generatedAt) || report.generatedAt !== entry.generatedAt) return undefined;
+    return report;
+  }
+
+  async listBySymbol(symbol?: string): Promise<ResearchReport[]> {
+    const entries = await this.listSummaries(symbol);
+    const reports = await Promise.all(entries.map((entry) => this.readVersion(entry)));
     return reports.filter((report): report is ResearchReport => report !== undefined);
   }
 
-  async listSummaries(): Promise<ReportSummary[]> {
+  async listSummaries(symbol?: string): Promise<ReportSummary[]> {
     const index = await this.store.read<IndexFile>(INDEX_FILE, { reports: [] });
-    return index.reports;
+    const entries = symbol === undefined ? index.reports : index.reports.filter((entry) => entry.symbol === symbol);
+    return entries.sort((a, b) => b.generatedAt - a.generatedAt);
   }
 
   async saveRunSummary(summary: ResearchRunSummary): Promise<void> {

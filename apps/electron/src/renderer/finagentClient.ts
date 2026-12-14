@@ -3,6 +3,7 @@ import type {
   AlertTriggerEvent,
   ApiResult,
   CustomProviderConfig,
+  ResearchRunSummary,
   StreamEvent,
   ThesisImpact,
   WorkspaceContext,
@@ -100,6 +101,10 @@ function createElectronClient(): FinagentClient {
       listRuns: () => ipcResult(window.electronAPI.research.listRuns()),
       getRun: (input) => ipcResult(window.electronAPI.research.getRun(input)),
       listReports: (input) => ipcResult(window.electronAPI.research.listReports(input)),
+      listReportVersions: (input) => ipcResult(window.electronAPI.research.listReportVersions(input)),
+      onProgress: typeof window.electronAPI.research?.onProgress === 'function'
+        ? (callback) => window.electronAPI.research.onProgress((summary) => callback(summary as ResearchRunSummary))
+        : undefined,
       getReport: (input) => ipcResult(window.electronAPI.research.getReport(input)),
       getDiff: (input) => ipcResult(window.electronAPI.research.getDiff(input)),
     },

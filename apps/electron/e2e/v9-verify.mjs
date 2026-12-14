@@ -75,7 +75,7 @@ async function main() {
 
     // 2. Pick a watchlist symbol → research start + context chip section label
     await page.getByRole('button', { name: 'Workspace', exact: true }).click();
-    await page.locator('[data-testid="watchlist-row-NVDA.US"]').first().click();
+    await page.locator('[data-testid="watchlist-row-600276.SH"]').first().click();
     await page.getByRole('button', { name: 'Research', exact: true }).first().click();
     await page.locator('[data-testid="research-panel"]').waitFor({ timeout: 15_000 });
     await check('research-with-symbol shows strategy picker', async () => {
@@ -91,15 +91,15 @@ async function main() {
       const growth = page.locator('[data-testid="strategy-card-growth"]');
       await growth.waitFor({ timeout: 5000 });
       const attrs = await growth.evaluate((el) => { const a = {}; for (const n of el.attributes) a[n.name] = n.value; return a; });
-      const stored = await page.evaluate(() => localStorage.getItem('trail.prefs.lastStrategy.NVDA.US'));
+      const stored = await page.evaluate(() => localStorage.getItem('trail.prefs.lastStrategy.600276.SH'));
       if (!stored) throw new Error('no persisted strategy, attrs=' + JSON.stringify(attrs));
       if (!/growth/.test(stored)) throw new Error('persisted wrong strategy: ' + stored);
     });
-    await check('context chip shows Research · NVDA.US', async () => {
+    await check('context chip shows Research · 600276.SH', async () => {
       const chip = page.locator('[data-testid="context-chip"]');
       await chip.waitFor({ timeout: 5000 });
       const text = await chip.textContent();
-      if (!/Research/.test(text) || !/NVDA\.US/.test(text)) throw new Error(`chip="${text}"`);
+      if (!/Research/.test(text) || !/600276\.SH/.test(text)) throw new Error(`chip="${text}"`);
     });
     await capture('v9-research-start-context');
 
@@ -140,7 +140,7 @@ async function main() {
     });
 
     // 8. Agent run → semantic tool activity labels
-    await page.locator('[data-testid="agent-input"]').first().fill('What is NVDA doing today?');
+    await page.locator('[data-testid="agent-input"]').first().fill('What is 600276.SH doing today?');
     await page.locator('[data-testid="agent-input"]').first().press('Enter');
     await page.waitForTimeout(4000);
     const panelText = await page.locator('[data-testid="agent-panel"]').first().textContent().catch(() => '');

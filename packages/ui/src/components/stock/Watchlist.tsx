@@ -50,12 +50,12 @@ export const Watchlist: React.FC<{ showHeader?: boolean }> = ({ showHeader = tru
     if (!symbol) return;
 
     if (!SYMBOL_REGEX.test(symbol)) {
-      setError('Invalid symbol format. Use: AAPL.US, 0700.HK');
+      setError(t('navigation.invalidSymbol'));
       return;
     }
 
     if (watchlist.includes(symbol)) {
-      setError('Symbol already in watchlist');
+      setError(t('navigation.watchlistDuplicate'));
       return;
     }
 
@@ -97,7 +97,7 @@ export const Watchlist: React.FC<{ showHeader?: boolean }> = ({ showHeader = tru
               setError('');
             }}
             onKeyDown={handleKeyDown}
-            placeholder="AAPL.US"
+            placeholder="600519.SH"
             error={error}
             className="h-8 w-full min-w-0 text-[12px]"
           />

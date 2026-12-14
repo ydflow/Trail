@@ -8,7 +8,7 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import {
   activeSymbolAtom, addToWatchlistAtom, desktopEnabledAtom, desktopPageAtom,
-  removeFromWatchlistAtom, selectDesktopSymbolAtom, type DesktopPage,
+  removeFromWatchlistAtom, researchContextAtom, selectDesktopSymbolAtom, type DesktopPage,
 } from '../../../atoms';
 import { AboutView } from '../../about/AboutView';
 import { TrailLogo } from '../../brand/TrailIdentity';
@@ -45,7 +45,9 @@ export function DesktopRail({ collapsed, onToggle, watchlist, names, series, ind
   const [dialog, setDialog] = useState<'tools' | 'about' | 'watchlist' | null>(null);
   const close = () => setDialog(null);
   const toggle = t(collapsed ? 'navigation.expandNav' : 'navigation.collapseNav');
-  const current = (id: DesktopPage) => page === id ? 'page' as const : undefined;
+  const focus = useAtomValue(researchContextAtom);
+  const section = focus?.previousReportId ? 'thesis' : focus?.reportId ? 'archive' : focus?.runId ? 'tasks' : page;
+  const current = (id: DesktopPage) => section === id ? 'page' as const : undefined;
   const lab = <button className="td-icon td-lab-link" title={t('navigation.lab')} aria-label={t('navigation.lab')}
     data-testid="desktop-nav-lab" onClick={() => navigate('lab')} aria-current={current('lab')}>
     <FlaskConical size={15} />
@@ -93,7 +95,7 @@ export function DesktopRail({ collapsed, onToggle, watchlist, names, series, ind
           <span>{t('navigation.recentResearch')}</span><History size={14} />
         </button>
         {index.reports?.slice(0, 3).map(report =>
-          <button className="td-recent" key={report.id} onClick={() => select(report.symbol, 'research')}
+          <button className="td-recent" key={report.id} onClick={() => select(report.symbol, 'research', report.id)}
             title={report.symbol + ' · ' + report.summary}>
             <FileText size={14} /><span>{names[report.symbol] || report.symbol} · {t('navigation.latestReport')}</span>
           </button>)}

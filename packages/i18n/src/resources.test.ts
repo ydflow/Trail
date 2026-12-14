@@ -13,6 +13,23 @@ describe('translation resources (spec §7–9, §81–82)', () => {
     expect(Object.keys(resources['en-US']).sort()).toEqual(Object.keys(resources['zh-CN']).sort());
   });
 
+  it('uses mainland listings for search, symbol errors and portfolio examples in both languages', () => {
+    for (const locale of ['en-US', 'zh-CN'] as const) {
+      const flat = flattenLocale(locale);
+      for (const key of [
+        'navigation.invalidSymbol', 'alerts.form.symbolInvalid', 'research.symbolEntry.invalid',
+        'portfolio.import.pastePlaceholder',
+      ]) {
+        expect(flat[key]).toContain('600519.SH');
+        expect(flat[key]).toContain('300750.SZ');
+      }
+      for (const key of [
+        'compare.symbolPlaceholder', 'research.symbolEntry.placeholder', 'research.workspace.searchPlaceholder',
+        'today.searchPlaceholder', 'portfolio.import.errorPasteEmpty', 'navigation.paletteSearchPlaceholder',
+      ]) expect(flat[key]).toMatch(/\b\d{6}\.(SH|SZ)\b/);
+    }
+  });
+
   it('flattens nested groups into dotted keys', () => {
     const flat = flattenLocale('en-US');
     expect(flat['settings.language']).toBe('Language');

@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { Provider, createStore } from 'jotai';
 import type { ResearchReport, ResearchRunSummary } from '@finagent/core';
 import { installHappyDom } from '../../../test/setupHappyDom';
-import { desktopPageAtom, workspaceRefreshAtom } from '../../../atoms';
+import { desktopPageAtom, selectedReportAtom, workspaceRefreshAtom } from '../../../atoms';
 import { FinagentClientProvider, fallbackClient, type FinagentClient } from '../../../client';
 import { useResearchIndex } from './useDesktopData';
 
@@ -37,7 +37,8 @@ it('keeps the last report when a newer attempt fails, reuses it across pages, an
   };
   function Probe() {
     const index = useResearchIndex();
-    return <div>{index.runs?.[0]?.status}/{index.reports?.[0]?.id ?? 'unavailable'}{index.incomplete && '/partial'}</div>;
+    return <div>{index.runs?.[0]?.status}/{index.reports?.map(item => item.id).join(',') || 'unavailable'}
+      {index.graphReport && '/graph:' + index.graphReport.id}{index.incomplete && '/partial'}</div>;
   }
   const store = createStore();
   const node = document.createElement('div');
@@ -56,6 +57,12 @@ it('keeps the last report when a newer attempt fails, reuses it across pages, an
     await act(async () => { store.set(workspaceRefreshAtom, 2); });
     expect(node.textContent).toBe('failed/latest');
     expect(reads).toEqual(['latest', 'latest', 'latest']);
+    await act(async () => {
+      store.set(desktopPageAtom, 'graph');
+      store.set(selectedReportAtom, { symbol, reportId: 'older' });
+    });
+    expect(node.textContent).toBe('failed/latest/graph:older');
+    expect(reads.at(-1)).toBe('older');
   } finally {
     await act(async () => root.unmount());
   }

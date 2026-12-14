@@ -1,6 +1,7 @@
 @import "./desktop-workspaces.css";
 @import "./desktop-expanded.css";
 @import "./desktop-assistant.css";
+@import "./desktop-research.css";
 
 .trail-opt-in {
   -webkit-app-region: no-drag;
@@ -176,3 +177,22 @@
   .td-bar [data-testid="workspace-refresh"] span { display: none; }
 }
 .trail-desktop .trail-research-price-change { --positive: var(--td-up); --negative: var(--td-down); }
+
+.trail-version-picker, .trail-version-pair, .trail-version-pair span {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 14px;
+}
+.trail-version-picker, .trail-version-pair { margin-bottom: 16px; }
+.trail-version-picker select, .trail-version-pair span {
+  background: var(--surface);
+  color: inherit;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.trail-version-pair span { flex: 1 1 210px; padding: 16px; }
+.trail-version-pair b { color: var(--accent); }

@@ -174,7 +174,8 @@ describe('MarketPulse', () => {
     // Sample-data fallback instead of empty states: sample indices/movers
     // render, and the DemoBadge marks the card as sample content.
     expect(container.querySelector('[data-testid="demo-badge"]')).not.toBeNull()
-    expect(text).toContain('S&P 500')
+    expect(text).toContain('上证指数')
+    expect(text).toContain('创业板指')
     expect(container.querySelectorAll('[data-testid="pulse-mover-row"]').length).toBeGreaterThan(0)
   })
 })

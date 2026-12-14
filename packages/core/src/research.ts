@@ -44,6 +44,8 @@ export interface CapabilityRunSummary {
   runId: string;
   capabilityId: string;
   status: CapabilityRunStatus;
+  /** Answering adapter from the run's provenance. Absent on legacy reports. */
+  provider?: string;
   fetchedAt?: number;
   marketTime?: number;
   error?: string;
@@ -89,6 +91,9 @@ export interface ResearchReport {
    */
   runStatus: ResearchRunStatus;
 }
+
+/** The version still exists in history if its report body becomes unreadable. */
+export type ResearchReportVersion = Pick<ResearchReport, 'id' | 'symbol' | 'generatedAt'>;
 
 /** Lightweight progress record for the Research UI. */
 export interface ResearchRunSummary {

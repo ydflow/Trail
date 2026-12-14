@@ -171,6 +171,19 @@ describe('Tushare Pro security workspace', () => {
     } finally { await ui.cleanup(); }
   });
 
+  it('shows mainland prices and ranges in yuan even for a quote without a Tushare source', async () => {
+    const data = { ...bar, source: undefined };
+    const ui = await mount({}, <><SecurityHeader /><OverviewView /></>, {
+      getQuote: async () => ok({ ...data, prevClose: 10, lastPrice: 11, change: 1, changePercent: 10 }),
+      getKline: async () => ok([data, { ...data, close: 12 }]),
+    });
+    try {
+      expect(ui.container.textContent).toContain('¥11.00');
+      expect(ui.container.textContent).toContain('¥11.00 – ¥12.00');
+      expect(ui.container.textContent).not.toContain('$11.00');
+    } finally { await ui.cleanup(); }
+  });
+
   it('reuses one close for the header and overview, with Beijing time, CNY and no live market status', async () => {
     let calls = 0, statuses = 0;
     const ui = await mount({}, <><SecurityHeader /><OverviewView /></>, {

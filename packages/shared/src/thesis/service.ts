@@ -95,6 +95,10 @@ export class ThesisService {
     const evidence = buildEvidence(outcomes, this.now());
     const snapshot: InvestmentThesis = {
       ...updatedThesis,
+      // Provenance belongs to the stored thesis, not the evaluator's draft.
+      id: thesis.id,
+      symbol: thesis.symbol,
+      sourceReportId: thesis.sourceReportId,
       updatedAt: this.now(),
       lastReviewedAt: this.now(),
       evidenceRefs: evidence,
@@ -120,7 +124,15 @@ export class ThesisService {
 
   /** Persist a user-edited thesis, bumping `updatedAt`. */
   async updateThesis(userEdited: InvestmentThesis): Promise<InvestmentThesis> {
-    return this.repository.save({ ...userEdited, updatedAt: this.now() });
+    const theses = await this.repository.getBySymbol(userEdited.symbol);
+    const original = theses.find((thesis) => thesis.id === userEdited.id && thesis.symbol === userEdited.symbol);
+    if (!original) throw createCodeError('THESIS_NOT_FOUND', 'The selected thesis is no longer available.');
+    return this.repository.save({
+      ...userEdited,
+      sourceReportId: original.sourceReportId,
+      evidenceRefs: original.evidenceRefs,
+      updatedAt: this.now(),
+    });
   }
 
   /** Impact history for a symbol (all theses), most-recent first. */

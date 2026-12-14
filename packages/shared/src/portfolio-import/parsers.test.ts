@@ -30,7 +30,9 @@ describe('checkSymbol', () => {
     const check = checkSymbol('aapl')
     expect(check.ambiguous).toBe(true)
     expect(check.symbol).toBe('AAPL')
-    expect(check.issue).toContain('AAPL.US')
+    expect(check.issue).toContain('600519.SH')
+    expect(check.issue).toContain('300750.SZ')
+    expect(checkSymbol('600519').issue).not.toContain('600519.US')
   })
 
   it('flags garbage as ambiguous', () => {

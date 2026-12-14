@@ -495,6 +495,14 @@ function buildPrompt(
   if (workspaceContext?.selectedPosition) {
     workspaceLines.push(`- Selected position: ${workspaceContext.selectedPosition}`);
   }
+  if (workspaceContext?.activeSymbol && workspaceContext.research) {
+    const { runId, reportId, previousReportId, evidenceRunId, evidenceIndex } = workspaceContext.research;
+    const selection = JSON.stringify({ runId, reportId, previousReportId, evidenceRunId, evidenceIndex });
+    workspaceLines.push(
+      `- Selected research references for this turn only (zero-based evidenceIndex): ${selection}`,
+      'These references identify the selection only. Report contents are unavailable. Never substitute the latest report, live quotes or another turn’s selection for this evidence. State the gap when needed.',
+    );
+  }
   const workspaceSection = workspaceLines.length > 0
     ? `\nWorkspace context:\n${workspaceLines.join('\n')}\nWhen the user refers to "this", "the stock", or asks follow-up questions about a symbol without naming it, use the active symbol above.`
     : '';
@@ -576,7 +584,7 @@ const UNTRUSTED_CONTENT_INSTRUCTION = [
 const CITATION_INSTRUCTION = [
   'Inline citations: when you state a fact taken from a tool result, append a citation marker immediately after the claim.',
   'A marker is exactly ⟦cite:<tool-call-id>⟧ where <tool-call-id> is the id from that tool result\'s EVIDENCE line.',
-  'Example: "AAPL last traded at 182.31 USD.⟦cite:get_quote-1737012345678⟧"',
+  'Example: "600519.SH last traded at 1350.00 CNY.⟦cite:get_quote-1737012345678⟧"',
   'Only cite ids that appeared in this conversation, never invent ids, and never place markers inside trail-block fences or code blocks.',
 ].join('\n');
 

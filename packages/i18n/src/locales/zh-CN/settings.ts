@@ -65,7 +65,7 @@ export const settings = {
     refreshing: '正在更新…',
     updated: '股票目录已更新。',
     search: '搜索股票',
-    searchPlaceholder: '搜索股票代码、公司简称、板块或操作…',
+    searchPlaceholder: '搜索股票（如 300750.SZ、宁德时代）、板块或操作…',
   },
   model: {
     runtimeDefaultModel: '运行时与默认模型',

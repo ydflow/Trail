@@ -28,6 +28,13 @@ function quote(ts: number): Quote {
   };
 }
 
+it('starts with the mainland research watchlist and keeps explicit user choices', () => {
+  const store = createStore();
+  expect(store.get(watchlistAtom)).toEqual(['600519.SH', '300750.SZ', '600276.SH', '688981.SH']);
+  store.set(watchlistAtom, ['0700.HK']);
+  expect(store.get(watchlistAtom)).toEqual(['0700.HK']);
+});
+
 describe('watchlistLatestTimestampAtom', () => {
   it('returns the newest quote timestamp across the watchlist', () => {
     const store = createStore();

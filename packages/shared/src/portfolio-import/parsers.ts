@@ -73,13 +73,13 @@ export function checkSymbol(raw: string): SymbolCheck {
     return {
       symbol,
       ambiguous: true,
-      issue: `Symbol "${symbol}" is missing a market suffix (e.g. ${symbol}.US)`,
+      issue: `Symbol "${symbol}" is missing a market suffix (e.g. 600519.SH or 300750.SZ)`,
     }
   }
   return {
     symbol,
     ambiguous: true,
-    issue: `Symbol "${symbol}" is not a recognized ticker format (e.g. AAPL.US)`,
+    issue: `Symbol "${symbol}" is not a recognized ticker format (e.g. 600519.SH or 300750.SZ)`,
   }
 }
 

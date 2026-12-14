@@ -219,6 +219,8 @@ describe('LocalFinanceAgentBackend', () => {
     if (!result.ok) throw new Error(result.error.message);
     const response = result.data;
     expect(response.content).toContain('当前 MVP 支持');
+    expect(response.content).toContain('600519.SH');
+    expect(response.content).toContain('300750.SZ');
     expect(response.toolName).toBeUndefined();
   });
 
@@ -230,6 +232,7 @@ describe('LocalFinanceAgentBackend', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error(result.error.message);
     expect(result.data.answer).toContain('Portfolio Risk Summary');
+    expect(result.data.answer).toContain('Total value: $10000.00 | Invested: $8500.00');
     expect(result.data.toolCalls?.map((toolCall) => toolCall.toolName)).toEqual([
       'get_portfolio',
       'get_quote',
@@ -237,6 +240,21 @@ describe('LocalFinanceAgentBackend', () => {
     ]);
     expect(result.data.sessionSnapshot.recentSymbols).toEqual(['AAPL.US']);
     expect(result.data.trace).toHaveLength(3);
+  });
+
+  it('uses a confirmed CNY base currency for risk totals independently of the holding currency', async () => {
+    const backend = new LocalFinanceAgentBackend({
+      marketData: new MarketDataService({
+        fetchers: {
+          getPortfolio: async () => ({ ...portfolio, baseCurrency: 'CNY' }),
+          getQuote: async () => quote,
+          getKline: async () => [kline, klineDown, klineUp],
+        },
+      }),
+    });
+    const result = await backend.send({ sessionId: 'risk-cny', content: '分析我的组合风险' });
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.data.answer).toContain('Total value: ¥10000.00 | Invested: ¥8500.00');
   });
 
   it('routes 股价 and 报价 phrases to get_quote while keeping 股价走势 as get_kline', async () => {

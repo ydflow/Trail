@@ -6,7 +6,7 @@ import {
   FileText, FlaskConical, Globe2, LayoutGrid, ListChecks, RefreshCw, ShieldCheck, Sparkle,
 } from 'lucide-react';
 import type { EvaluationExperiment, ResearchReport } from '@finagent/core';
-import { activeSymbolAtom, desktopPageAtom, selectDesktopSymbolAtom } from '../../../atoms';
+import { activeSymbolAtom, desktopPageAtom, selectedReportAtom, selectDesktopSymbolAtom } from '../../../atoms';
 import { useFinagentClient } from '../../../client';
 import type { DesktopIndex } from './useDesktopData';
 
@@ -19,7 +19,10 @@ export function ExpandedWorkspace({ page, index }: ExpandedProps) {
   const { t } = useTranslation();
   const navigate = useSetAtom(desktopPageAtom);
   const active = useAtomValue(activeSymbolAtom);
-  const report = index.reports?.find(item => !active || active === item.symbol);
+  const pinned = useAtomValue(selectedReportAtom);
+  const report = pinned
+    ? (index.graphReport?.id === pinned.reportId && index.graphReport.symbol === active ? index.graphReport : undefined)
+    : index.reports?.find(item => !active || active === item.symbol);
   if (page === 'graph') return <ReportWorkspace key={report?.id} report={report} index={index} />;
   if (page === 'lab') return <LabWorkspace />;
   return <div className="td-expanded" data-testid="desktop-methods">
@@ -69,11 +72,11 @@ function ReportWorkspace({ report, index }: { report?: ResearchReport; index: De
           </div>)}
         </article>}
         <article className="td-card">
-          <strong>{t('navigation.latestReport')}</strong>
+          <strong>{t('research.version')}</strong>
           {report ? <>
             <small>{t('research.stance.' + report.stance)} · {t('research.runStatus.' + report.runStatus)}</small>
             <p>{report.summary}</p>
-            <button className="td-link" onClick={() => select(report.symbol, 'research')}>{t('navigation.openResearch')}<ChevronRight size={16} /></button>
+            <button className="td-link" onClick={() => select(report.symbol, 'research', report.id)}>{t('navigation.openResearch')}<ChevronRight size={16} /></button>
           </> : <p>{t(index.loading ? 'navigation.pending' : index.reports && !index.incomplete ? 'navigation.emptyArchive' : 'navigation.loadFailed')}</p>}
         </article>
       </section>

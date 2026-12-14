@@ -118,8 +118,8 @@ async function main() {
 
     await page.getByRole('button', { name: 'Workspace', exact: true }).click();
     await page.getByRole('button', { name: 'Watchlist', exact: true }).click();
-    await page.locator('[data-testid="watchlist-row-NVDA.US"]').first().click();
-    await page.locator('[data-testid="security-header-symbol"]').filter({ hasText: 'NVDA.US' }).waitFor({ timeout: 15_000 });
+    await page.locator('[data-testid="watchlist-row-600276.SH"]').first().click();
+    await page.locator('[data-testid="security-header-symbol"]').filter({ hasText: '600276.SH' }).waitFor({ timeout: 15_000 });
     await capture('security-workbench', 1440, 900);
 
     await page.getByRole('button', { name: 'Research', exact: true }).click();

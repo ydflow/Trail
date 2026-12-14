@@ -22,6 +22,7 @@ import type {
   ProviderHealth,
   ProviderStatus,
   ResearchReport,
+  ResearchReportVersion,
   ResearchRunSummary,
   ResearchSynthesis,
   ResearchSynthesisInput,
@@ -71,7 +72,7 @@ import type {
   ToolCallRecord,
   TraceReference,
 } from '@finagent/core';
-import { DEFAULT_INSTRUMENT_CATALOG, InstrumentResolver, STRATEGY_IDS } from '@finagent/core';
+import { DEFAULT_INSTRUMENT_CATALOG, DEFAULT_WATCHLIST_SYMBOLS, InstrumentResolver, STRATEGY_IDS } from '@finagent/core';
 import { isLocalePreference } from '@finagent/i18n';
 import { createAppPreferencesService, type AppPreferencesService } from './app-preferences.ts';
 import { createMem0Memory } from './mem0-memory.ts';
@@ -389,6 +390,11 @@ export class AgentKernelHost {
               }),
             }),
       repository: new ResearchReportRepository(new JsonFileStore(join(userData, 'store'))),
+      onProgress: (summary) => {
+        if (this.window && !this.window.isDestroyed()) {
+          this.window.webContents.send('research:progress', summary);
+        }
+      },
       getIdentity: async () => {
         const state = provider === 'local' ? undefined : await this.requireLlm().getState();
         return {
@@ -567,6 +573,48 @@ export class AgentKernelHost {
     return this.researchMemory.forget(requireString(symbol, 'symbol'), requireString(id, 'id'));
   }
 
+  /** Resolve only references in the active profile. Never forward renderer-supplied prose. */
+  private async researchSelection(input: unknown, symbol?: string): Promise<NonNullable<WorkspaceContext['research']>> {
+    const value = requireObject(input);
+    const invalid = () => createCodeError('INVALID_ARGUMENT', 'The selected research context is unavailable or inconsistent.');
+    const id = (key: string) => {
+      const raw = value[key];
+      if (raw === undefined) return;
+      if (typeof raw !== 'string' || !/^[a-zA-Z0-9_.-]+$/.test(raw)) throw invalid();
+      return raw;
+    };
+    const runId = id('runId');
+    const reportId = id('reportId');
+    const previousReportId = id('previousReportId');
+    const evidenceRunId = id('evidenceRunId');
+    const { evidenceIndex } = value;
+    if (!symbol || (!runId && !reportId)) throw invalid();
+    if (runId) {
+      const run = await this.researchService.getRun(runId);
+      if (!run || run.id !== runId || run.symbol !== symbol || (reportId && run.reportId !== reportId)) throw invalid();
+    }
+    const selected = { runId, reportId, previousReportId };
+    const withEvidence = evidenceRunId !== undefined || evidenceIndex !== undefined;
+    if (!reportId) {
+      if (previousReportId || withEvidence) throw invalid();
+      return selected;
+    }
+    if (previousReportId) {
+      // The pinned path checks both readable bodies, listing identity and version order without updating the latest diff.
+      await this.researchGetDiff({ symbol, previousReportId, currentReportId: reportId });
+      if (!withEvidence) return selected;
+    }
+    const report = await this.researchService.getReport(reportId);
+    if (!report || report.id !== reportId || report.symbol !== symbol) throw invalid();
+    if (!withEvidence) return selected;
+    if (!evidenceRunId || typeof evidenceIndex !== 'number' || !Number.isSafeInteger(evidenceIndex) || evidenceIndex < 0) throw invalid();
+    const ref = report.sections.flatMap(section => section.evidence)[evidenceIndex];
+    if (ref?.runId !== evidenceRunId || !report.capabilityRuns.some(run =>
+      run.runId === evidenceRunId && run.capabilityId === ref.capabilityId && run.status === 'success'
+    )) throw invalid();
+    return { ...selected, evidenceRunId, evidenceIndex };
+  }
+
   async startRun(input: unknown): Promise<Run> {
     const request = requireObject(input) as Partial<StartRunRequest>;
     let workspaceContext: WorkspaceContext | undefined;
@@ -596,6 +644,10 @@ export class AgentKernelHost {
           entry.toUpperCase()
         );
       }
+      if (context.research !== undefined) {
+        const { activeSymbol } = workspaceContext;
+        workspaceContext = { activeSymbol, research: await this.researchSelection(context.research, activeSymbol) };
+      }
     }
     // V8: new agent responses follow the *effective* app locale unless the
     // user explicitly requests another language in the prompt (spec §41–42).
@@ -604,7 +656,7 @@ export class AgentKernelHost {
     const sessionId = requireString(request.sessionId, 'sessionId');
     const content = requireString(request.content, 'content');
     const symbol = workspaceContext?.activeSymbol;
-    const recall = this.usesPi && this.researchMemory.enabled && symbol
+    const recall = this.usesPi && this.researchMemory.enabled && symbol && !workspaceContext?.research
       ? async () => (await this.researchMemory.search(symbol, content)).map(note => note.text)
       : undefined;
     return this.kernel.runs.startRun(
@@ -790,6 +842,13 @@ export class AgentKernelHost {
     return this.researchService.listReports(symbol);
   }
 
+  async researchListReportVersions(input: unknown): Promise<ResearchReportVersion[]> {
+    const { symbol } = requireObject(input);
+    return this.researchService.listReportVersions(
+      symbol === undefined ? undefined : requireString(symbol, 'symbol').toUpperCase()
+    );
+  }
+
   async researchGetReport(input: unknown): Promise<ResearchReport | undefined> {
     const request = requireObject(input);
     return this.researchService.getReport(requireString(request.reportId, 'reportId'));
@@ -806,10 +865,8 @@ export class AgentKernelHost {
 
   /** Latest research report for a symbol (used by "Save as Thesis"). */
   async thesisGetReport(symbol: unknown): Promise<ResearchReport | null> {
-    const reports = await this.researchService.listReports(
-      requireString(symbol, 'symbol').toUpperCase()
-    );
-    return reports[0] ?? null;
+    const [latest] = await this.researchService.listReportVersions(requireString(symbol, 'symbol').toUpperCase());
+    return latest ? await this.researchService.getReport(latest.id) ?? null : null;
   }
 
   async thesisSaveFromReport(source: unknown): Promise<InvestmentThesis> {
@@ -817,7 +874,7 @@ export class AgentKernelHost {
     const request = typeof source === 'string' ? null : requireObject(source);
     const symbol = requireString(request ? request.symbol : source, 'symbol').toUpperCase();
     const report = request ? await this.researchGetReport(request) : await this.thesisGetReport(symbol);
-    if (!report || report.symbol !== symbol) {
+    if (!report || report.symbol !== symbol || (request && report.id !== request.reportId)) {
       throw createCodeError(
         'REPORT_NOT_FOUND',
         'No research report for this symbol. Run Deep Research first.'
@@ -1746,10 +1803,11 @@ export class AgentKernelHost {
       if (!quoteCapability) {
         marketData = item(false, null, { code: 'CAPABILITY_MISSING', message: 'market.quote capability missing' });
       } else {
-        const outcome = await this.executor.run(quoteCapability, { symbol: 'AAPL.US' }, { timeoutMs: 20_000 });
+        const symbol = DEFAULT_WATCHLIST_SYMBOLS[0];
+        const outcome = await this.executor.run(quoteCapability, { symbol }, { timeoutMs: 20_000 });
         marketData =
           outcome.record.status === 'success'
-            ? item(true, 'Quote check passed (AAPL.US)')
+            ? item(true, `Quote check passed (${symbol})`)
             : item(false, null, { code: 'QUOTE_FAILED', message: outcome.record.error ?? 'Quote check failed' });
       }
     } catch (error) {
@@ -2132,15 +2190,38 @@ export class AgentKernelHost {
   async researchGetDiff(input: unknown): Promise<ResearchDiff | undefined> {
     const request = requireObject(input);
     const symbol = requireString(request.symbol, 'symbol').toUpperCase();
+    const pinned = 'previousReportId' in request || 'currentReportId' in request;
+    const versions = await this.researchService.listReportVersions(symbol);
+    if (!pinned && versions.length < 2) return undefined;
+    const previousId = pinned ? requireString(request.previousReportId, 'previousReportId') : versions[1]!.id;
+    const currentId = pinned ? requireString(request.currentReportId, 'currentReportId') : versions[0]!.id;
+    const before = versions.findIndex(({ id }) => id === previousId);
+    const after = versions.findIndex(({ id }) => id === currentId);
+    if (before < 0 || after < 0) {
+      throw createCodeError('REPORT_NOT_FOUND', 'The selected reports are not available for this symbol.');
+    }
+    if (before <= after) {
+      throw createCodeError('INVALID_ARGUMENT', 'Select two distinct reports in chronological order.');
+    }
+
+    // Read both indexed versions before considering a cached result. A missing
+    // middle report must never turn A → B → C into an implicit A → C diff.
+    const [previous, current] = await Promise.all([
+      this.researchService.getReport(previousId),
+      this.researchService.getReport(currentId),
+    ]);
+    if (!previous || previous.id !== previousId || previous.symbol !== symbol ||
+        !current || current.id !== currentId || current.symbol !== symbol ||
+        previous.generatedAt !== versions[before].generatedAt || current.generatedAt !== versions[after].generatedAt ||
+        (previous.instrumentId && current.instrumentId && previous.instrumentId !== current.instrumentId)) {
+      throw createCodeError('REPORT_NOT_FOUND', 'The selected report versions are unavailable or incompatible.');
+    }
+    // Explicit comparisons are read-only. Today's thesis and the automation
+    // cache describe the latest state, never a historical snapshot.
+    if (pinned) return buildDiff(previous, current);
     const cached = await this.diffRepository.getBySymbol(symbol);
-    if (cached) return cached;
-    // Fallback: build on demand from the two latest reports.
-    const reports = await this.researchService.listReports(symbol);
-    if (reports.length < 2) return undefined;
-    const sorted = [...reports].sort((a, b) => b.generatedAt - a.generatedAt);
-    const diff = await buildDiff(sorted[1]!, sorted[0]!, {
-      thesis: await this.latestThesisFor(symbol),
-    });
+    if (cached?.previousReportId === previousId && cached.currentReportId === currentId) return cached;
+    const diff = buildDiff(previous, current, { thesis: await this.latestThesisFor(symbol) });
     await this.diffRepository.save(diff);
     return diff;
   }
@@ -2214,14 +2295,7 @@ export class AgentKernelHost {
   /** Persist a diff when a symbol gets a NEW report over an older one (spec §17–19). */
   private async saveDiffForReport(report: ResearchReport): Promise<void> {
     try {
-      const older = (await this.researchService.listReports(report.symbol))
-        .filter((other) => other.id !== report.id)
-        .sort((a, b) => b.generatedAt - a.generatedAt);
-      if (older.length === 0) return;
-      const diff = await buildDiff(older[0]!, report, {
-        thesis: await this.latestThesisFor(report.symbol),
-      });
-      await this.diffRepository.save(diff);
+      await this.researchGetDiff({ symbol: report.symbol });
     } catch {
       // Diff persistence is best-effort; the UI can build on demand.
     }
@@ -2256,7 +2330,7 @@ export class AgentKernelHost {
     return this.pulseService.snapshot({
       watchlist,
       portfolioSummary,
-      market: 'US',
+      market: 'CN',
     });
   }
 
@@ -2381,7 +2455,7 @@ export class AgentKernelHost {
           enabled: true,
           hour: DEFAULT_BRIEF_HOUR,
           days: [...WEEKDAYS],
-          symbols: ['AAPL.US', 'TSLA.US', 'NVDA.US'],
+          symbols: [...DEFAULT_WATCHLIST_SYMBOLS],
           strategyId: 'comprehensive',
           notify: 'material-only',
           createdAt: now,

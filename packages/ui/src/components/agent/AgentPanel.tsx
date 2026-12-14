@@ -1,8 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowUp, ChevronRight, Maximize2, Minimize2, MessageSquare, PanelRightClose, Sparkle, Square, SquarePen } from 'lucide-react';
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
-import type { ApiError, TrailTrace, PortfolioSnapshot, Quote, ToolCall } from '@finagent/core';
+import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai';
+import type { ApiError, TrailTrace, PortfolioSnapshot, Quote, ToolCall, WorkspaceContext } from '@finagent/core';
 import {
   activeMessagesAtom,
   activeSessionAtom,
@@ -16,11 +16,12 @@ import {
   cancelRunAtom,
   createSessionAtom,
   lastRunSummaryAtom,
+  pendingRunContextAtom,
   loadMessagesAtom,
   navSectionAtom,
   runViewAtom,
   settingsTabAtom,
-  workspaceContextAtom,
+  workspaceContextAtom, researchDetailAtom,
   type LastRunSummary,
   type NavSection,
 } from '../../atoms';
@@ -91,22 +92,38 @@ function extractPortfolio(toolCalls: ToolCall[]): PortfolioSnapshot | null {
   return isPortfolio(data) ? data : null;
 }
 
+function sameContext(previous: WorkspaceContext, current: WorkspaceContext): boolean {
+  const a = previous.research;
+  const b = current.research;
+  return previous.activeSymbol === current.activeSymbol && previous.activeView === current.activeView &&
+    previous.selectedPosition === current.selectedPosition &&
+    previous.comparisonSymbols?.length === current.comparisonSymbols?.length &&
+    (previous.comparisonSymbols ?? []).every((symbol, index) => symbol === current.comparisonSymbols?.[index]) &&
+    a?.runId === b?.runId && a?.reportId === b?.reportId && a?.previousReportId === b?.previousReportId &&
+    a?.evidenceRunId === b?.evidenceRunId && a?.evidenceIndex === b?.evidenceIndex;
+}
+
 // ---------------------------------------------------------------------------
 // AgentPanel — the right-hand copilot.
 // ---------------------------------------------------------------------------
 
-export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode }> = ({ desktopIntro }) => {
+export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode; evidence?: React.ReactNode }> = ({ desktopIntro, evidence }) => {
   const desktop = !!desktopIntro;
   const { t } = useTranslation();
   const client = useFinagentClient();
   const [messages] = useAtom(activeMessagesAtom);
   const [activeSessionId] = useAtom(activeSessionIdAtom);
-  const [runView] = useAtom(runViewAtom);
+  const store = useStore();
+  const view = useAtomValue(runViewAtom);
+  const runView = view?.sessionId === activeSessionId ? view : null;
   const setAgentPanelVisible = useSetAtom(agentPanelVisibleAtom);
   const createSession = useSetAtom(createSessionAtom);
   const cancelRun = useSetAtom(cancelRunAtom);
-  const [lastRun, setLastRun] = useAtom(lastRunSummaryAtom);
+  const lastRun = useAtomValue(lastRunSummaryAtom);
+  const setPendingContext = useSetAtom(pendingRunContextAtom);
   const workspaceContext = useAtomValue(workspaceContextAtom);
+  const detail = useAtomValue(researchDetailAtom);
+  const [answered, setAnswered] = useState<typeof detail>(null);
   const setCommandPaletteOpen = useSetAtom(commandPaletteOpenAtom);
 
   const [sessionLocked, setSessionLocked] = useAtom(sessionInteractionLockedAtom);
@@ -124,6 +141,7 @@ export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode }> = ({ deskt
   const shouldAutoScrollRef = useRef(true);
 
   const isRunning = runView !== null && runView.infraError === undefined;
+  const showEvidence = !!evidence && !isRunning && answered !== detail;
 
   // The run_completed event payload does not carry financial evidence (the
   // envelopes are built when the run settles). Once a run finishes, refresh the
@@ -170,30 +188,29 @@ export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode }> = ({ deskt
     setReading({ top: body.scrollTop, follow: shouldAutoScrollRef.current });
   };
 
+  const startRun = async (sessionId: string, text: string) => {
+    if (store.get(sessionInteractionLockedAtom) || store.get(activeSessionIdAtom) !== sessionId ||
+        !sameContext(workspaceContext, store.get(workspaceContextAtom))) return false;
+    setSendError(null);
+    setPendingContext({ sessionId, context: workspaceContext });
+    setSessionLocked(true);
+    const result = await client.kernel.startRun(sessionId, text, workspaceContext).catch((error: unknown) => ({ ok: false as const, error: { code: 'SEND_FAILED', message: error instanceof Error ? error.message : String(error) } }));
+    if (!result.ok) {
+      setPendingContext(null);
+      setSessionLocked(false);
+      setSendError(result.error.message);
+    }
+    return result.ok;
+  };
+
   const handleSend = async () => {
     const text = input.trim();
     if (!text || !activeSessionId || isRunning || sessionLocked) return;
 
+    if (showEvidence) setAnswered(detail);
     setInput('');
-    setSendError(null);
     shouldAutoScrollRef.current = true;
-    // V9.1 §2: capture the ACTUAL context this live run starts with so the
-    // run footer's trace can show it as 'Live' — never guessed later.
-    setLastRun((previous) => ({
-      runId: previous?.runId ?? '',
-      sessionId: activeSessionId,
-      status: 'running',
-      startedAt: previous?.startedAt ?? Date.now(),
-      toolCount: 0,
-      workspaceContext,
-    }));
-    setSessionLocked(true);
-    const result = await client.kernel.startRun(activeSessionId, text, workspaceContext).catch((error: unknown) => ({ ok: false as const, error: { code: 'SEND_FAILED', message: error instanceof Error ? error.message : String(error) } }));
-    if (!result.ok) {
-      setSessionLocked(false);
-      setSendError(result.error.message);
-      setInput(text);
-    }
+    if (!await startRun(activeSessionId, text)) setInput(text);
   };
 
   /** V9.1 §8/§12: open the Trace Inspector for the last finished run. */
@@ -226,18 +243,13 @@ export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode }> = ({ deskt
     void client.openExternal?.(url);
   };
 
-  /** V8.1 §38: retry the last user message after an infra failure. */
-  const handleRetry = async () => {
-    const lastUser = [...messages].reverse().find((message) => message.role === 'user');
-    if (!lastUser || !activeSessionId || sessionLocked) return;
-    setSendError(null);
-    setSessionLocked(true);
-    const result = await client.kernel.startRun(activeSessionId, lastUser.content, workspaceContext).catch((error: unknown) => ({ ok: false as const, error: { code: 'SEND_FAILED', message: error instanceof Error ? error.message : String(error) } }));
-    if (!result.ok) {
-      setSessionLocked(false);
-      setSendError(result.error.message);
-    }
-  };
+  // A transcript refresh can reorder messages. Retry only the failed turn and
+  // never restore a detached research reference or substitute another version.
+  const retryMessage = runView?.infraError && lastRun?.status === 'failed' &&
+    lastRun.sessionId === activeSessionId && lastRun.runId === runView.runId &&
+    lastRun.workspaceContext && sameContext(lastRun.workspaceContext, workspaceContext)
+    ? messages.find(message => message.role === 'user' && message.id === runView.userMessageId)
+    : undefined;
 
   const handleStop = async () => {
     if (!runView) return;
@@ -374,8 +386,8 @@ export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode }> = ({ deskt
       </div>}
 
 
-      {/* Scrollable body: tool activity, structured results, messages, live answer */}
-      <div
+      {showEvidence && evidence}
+      <div style={showEvidence ? { display: 'none' } : undefined}
         ref={bodyRef}
         onScroll={handleBodyScroll}
         onClickCapture={(event) => {
@@ -389,7 +401,8 @@ export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode }> = ({ deskt
           {runView?.infraError && (
             <RuntimeInfraBanner
               error={runView.infraError}
-              onRetry={() => void handleRetry()}
+              onRetry={retryMessage ? () => void startRun(runView.sessionId, retryMessage.content) : undefined}
+              busy={sessionLocked}
             />
           )}
           {isRunning ? (
@@ -572,9 +585,10 @@ function runtimeReasonKey(code: string | undefined): string {
  * reason, Retry, and a Diagnostics shortcut. A successful retry clears it via
  * the run_started event (runAtoms clears infraError).
  */
-const RuntimeInfraBanner: React.FC<{ error: ApiError; onRetry: () => void }> = ({
+const RuntimeInfraBanner: React.FC<{ error: ApiError; onRetry?: () => void; busy: boolean }> = ({
   error,
   onRetry,
+  busy,
 }) => {
   const { t } = useTranslation();
   const setNavSection = useSetAtom(navSectionAtom);
@@ -602,11 +616,13 @@ const RuntimeInfraBanner: React.FC<{ error: ApiError; onRetry: () => void }> = (
       <p className="mt-2 text-[11px] select-text break-words text-foreground/38">
         {t('agent.runtime.detailsLabel')}: {error.message}
       </p>
+      {!onRetry && <p className="mt-2 text-foreground/76">{t('agent.runtime.retryContextChanged')}</p>}
       <div className="mt-2.5 flex items-center gap-2">
         <button
           type="button"
           onClick={onRetry}
-          className="mac-primary-button h-8 rounded-[9px] px-3 text-[12px] font-semibold transition-smooth active:scale-[0.985]"
+          disabled={!onRetry || busy}
+          className="mac-primary-button h-8 rounded-[9px] px-3 text-[12px] font-semibold transition-smooth active:scale-[0.985] disabled:opacity-50"
         >
           {t('agent.runtime.retry')}
         </button>

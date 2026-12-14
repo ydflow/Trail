@@ -5,7 +5,7 @@ import type { compare as enCompare } from '../en-US/compare.ts';
 export const compare = {
   metric: '指标',
   title: '对比标的（2–4）',
-  symbolPlaceholder: '代码，例如 AAPL.US',
+  symbolPlaceholder: '代码，例如 300750.SZ',
   addTwo: '至少添加两个标的以生成对比。',
   agentContext: '当对比工作台处于焦点时，Agent 上下文会携带这些标的。',
   unavailable: '当前环境无法进行对比。',

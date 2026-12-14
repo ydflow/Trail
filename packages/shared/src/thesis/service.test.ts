@@ -124,6 +124,7 @@ describe('ThesisService', () => {
 
     const reopened = new ThesisRepository({ storageDir: dir });
     const loaded = await reopened.get(thesis.id);
+    expect(loaded?.sourceReportId).toBe('report-1');
     expect(loaded?.symbol).toBe('NVDA.US');
     expect(loaded?.summary).toBe('NVDA leads the AI compute build-out.');
     expect(loaded?.evidenceRefs).toHaveLength(1);
@@ -252,13 +253,17 @@ describe('ThesisService', () => {
     });
   });
 
-  it('updateThesis persists a user edit and bumps updatedAt', async () => {
+  it('updateThesis preserves the original report on edits and rejects a mismatched symbol', async () => {
     const { service } = buildService();
     const thesis = await service.saveFromReport(makeReport());
     currentNow = 3000;
 
-    const edited = await service.updateThesis({ ...thesis, summary: 'Revised thesis.' });
+    const edited = await service.updateThesis({ ...thesis, summary: 'Revised thesis.', sourceReportId: 'other' });
 
+    expect(edited.sourceReportId).toBe('report-1');
+    await expect(service.updateThesis({ ...edited, symbol: 'OTHER.US' })).rejects.toMatchObject({
+      code: 'THESIS_NOT_FOUND',
+    });
     expect(edited.summary).toBe('Revised thesis.');
     expect(edited.updatedAt).toBe(3000);
     expect(edited.createdAt).toBe(1000);

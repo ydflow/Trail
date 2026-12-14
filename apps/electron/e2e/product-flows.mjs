@@ -12,7 +12,7 @@ async function saveLayout() {
     await nav(page, 'New Session').click();
     await page.getByTestId('agent-input').waitFor();
     await nav(page, 'Workspace').click();
-    await page.getByTestId('watchlist-row-NVDA.US').first().click();
+    await page.getByTestId('watchlist-row-600276.SH').first().click();
     await nav(page, 'Research').click();
     await page.getByTestId('research-panel').waitFor();
     const sash = await page.locator('.sash.sash-vertical').first().boundingBox();
@@ -54,6 +54,7 @@ try {
   await nav(page, 'Portfolio').click();
   const row = page.locator('[data-testid^="holding-research-"]').first();
   const symbol = (await row.getAttribute('data-testid')).slice('holding-research-'.length);
+  assert.ok(['600519.SH', '300750.SZ'].includes(symbol), symbol);
   await row.click();
   await checkOrigin(page, symbol);
   await row.waitFor();
@@ -65,6 +66,7 @@ try {
   await results.waitFor({ timeout: 60000 });
   const candidate = page.locator('[data-testid^="candidate-research-"]').first();
   const target = (await candidate.getAttribute('data-testid')).slice('candidate-research-'.length);
+  assert.ok(['600519.SH', '600276.SH'].includes(target), target);
   await candidate.click();
   await page.locator('[data-testid="strategy-card-technical"][aria-checked="true"]').waitFor();
   await checkOrigin(page, target);

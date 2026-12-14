@@ -8,7 +8,8 @@ import { defineCapability } from '../capabilities/define.ts'
 import { createCapabilityRegistry } from '../capabilities/registry.ts'
 import { JsonFileStore } from '../storage/json-file-store.ts'
 import { ScreeningRunRepository } from './repository.ts'
-import { ScreeningService, universeFromWatchlistGroups, type UniverseEntry } from './service.ts'
+import { isMainlandStockSymbol } from '@finagent/core'
+import { MAX_UNIVERSE, STATIC_UNIVERSE, ScreeningService, universeFromWatchlistGroups, type UniverseEntry } from './service.ts'
 
 const NOW_MS = 1_700_000_000_000
 const NOW_SECONDS = 1_700_000_000
@@ -241,15 +242,13 @@ describe('ScreeningService.runScreening', () => {
   })
 
   it('defaults to the static universe and honors MAX_UNIVERSE bounds', async () => {
-    const fixture = makeFixture({ symbols: ['AAPL.US', 'MSFT.US'] })
+    expect(STATIC_UNIVERSE.every(entry => isMainlandStockSymbol(entry.symbol))).toBe(true)
+    expect(new Set(STATIC_UNIVERSE.map(entry => entry.symbol)).size).toBe(MAX_UNIVERSE)
+    const fixture = makeFixture({ symbols: ['600519.SH', '300750.SZ'] })
     const service = makeService(fixture, dir)
-
     const run = await service.runScreening({ strategy: 'top-gainers', limit: 100 })
-
-    // The static pool is the default universe; AAPL.US (fixture +6.2%) is a
-    // gainer, MSFT.US (-3.4%) is not — other pool symbols have no fixture
-    // data and are honestly skipped.
-    expect(run.candidates.map((candidate) => candidate.symbol)).toEqual(['AAPL.US'])
+    expect(run.candidates.map((candidate) => candidate.symbol)).toEqual(['600519.SH'])
+    expect(run.candidates[0]?.market).toBe('CN')
     expect(run.query.universe).toBeUndefined()
   })
 

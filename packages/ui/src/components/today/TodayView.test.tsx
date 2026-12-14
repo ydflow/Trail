@@ -33,9 +33,9 @@ const SNAPSHOT: PortfolioSnapshot = {
 }
 
 const CHANGE: Record<string, number> = {
-  'AAPL.US': 2.5,
-  'TSLA.US': -3.1,
-  'NVDA.US': 1.2,
+  '600519.SH': 2.5,
+  '300750.SZ': -3.1,
+  '600276.SH': 1.2,
 }
 
 function makeQuote(symbol: string, changePercent: number): Quote {
@@ -144,8 +144,9 @@ describe('TodayView', () => {
     // system-locale formatMoney made this assertion host-dependent
     // ("US$12,345.67" on zh-CN Windows vs "$12,345.67" in the card).
     expect(text).toContain(formatCurrency(SNAPSHOT.totalAssets, SNAPSHOT.baseCurrency))
-    // Top absolute mover (TSLA -3.1%) surfaces with its symbol.
-    expect(text).toContain('TSLA.US')
+    const mover = container.querySelector('[data-testid="today-mover-300750.SZ"]')
+    expect(mover?.textContent).toBe('300750.SZ')
+    expect(mover?.parentElement?.textContent).toContain(formatCurrency(100, 'CNY'))
     // Numerics are optional-domain values — nothing may render as JS garbage.
     expect(text).not.toContain('NaN')
     expect(text).not.toContain('undefined')

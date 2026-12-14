@@ -197,6 +197,13 @@ describe('phase-2 argv construction', () => {
     );
   });
 
+  it('defaults to mainland sentiment and keeps the requested market when the CLI omits the label', async () => {
+    execaHandler = async () => ({ stdout: JSON.stringify([{ field: 'Temperature', value: '55' }]) });
+    expect((await getMarketTemperature()).market).toBe('CN');
+    expect(execaMock).toHaveBeenCalledWith('longbridge', ['market-temp', 'CN', '--format', 'json'], expect.any(Object));
+    expect((await getMarketTemperature('HK')).market).toBe('HK');
+  });
+
   it('getMarketTemperature takes a market, not a symbol', async () => {
     execaHandler = async () => ({ stdout: JSON.stringify(loadFixture('market-temp')) });
     await getMarketTemperature('HK');

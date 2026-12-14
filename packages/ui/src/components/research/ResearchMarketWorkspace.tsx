@@ -13,6 +13,7 @@ import type { Kline, ResearchReport, ResearchRunStatus, StaticInfo } from '@fina
 import { addToWatchlistAtom, quoteCacheAtomFamily, fetchQuoteAtom, removeFromWatchlistAtom, watchlistAtom } from '../../atoms';
 import { useFinagentClient } from '../../client';
 import { FinancialKLineChart } from '../chart/FinancialKLineChart';
+import { quoteCurrency } from '../workspace/quoteCurrency';
 import { normalizeKlines, type FinancialBar } from '../chart/klineAdapter';
 import { semanticCapabilityLabelKey } from '../../lib/agentPresentation';
 import { AgentAmbientField, type AgentMotionState } from '../motion/AgentAmbientField';
@@ -25,14 +26,16 @@ interface ResearchMarketWorkspaceProps {
   report: ResearchReport | null;
   activeRun: ResearchRunStatus | null;
   loading: boolean;
+  selected?: boolean;
   reportStatus?: 'loading' | 'failed';
   onRetryReport?: () => void;
   onStart: () => void;
 }
 
-const formatPrice = (value: number | undefined, currency = 'USD'): string => {
+const formatPrice = (value: number | undefined, currency?: string): string => {
   if (value === undefined || !Number.isFinite(value)) return '—';
-  return `${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
+  const price = value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return currency ? `${price} ${currency}` : price;
 };
 
 const formatSigned = (value: number | undefined): string => {
@@ -67,6 +70,7 @@ export const ResearchMarketWorkspace: React.FC<ResearchMarketWorkspaceProps> = (
   report: lastReport,
   activeRun,
   loading,
+  selected,
   reportStatus,
   onRetryReport,
   onStart,
@@ -87,8 +91,9 @@ export const ResearchMarketWorkspace: React.FC<ResearchMarketWorkspaceProps> = (
   const watched = watchlist.includes(symbol);
   const report = activeRun || loading ? null : lastReport;
   const quote = quoteCache.data;
-  const currency = info?.currency ?? 'USD';
-  const companyName = info?.name ?? symbol;
+  const currentInfo = info?.symbol === symbol ? info : null;
+  const currency = currentInfo?.currency || quoteCurrency(symbol);
+  const companyName = currentInfo?.name ?? symbol;
 
   useEffect(() => {
     void fetchQuote({ client, symbol });
@@ -146,8 +151,8 @@ export const ResearchMarketWorkspace: React.FC<ResearchMarketWorkspaceProps> = (
   const stanceTone = report ? STANCE_TONE[stance] : 'trail-research-decision--empty';
   const stanceLabel = activeRun ? t(`research.runStatus.${activeRun}`)
     : loading ? t('research.starting')
-    : reportStatus === 'loading' ? t('research.loadingReport')
-    : reportStatus === 'failed' ? t('research.reportUnavailable')
+    : reportStatus === 'loading' ? t(selected ? 'research.loadingSelected' : 'research.loadingReport')
+    : reportStatus === 'failed' ? t(selected ? 'research.selectedUnavailable' : 'research.reportUnavailable')
     : report ? t(`research.stance.${stance}`) : t('research.workspace.awaitingDecision');
   const ambientState: AgentMotionState = activeRun === 'synthesizing'
     ? 'synthesizing'
@@ -162,7 +167,7 @@ export const ResearchMarketWorkspace: React.FC<ResearchMarketWorkspaceProps> = (
           <div className="trail-research-asset-copy min-w-0">
             <div className="trail-research-asset-overline">
               <span className="trail-research-market-dot" aria-hidden="true" />
-              <span>{currency} · {quoteCache.isDemo ? t('demo.badge') : quote ? t('research.workspace.providerQuote') : t('research.workspace.marketStatus')}</span>
+              <span>{currency && `${currency} · `}{quoteCache.isDemo ? t('demo.badge') : quote ? t('research.workspace.providerQuote') : t('research.workspace.marketStatus')}</span>
             </div>
             <div className="trail-research-asset-identity">
               <h1 className="trail-research-symbol">{symbol}</h1>
@@ -260,7 +265,7 @@ export const ResearchMarketWorkspace: React.FC<ResearchMarketWorkspaceProps> = (
           <div className="trail-research-decision-card">
             {report ? <ArrowUpRight className="trail-research-decision-icon h-7 w-7" /> : <Sparkles className="trail-research-decision-icon h-6 w-6" />}
             <div>
-              <strong role="status">{stanceLabel}</strong>
+              <strong role="status" data-testid={reportStatus === 'failed' ? 'report-unavailable' : undefined}>{stanceLabel}</strong>
               {!loading && !activeRun && !reportStatus && <p>{report ? t('research.workspace.decisionSummary') : t('research.workspace.decisionEmptyHint')}</p>}
               {!loading && !activeRun && reportStatus === 'failed' && (
                 <button type="button" onClick={onRetryReport} className="mac-secondary-button rounded-lg px-3 py-1 text-xs">

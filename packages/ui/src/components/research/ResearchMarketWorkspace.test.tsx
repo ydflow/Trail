@@ -15,6 +15,19 @@ beforeAll(async () => {
 });
 afterAll(() => restore());
 
+it('uses the listing currency when company data is unavailable', async () => {
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  try {
+    for (const [symbol, expected] of [['600519.SH', 'CNY'], ['300750.SZ', 'CNY'], ['AAPL.US', 'USD'], ['0700.HK', 'HKD']] as const) {
+      await act(async () => root.render(<TestI18n><Provider><FinagentClientProvider client={fallbackClient}>
+        <ResearchMarketWorkspace symbol={symbol} report={null} activeRun={null} loading={false} onStart={() => {}} />
+      </FinagentClientProvider></Provider></TestI18n>));
+      expect(container.querySelector('.trail-research-asset-overline')?.textContent).toContain(expected);
+    }
+  } finally { await act(async () => root.unmount()); }
+});
+
 it('shows the current phase until a report is ready, then only reports evidence-backed values', async () => {
   const report: ResearchReport = {
     id: 'report', symbol: 'AAPL.US', generatedAt: 1, summary: '', stance: 'bearish',
