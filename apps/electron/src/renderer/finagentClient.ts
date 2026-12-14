@@ -60,6 +60,15 @@ function createElectronClient(): FinagentClient {
       remember: (symbol, text) => ipcValue(window.electronAPI.memory.remember(symbol, text)),
       forget: (symbol, id) => ipcValue(window.electronAPI.memory.forget(symbol, id)),
     },
+    tushare: window.electronAPI.tushare && {
+      status: () => ipcResult(window.electronAPI.tushare.status()),
+      setEnabled: (enabled) => ipcResult(window.electronAPI.tushare.setEnabled(enabled)),
+      setToken: (token) => ipcResult(window.electronAPI.tushare.setToken(token)),
+      test: () => ipcResult(window.electronAPI.tushare.test()),
+      stocks: (refresh) => ipcResult(window.electronAPI.tushare.stocks(refresh)),
+      financials: (symbol, kind) => ipcResult(window.electronAPI.tushare.financials(symbol, kind)),
+      moneyflow: (symbol) => ipcResult(window.electronAPI.tushare.moneyflow(symbol)),
+    },
     market: {
       getQuote: (symbol) => ipcResult(window.electronAPI.market.getQuote(symbol)),
       getKline: (request) => ipcResult(window.electronAPI.market.getKline(request)),

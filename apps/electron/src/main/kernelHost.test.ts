@@ -135,6 +135,7 @@ mock.module('@finagent/shared', () => ({
     action === undefined ? { code, message } : { code, message, action },
   createFullRegistry: () => ({ list: () => [] }),
   CapabilityExecutor: class {},
+  TushareService: class { dispose() {} },
   ResearchService: class {
     start = async () => undefined;
     cancel = async () => undefined;

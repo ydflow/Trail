@@ -1,3 +1,4 @@
+import type { FinancialReport } from '@finagent/core/market-data';
 import React, { createContext, useContext } from 'react';
 import type {
   AgentEvent,
@@ -5,6 +6,9 @@ import type {
   AlertTriggerEvent,
   ApiResult,
   CalcIndex,
+  TushareStatus,
+  TushareStocks,
+  TushareMoneyflow,
   Comparison,
   CredentialInfo,
   CustomProviderConfig,
@@ -201,6 +205,15 @@ export interface FinagentClient {
     list: (symbol: string) => Promise<Array<{ id: string; text: string }>>;
     remember: (symbol: string, text: string) => Promise<void>;
     forget: (symbol: string, id: string) => Promise<void>;
+  };
+  tushare?: {
+    status: () => Promise<ApiResult<TushareStatus>>;
+    setEnabled: (enabled: boolean) => Promise<ApiResult<TushareStatus>>;
+    setToken: (token: string | null) => Promise<ApiResult<TushareStatus>>;
+    test: () => Promise<ApiResult<Quote>>;
+    stocks: (refresh: boolean) => Promise<ApiResult<TushareStocks>>;
+    financials: (symbol: string, kind: 'IS' | 'BS' | 'CF') => Promise<ApiResult<FinancialReport>>;
+    moneyflow: (symbol: string) => Promise<ApiResult<TushareMoneyflow>>;
   };
   market: {
     getQuote: (symbol: string) => Promise<ApiResult<Quote>>;

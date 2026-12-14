@@ -41,6 +41,15 @@ export interface ElectronAPI {
     remember: (symbol: string, text: string) => Promise<unknown>;
     forget: (symbol: string, id: string) => Promise<unknown>;
   };
+  tushare: {
+    status: () => Promise<unknown>;
+    setEnabled: (enabled: boolean) => Promise<unknown>;
+    setToken: (token: string | null) => Promise<unknown>;
+    test: () => Promise<unknown>;
+    stocks: (refresh: boolean) => Promise<unknown>;
+    financials: (symbol: string, kind: 'IS' | 'BS' | 'CF') => Promise<unknown>;
+    moneyflow: (symbol: string) => Promise<unknown>;
+  };
   market: {
     getQuote: (symbol: string) => Promise<unknown>;
     getKline: (request: { symbol: string; period?: string; limit?: number }) => Promise<unknown>;
@@ -243,6 +252,15 @@ const electronAPI: ElectronAPI = {
     list: (symbol) => ipcRenderer.invoke('memory:list', symbol),
     remember: (symbol, text) => ipcRenderer.invoke('memory:remember', symbol, text),
     forget: (symbol, id) => ipcRenderer.invoke('memory:forget', symbol, id),
+  },
+  tushare: {
+    status: () => ipcRenderer.invoke('tushare:status'),
+    setEnabled: (enabled) => ipcRenderer.invoke('tushare:setEnabled', enabled),
+    setToken: (token) => ipcRenderer.invoke('tushare:setToken', token),
+    test: () => ipcRenderer.invoke('tushare:test'),
+    stocks: (refresh) => ipcRenderer.invoke('tushare:stocks', refresh),
+    financials: (symbol, kind) => ipcRenderer.invoke('tushare:financials', symbol, kind),
+    moneyflow: (symbol) => ipcRenderer.invoke('tushare:moneyflow', symbol),
   },
   market: {
     getQuote: (symbol: string) => ipcRenderer.invoke('market:getQuote', symbol),

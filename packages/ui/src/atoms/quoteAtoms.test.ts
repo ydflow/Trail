@@ -2,12 +2,15 @@ import { describe, expect, it } from 'bun:test';
 import { createStore } from 'jotai';
 import {
   fetchQuoteAtom,
+  mainlandDirectoryRevisionAtom,
+  mainlandSourceRevisionAtom,
   quoteCacheAtomFamily,
+  resetMainlandQuotesAtom,
   watchlistAtom,
   watchlistLatestTimestampAtom,
   watchlistQuotesAreDemoAtom,
 } from './quoteAtoms';
-import type { Quote } from '@finagent/core';
+import type { ApiResult, Quote } from '@finagent/core';
 import { fallbackClient } from '../client';
 
 function quote(ts: number): Quote {
@@ -97,6 +100,76 @@ describe('watchlistQuotesAreDemoAtom', () => {
       isDemo: true,
     });
     expect(store.get(watchlistQuotesAreDemoAtom)).toBe(true);
+  });
+});
+
+describe('mainland quote routes', () => {
+  it('evicts all mainland quotes but refreshes only watched mainland stocks, preserving other markets', async () => {
+    const store = createStore();
+    const symbol = '600519.SH';
+    store.set(watchlistAtom, [symbol, 'AAPL.US']);
+    for (const ticker of [symbol, '000001.SZ', 'AAPL.US']) {
+      store.set(quoteCacheAtomFamily(ticker), {
+        data: { ...quote(100), symbol: ticker }, timestamp: 1, loading: false, error: null, isDemo: false,
+      });
+    }
+    const outside = store.get(quoteCacheAtomFamily('AAPL.US'));
+    const calls: string[] = [];
+    const first = Promise.withResolvers<ApiResult<Quote>>();
+    const next = Promise.withResolvers<ApiResult<Quote>>();
+    const client = { ...fallbackClient, market: { ...fallbackClient.market, getQuote: (ticker: string) => {
+      calls.push(ticker);
+      return calls.length === 1 ? first.promise : next.promise;
+    } } };
+    const refresh = () => store.set(fetchQuoteAtom, { client, symbol });
+    const oldRequest = refresh();
+    store.set(resetMainlandQuotesAtom, client);
+    expect(store.get(quoteCacheAtomFamily(symbol))).toMatchObject({ data: null, loading: true });
+    expect(store.get(quoteCacheAtomFamily('000001.SZ')).data).toBeNull();
+    expect(store.get(quoteCacheAtomFamily('AAPL.US'))).toBe(outside);
+    first.resolve({ ok: true, data: { ...quote(150), symbol } });
+    expect(await oldRequest).toBeNull();
+    expect(store.get(quoteCacheAtomFamily(symbol))).toMatchObject({ data: null, loading: true });
+    const current = refresh();
+    expect(calls).toEqual([symbol, symbol]); // The old request did not release the new deduplication lock.
+    const latest = { ...quote(200), symbol, source: 'tushare' as const };
+    next.resolve({ ok: true, data: latest });
+    expect(await current).toEqual(latest);
+    store.set(mainlandDirectoryRevisionAtom, value => value + 1);
+    expect(store.get(mainlandSourceRevisionAtom)).toBe(1);
+    expect(store.get(quoteCacheAtomFamily(symbol)).data).toEqual(latest);
+    expect(calls).toEqual([symbol, symbol]);
+  });
+
+  it('ignores a late failure from the previous route and does not retry when status is unknown', async () => {
+    const store = createStore();
+    const symbol = '000001.SZ';
+    store.set(watchlistAtom, [symbol]);
+    const first = Promise.withResolvers<ApiResult<Quote>>();
+    const latest = { ...quote(300), symbol };
+    let calls = 0;
+    const client = { ...fallbackClient, market: { ...fallbackClient.market, getQuote: async () =>
+      ++calls === 1 ? first.promise : { ok: true as const, data: latest },
+    } };
+    const stale = store.set(fetchQuoteAtom, { client, symbol });
+    store.set(resetMainlandQuotesAtom, client);
+    await store.set(fetchQuoteAtom, { client, symbol });
+    first.reject(new Error('late failure'));
+    expect(await stale).toBeNull();
+    expect(store.get(quoteCacheAtomFamily(symbol))).toMatchObject({ data: latest, loading: false, error: null });
+    store.set(resetMainlandQuotesAtom, null);
+    expect(store.get(quoteCacheAtomFamily(symbol)).data).toBeNull();
+    expect(calls).toBe(2);
+  });
+
+  it('never falls back to a sample mainland quote after a provider error', async () => {
+    const store = createStore();
+    const symbol = '600519.SH';
+    store.set(quoteCacheAtomFamily(symbol), {
+      data: { ...quote(100), symbol }, timestamp: 1, loading: false, error: null, isDemo: true,
+    });
+    await store.set(fetchQuoteAtom, { client: fallbackClient, symbol });
+    expect(store.get(quoteCacheAtomFamily(symbol))).toMatchObject({ data: null, isDemo: false, loading: false });
   });
 });
 

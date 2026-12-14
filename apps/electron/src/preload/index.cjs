@@ -68,6 +68,15 @@ var electronAPI = {
     remember: (symbol, text) => import_electron.ipcRenderer.invoke("memory:remember", symbol, text),
     forget: (symbol, id) => import_electron.ipcRenderer.invoke("memory:forget", symbol, id)
   },
+  tushare: {
+    status: () => import_electron.ipcRenderer.invoke("tushare:status"),
+    setEnabled: (enabled) => import_electron.ipcRenderer.invoke("tushare:setEnabled", enabled),
+    setToken: (token) => import_electron.ipcRenderer.invoke("tushare:setToken", token),
+    test: () => import_electron.ipcRenderer.invoke("tushare:test"),
+    stocks: (refresh) => import_electron.ipcRenderer.invoke("tushare:stocks", refresh),
+    financials: (symbol, kind) => import_electron.ipcRenderer.invoke("tushare:financials", symbol, kind),
+    moneyflow: (symbol) => import_electron.ipcRenderer.invoke("tushare:moneyflow", symbol)
+  },
   market: {
     getQuote: (symbol) => import_electron.ipcRenderer.invoke("market:getQuote", symbol),
     getKline: (request) => import_electron.ipcRenderer.invoke("market:getKline", request),

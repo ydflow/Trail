@@ -26,7 +26,7 @@ export function createMarketQuoteCapability(
     riskLevel: 'read',
     auth: 'public',
     description:
-      'Get a real-time quote for a single symbol: last price, change, volume, and the day high/low/open/prev-close. Use this whenever the user asks for the current price or the day move of a specific stock.',
+      'Get a quote for a single symbol (as of the reported timestamp, end-of-day for Tushare Pro): last price, change, volume, and the day high/low/open/prev-close. Use this whenever the user asks for the current price or the day move of a specific stock.',
     inputSchema: Type.Object({
       symbol: Type.String({
         description: 'Stock symbol, e.g. AAPL.US, 0700.HK, 600519.SH',
@@ -51,7 +51,9 @@ export function createMarketQuoteCapability(
           ...(quote.timestamp > 0 ? { marketTime: quote.timestamp * 1000 } : {}),
           stale: quote.timestamp <= 0,
         },
-        summary: formatQuote(quote),
+        summary: quote.source === 'tushare'
+          ? `Tushare Pro · close ${new Date(quote.timestamp * 1000).toISOString().slice(0, 10)} (not live)\n${formatQuote(quote)}`
+          : formatQuote(quote),
       };
     },
   });

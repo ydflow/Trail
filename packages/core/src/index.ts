@@ -9,6 +9,7 @@ export type { SupportedLocale, LocalePreference } from './locale.ts';
 export * from './stream-events.ts';
 
 export interface Quote {
+  source?: 'tushare';
   symbol: string;
   /** Trail canonical instrument id when the quote was resolved through the catalog. */
   instrumentId?: string;
@@ -41,6 +42,7 @@ export interface Portfolio {
 }
 
 export interface Kline {
+  source?: 'tushare';
   symbol: string;
   timestamp: number;
   open: number;
@@ -73,6 +75,10 @@ export interface NewsItem {
 
 /** Static reference info for a security. */
 export interface StaticInfo {
+  source?: 'tushare';
+  industry?: string;
+  area?: string;
+  listDate?: string;
   symbol: string;
   /** Trail canonical instrument id when profile data was resolved through the catalog. */
   instrumentId?: string;
@@ -90,6 +96,12 @@ export interface StaticInfo {
 
 /** Calculated financial indexes (PE, PB, dividend yield, market value…). */
 export interface CalcIndex {
+  source?: 'tushare';
+  /** Epoch seconds at market close. Market values are in currency units. */
+  timestamp?: number;
+  peTtm?: number;
+  psTtm?: number;
+  circulatingMarketValue?: number;
   symbol: string;
   instrumentId?: string;
   pe?: number;
@@ -414,6 +426,38 @@ export interface AgentBackend {
 }
 
 export type WorkspaceView = 'overview' | 'chart' | 'financials' | 'news' | 'portfolio';
+
+export interface TushareStatus {
+  configured: boolean;
+  enabled: boolean;
+}
+
+export interface TushareStock {
+  symbol: string;
+  name: string;
+  industry?: string;
+  area?: string;
+  listDate?: string;
+}
+
+export interface TushareStocks {
+  /** Local directory update time in milliseconds. */
+  updatedAt: number | null;
+  items: TushareStock[];
+}
+
+export interface TushareMoneyflow {
+  symbol: string;
+  timestamp: number;
+  source: 'tushare';
+  /** All amounts are CNY. The published net is independent of order-size buckets. */
+  netAmount: number;
+  grades: Array<{ size: 'small' | 'medium' | 'large' | 'extraLarge'; buy: number; sell: number }>;
+}
+
+export function isMainlandStockSymbol(value: unknown): value is string {
+  return typeof value === 'string' && /^(?:(?:60|68)\d{4}\.SH|(?:00|30)\d{4}\.SZ)$/.test(value);
+}
 
 /**
  * Current financial-object context of the workspace.

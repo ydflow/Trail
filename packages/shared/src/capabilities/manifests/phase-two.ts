@@ -100,14 +100,16 @@ export function createMarketCapitalFlowCapability(
     riskLevel: 'read',
     auth: 'public',
     description:
-      'Get the intraday capital-flow distribution for a symbol: large/medium/small order inflow and outflow. Use this to judge whether money is flowing into or out of a stock.',
+      'Get the capital-flow distribution for a symbol (end-of-day for Tushare Pro): large/medium/small order inflow and outflow. Use this to judge whether money is flowing into or out of a stock.',
     inputSchema: Type.Object({
       symbol: Type.String({ description: 'Stock symbol, e.g. NVDA.US', examples: ['NVDA.US'] }),
     }),
-    async execute(input, ctx) {
+    async execute(input, ctx, reportProvider) {
       const symbol = normalizeSymbol(input.symbol);
-      const flow = await fetchers.getCapitalFlow(symbol);
-      const netLarge = flow.capitalIn.large - flow.capitalOut.large;
+      const fetched = await fetchers.getCapitalFlowResult?.(symbol, ctx?.signal);
+      if (fetched) reportProvider?.(fetched.provenance);
+      const flow = fetched?.data ?? await fetchers.getCapitalFlow(symbol);
+      const net = flow.netAmount === undefined ? '' : ` Reported daily net flow (CNY): ${fmt(flow.netAmount)}.`;
       return {
         data: flow,
         provenance: {
@@ -118,7 +120,7 @@ export function createMarketCapitalFlowCapability(
           marketTime: flow.timestamp * 1000,
           stale: false,
         },
-        summary: `Capital flow for ${flow.symbol}: inflow L${fmt(flow.capitalIn.large)} M${fmt(flow.capitalIn.medium)} S${fmt(flow.capitalIn.small)}; outflow L${fmt(flow.capitalOut.large)} M${fmt(flow.capitalOut.medium)} S${fmt(flow.capitalOut.small)}.`,
+        summary: `Capital flow for ${flow.symbol}: inflow L${fmt(flow.capitalIn.large)} M${fmt(flow.capitalIn.medium)} S${fmt(flow.capitalIn.small)}; outflow L${fmt(flow.capitalOut.large)} M${fmt(flow.capitalOut.medium)} S${fmt(flow.capitalOut.small)}.${net}`,
       };
     },
   });
@@ -187,13 +189,11 @@ export function createCompanyFinancialsCapability(
         })
       ),
     }),
-    async execute(input, ctx) {
+    async execute(input, ctx, reportProvider) {
       const symbol = normalizeSymbol(input.symbol);
-      const report = await fetchers.getFinancialReport(
-        symbol,
-        input.kind ?? 'ALL',
-        input.report
-      );
+      const fetched = await fetchers.getFinancialReportResult?.(symbol, input.kind ?? 'ALL', input.report, ctx?.signal);
+      if (fetched) reportProvider?.(fetched.provenance);
+      const report = fetched?.data ?? await fetchers.getFinancialReport(symbol, input.kind ?? 'ALL', input.report);
       return {
         data: report,
         provenance: { provider: 'longbridge', fetchedAt: (ctx?.now ?? Date.now)(), stale: false },

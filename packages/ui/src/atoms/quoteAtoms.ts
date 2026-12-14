@@ -1,6 +1,6 @@
 import { atom } from 'jotai';
 import { atomFamily } from 'jotai/utils';
-import type { Quote } from '@finagent/core';
+import { isMainlandStockSymbol, type Quote } from '@finagent/core';
 import type { FinagentClient } from '../client';
 import { demoQuote, hasDemoQuote } from '../demo/demoData';
 
@@ -15,16 +15,14 @@ interface QuoteCache {
   isDemo: boolean;
 }
 
-// Quote cache atom family
-export const quoteCacheAtomFamily = atomFamily((symbol: string) =>
-  atom<QuoteCache>({
-    data: null,
-    timestamp: 0,
-    loading: false,
-    error: null,
-    isDemo: false,
-  })
-);
+const emptyQuote = (): QuoteCache => ({
+  data: null, timestamp: 0, loading: false, error: null, isDemo: false,
+});
+export const quoteCacheAtomFamily = atomFamily((_symbol: string) => atom<QuoteCache>(emptyQuote()));
+
+// Changes to the stock directory affect names only, never quotes or daily bars.
+export const mainlandDirectoryRevisionAtom = atom(0);
+export const mainlandSourceRevisionAtom = atom(0);
 
 // Watchlist atoms
 export const watchlistAtom = atom<string[]>(['AAPL.US', 'TSLA.US', 'NVDA.US']);
@@ -63,8 +61,11 @@ export const removeFromWatchlistAtom = atom(
 
 const requestQuoteAtom = atom(
   null,
-  async (_get, set, input: { client: FinagentClient; symbol: string }) => {
+  async (get, set, input: { client: FinagentClient; symbol: string }) => {
     const { client, symbol } = input;
+    const mainland = isMainlandStockSymbol(symbol);
+    const revision = mainland ? get(mainlandSourceRevisionAtom) : null;
+    const superseded = () => mainland && revision !== get(mainlandSourceRevisionAtom);
     // Set loading state
     set(quoteCacheAtomFamily(symbol), (cache) => ({
       ...cache,
@@ -73,6 +74,7 @@ const requestQuoteAtom = atom(
 
     try {
       const result = await client.market.getQuote(symbol);
+      if (superseded()) return null;
       if (!result.ok) {
         throw new Error(result.error.message);
       }
@@ -88,10 +90,11 @@ const requestQuoteAtom = atom(
 
       return quote;
     } catch (error) {
+      if (superseded()) return null;
       const errorMessage = error instanceof Error ? error.message : 'Failed to fetch quote';
       set(quoteCacheAtomFamily(symbol), (cache) => {
-        if (cache.data) return { ...cache, loading: false, error: errorMessage };
-        const demo = hasDemoQuote(symbol) ? demoQuote(symbol) : null;
+        if (cache.data && !(mainland && cache.isDemo)) return { ...cache, loading: false, error: errorMessage };
+        const demo = !mainland && hasDemoQuote(symbol) ? demoQuote(symbol) : null;
         return { ...cache, data: demo, isDemo: demo != null, loading: false, error: errorMessage };
       });
       return null;
@@ -113,7 +116,22 @@ export const fetchQuoteAtom = atom(null, async (get, set, input: { client: Finag
   try {
     return await request;
   } finally {
-    set(pendingAtom, null);
+    if (get(pendingAtom)?.request === request) set(pendingAtom, null);
+  }
+});
+
+/** Invalidate even off-screen stocks. Only watched stocks need an immediate request on the new route. */
+export const resetMainlandQuotesAtom = atom(null, (get, set, client: FinagentClient | null) => {
+  set(mainlandSourceRevisionAtom, revision => revision + 1);
+  for (const symbol of quoteCacheAtomFamily.getParams()) {
+    if (!isMainlandStockSymbol(symbol)) continue;
+    set(quoteCacheAtomFamily(symbol), emptyQuote());
+    set(pendingQuoteAtomFamily(symbol), null);
+  }
+  if (client) {
+    for (const symbol of get(watchlistAtom)) {
+      if (isMainlandStockSymbol(symbol)) void set(fetchQuoteAtom, { client, symbol });
+    }
   }
 });
 

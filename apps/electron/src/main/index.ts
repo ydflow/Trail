@@ -175,6 +175,28 @@ ipcMain.handle('market:getMarketStatus', async () =>
   toIpcResult(() => agentKernelHost.getMarketStatus())
 );
 
+ipcMain.handle('tushare:status', () =>
+  toIpcResult(() => agentKernelHost.tushare.status())
+);
+ipcMain.handle('tushare:setEnabled', (_event, enabled: unknown) =>
+  toIpcResult(() => agentKernelHost.tushare.setEnabled(enabled))
+);
+ipcMain.handle('tushare:setToken', (_event, token: unknown) =>
+  toIpcResult(() => agentKernelHost.tushare.setToken(token))
+);
+ipcMain.handle('tushare:test', () =>
+  toIpcResult(() => agentKernelHost.tushare.test())
+);
+ipcMain.handle('tushare:stocks', (_event, refresh: unknown) =>
+  toIpcResult(() => agentKernelHost.tushare.stocks(refresh))
+);
+ipcMain.handle('tushare:financials', (_event, symbol: unknown, kind: unknown) =>
+  toIpcResult(() => agentKernelHost.tushare.financials(symbol, kind))
+);
+ipcMain.handle('tushare:moneyflow', (_event, symbol: unknown) =>
+  toIpcResult(() => agentKernelHost.tushare.moneyflow(symbol))
+);
+
 ipcMain.handle('market:getNews', async (_event, symbol: unknown) =>
   toIpcResult(() => agentKernelHost.getNews(symbol))
 );

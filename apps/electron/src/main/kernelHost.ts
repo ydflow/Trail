@@ -83,6 +83,7 @@ import {
   AlertRuleRepository,
   buildComparison,
   CapabilityExecutor,
+  TushareService,
   computeSkillReadiness,
   createAgentEvaluator,
   createAgentSynthesizer,
@@ -298,6 +299,7 @@ export class AgentKernelHost {
 
   /** V8: main-owned locale preference (independent of any single store). */
   private readonly appPreferences: AppPreferencesService;
+  readonly tushare: TushareService;
   private evaluationSettings: EvaluationSettings;
   private evaluationBackend: EvaluationBackend;
   private langfuseBackend: LangfuseEvaluationBackend | undefined;
@@ -336,7 +338,13 @@ export class AgentKernelHost {
     // (fallback) adapters. Business layers see only the neutral capability
     // surface — vendor specifics stay inside the adapters.
     this.connectionStore = new ConnectionStore(new JsonFileStore(userData));
+    this.tushare = new TushareService(
+      new JsonFileStore(join(userData, 'tushare')),
+      new CredentialStore(join(userData, 'tushare', 'credentials.json')),
+      () => this.marketData.clear(),
+    );
     this.providerRouter = new ProviderRouter({
+      selectExclusive: (id, input) => this.tushare.route(id, input),
       resolveRouting: () => this.connectionStore.getRouting(DEFAULT_PROVIDER_ROUTING),
       isEnabled: async (providerId) =>
         (await this.connectionStore.getConfig(providerId))?.enabled !== false,
@@ -2657,6 +2665,7 @@ export class AgentKernelHost {
   }
 
   async dispose() {
+    this.tushare.dispose();
     this.alertEngine.stop();
     this.unsubscribe?.();
     this.unsubscribe = null;

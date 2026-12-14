@@ -11,6 +11,7 @@ import {
   type ConnectionEntry,
 } from '../../client/connections';
 import { ConnectionCard } from './ConnectionCard';
+import { TushareSettings } from './TushareSettings';
 
 /**
  * Connections tab (spec §11, §14): provider cards + capability matrix.
@@ -51,6 +52,8 @@ export const ConnectionsCenter: React.FC = () => {
 
   return (
     <div className="max-w-4xl space-y-7" data-testid="connections-center">
+      {client.tushare && <TushareSettings channel={client.tushare} />}
+
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-[15px] font-semibold text-foreground">{t('connections.title')}</h2>
