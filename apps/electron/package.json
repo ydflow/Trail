@@ -16,6 +16,7 @@
     "test:research-recovery": "node e2e/research-recovery.mjs",
     "test:research-recovery:kernel": "bun e2e/research-recovery-kernel.ts",
     "test:product-flows": "bun run build && node e2e/product-flows.mjs",
+    "test:desktop": "bun run build && node e2e/desktop.mjs",
     "test:offline-baseline": "bun run build && node e2e/offline-baseline.mjs",
     "test:interactions": "node e2e/interactions.mjs",
     "test:skills-interactions": "node e2e/skills-interactions.mjs",

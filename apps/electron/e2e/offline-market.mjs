@@ -8,7 +8,9 @@ const names = {
 };
 const timestamp = 1793607300;
 const last = 100 + (symbol.charCodeAt(0) % 13);
-const prev = last + (symbol.charCodeAt(1) % 2 ? 1 : -2);
+// Exercise both price directions on the same four-card watchlist.
+const falling = symbol === '300750.SZ' || symbol === '688981.SH' || symbol.charCodeAt(1) % 2;
+const prev = last + (falling ? 1 : -2);
 const currency = symbol.endsWith('.US') ? 'USD' : symbol.endsWith('.HK') ? 'HKD' : 'CNY';
 function response() {
   switch (method) {
@@ -23,7 +25,10 @@ function response() {
     }] } } };
     case 'dividend': return [{ id: 'sample', desc: '0.25 ' + currency, ex_date: '2026.03.20' }];
     case 'kline': return Array.from({ length: 30 }, (_, index) => {
-      const close = last + Math.sin(index * 2) - (last - prev) * (29 - index) / 15;
+      const seed = symbol.charCodeAt(2) + symbol.charCodeAt(4);
+      const noise = Math.sin(seed * (index + 1)) + 0.8 * Math.sin(seed + index / 2);
+      const close = index === 29 ? last : index === 28 ? prev
+        : prev - (last - prev) * (28 - index) / 10 + noise;
       return { symbol, timestamp: timestamp - (29 - index) * 86400, open: close - 1,
         high: close + 1, low: close - 2, close, volume: 1000 + index };
     });

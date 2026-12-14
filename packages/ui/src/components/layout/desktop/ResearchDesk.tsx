@@ -1,0 +1,175 @@
+import React from 'react';
+import { useAtomValue, useSetAtom } from 'jotai';
+import { useTranslation } from 'react-i18next';
+import {
+  ArrowUpRight, ChartNoAxesCombined, ChevronRight, CircleCheck, CircleDot, FileText,
+  FolderClosed, Globe2, Sparkle, Waypoints,
+} from 'lucide-react';
+import {
+  activeSessionIdAtom, workspaceContextAtom, desktopPageAtom, selectDesktopSymbolAtom,
+} from '../../../atoms';
+import { Sparkline } from './Sparkline';
+import { formatNumber } from '@finagent/i18n';
+import { useQuote, type DesktopIndex, type useWatchlist } from './useDesktopData';
+
+const formatPrice = (value?: number) => formatNumber(value, undefined, { minimumFractionDigits: 2 });
+
+export interface DeskProps extends ReturnType<typeof useWatchlist> { index: DesktopIndex }
+
+export function ResearchDesk({ index, watchlist, names, series }: DeskProps) {
+  const { t, i18n } = useTranslation();
+  const navigate = useSetAtom(desktopPageAtom);
+  const select = useSetAtom(selectDesktopSymbolAtom);
+  const report = index.reports?.[0];
+  const symbol = report?.symbol ?? watchlist[0];
+  const visible = watchlist.slice(0, 4);
+  const others = watchlist.filter(item => item !== symbol).slice(0, 2);
+  return <div className="td-content td-desk">
+    {visible.length > 0 && <section className="td-market" aria-label={t('navigation.following')}>
+      {visible.map(item => <QuoteCard key={item} symbol={item} name={names[item]} closes={series[item]} />)}
+    </section>}
+    <section className="td-card td-focus">
+      <div className="td-row">
+        <h2><Sparkle className="td-gem" size={22} />{t('navigation.todayFocus')}</h2>
+        <button className="td-link" onClick={() => navigate('thesis')}>{t('navigation.reviewNeeded')}
+          {index.reviews !== null && <b>{index.reviews}</b>}<ChevronRight size={15} />
+        </button>
+      </div>
+      <div className="td-highlight">
+        <div>
+          <div className="td-meta">
+            {symbol && <b>{names[symbol] || symbol}</b>}
+            {report ? <span>{t('navigation.latestReport')} · {new Date(report.generatedAt).toLocaleDateString(i18n.language)}</span> : symbol}
+          </div>
+          <h2>{report ? t('research.reportFor', { symbol: report.symbol }) : t('navigation.startHere')}</h2>
+          <p title={report?.summary}>{report?.summary || t('navigation.startHint')}</p>
+          <div className="td-actions">
+            {report && <button className="td-primary" onClick={() => select(report.symbol, 'graph')}>
+              <Waypoints size={16} />{t('navigation.openGraph')}
+            </button>}
+            <button className={report ? 'td-outline' : 'td-primary'} onClick={() => symbol ? select(symbol, 'research') : navigate('entry')}>
+              {t(symbol ? 'navigation.openResearch' : 'navigation.entry')}<ChevronRight size={14} />
+            </button>
+          </div>
+        </div>
+        {symbol && visible.includes(symbol) && <DailyChart symbol={symbol} closes={series[symbol]} />}
+      </div>
+      {others.map((item, i) => <WatchSummary key={item} symbol={item} name={names[item]} alternate={i === 1} />)}
+    </section>
+    <div className="td-pair">
+      <ResearchList page="archive" index={index} names={names} preview />
+      <ResearchList page="tasks" index={index} names={names} preview />
+    </div>
+  </div>;
+}
+
+function DailyChart({ symbol, closes }: { symbol: string; closes?: number[] }) {
+  const { t } = useTranslation();
+  const { direction } = useQuote(symbol);
+  return <div className="td-daily" data-direction={direction}>
+    {closes && closes.length > 1 ? <>
+      <span>{symbol} · {t('navigation.dailyPrices', { count: closes.length })}</span>
+      <Sparkline closes={closes} />
+      <div className="td-row"><span>{formatPrice(closes[0])}</span><b>{formatPrice(closes.at(-1))}</b></div>
+    </> : <span>{t(closes ? 'navigation.noHistory' : 'navigation.pending')}</span>}
+  </div>;
+}
+
+function QuoteCard({ symbol, name, closes }: { symbol: string; name?: string; closes?: number[] }) {
+  const { t, i18n } = useTranslation();
+  const select = useSetAtom(selectDesktopSymbolAtom);
+  const { quote, direction, change, loading, stale } = useQuote(symbol);
+  return <button className="td-quote" data-direction={direction} data-ticker={symbol} onClick={() => select(symbol)}
+    title={quote?.timestamp ? symbol + ' · ' + t('navigation.quoteAsOf', {
+      time: new Date(quote.timestamp * 1000).toLocaleString(i18n.language),
+    }) : symbol}>
+    <div className="td-row"><span>{name || symbol}</span><ChevronRight size={13} /></div>
+    <strong>{quote ? formatPrice(quote.lastPrice) : '—'}</strong>
+    {stale ? <em>{t('navigation.quoteStale')}</em>
+      : <small>{quote ? change : t(loading ? 'navigation.pending' : 'navigation.missingQuote')}</small>}
+    {!stale && quote && <Sparkline closes={closes} />}
+  </button>;
+}
+
+function WatchSummary({ symbol, name, alternate }: { symbol: string; name?: string; alternate: boolean }) {
+  const { t } = useTranslation();
+  const { quote, change, direction, stale } = useQuote(symbol);
+  const select = useSetAtom(selectDesktopSymbolAtom);
+  return <button className="td-summary" onClick={() => select(symbol)}>
+    <span className="td-tile">{alternate ? <ChartNoAxesCombined size={18} /> : <Globe2 size={18} />}</span>
+    <strong>{name || symbol}</strong>{name && name !== symbol && symbol}
+    <span className="td-flex" />
+    {stale && t('navigation.quoteStale')}
+    {quote ? <b data-direction={direction}>{change}</b> : t('navigation.missingQuote')}<ChevronRight size={14} />
+  </button>;
+}
+
+interface ListProps {
+  page: 'archive' | 'tasks';
+  index: DesktopIndex;
+  names: Record<string, string>;
+  preview?: boolean;
+  resume?: boolean;
+}
+
+export function ResearchList({ page, index, names, preview, resume }: ListProps) {
+  const { t, i18n } = useTranslation();
+  const select = useSetAtom(selectDesktopSymbolAtom);
+  const navigate = useSetAtom(desktopPageAtom);
+  const archive = page === 'archive';
+  const items = archive ? index.reports : index.runs;
+  return <section className={'td-card td-list' + (resume ? ' td-resume' : '')} data-testid={'desktop-list-' + page}>
+    <div className="td-row">
+      <h2>{t(resume ? 'navigation.continueResearch' : 'navigation.' + page)}</h2>
+      {preview ? <button className="td-link" onClick={() => navigate(page)}>{t('navigation.all')}<ChevronRight size={15} /></button>
+        : <span>{t(archive ? 'navigation.reportScope' : 'navigation.taskScope')}</span>}
+    </div>
+    {archive && index.incomplete && <p role="status" className="td-badge">{t('research.reportUnavailable')}</p>}
+    {!items?.length && !(archive && index.incomplete) && <div className="td-empty">
+      {t(index.loading ? 'navigation.pending' : !items ? 'navigation.loadFailed' : archive ? 'navigation.emptyArchive' : 'navigation.emptyTasks')}
+      {items && <button className="td-link" onClick={() => navigate('entry')}>{t('navigation.entry')}<ChevronRight size={14} /></button>}
+    </div>}
+    {items?.slice(0, preview ? 3 : undefined).map(item => {
+      const report = 'generatedAt' in item;
+      const time = report ? item.generatedAt : item.startedAt;
+      const status = report ? item.runStatus : item.status;
+      return <button key={item.id} className="td-item" data-item={item.symbol} onClick={() => select(item.symbol, 'research')}>
+        {report && <FolderClosed size={18} />}
+        <div>
+          <strong>{names[item.symbol] || item.symbol}
+            {names[item.symbol] && names[item.symbol] !== item.symbol && <small>{item.symbol}</small>}
+          </strong>
+          <span>{report ? item.summary : <>
+            <b className="td-badge" data-status={status}>{t('research.runStatus.' + status)}</b>
+            {item.completedCapabilities.length} / {item.plannedCapabilities.length}
+          </>}</span>
+        </div>
+        {(!preview || archive) && <time>{new Date(time).toLocaleString(i18n.language, {
+          month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
+        })}</time>}
+        {!archive && (status === 'completed' ? <CircleCheck className="td-done" size={16} /> : <CircleDot size={16} />)}
+        {resume && <ChevronRight size={14} />}
+      </button>;
+    })}
+  </section>;
+}
+
+export function AssistantIntro({ index }: { index: DesktopIndex }) {
+  const { t } = useTranslation();
+  const session = useAtomValue(activeSessionIdAtom);
+  const { activeSymbol: active, comparisonSymbols } = useAtomValue(workspaceContextAtom);
+  const page = useAtomValue(desktopPageAtom);
+  const navigate = useSetAtom(desktopPageAtom);
+  const select = useSetAtom(selectDesktopSymbolAtom);
+  const report = !comparisonSymbols && index.reports?.find(item => !active || item.symbol === active);
+  return <><div className="td-agent-note">
+    <h2><Sparkle className="td-gem" size={21} />{active || t('navigation.' + page)} · {t('navigation.agentContext')}</h2>
+    <p>{t(session ? 'navigation.agentHint' : 'navigation.noSession')}</p>
+    <button onClick={() => report ? select(report.symbol, 'research') : navigate('entry')}>
+      <FileText size={15} />{report ? t('research.reportFor', { symbol: report.symbol }) : t('navigation.entry')}
+      <ArrowUpRight size={15} />
+    </button>
+  </div>
+    {session && <h3 className="td-ask">{t('navigation.draftQuestions')}</h3>}
+  </>;
+}

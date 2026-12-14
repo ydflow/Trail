@@ -1,8 +1,10 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAtom, useSetAtom } from 'jotai';
+import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import {
   activeSymbolAtom,
+  desktopEnabledAtom,
+  desktopPageAtom,
   activeViewAtom,
   navSectionAtom,
   type NavSection,
@@ -47,7 +49,11 @@ export const ContextChip: React.FC = () => {
   const setActiveSymbol = useSetAtom(activeSymbolAtom);
 
   const workspaceSection = navSection === 'sessions' || navSection === 'watchlist';
-  const sectionLabel = workspaceSection
+  const desktop = useAtomValue(desktopEnabledAtom);
+  const page = useAtomValue(desktopPageAtom);
+  const sectionLabel = desktop && !workspaceSection
+    ? t('navigation.' + page)
+    : workspaceSection
     ? t('navigation.workspace')
     : SECTION_LABEL_KEY[navSection]
       ? t(SECTION_LABEL_KEY[navSection] as string)
