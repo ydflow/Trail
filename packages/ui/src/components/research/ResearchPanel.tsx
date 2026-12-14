@@ -20,6 +20,7 @@ import { ResearchDocument, ResearchProgress } from './ResearchDocument';
 import { ReportComparison, useReportVersions, VersionPicker } from './ReportVersions';
 import { ResearchReportView } from './ResearchReportView';
 import { ResearchMarketWorkspace } from './ResearchMarketWorkspace';
+import { quoteCurrency } from '../workspace/quoteCurrency';
 import { DEFAULT_STRATEGY_ID, StrategyPicker } from './StrategyPicker';
 import { NextAction } from '../primitives/NextAction';
 import { readPersisted, writePersisted } from '../../lib/persistedPrefs';
@@ -58,12 +59,12 @@ export const ResearchPanel: React.FC = () => {
   const [symbolError, setSymbolError] = useState<string | null>(null);
   const [failedReportId, setFailedReportId] = useState<string | null>(null);
   const [reportAttempt, setReportAttempt] = useState(0);
-  const [quoteCurrency, setQuoteCurrency] = useState<string | null>(null);
+  const [listing, setListing] = useState<{ symbol: string; currency?: string } | null>(null);
   useEffect(() => {
     let alive = true;
-    setQuoteCurrency(null);
+    setListing(null);
     if (symbol) void client.market.getStaticInfo(symbol).then((result) => {
-      if (alive && result.ok) setQuoteCurrency(result.data.currency ?? null);
+      if (alive && result.ok && result.data.symbol === symbol) setListing(result.data);
     }).catch(() => undefined);
     return () => { alive = false; };
   }, [client, symbol]);
@@ -262,7 +263,7 @@ export const ResearchPanel: React.FC = () => {
           <span className="trail-research-command-hint">⌘ K</span>
         </label>
         <span className="trail-research-topbar-market" data-testid="research-quote-currency" title={t('research.workspace.currencyHint')}>
-          {t('research.workspace.currencyLabel')}: {quoteCurrency ?? '—'}
+          {t('research.workspace.currencyLabel')}: {(listing?.symbol === symbol && listing.currency) || quoteCurrency(symbol) || '—'}
         </span>
       </div>
       <div className="trail-pilot-research-header">

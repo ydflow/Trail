@@ -191,7 +191,7 @@ export class MarketDataService {
     );
   }
 
-  getMarketTemperature(market = 'US') {
+  getMarketTemperature(market = 'CN') {
     return this.cached(`market-temp:${market}`, this.statusTTL, () =>
       this.fetchers.getMarketTemperature(market)
     );

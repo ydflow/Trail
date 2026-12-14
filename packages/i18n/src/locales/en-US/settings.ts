@@ -71,7 +71,7 @@ export const settings = {
     refreshing: 'Updating…',
     updated: 'Stock directory updated.',
     search: 'Search stocks',
-    searchPlaceholder: 'Search tickers, company names, sections or actions…',
+    searchPlaceholder: 'Search by ticker (e.g. 300750.SZ), name, section or action…',
   },
   model: {
     runtimeDefaultModel: 'Runtime & default model',

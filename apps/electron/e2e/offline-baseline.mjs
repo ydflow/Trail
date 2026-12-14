@@ -27,7 +27,7 @@ async function loadReport(page) {
   assert.equal(runs.length, 1);
   const run = runs[0];
   assert.equal(run.status, 'completed');
-  assert.equal(run.symbol, 'NVDA.US');
+  assert.equal(run.symbol, '600276.SH');
   assert.equal(run.strategyId, 'value');
   const report = await research(page, 'getReport', { reportId: run.reportId });
   assert.equal(report.id, run.reportId);
@@ -38,6 +38,8 @@ async function loadReport(page) {
     ['company.dividends', 'company.financials', 'company.profile', 'company.valuation']);
   assert.ok(report.capabilityRuns.every(r => r.status === 'success'));
   assert.ok(report.sections.length && report.summary);
+  const evidence = report.sections.flatMap(section => section.evidence);
+  assert.match(evidence.find(ref => ref.capabilityId === 'company.profile').summary, /Currency: CNY\b/);
   return { runId: run.id, reportId: report.id, strategy: run.strategyId,
     calls: report.capabilityRuns.map(r => r.capabilityId), sha256: digest(JSON.stringify(report)) };
 }
@@ -50,7 +52,7 @@ async function runResearch() {
     await page.getByTestId('agent-input').waitFor();
     await take(page, 'classic-start');
     await nav('Workspace').click();
-    await page.getByTestId('watchlist-row-NVDA.US').first().click();
+    await page.getByTestId('watchlist-row-600276.SH').first().click();
     await nav('Research').click();
     await page.getByTestId('strategy-card-value').click();
     await page.getByTestId('research-panel').getByRole('button', { name: 'Deep Research', exact: true }).click();

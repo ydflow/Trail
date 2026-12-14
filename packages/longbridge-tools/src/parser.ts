@@ -447,7 +447,7 @@ interface RawMarketTemperatureItem {
   value: string;
 }
 
-export function parseMarketTemperatureResponse(output: string): MarketTemperature {
+export function parseMarketTemperatureResponse(output: string, requestedMarket = 'CN'): MarketTemperature {
   try {
     const items: RawMarketTemperatureItem[] = JSON.parse(output);
     if (!Array.isArray(items)) {
@@ -455,7 +455,7 @@ export function parseMarketTemperatureResponse(output: string): MarketTemperatur
     }
     const field = (name: string) => items.find((i) => i.field === name)?.value ?? '';
     return {
-      market: field('Market') || 'US',
+      market: field('Market') || requestedMarket,
       temperature: toOptionalNumber(field('Temperature')) ?? 0,
       description: field('Description'),
       valuation: toOptionalNumber(field('Valuation')) ?? 0,

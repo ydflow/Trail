@@ -455,6 +455,9 @@ export interface TushareMoneyflow {
   grades: Array<{ size: 'small' | 'medium' | 'large' | 'extraLarge'; buy: number; sell: number }>;
 }
 
+/** Initial choices only. Existing user lists and saved automation rules take precedence. */
+export const DEFAULT_WATCHLIST_SYMBOLS = ['600519.SH', '300750.SZ', '600276.SH', '688981.SH'] as const;
+
 export function isMainlandStockSymbol(value: unknown): value is string {
   return typeof value === 'string' && /^(?:(?:60|68)\d{4}\.SH|(?:00|30)\d{4}\.SZ)$/.test(value);
 }

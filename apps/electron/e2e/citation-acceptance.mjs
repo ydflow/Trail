@@ -33,8 +33,8 @@ const outputDir = join(appRoot, 'e2e/artifacts/citation-acceptance');
 const expectCitations = process.env.EXPECT_CITATIONS !== '0';
 const localMode = process.env.ACCEPTANCE_PROVIDER === 'local';
 const question = localMode
-  ? 'What is the price of AAPL.US?'
-  : 'What is Apple\'s latest stock price? Summarize the latest news about Apple too, and cite the sources.';
+  ? 'What is the price of 600519.SH?'
+  : 'What is the latest stock price of 600519.SH? Summarize the latest news about Kweichow Moutai too, and cite the sources.';
 
 if (!existsSync(electronBinary)) throw new Error(`Electron binary not found: ${electronBinary}`);
 

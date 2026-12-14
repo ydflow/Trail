@@ -72,7 +72,7 @@ import type {
   ToolCallRecord,
   TraceReference,
 } from '@finagent/core';
-import { DEFAULT_INSTRUMENT_CATALOG, InstrumentResolver, STRATEGY_IDS } from '@finagent/core';
+import { DEFAULT_INSTRUMENT_CATALOG, DEFAULT_WATCHLIST_SYMBOLS, InstrumentResolver, STRATEGY_IDS } from '@finagent/core';
 import { isLocalePreference } from '@finagent/i18n';
 import { createAppPreferencesService, type AppPreferencesService } from './app-preferences.ts';
 import { createMem0Memory } from './mem0-memory.ts';
@@ -1803,10 +1803,11 @@ export class AgentKernelHost {
       if (!quoteCapability) {
         marketData = item(false, null, { code: 'CAPABILITY_MISSING', message: 'market.quote capability missing' });
       } else {
-        const outcome = await this.executor.run(quoteCapability, { symbol: 'AAPL.US' }, { timeoutMs: 20_000 });
+        const symbol = DEFAULT_WATCHLIST_SYMBOLS[0];
+        const outcome = await this.executor.run(quoteCapability, { symbol }, { timeoutMs: 20_000 });
         marketData =
           outcome.record.status === 'success'
-            ? item(true, 'Quote check passed (AAPL.US)')
+            ? item(true, `Quote check passed (${symbol})`)
             : item(false, null, { code: 'QUOTE_FAILED', message: outcome.record.error ?? 'Quote check failed' });
       }
     } catch (error) {
@@ -2329,7 +2330,7 @@ export class AgentKernelHost {
     return this.pulseService.snapshot({
       watchlist,
       portfolioSummary,
-      market: 'US',
+      market: 'CN',
     });
   }
 
@@ -2454,7 +2455,7 @@ export class AgentKernelHost {
           enabled: true,
           hour: DEFAULT_BRIEF_HOUR,
           days: [...WEEKDAYS],
-          symbols: ['AAPL.US', 'TSLA.US', 'NVDA.US'],
+          symbols: [...DEFAULT_WATCHLIST_SYMBOLS],
           strategyId: 'comprehensive',
           notify: 'material-only',
           createdAt: now,

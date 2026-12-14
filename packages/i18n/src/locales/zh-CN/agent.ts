@@ -185,12 +185,12 @@ export const agent = {
       '什么会推翻它？',
     ],
     watchlist: [
-      '今天什么在驱动行情？',
+      '今天哪些因素影响了沪深 A 股？',
       '今天哪只标的有看点？',
     ],
     default: [
       '今天应该关注什么？',
-      '总结一下今天的市场。',
+      '总结一下今天的沪深 A 股行情。',
     ],
   },
 } satisfies SameKeysAs<typeof enAgent>;

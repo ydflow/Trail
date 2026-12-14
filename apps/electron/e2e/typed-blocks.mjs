@@ -181,7 +181,7 @@ async function main() {
 
     // 1. Quote → metric_grid (KPI) + time_series_chart, labeled sample data.
     try {
-      await askAndWait(page, 'What is the quote for AAPL.US?', '[data-block-type="metric_grid"]');
+      await askAndWait(page, 'What is the quote for 600519.SH?', '[data-block-type="metric_grid"]');
       await page
         .locator('[data-testid="agent-panel"] [data-block-type="time_series_chart"]')
         .first()

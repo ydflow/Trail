@@ -1,3 +1,4 @@
+import { formatMarketPrice } from '../format-price.ts';
 import { Type } from '@sinclair/typebox';
 import type { Kline } from '@finagent/core';
 import type { FinanceCapability } from '@finagent/core';
@@ -34,7 +35,7 @@ export function createMarketKlineCapability(
     description:
       'Get historical K-line (candlestick) bars for a symbol over a chosen period (1m/5m/15m/1h/1d/1w). Use this to analyze price trends, support/resistance, or recent volatility over time.',
     inputSchema: Type.Object({
-      symbol: Type.String({ description: 'Stock symbol, e.g. AAPL.US', examples: ['AAPL.US'] }),
+      symbol: Type.String({ description: 'Stock symbol, e.g. 600519.SH', examples: ['600519.SH'] }),
       period: Type.Optional(KlinePeriod),
       limit: Type.Optional(Type.Number({ default: 100, minimum: 1, maximum: 1000 })),
     }),
@@ -70,7 +71,7 @@ function formatKline(symbol: string, period: string, klines: Kline[]) {
     '-----------------',
     ...recent.map((kline) => {
       const date = new Date(kline.timestamp * 1000).toLocaleDateString();
-      return `${date}: O$${kline.open.toFixed(2)} H$${kline.high.toFixed(2)} L$${kline.low.toFixed(2)} C$${kline.close.toFixed(2)} V${kline.volume}`;
+      return `${date}: O${formatMarketPrice(symbol, kline.open)} H${formatMarketPrice(symbol, kline.high)} L${formatMarketPrice(symbol, kline.low)} C${formatMarketPrice(symbol, kline.close)} V${kline.volume}`;
     }),
   ].join('\n');
 }

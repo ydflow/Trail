@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
-import type { StaticInfo, MarketStatus } from '@finagent/core';
+import { isMainlandStockSymbol, type StaticInfo, type MarketStatus } from '@finagent/core';
 import { activeSymbolAtom, fetchQuoteAtom, navSectionAtom, quoteCacheAtomFamily } from '../../atoms';
 import { useFinagentClient } from '../../client';
 import { DataFreshness } from '../primitives/DataFreshness';
@@ -98,7 +98,8 @@ export const SecurityHeader: React.FC = () => {
   const isPositive = quote.change >= 0;
   const changeColor = tushare ? mainlandChangeColor(quote.change) : isPositive ? 'var(--td-up, var(--positive))' : 'var(--td-down, var(--negative))';
   const name = info?.symbol === symbol && info.name !== quote.symbol ? info.name : undefined;
-  const formatPrice = (value: number) => (tushare ? '¥' : '$') + value.toFixed(2);
+  const priceUnit = isMainlandStockSymbol(symbol) || tushare ? '¥' : '$';
+  const formatPrice = (value: number) => priceUnit + value.toFixed(2);
 
   const stats: StatCellProps[] = [
     { label: t(tushare ? 'security.tushare.openPrice' : 'security.header.open'), value: formatPrice(quote.open) },

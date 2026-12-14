@@ -302,6 +302,7 @@ function composePortfolioRiskAnswer(
     return '无法完成组合风险分析：持仓数据不可用。请检查 LongBridge 连接后重试。';
   }
 
+  const currencySign = portfolio.baseCurrency?.trim().toUpperCase() === 'CNY' ? '¥' : '$';
   const totalValue = portfolio.totalAssets ?? 0;
   const cash = portfolio.cash ?? 0;
   const investedValue = Math.max(totalValue - cash, 0);
@@ -329,7 +330,7 @@ function composePortfolioRiskAnswer(
   const text = [
     'Portfolio Risk Summary',
     '----------------------',
-    `Total value: $${totalValue.toFixed(2)} | Invested: $${investedValue.toFixed(2)} | Cash: ${formatPercent(cashRatio)}`,
+    `Total value: ${currencySign}${totalValue.toFixed(2)} | Invested: ${currencySign}${investedValue.toFixed(2)} | Cash: ${formatPercent(cashRatio)}`,
     `Concentration risk: ${concentrationRisk}${topPosition ? ` (${topPosition.symbol} ${formatPercent(topWeight)})` : ''}`,
     `Market volatility risk: ${marketRisk}`,
     '',

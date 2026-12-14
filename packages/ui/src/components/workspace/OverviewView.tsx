@@ -65,7 +65,8 @@ export const OverviewView: React.FC = () => {
   const cache = useAtomValue(quoteCacheAtomFamily(symbol ?? ''));
   const quote = cache.isDemo ? null : cache.data;
   const tushare = quote?.source === 'tushare';
-  const fmtPrice = (value: number) => (tushare ? '¥' : '$') + value.toFixed(2);
+  const priceUnit = isMainlandStockSymbol(symbol) || tushare ? '¥' : '$';
+  const fmtPrice = (value: number) => priceUnit + value.toFixed(2);
   const { calcIndex, staticInfo, valuationError, profileError } = useSecurityFundamentals(symbol);
   const [portfolio, setPortfolio] = useState<PortfolioSnapshot | null>(null);
   const [range, setRange] = useState<{ low: number; high: number; currency: string } | null>(null);
@@ -99,7 +100,7 @@ export const OverviewView: React.FC = () => {
           return;
         }
         const closes = res.data.slice(-260).map(bar => bar.close);
-        setRange({ low: Math.min(...closes), high: Math.max(...closes), currency: '$' });
+        setRange({ low: Math.min(...closes), high: Math.max(...closes), currency: isMainlandStockSymbol(symbol) ? '¥' : '$' });
       })
       .catch(() => undefined)
       .finally(() => {

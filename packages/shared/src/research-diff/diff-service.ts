@@ -260,7 +260,7 @@ function extractReportMetrics(report: ResearchReport): Partial<Record<MetricKind
         if (rating !== undefined) found.rating = { kind: 'rating', value: rating, source: sourceOf(ref) }
       }
       if (found.targetPrice === undefined) {
-        const target = extractNumber(summary, /\btarget\s*(?:price)?\s*[:=]?\s*\$?([0-9]+(?:\.[0-9]+)?)/i)
+        const target = extractNumber(summary, /\btarget\s*(?:price)?\s*[:=]?\s*[$¥]?([0-9]+(?:\.[0-9]+)?)/i)
         if (target !== undefined) {
           found.targetPrice = { kind: 'targetPrice', value: target, source: sourceOf(ref) }
         }
@@ -282,11 +282,11 @@ function extractPrice(summary: string): number | undefined {
   // Target-price summaries would otherwise read the consensus target as price.
   if (/target\b/i.test(summary)) return undefined
   // Kline summaries render closes as C$123.45 — take the first (deterministic).
-  const close = /\bC\$([0-9]+(?:\.[0-9]+)?)/i.exec(summary)
+  const close = /\bC[$¥]([0-9]+(?:\.[0-9]+)?)/i.exec(summary)
   if (close) return Number(close[1])
   // Quote summaries lead with the last price, e.g. "[up] NVDA.US: $128.45".
-  const dollar = /\$([0-9]+(?:\.[0-9]+)?)/.exec(summary)
-  return dollar ? Number(dollar[1]) : undefined
+  const amount = /[$¥]([0-9]+(?:\.[0-9]+)?)/.exec(summary)
+  return amount ? Number(amount[1]) : undefined
 }
 
 function extractRating(summary: string): string | undefined {

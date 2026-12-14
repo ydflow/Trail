@@ -122,6 +122,8 @@ describe('ImportDialog', () => {
     });
     const textarea = container.querySelector('textarea');
     expect(textarea).not.toBeNull();
+    expect(textarea?.placeholder).toContain('300750.SZ');
+    expect(container.querySelector('pre')?.textContent).toContain('600276.SH');
     await act(async () => {
       if (textarea) {
         // Uncontrolled textarea — direct DOM write is read at Parse time.

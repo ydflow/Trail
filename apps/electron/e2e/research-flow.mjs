@@ -59,8 +59,9 @@ async function session(check) {
     assert.deepEqual(report.capabilityRuns.map(item => item.capabilityId).sort(),
       ['company.dividends', 'company.financials', 'company.profile', 'company.valuation']);
     assert.ok(report.capabilityRuns.every(item => item.status === 'success'));
-    const valuation = report.sections.flatMap(section => section.evidence)
-      .find(ref => ref.capabilityId === 'company.valuation');
+    const refs = report.sections.flatMap(section => section.evidence);
+    assert.match(refs.find(ref => ref.capabilityId === 'company.profile').summary, /Currency: CNY\b/);
+    const valuation = refs.find(ref => ref.capabilityId === 'company.valuation');
     assert.ok(valuation.summary.includes('PE: ' + pe + '.00'));
     assert.equal(await id('context-chip').getAttribute('data-report-id'), reportId);
     return { run, report };
@@ -112,11 +113,9 @@ const { first, second, cancelledId, selected } = await session(async ({
   const sessionId = await page.locator('.trail-session-row--active').getAttribute('data-session-id');
   assert.ok(sessionId);
   await id('enable-trail-desktop').click();
-  await id('desktop-watchlist-add').click();
-  const ticker = page.getByRole('dialog').locator('input');
-  await ticker.fill(symbol);
-  await ticker.press('Enter');
-  await page.locator('[data-symbol="' + symbol + '"]').waitFor();
+  await page.locator('[data-symbol="688981.SH"]').waitFor();
+  assert.deepEqual(await page.locator('.td-watch-row [data-symbol]').evaluateAll(
+    rows => rows.map(row => row.dataset.symbol)), [symbol, '300750.SZ', '600276.SH', '688981.SH']);
   await page.exposeFunction('recordResearchProgress', item => { events.push(item); });
   await page.evaluate(() => {
     window.electronAPI.research.onProgress(({ id, status, completedCapabilities, reportId }) =>

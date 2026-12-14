@@ -171,6 +171,20 @@ describe('buildDiff', () => {
     })
   })
 
+  it('compares a prior dollar-formatted summary with a corrected mainland quote and target', () => {
+    const { previous, current } = fixturePair()
+    for (const report of [previous, current]) {
+      report.symbol = '600519.SH'
+      for (const ref of report.sections.flatMap(section => section.evidence)) {
+        ref.summary = ref.summary?.replace('NVDA.US', report.symbol)
+        if (report === current) ref.summary = ref.summary?.replace('$', '¥')
+      }
+    }
+    const diff = buildDiff(previous, current)
+    expect(findChange(diff, c => c.label === 'Price')).toMatchObject({ before: 120, after: 126 })
+    expect(findChange(diff, c => c.label === 'Target price')).toMatchObject({ before: 140, after: 150 })
+  })
+
   it('extracts rating label change and target price change', () => {
     const { previous, current } = fixturePair()
     const diff = buildDiff(previous, current)

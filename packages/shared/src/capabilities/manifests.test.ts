@@ -193,3 +193,19 @@ describe('provenance.marketTime is epoch milliseconds', () => {
     expect(lines).toContain('Turnover: 0.00%');
   });
 });
+
+it('labels mainland quotes and bars in yuan while keeping numeric prices unchanged', async () => {
+  const symbol = '600519.SH';
+  const { instrumentId, ...values } = quote;
+  const source = fetchers({
+    getQuote: async () => ({ ...values, symbol }),
+    getKline: async () => [{ ...values, symbol, close: 200 }],
+  });
+  const tick = await createMarketQuoteCapability(source).execute({ symbol }, {});
+  const bars = await createMarketKlineCapability(source).execute({ symbol }, {});
+  expect(tick.data.lastPrice).toBe(200);
+  expect(tick.summary).toContain('¥200.00');
+  expect(tick.summary).not.toContain('$');
+  expect(bars.summary).toContain('C¥200.00');
+  expect(bars.summary).not.toContain('$');
+});

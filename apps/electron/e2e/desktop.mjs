@@ -11,8 +11,7 @@ mkdirSync(output, { recursive: true });
 const profile = testProfile('zh-CN');
 const layouts = {};
 const reports = [];
-const symbols = ['600519.SH', '300750.SZ', '600276.SH', '688981.SH', '0700.HK'];
-const original = ['AAPL.US', 'TSLA.US', 'NVDA.US'];
+const symbols = ['600519.SH', '300750.SZ', '600276.SH', '688981.SH'];
 const question = '合同负债下降，能说明终端需求走弱吗？';
 
 async function run(check) {
@@ -106,7 +105,7 @@ await run(async ({ page, application, id, nav, button, current, pref, research, 
   await current('desk');
   assert.equal(await pref('desktop2'), true);
   assert.equal(await id('agent-input').inputValue(), '未发送的原会话草稿');
-  await page.waitForFunction(() => document.querySelectorAll('.td-market .td-spark').length === 3);
+  await page.waitForFunction(() => document.querySelectorAll('.td-market .td-spark').length === 4);
   const logo = page.locator('.td-brand img');
   assert.ok(await logo.evaluate(img => img.complete && img.naturalWidth > 0));
   await button('关于研迹').click();
@@ -124,22 +123,26 @@ await run(async ({ page, application, id, nav, button, current, pref, research, 
   await add('bad!');
   await page.getByRole('dialog').getByRole('alert').waitFor();
   await page.keyboard.press('Escape');
-  await add('aapl.us');
+  await add('600519.sh');
   await page.getByRole('dialog').getByRole('alert').waitFor();
   await page.keyboard.press('Escape');
-  assert.equal(await page.locator('.td-watch-row').count(), 3);
-  for (const ticker of original) {
+  assert.deepEqual(await page.locator('.td-watch-row [data-symbol]').evaluateAll(
+    rows => rows.map(row => row.dataset.symbol)), symbols);
+  for (const ticker of symbols) {
     await page.locator('[data-symbol="' + ticker + '"]').hover();
     await button('移除 ' + ticker).click();
   }
   await page.getByText('自选中暂无标的').waitFor();
+  await id('return-to-classic').click();
+  await id('sidebar').waitFor();
+  for (const ticker of symbols) assert.equal(await id('watchlist-row-' + ticker).count(), 0);
+  await id('enable-trail-desktop').click();
   for (const ticker of symbols) {
     await add(ticker);
     await page.locator('[data-symbol="' + ticker + '"]').waitFor();
   }
   await id('return-to-classic').click();
-  await id('watchlist-row-600519.SH').first().waitFor();
-  assert.equal(await id('watchlist-row-AAPL.US').count(), 0);
+  for (const ticker of symbols) await id('watchlist-row-' + ticker).first().waitFor();
   assert.equal(await id('agent-input').inputValue(), '未发送的原会话草稿');
   await id('enable-trail-desktop').click();
   await page.waitForFunction(() => document.querySelectorAll('.td-market .td-spark').length === 4);
@@ -193,8 +196,11 @@ await run(async ({ page, application, id, nav, button, current, pref, research, 
   assert.equal(await id('agent-input').inputValue(), '未发送的原会话草稿');
   await id('agent-input').fill('');
   await page.waitForFunction(() => document.querySelectorAll('.td-market .td-spark').length === 4);
-  for (const [dir, sign, color] of [['up', '+', 'rgb(214, 83, 70)'], ['down', '-', 'rgb(21, 146, 119)']]) {
-    const card = page.locator('.td-quote[data-direction="' + dir + '"]').first();
+  for (const ticker of symbols) {
+    const falling = ticker === '300750.SZ' || ticker === '688981.SH';
+    const [dir, sign, color] = falling ? ['down', '-', 'rgb(21, 146, 119)'] : ['up', '+', 'rgb(214, 83, 70)'];
+    const card = page.locator('.td-quote[data-ticker="' + ticker + '"]');
+    assert.equal(await card.getAttribute('data-direction'), dir);
     assert.ok((await card.locator('small').innerText()).startsWith(sign));
     assert.equal(await card.evaluate(el => getComputedStyle(el).color), color);
   }
@@ -369,23 +375,25 @@ await run(async ({ page, id, nav, pref, research, current, capture }) => {
   console.log('PASS desktop, language, theme, hidden assistant and unchanged reports on restart, classic panel retained');
 });
 
-await run(async ({ page, application, id, pref, current, capture }) => {
+await run(async ({ page, application, id, button, pref, current, capture }) => {
   await id('enable-trail-desktop').waitFor();
   assert.equal(await pref('desktop2'), false);
   assert.equal(await page.locator('html.dark').count(), 0);
   await capture('classic-restart-v2');
   await id('enable-trail-desktop').click();
   await current('desk');
-  await page.waitForFunction(() => document.querySelector('.td-quote .td-spark'));
+  await page.locator('[data-symbol="688981.SH"]').hover();
+  await button('移除 688981.SH').click();
+  await page.waitForFunction(() => document.querySelectorAll('.td-market .td-spark').length === 3);
   await application.evaluate(() => { globalThis.offlineQuoteFailure = true; });
   await id('workspace-refresh').click();
   // The main process caches valid quotes for 30s. Exercise the real next
   // refresh instead of bypassing the cache or advancing a fake clock.
   await page.getByText('正在显示上次报价', { exact: true }).first().waitFor({ timeout: 65_000 });
   await id('desktop-watchlist-add').click();
-  await page.getByRole('dialog').locator('input').fill('0700.HK');
+  await page.getByRole('dialog').locator('input').fill('002594.SZ');
   await page.getByRole('dialog').locator('input').press('Enter');
-  await page.locator('[data-ticker="0700.HK"]').getByText('暂无报价').waitFor();
+  await page.locator('[data-ticker="002594.SZ"]').getByText('暂无报价').waitFor();
   await capture('quote-unavailable');
   await application.evaluate(() => { globalThis.offlineQuoteFailure = false; });
   await id('workspace-refresh').click();

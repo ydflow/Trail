@@ -25,9 +25,37 @@ async function series(symbol: string, limit: number) {
   return { quote, klines };
 }
 
+describe('demo market data portfolio', () => {
+  it('prices the CNY sample positions using the corresponding A-share quotes', async () => {
+    const fetchers = demoFetchers();
+    const portfolio = await fetchers.getPortfolio!();
+    expect(portfolio.baseCurrency).toBe('CNY');
+    expect(portfolio.accounts[0]).toMatchObject({ market: 'CN', currency: 'CNY' });
+    expect(portfolio.holdings.map(position => position.symbol)).toEqual(['600519.SH', '300750.SZ', '600276.SH', '688981.SH']);
+    expect(await fetchers.getAccountPositions!()).toEqual(portfolio.holdings);
+    for (const holding of portfolio.holdings) {
+      const quote = await fetchers.getQuote!(holding.symbol);
+      expect(holding.currency).toBe('CNY');
+      expect(holding.marketPrice).toBe(quote.lastPrice);
+      expect(holding.marketValue).toBeCloseTo(quote.lastPrice * holding.quantity!, 2);
+      expect(holding.unrealizedPnL).toBeCloseTo((quote.lastPrice - holding.costPrice!) * holding.quantity!, 2);
+    }
+    expect(portfolio.totalAssets).toBeCloseTo(portfolio.marketValue! + portfolio.cash!, 2);
+  });
+
+  it('preserves explicit foreign requests and successful provider results', async () => {
+    const demo = demoFetchers();
+    expect(await demo.getQuote!('AAPL.US')).toMatchObject({ symbol: 'AAPL.US', lastPrice: 189.43 });
+    expect((await demo.getQuote!('0700.HK')).symbol).toBe('0700.HK');
+    const supplied = { ...await demo.getQuote!('600519.SH'), lastPrice: 1532 };
+    const provider = withDemoDataFallback({ getQuote: async (_symbol: string) => supplied });
+    expect(await provider.getQuote('600519.SH')).toBe(supplied);
+  });
+});
+
 describe('demo market data kline series', () => {
   it('ends the series at the demo quote last price', async () => {
-    for (const symbol of ['AAPL.US', 'TSLA.US', 'NVDA.US', 'MSFT.US']) {
+    for (const symbol of ['600519.SH', '300750.SZ', '600276.SH', '688981.SH', 'AAPL.US', 'TSLA.US', 'NVDA.US', 'MSFT.US']) {
       for (const limit of [2, 30, 120]) {
         const { quote, klines } = await series(symbol, limit);
         expect(klines).toHaveLength(limit);

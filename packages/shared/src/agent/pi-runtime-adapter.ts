@@ -584,7 +584,7 @@ const UNTRUSTED_CONTENT_INSTRUCTION = [
 const CITATION_INSTRUCTION = [
   'Inline citations: when you state a fact taken from a tool result, append a citation marker immediately after the claim.',
   'A marker is exactly ⟦cite:<tool-call-id>⟧ where <tool-call-id> is the id from that tool result\'s EVIDENCE line.',
-  'Example: "AAPL last traded at 182.31 USD.⟦cite:get_quote-1737012345678⟧"',
+  'Example: "600519.SH last traded at 1350.00 CNY.⟦cite:get_quote-1737012345678⟧"',
   'Only cite ids that appeared in this conversation, never invent ids, and never place markers inside trail-block fences or code blocks.',
 ].join('\n');
 

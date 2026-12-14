@@ -185,12 +185,12 @@ export const agent = {
       'What could invalidate it?',
     ],
     watchlist: [
-      'What is driving today\'s moves?',
+      'What moved A-shares today?',
       'Which symbol looks interesting today?',
     ],
     default: [
       'What should I watch today?',
-      'Summarize today\'s market.',
+      'Summarize today\'s A-share market.',
     ],
   },
 } satisfies NamespaceResource;

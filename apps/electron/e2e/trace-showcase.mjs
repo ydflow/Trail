@@ -46,14 +46,14 @@ const SCENARIOS = [
   },
   {
     id: '02-research',
-    name: 'NVDA Research',
+    name: '600276.SH Research',
     dir: '02-research',
-    session: 'TRACE · NVDA Research',
+    session: 'TRACE · 600276.SH Research',
     locale: 'en-US',
     context: 'research',
-    symbol: 'NVDA.US',
+    symbol: '600276.SH',
     prompt:
-      'Analyze NVDA\u2019s current investment value: latest quote, recent trend, financials, valuation and main risks.',
+      'Analyze 600276.SH\u2019s current investment value: latest quote, recent trend, financials, valuation and main risks.',
     toolDetail: true,
   },
   {
@@ -73,8 +73,8 @@ const SCENARIOS = [
     session: 'TRACE · Compare',
     locale: 'en-US',
     context: 'compare',
-    symbols: ['NVDA.US', 'AMD.US'],
-    prompt: 'Compare NVDA and AMD — which one has more valuation pressure right now?',
+    symbols: ['600276.SH', '688981.SH'],
+    prompt: 'Compare 600276.SH and 688981.SH — which one has more valuation pressure right now?',
   },
   {
     id: '05-partial',
@@ -83,8 +83,8 @@ const SCENARIOS = [
     session: 'TRACE · Partial',
     locale: 'en-US',
     context: 'research',
-    symbol: 'AAAA.US',
-    prompt: 'Research AAAA.US: latest quote, financials and news. (invalid ticker → natural tool failures)',
+    symbol: '699999.SH',
+    prompt: 'Research 699999.SH: latest quote, financials and news. (invalid ticker → natural tool failures)',
     expectPartial: true,
   },
   {
@@ -103,8 +103,8 @@ const SCENARIOS = [
     session: 'TRACE · Chinese',
     locale: 'zh-CN',
     context: 'research',
-    symbol: 'AAPL.US',
-    prompt: '分析 AAPL.US 的最新行情和 K 线走势，有什么主要风险？',
+    symbol: '600519.SH',
+    prompt: '分析 600519.SH 的最新行情和 K 线走势，有什么主要风险？',
   },
   {
     id: '08-english',
@@ -113,8 +113,8 @@ const SCENARIOS = [
     session: 'TRACE · English',
     locale: 'en-US',
     context: 'research',
-    symbol: 'AMD.US',
-    prompt: "Show me AMD.US price trend on a chart and the latest quote.",
+    symbol: '688981.SH',
+    prompt: "Show me 688981.SH price trend on a chart and the latest quote.",
   },
 ];
 
@@ -151,8 +151,8 @@ function seedEvalStore() {
         category: 'tool-selection',
         difficulty: 'golden',
         input: {
-          prompt: 'Research NVDA with quote, valuation AND financials.',
-          workspaceContext: { activeSymbol: 'NVDA.US' },
+          prompt: 'Research 600276.SH with quote, valuation AND financials.',
+          workspaceContext: { activeSymbol: '600276.SH' },
         },
         expected: {
           requiredCapabilities: ['market.quote', 'company.valuation', 'company.financials'],
@@ -200,21 +200,21 @@ function seedEvalStore() {
     completedAt: now,
     latencyMs: 14_300,
     answer:
-      'NVDA shows strong momentum and attractive valuation, but the analysis is incomplete because financials were not fetched.',
+      '600276.SH shows strong momentum and attractive valuation, but the analysis is incomplete because financials were not fetched.',
     toolCalls: [
       {
         id: 'tc-quote',
         toolName: 'get_quote',
-        args: { symbol: 'NVDA.US' },
+        args: { symbol: '600276.SH' },
         startedAt: now - 58_000,
         completedAt: now - 57_000,
         status: 'success',
-        result: { lastPrice: 219.74, changePercent: -2.3 },
+        result: { lastPrice: 49.74, currency: 'CNY', changePercent: -2.3 },
       },
       {
         id: 'tc-valuation',
         toolName: 'get_valuation',
-        args: { symbol: 'NVDA.US' },
+        args: { symbol: '600276.SH' },
         startedAt: now - 56_000,
         completedAt: now - 55_000,
         status: 'success',
@@ -358,9 +358,10 @@ async function main() {
         // failure scenario) must be added first.
         const row = page.locator(`[data-testid="watchlist-row-${scenario.symbol}"]`).first();
         if ((await row.count().catch(() => 0)) === 0) {
-          await page.locator('input[placeholder="AAPL.US"]').fill(scenario.symbol);
-          await page.locator('input[placeholder="AAPL.US"]').press('Enter');
-          await page.waitForTimeout(800);
+          const input = page.locator('.trail-watchlist-header input:visible').first();
+          await input.fill(scenario.symbol);
+          await input.press('Enter');
+          await row.waitFor();
         }
         await page.locator(`[data-testid="watchlist-row-${scenario.symbol}"]`).first().click();
         await page.waitForTimeout(600);
@@ -638,10 +639,10 @@ async function main() {
       await page.reload();
       await page.locator('[data-testid="finance-workspace"]').waitFor({ timeout: 30_000 });
       const darkSession = await newSession('TRACE · Dark');
-      await setupContext({ context: 'research', symbol: 'NVDA.US' });
+      await setupContext({ context: 'research', symbol: '600276.SH' });
       const darkInput = page.locator('[data-testid="agent-input"]').first();
       await darkInput.waitFor({ timeout: 15_000 });
-      await darkInput.fill('Give me a quick NVDA quote check.');
+      await darkInput.fill('Give me a quick 600276.SH quote check.');
       await darkInput.press('Enter');
       await page.locator('[data-testid="run-footer"]').waitFor({ timeout: 240_000 });
       await page.locator('[data-testid="run-footer-trace"]').click();

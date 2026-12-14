@@ -26,6 +26,7 @@ import { loadSymbolReports } from '../../atoms/researchAtoms'
 import { loadTheses } from '../../client/thesis'
 import { useFinagentClient, type FinagentClient } from '../../client'
 import { formatMoney, formatPercent } from '../../lib/money'
+import { quoteCurrency } from '../workspace/quoteCurrency'
 import { PortfolioCard } from '../portfolio/PortfolioCard'
 import { Button } from '../primitives/Button'
 import { Dialog } from '../primitives/Dialog'
@@ -194,7 +195,7 @@ export const TodayView: React.FC = () => {
               data-testid={`today-mover-${mover.symbol}`} className="text-left text-[12.5px] font-medium text-foreground hover:text-accent hover:underline">{mover.symbol}</button>
             <span className="flex items-center gap-4">
               <span className="tnum text-[12.5px] text-foreground/78">
-                {mover.lastPrice !== undefined ? formatMoney(mover.lastPrice, 'USD') : DASH}
+                {mover.lastPrice !== undefined ? formatMoney(mover.lastPrice, quoteCurrency(mover.symbol)) : DASH}
               </span>
               <span className={`tnum w-16 text-right text-[12.5px] font-semibold ${(mover.changePercent ?? 0) >= 0 ? 'text-[var(--mac-green)]' : 'text-[var(--mac-red)]'}`}>
                 {formatPercent(mover.changePercent)}

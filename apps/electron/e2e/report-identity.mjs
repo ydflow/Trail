@@ -34,7 +34,11 @@ async function generate(label, symbol, strategyId) {
   assert.equal(report.symbol, symbol);
   assert.equal(report.strategyId, strategyId);
   assert.equal(report.runStatus, run.status);
-  assert.ok(report.sections.some(section => section.evidence.length));
+  const evidence = report.sections.flatMap(section => section.evidence);
+  assert.ok(evidence.length);
+  if (strategyId === 'value') {
+    assert.match(evidence.find(ref => ref.capabilityId === 'company.profile').summary, /Currency: CNY\b/);
+  }
   // The fixture deliberately has no earnings forecast.
   assert.equal(run.status, strategyId === 'value' ? 'completed' : 'partial');
   assert.deepEqual(run.failedCapabilities, strategyId === 'value' ? [] : ['company.earnings']);
