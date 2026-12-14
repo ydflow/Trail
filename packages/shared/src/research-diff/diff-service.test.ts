@@ -171,6 +171,33 @@ describe('buildDiff', () => {
     })
   })
 
+  it('uses market evidence for mainland prices even when a rating comes first', () => {
+    const mainland = (id: string, target: string) => report(id, {
+      symbol: '600519.SH',
+      strategyId: 'event-driven',
+      sections: [
+        section('analyst-rating', 'positive', 'Rating', 'Buy', [
+          evidence('company.ratings', id, `Ratings for 600519.SH: consensus buy target ${target}.`),
+        ]),
+      ],
+    })
+    const previous = mainland('previous', '$140.00')
+    const current = mainland('current', '¥150.00')
+    const ratings = buildDiff(previous, current)
+    expect(ratings.changes.map(change => change.label)).toEqual(['Target price'])
+    expect(ratings.material).toBe(false)
+
+    previous.sections.push(section('technical', 'neutral', 'Quote', 'Flat', [
+      evidence('market.quote', 'quote-1', '[up] 600519.SH: $120.00'),
+    ]))
+    current.sections.push(section('technical', 'neutral', 'Quote', 'Flat', [
+      evidence('market.quote', 'quote-2', '[up] 600519.SH: ¥121.00'),
+    ]))
+    const withQuotes = buildDiff(previous, current)
+    expect(findChange(withQuotes, c => c.label === 'Price')).toMatchObject({ before: 120, after: 121, material: false })
+    expect(findChange(withQuotes, c => c.label === 'Target price')).toMatchObject({ before: 140, after: 150 })
+  })
+
   it('compares a prior dollar-formatted summary with a corrected mainland quote and target', () => {
     const { previous, current } = fixturePair()
     for (const report of [previous, current]) {

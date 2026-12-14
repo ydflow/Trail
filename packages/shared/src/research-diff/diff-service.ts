@@ -77,6 +77,9 @@ const SECTION_KEY_CATEGORIES: Record<string, DiffCategory> = {
   'market.sentiment': 'sentiment',
 }
 
+// A monetary amount in a rating or financial report is not a traded price.
+const PRICE_CAPABILITIES = new Set(['market.quote', 'market.kline', 'market.intraday', 'market.trades'])
+
 const VERDICT_SCORE: Record<ResearchVerdict, number> = {
   positive: 1,
   neutral: 0,
@@ -269,7 +272,7 @@ function extractReportMetrics(report: ResearchReport): Partial<Record<MetricKind
         const pe = extractNumber(summary, /\bPE\s*[:=]\s*([0-9]+(?:\.[0-9]+)?)/i)
         if (pe !== undefined) found.pe = { kind: 'pe', value: pe, source: sourceOf(ref) }
       }
-      if (found.price === undefined) {
+      if (found.price === undefined && PRICE_CAPABILITIES.has(ref.capabilityId)) {
         const price = extractPrice(summary)
         if (price !== undefined) found.price = { kind: 'price', value: price, source: sourceOf(ref) }
       }
