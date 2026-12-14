@@ -1,10 +1,10 @@
 // Verify identity through real research, persisted files, IPC and both UIs.
 // Run after building Electron. Only the external CLI uses fixed responses.
 import assert from 'node:assert/strict';
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, renameSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { closeOffline, launchOffline, testProfile } from './offline-harness.mjs';
+import { closeOffline, launchOffline, researchControls, testProfile } from './offline-harness.mjs';
 
 const output = resolve(process.env.TRAIL_EVIDENCE_DIR ?? process.env.TRAIL_TEST_OUTPUT ?? 'artifacts/report-identity');
 mkdirSync(output, { recursive: true });
@@ -17,11 +17,7 @@ const nav = key => id('desktop-nav-' + key).click();
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 
-async function research(method, input) {
-  const response = await page.evaluate(([method, input]) => window.electronAPI.research[method](input), [method, input]);
-  assert.equal(response.ok, true, response.error?.message);
-  return response.data;
-}
+const { research, resize, capture } = researchControls(application, page, output);
 
 async function generate(label, symbol, strategyId) {
   const { id: runId } = await research('start', { symbol, strategyId });
@@ -45,26 +41,6 @@ async function generate(label, symbol, strategyId) {
   console.log(label, symbol, runId, report.id, strategyId, report.runStatus,
     report.capabilityRuns.map(item => [item.capabilityId, item.status, item.runId]));
   return report;
-}
-
-async function capture(name) {
-  await page.mouse.move(1, 1);
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await Promise.allSettled(document.getAnimations()
-      .filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime))
-      .map(animation => animation.finished));
-  });
-  const png = await application.evaluate(async ({ BrowserWindow }) => {
-    const win = BrowserWindow.getAllWindows()[0];
-    const [width, height] = win.getContentSize();
-    const snap = () => win.webContents.capturePage({ x: 0, y: 0, width, height }, { stayHidden: true, stayAwake: true });
-    await snap();
-    await win.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
-    return (await snap()).toPNG().toString('base64');
-  });
-  assert.ok(png.length > 1000);
-  writeFileSync(join(output, name + '.png'), Buffer.from(png, 'base64'));
 }
 
 const entry = (section, report) => id('desktop-list-' + section).locator('button[data-report-id="' + report.id + '"]');
@@ -91,12 +67,7 @@ async function expectComparison(previous, current, version, screenshot) {
 }
 
 try {
-  await application.evaluate(({ BrowserWindow }) => {
-    const win = BrowserWindow.getAllWindows()[0];
-    win.webContents.setBackgroundThrottling(false);
-    win.setContentSize(1536, 960);
-  });
-  await page.waitForFunction(() => innerWidth === 1536 && innerHeight === 960);
+  await resize(1536, 960);
   await id('enable-trail-desktop').waitFor();
   if (await page.locator('html.dark').count()) await id('workspace-theme-toggle').click();
 
@@ -150,6 +121,14 @@ try {
   await id('thesis-open-report').click();
   await expectReport(b);
   await expectComparison(a, b, 2, 'desktop-AB');
+
+  await nav('graph');
+  const graph = id('desktop-graph');
+  await graph.getByText(b.summary, { exact: true }).first().waitFor();
+  assert.equal(await page.locator('.td-recent[title^="' + symbol + ' · "]').count(), 1);
+  await graph.locator('.td-graph-column').nth(1).locator('button.td-link').click();
+  await expectReport(b);
+  console.log('PASS historical graph returns B without duplicating latest report');
 
   await nav('tasks');
   await entry('tasks', c).click();

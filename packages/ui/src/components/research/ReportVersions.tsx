@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { useAtomValue } from 'jotai';
+import { desktopEnabledAtom } from '../../atoms/workspaceAtoms';
 import { useTranslation } from 'react-i18next';
 import type { ResearchDiff, ResearchReportVersion, ResearchRunSummary } from '@finagent/core';
 import { useFinagentClient } from '../../client';
@@ -35,7 +37,7 @@ export function VersionPicker({ versions, id, onSelect }: {
 }) {
   const { t, i18n } = useTranslation();
   return <label className="trail-version-picker">
-    {t('research.version')}
+    <span>{t('research.version')}</span>
     <select aria-label={t('research.version')} data-testid="report-version" value={id}
       onChange={event => onSelect(event.target.value)}>
       {!versions.some(v => v.id === id) && <option value={id}>{id}</option>}
@@ -50,6 +52,7 @@ export function ReportComparison({ current, previous, number }: {
   current: ResearchReportVersion; previous: ResearchReportVersion; number: number;
 }) {
   const { t, i18n } = useTranslation();
+  const desktop = useAtomValue(desktopEnabledAtom);
   const [result, setResult] = useState<ResearchDiff | null>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -71,6 +74,6 @@ export function ReportComparison({ current, previous, number }: {
       →
       <span title={current.id}><b>v{number}</b>{new Date(current.generatedAt).toLocaleString(i18n.language)}</span>
     </div>
-    <WhatChangedSection diff={result} previousReport={previous} />
+    <WhatChangedSection review={desktop} diff={result} previousReport={previous} />
   </div>;
 }

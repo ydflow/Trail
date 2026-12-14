@@ -390,6 +390,11 @@ export class AgentKernelHost {
               }),
             }),
       repository: new ResearchReportRepository(new JsonFileStore(join(userData, 'store'))),
+      onProgress: (summary) => {
+        if (this.window && !this.window.isDestroyed()) {
+          this.window.webContents.send('research:progress', summary);
+        }
+      },
       getIdentity: async () => {
         const state = provider === 'local' ? undefined : await this.requireLlm().getState();
         return {
@@ -568,6 +573,48 @@ export class AgentKernelHost {
     return this.researchMemory.forget(requireString(symbol, 'symbol'), requireString(id, 'id'));
   }
 
+  /** Resolve only references in the active profile. Never forward renderer-supplied prose. */
+  private async researchSelection(input: unknown, symbol?: string): Promise<NonNullable<WorkspaceContext['research']>> {
+    const value = requireObject(input);
+    const invalid = () => createCodeError('INVALID_ARGUMENT', 'The selected research context is unavailable or inconsistent.');
+    const id = (key: string) => {
+      const raw = value[key];
+      if (raw === undefined) return;
+      if (typeof raw !== 'string' || !/^[a-zA-Z0-9_.-]+$/.test(raw)) throw invalid();
+      return raw;
+    };
+    const runId = id('runId');
+    const reportId = id('reportId');
+    const previousReportId = id('previousReportId');
+    const evidenceRunId = id('evidenceRunId');
+    const { evidenceIndex } = value;
+    if (!symbol || (!runId && !reportId)) throw invalid();
+    if (runId) {
+      const run = await this.researchService.getRun(runId);
+      if (!run || run.id !== runId || run.symbol !== symbol || (reportId && run.reportId !== reportId)) throw invalid();
+    }
+    const selected = { runId, reportId, previousReportId };
+    const withEvidence = evidenceRunId !== undefined || evidenceIndex !== undefined;
+    if (!reportId) {
+      if (previousReportId || withEvidence) throw invalid();
+      return selected;
+    }
+    if (previousReportId) {
+      // The pinned path checks both readable bodies, listing identity and version order without updating the latest diff.
+      await this.researchGetDiff({ symbol, previousReportId, currentReportId: reportId });
+      if (!withEvidence) return selected;
+    }
+    const report = await this.researchService.getReport(reportId);
+    if (!report || report.id !== reportId || report.symbol !== symbol) throw invalid();
+    if (!withEvidence) return selected;
+    if (!evidenceRunId || typeof evidenceIndex !== 'number' || !Number.isSafeInteger(evidenceIndex) || evidenceIndex < 0) throw invalid();
+    const ref = report.sections.flatMap(section => section.evidence)[evidenceIndex];
+    if (ref?.runId !== evidenceRunId || !report.capabilityRuns.some(run =>
+      run.runId === evidenceRunId && run.capabilityId === ref.capabilityId && run.status === 'success'
+    )) throw invalid();
+    return { ...selected, evidenceRunId, evidenceIndex };
+  }
+
   async startRun(input: unknown): Promise<Run> {
     const request = requireObject(input) as Partial<StartRunRequest>;
     let workspaceContext: WorkspaceContext | undefined;
@@ -597,6 +644,10 @@ export class AgentKernelHost {
           entry.toUpperCase()
         );
       }
+      if (context.research !== undefined) {
+        const { activeSymbol } = workspaceContext;
+        workspaceContext = { activeSymbol, research: await this.researchSelection(context.research, activeSymbol) };
+      }
     }
     // V8: new agent responses follow the *effective* app locale unless the
     // user explicitly requests another language in the prompt (spec §41–42).
@@ -605,7 +656,7 @@ export class AgentKernelHost {
     const sessionId = requireString(request.sessionId, 'sessionId');
     const content = requireString(request.content, 'content');
     const symbol = workspaceContext?.activeSymbol;
-    const recall = this.usesPi && this.researchMemory.enabled && symbol
+    const recall = this.usesPi && this.researchMemory.enabled && symbol && !workspaceContext?.research
       ? async () => (await this.researchMemory.search(symbol, content)).map(note => note.text)
       : undefined;
     return this.kernel.runs.startRun(

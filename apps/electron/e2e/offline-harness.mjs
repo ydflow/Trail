@@ -69,3 +69,43 @@ export async function closeOffline(application, probes = 0) {
   assert.equal(audit.rejectedCommands, 0);
   return audit;
 }
+
+// Native capture works in hidden Electron windows where page.screenshot can stall.
+export function researchControls(application, page, output) {
+  async function research(method, input) {
+    const response = await page.evaluate(([method, input]) => window.electronAPI.research[method](input), [method, input]);
+    assert.equal(response.ok, true, response.error?.message);
+    return response.data;
+  }
+
+  async function resize(width, height) {
+    await application.evaluate(({ BrowserWindow }, [w, h]) => {
+      const win = BrowserWindow.getAllWindows()[0];
+      win.webContents.setBackgroundThrottling(false);
+      win.setContentSize(w, h);
+    }, [width, height]);
+    await page.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [width, height]);
+  }
+
+  async function capture(name) {
+    await page.mouse.move(1, 1);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.allSettled(document.getAnimations()
+        .filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+        .map(animation => animation.finished));
+    });
+    const png = await application.evaluate(async ({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows()[0];
+      const [width, height] = win.getContentSize();
+      const snap = () => win.webContents.capturePage({ x: 0, y: 0, width, height }, { stayHidden: true, stayAwake: true });
+      await snap();
+      await win.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
+      return (await snap()).toPNG().toString('base64');
+    });
+    assert.ok(png.length > 1000);
+    writeFileSync(join(output, name + '.png'), Buffer.from(png, 'base64'));
+  }
+
+  return { research, resize, capture };
+}

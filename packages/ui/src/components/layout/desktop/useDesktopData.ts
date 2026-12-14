@@ -28,6 +28,8 @@ interface ResearchIndex {
   reports: ResearchReport[] | null;
   runs: ResearchRunSummary[] | null;
   reviews: number | null;
+  firstReviewSymbol?: string;
+  graphReport?: ResearchReport;
   loading: boolean;
   incomplete: boolean;
 }
@@ -44,19 +46,22 @@ export function useResearchIndex(): ResearchIndex {
   useEffect(() => {
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
+    let sequence = 0;
+    const updates = new Map<string, ResearchRunSummary>();
     async function load() {
+      const request = ++sequence;
       const [runs, theses, catalog] = await Promise.all([
         research?.listRuns().catch(() => null),
         thesis?.list().catch(() => null),
         research?.listReportVersions?.({}).catch(() => null),
       ]);
-      if (disposed) return;
+      if (disposed || request !== sequence) return;
       const versions = catalog?.ok ? catalog.data : runs?.ok ? runs.data.flatMap(run => run.reportId
         ? [{ id: run.reportId, symbol: run.symbol, generatedAt: run.finishedAt ?? run.startedAt }] : []) : null;
       const latest = latestBySymbol(versions ?? [], item => item.generatedAt);
       const pinned = versions?.find(v => v.id === graphId);
-      if (pinned && !latest.includes(pinned)) latest.push(pinned);
-      const records = await Promise.all(latest.map(async run => {
+      const requested = pinned && !latest.includes(pinned) ? [...latest, pinned] : latest;
+      const records = await Promise.all(requested.map(async run => {
         const reportId = run.id;
         const cached = reportCache.current.get(reportId);
         if (cached?.symbol === run.symbol) return cached;
@@ -64,23 +69,37 @@ export function useResearchIndex(): ResearchIndex {
         const report = response?.ok && response.data;
         return report && report.id === reportId && report.symbol === run.symbol ? report : null;
       }));
-      if (disposed) return;
-      const reports = records.filter((item): item is ResearchReport => !!item);
-      reportCache.current = new Map(reports.map(report => [report.id, report]));
+      if (disposed || request !== sequence) return;
+      const byId = new Map(records.filter((item): item is ResearchReport => !!item).map(report => [report.id, report]));
+      reportCache.current = byId;
+      const reviews = theses?.ok ? thesesNeedingReview(theses.data) : null;
       setIndex({
         versions,
-        runs: runs?.ok ? runs.data : null,
-        reports: versions ? reports.sort((a, b) => b.generatedAt - a.generatedAt) : null,
-        incomplete: reports.length !== records.length || (!!research?.listReportVersions && !catalog?.ok),
-        reviews: theses?.ok ? thesesNeedingReview(theses.data).length : null,
+        graphReport: graphId ? byId.get(graphId) : undefined,
+        runs: runs?.ok ? [...updates.values(), ...runs.data.filter(run => !updates.has(run.id))] : null,
+        reports: versions ? latest.flatMap(entry => byId.get(entry.id) ?? []) : null,
+        incomplete: records.includes(null) || (!!research?.listReportVersions && !catalog?.ok),
+        reviews: reviews?.length ?? null,
+        firstReviewSymbol: reviews?.[0]?.symbol,
         loading: false,
       });
-      if (runs?.ok && runs.data.some(run => !(run.status in TERMINAL_RUN_STATUSES))) {
+      if (!research?.onProgress && runs?.ok && runs.data.some(run => !(run.status in TERMINAL_RUN_STATUSES))) {
         timer = setTimeout(load, 3000);
       }
     }
     void load();
-    return () => { disposed = true; clearTimeout(timer); };
+    const unsubscribe = research?.onProgress?.(run => {
+      // Read published reports and counts on settlement, and update active rows immediately.
+      if (run.status in TERMINAL_RUN_STATUSES) {
+        updates.delete(run.id);
+        clearTimeout(timer);
+        void load();
+      } else {
+        updates.set(run.id, run);
+        setIndex(last => ({ ...last, runs: [run, ...(last.runs ?? []).filter(item => item.id !== run.id)] }));
+      }
+    });
+    return () => { disposed = true; clearTimeout(timer); unsubscribe?.(); };
   }, [page, research, thesis, revision, graphId]);
   return index;
 }

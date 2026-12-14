@@ -27,6 +27,7 @@ const IMPACT_TONE: Record<ImpactDirection, string> = {
 
 export interface WhatChangedSectionProps {
   diff: ResearchDiff;
+  review?: boolean;
   /** Previous report — supplies the "Since" date for the header. */
   previousReport?: Pick<ResearchReport, 'generatedAt'>;
 }
@@ -37,10 +38,11 @@ export interface WhatChangedSectionProps {
  * never translated); only the surrounding interpretation chrome follows the
  * current UI locale.
  */
-export const WhatChangedSection: React.FC<WhatChangedSectionProps> = ({ diff, previousReport }) => {
+export const WhatChangedSection: React.FC<WhatChangedSectionProps> = ({ diff, previousReport, review }) => {
   const { t } = useTranslation();
   const materialRows = diff.changes.filter((change) => change.material);
   const impact = diff.thesisImpact;
+  if (review) return <ReviewChanges diff={diff} />;
   return (
     <section className="rounded-[10px] border mac-list-row p-4" data-testid="what-changed">
       <div className="flex items-baseline justify-between gap-2">
@@ -117,4 +119,32 @@ function formatValue(value: string | number | undefined): string {
   if (value === undefined) return '';
   if (typeof value === 'number') return String(Math.round(value * 100) / 100);
   return value;
+}
+
+/** Read-only review keeps minor deltas visible even when no material threshold was crossed. */
+function ReviewChanges({ diff }: { diff: ResearchDiff }) {
+  const { t } = useTranslation();
+  const [changedOnly, setChangedOnly] = React.useState(true);
+  const changed = diff.changes.filter(row => row.direction !== 'unchanged');
+  const rows = changedOnly ? changed : diff.changes;
+  return <section data-testid="what-changed" className="td-changes">
+    <div className="td-row">
+      <h4>{t('research.comparisonHeading')} · {rows.length}</h4>
+      {changed.length !== diff.changes.length && <label>
+        <input type="checkbox" checked={changedOnly} onChange={event => setChangedOnly(event.target.checked)} />
+        {t('research.showChanged')}
+      </label>}
+    </div>
+    {!rows.length && <p>{t('research.noChanges')}</p>}
+    {rows.map((change, index) => <details key={change.category + change.label + index} open={index === 0}>
+      <summary>
+        <span>{String(index + 1).padStart(2, '0')}</span>
+        <strong>{t('research.category.' + change.category)} · {change.label}</strong>
+        <b className="td-badge">{t('research.direction.' + change.direction)}</b>
+        {change.material && <b className="td-badge">{t('research.material')}</b>}
+      </summary>
+      {change.before !== undefined && <div className="td-before"><b>−</b>{change.before}</div>}
+      {change.after !== undefined && <div className="td-after"><b>+</b>{change.after}</div>}
+    </details>)}
+  </section>;
 }

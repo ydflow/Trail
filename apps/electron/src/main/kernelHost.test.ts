@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { join } from 'node:path';
-import type { AgentEvent, AutomationRule } from '@finagent/core';
+import type { AgentEvent, AutomationRule, WorkspaceContext } from '@finagent/core';
 import type { AnyProvider, ConnectionState } from '@finagent/shared';
 import { buildDiff } from '@finagent/shared/research-diff';
 import type { LoginOutcome, StartLoginOptions } from '../../../../packages/shared/src/providers/longbridge/auth.ts';
@@ -13,7 +13,11 @@ let loginHandler: (options: StartLoginOptions) => Promise<LoginOutcome> = async 
 let connectionUpdates: Array<Record<string, unknown>> = [];
 let listedProviders: AnyProvider[] = [];
 let storedConnection: ConnectionState | undefined;
-type TestReport = { id: string; symbol: string; generatedAt?: number; instrumentId?: string; missing?: boolean };
+type TestReport = {
+  id: string; symbol: string; generatedAt?: number; instrumentId?: string; missing?: boolean;
+  evidence?: { runId: string; capabilityId: string; claim: string }[];
+};
+let startedContexts: (WorkspaceContext | undefined)[] = [];
 let storedReports: TestReport[] = [];
 let savedThesisSources: TestReport[] = [];
 let cachedDiff: ReturnType<typeof buildDiff> | undefined;
@@ -74,13 +78,10 @@ const fakeSessions = {
 const fakeRuns = {
   subscribe: (_listener: (event: AgentEvent) => void) => () => undefined,
   subscribeStream: (_listener: (sessionId: string, event: unknown) => void) => () => undefined,
-  startRun: async (sessionId: string, content: string) => ({
-    id: 'r1',
-    sessionId,
-    status: 'running',
-    input: content,
-    startedAt: 1,
-  }),
+  startRun: async (sessionId: string, content: string, workspace?: WorkspaceContext) => {
+    startedContexts.push(workspace);
+    return { id: 'r1', sessionId, status: 'running', input: content, startedAt: 1 };
+  },
   cancelRun: async () => undefined,
   replayStream: (_runId: string, _lastSequence: number) => ({ recoverable: false, events: [], atEnd: true }),
 };
@@ -142,13 +143,17 @@ mock.module('@finagent/shared', () => ({
     start = async () => undefined;
     cancel = async () => undefined;
     listRuns = async () => [];
-    getRun = async () => undefined;
+    getRun = async (id: string) => id === 'run-B' ? { id, symbol: 'AAPL.US', reportId: 'B' } : undefined;
     listReports = async (symbol: string) => storedReports.filter((report) => report.symbol === symbol);
     listReportVersions = async (symbol?: string) =>
       storedReports.filter((report) => !symbol || report.symbol === symbol);
     getReport = async (id: string) => {
       const report = storedReports.find((item) => item.id === id && !item.missing);
-      return report && { ...report, sections: [], risks: [], catalysts: [], bullCase: [], bearCase: [], capabilityRuns: [] };
+      return report && {
+        ...report, risks: [], catalysts: [], bullCase: [], bearCase: [],
+        sections: report.evidence?.map(item => ({ key: item.capabilityId, evidence: [item] })) ?? [],
+        capabilityRuns: report.evidence?.map(({ runId, capabilityId }) => ({ runId, capabilityId, status: 'success' })) ?? [],
+      };
     };
   },
   ResearchReportRepository: class extends noopStore {},
@@ -378,6 +383,7 @@ const { AgentKernelHost } = await import('./kernelHost.ts');
 const originalPiExtension = process.env.FINAGENT_PI_EXTENSION;
 
 beforeEach(() => {
+  startedContexts = [];
   storedReports = [];
   cachedDiff = undefined;
   savedThesisSources = [];
@@ -574,6 +580,49 @@ describe('AgentKernelHost', () => {
       title: 'My Session',
     });
     host.dispose();
+  });
+
+  it('passes only verified research references to the assistant and clears them on the next turn', async () => {
+    const host = new AgentKernelHost();
+    const symbol = 'AAPL.US';
+    storedReports = [
+      { id: 'C', symbol, generatedAt: 3 },
+      { id: 'B', symbol, generatedAt: 2, evidence: [
+        { runId: 'first', capabilityId: 'company.profile', claim: 'Private data' },
+        { runId: 'run-company.valuation-2', capabilityId: 'company.valuation', claim: 'Other private data' },
+      ] },
+      { id: 'A', symbol, generatedAt: 1 },
+    ];
+    const start = (research?: unknown, activeSymbol = symbol) =>
+      host.startRun({ sessionId: 's1', content: 'What is selected?', workspaceContext: {
+        activeSymbol, research, ...(research ? { selectedPosition: 'Private portfolio' } : {}),
+      } });
+    const run = { runId: 'run-B' };
+    const pair = { reportId: 'B', previousReportId: 'A' };
+    const evidence = { ...run, reportId: 'B', evidenceRunId: 'run-company.valuation-2', evidenceIndex: 1 };
+    try {
+      await start(run);
+      await start(pair);
+      await start({ ...evidence, claim: 'Do not forward arbitrary text' });
+      await start();
+      expect(startedContexts).toEqual([
+        { activeSymbol: symbol, research: run }, { activeSymbol: symbol, research: pair },
+        { activeSymbol: symbol, research: evidence }, { activeSymbol: symbol },
+      ]);
+      for (const invalid of [
+        {}, null, { runId: 'missing' }, { reportId: '../B' }, { ...run, reportId: 'C' },
+        { previousReportId: 'A' }, { reportId: 'B', previousReportId: 'C' },
+        { ...evidence, evidenceIndex: 0 }, { ...evidence, evidenceIndex: 0.25 },
+        { ...evidence, evidenceIndex: undefined }, { ...evidence, evidenceRunId: undefined },
+      ]) await expect(start(invalid)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+      await expect(start(run, 'NVDA.US')).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+      await expect(start(evidence, 'NVDA.US')).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+      await expect(start({ reportId: 'B' }, 'NVDA.US')).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+      storedReports[1].missing = true;
+      await expect(start(pair)).rejects.toMatchObject({ code: 'REPORT_NOT_FOUND' });
+      await expect(start(evidence)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+      expect(startedContexts).toHaveLength(4);
+    } finally { await host.dispose(); }
   });
 
   it('starts and cancels runs through the kernel', async () => {

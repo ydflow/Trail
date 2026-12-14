@@ -62,7 +62,7 @@ const STRATEGY_PRESETS: ReadonlyArray<{
   },
 ];
 
-export function strategyNameKey(id?: StrategyId) {
+export function strategyNameKey(id?: string) {
   const preset = STRATEGY_PRESETS.find(item => item.id === id);
   return preset ? 'research.strategies.' + preset.key + 'Name' : 'research.deepResearch';
 }

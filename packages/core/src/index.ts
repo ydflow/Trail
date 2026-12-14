@@ -472,6 +472,15 @@ export interface WorkspaceContext {
   selectedPosition?: string;
   /** Set when the Compare workspace is focused; feeds the compare agent context. */
   comparisonSymbols?: string[];
+  /** Verified selection for one assistant turn. No report or evidence prose. */
+  research?: {
+    runId?: string;
+    reportId?: string;
+    previousReportId?: string;
+    evidenceRunId?: string;
+    /** Zero-based position in report.sections.flatMap(section => section.evidence). */
+    evidenceIndex?: number;
+  };
 }
 
 export interface AgentRunInput {

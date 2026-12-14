@@ -19,6 +19,7 @@ export const agent = {
     thinking: 'Thinking…',
   },
   runtime: {
+    retryContextChanged: 'Context changed. Restore the previous context to retry, or send a new question.',
     // V8.1 §38–39: distinct infra-failure banner instead of chat spam.
     unavailable: 'Agent unavailable',
     failedToStart: 'Pi runtime failed to start.',

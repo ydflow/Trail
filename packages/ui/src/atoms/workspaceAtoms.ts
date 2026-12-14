@@ -1,3 +1,4 @@
+import { researchReportAtom, researchRunsAtom, TERMINAL_RUN_STATUSES } from './researchAtoms';
 import { compareSymbolsAtom } from './compareAtoms';
 import { atom, type SetStateAction } from 'jotai';
 import { pendingResearchStrategyAtom, researchOriginAtom } from './discoverAtoms';
@@ -14,8 +15,30 @@ import { persistedAtom } from '../lib/persistedPrefs';
 // Chart, Overview, Financials, News, Agent Panel context) is looking at.
 // ---------------------------------------------------------------------------
 
+// Clearing the assistant's context must not close the report being read.
+export const detachResearchAtom = atom(false);
+type ResearchDetail = { reportId: string; evidenceIndex?: number; previousReportId?: string };
+const detail = atom<ResearchDetail | null>(null);
+export const researchDetailAtom = atom(
+  get => get(detail),
+  (_get, set, next: ResearchDetail | null) => {
+    set(detail, next);
+    set(detachResearchAtom, false);
+  },
+);
+export const focusedRunIdAtom = atom<string | null>(null);
+type ReportSelection = { symbol: string; reportId: string };
+const selection = atom<ReportSelection | null>(null);
+export const selectedReportAtom = atom(
+  get => get(selection),
+  (_get, set, next: ReportSelection | null) => {
+    set(selection, next);
+    set(focusedRunIdAtom, null);
+    set(researchDetailAtom, null);
+  },
+);
+
 /** The security the workspace is currently focused on (e.g. "NVDA.US"). */
-export const selectedReportAtom = atom<{ symbol: string; reportId: string } | null>(null);
 const activeSymbol = atom<string | null>(null);
 export const activeSymbolAtom = atom(
   get => get(activeSymbol),
@@ -143,6 +166,35 @@ export type SettingsTab =
 export const settingsTabAtom = atom<SettingsTab>('general');
 
 
+export const researchContextAtom = atom((get): WorkspaceContext['research'] => {
+  if (!get(desktopEnabledAtom) || get(desktopPageAtom) !== 'research') return;
+  const symbol = get(activeSymbolAtom);
+  const selection = get(selectedReportAtom);
+  const focusedId = get(focusedRunIdAtom);
+  const runs = get(researchRunsAtom);
+  const focused = runs.find(run => run.id === focusedId && run.symbol === symbol);
+  // Follow the same priority as ResearchPanel, including ordinary entry during a live run.
+  const id = selection?.symbol === symbol ? selection.reportId : focused?.reportId;
+  if (!id) {
+    const task = focused ?? runs.find(run => run.symbol === symbol && !(run.status in TERMINAL_RUN_STATUSES));
+    if (task) return { runId: task.id };
+    if (focusedId) return;
+  }
+  const report = get(researchReportAtom);
+  if (!report || report.symbol !== symbol || (id && id !== report.id)) return;
+  const reportId = report.id;
+  const focus = get(researchDetailAtom);
+  if (focus?.reportId === reportId) {
+    if (focus.previousReportId) return { reportId, previousReportId: focus.previousReportId };
+    const index = focus.evidenceIndex;
+    if (index != null) {
+      const ref = report.sections.flatMap(section => section.evidence)[index];
+      if (ref) return { reportId, evidenceIndex: index, evidenceRunId: ref.runId };
+    }
+  }
+  return { reportId };
+});
+
 /** Derived WorkspaceContext passed to agent runs and shared by all views. */
 export const workspaceContextAtom = atom<WorkspaceContext>((get) => {
   const activeSymbol = get(activeSymbolAtom);
@@ -150,6 +202,9 @@ export const workspaceContextAtom = atom<WorkspaceContext>((get) => {
   const selectedPosition = get(selectedPositionAtom);
   const desktop = get(desktopEnabledAtom);
   const comparisonSymbols = desktop && get(navSectionAtom) !== 'compare' ? [] : get(compareSymbolsAtom);
+  const research = get(researchContextAtom);
+  if (desktop && get(desktopPageAtom) === 'research' && get(detachResearchAtom)) return {};
+  if (research && activeSymbol) return { activeSymbol, research };
   if (desktop && comparisonSymbols.length) return { comparisonSymbols };
   return {
     ...(activeSymbol ? { activeSymbol } : {}),

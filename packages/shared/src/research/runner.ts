@@ -172,7 +172,8 @@ export class ResearchRunner {
         finishedAt: this.now(),
         cancelled: true,
         completedCapabilities: successIds,
-        failedCapabilities: failedIds,
+        failedCapabilities: outcomes.filter(o => o.record.status === 'failed' || o.record.status === 'unavailable')
+          .map(o => o.record.capabilityId),
       });
       return { summary };
     }
@@ -188,8 +189,11 @@ export class ResearchRunner {
     let synthesis: ResearchSynthesis;
     try {
       if (cp) await checkpoint(() => { cp.phase = 'synthesizing'; });
+      signal?.throwIfAborted();
       if (!cp?.synthesis) await request.beforeSynthesis?.();
+      signal?.throwIfAborted();
       if (!cp?.synthesis) await charge('modelCalls');
+      signal?.throwIfAborted();
       synthesis = cp?.synthesis ?? await this.synthesizer.synthesize(
         { symbol, plannedCapabilities: plannedIds, runs, dataBundle,
           ...(cp ? { recovery: {
@@ -212,7 +216,8 @@ export class ResearchRunner {
         const summary = await emit('cancelled', {
           finishedAt: this.now(),
           cancelled: true,
-          failedCapabilities: plannedIds,
+          completedCapabilities: successIds,
+          failedCapabilities: failedIds,
         });
         return { summary };
       }
@@ -351,6 +356,7 @@ function assembleReport(args: {
       runId: record.id,
       capabilityId: record.capabilityId,
       status: record.status,
+      provider: record.provenance?.providerId ?? record.provenance?.provider,
       fetchedAt: record.provenance?.fetchedAt,
       marketTime: record.provenance?.marketTime,
       error: record.error,

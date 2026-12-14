@@ -20,6 +20,7 @@ export const agent = {
     thinking: '思考中…',
   },
   runtime: {
+    retryContextChanged: '上下文已改变。请返回原上下文重试，或重新发送问题。',
     unavailable: 'Agent 不可用',
     failedToStart: 'Pi 运行时启动失败。',
     reasonNoModel: '未配置模型。',

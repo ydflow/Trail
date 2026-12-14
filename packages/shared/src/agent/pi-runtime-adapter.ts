@@ -495,6 +495,14 @@ function buildPrompt(
   if (workspaceContext?.selectedPosition) {
     workspaceLines.push(`- Selected position: ${workspaceContext.selectedPosition}`);
   }
+  if (workspaceContext?.activeSymbol && workspaceContext.research) {
+    const { runId, reportId, previousReportId, evidenceRunId, evidenceIndex } = workspaceContext.research;
+    const selection = JSON.stringify({ runId, reportId, previousReportId, evidenceRunId, evidenceIndex });
+    workspaceLines.push(
+      `- Selected research references for this turn only (zero-based evidenceIndex): ${selection}`,
+      'These references identify the selection only. Report contents are unavailable. Never substitute the latest report, live quotes or another turn’s selection for this evidence. State the gap when needed.',
+    );
+  }
   const workspaceSection = workspaceLines.length > 0
     ? `\nWorkspace context:\n${workspaceLines.join('\n')}\nWhen the user refers to "this", "the stock", or asks follow-up questions about a symbol without naming it, use the active symbol above.`
     : '';

@@ -21,14 +21,15 @@ const VERDICT_TONE: Record<ResearchSection['verdict'], string> = {
 /** Full Deep Research report: stance, sections, cases, catalysts, risks, evidence. */
 export const ResearchReportView: React.FC<{
   report: ResearchReport;
+  embedded?: boolean;
   comparison?: React.ReactNode;
   nextAction?: React.ReactNode;
-}> = ({ report, nextAction, comparison }) => {
+}> = ({ report, nextAction, comparison, embedded }) => {
   const { t } = useTranslation();
   const confidence = Math.round(report.confidence * 100);
 
   return (
-    <div className="trail-pilot-report" data-testid="research-report" data-report-id={report.id}>
+    <div className="trail-pilot-report" data-testid={embedded ? undefined : 'research-report'} data-report-id={report.id}>
       <div className="trail-pilot-verdict">
         <div className="trail-pilot-verdict-top">
           <div>

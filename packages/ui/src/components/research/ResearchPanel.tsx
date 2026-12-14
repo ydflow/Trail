@@ -1,22 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { Search } from 'lucide-react';
 import type { ResearchReport, ResearchRunSummary, StrategyId } from '@finagent/core';
-import { activeSymbolAtom, navSectionAtom, selectedReportAtom, workspaceRefreshAtom } from '../../atoms';
+import { activeSymbolAtom, desktopEnabledAtom, desktopPageAtom, focusedRunIdAtom, navSectionAtom, selectedReportAtom, workspaceRefreshAtom } from '../../atoms';
 import { pendingResearchStrategyAtom, researchOriginAtom } from '../../atoms/discoverAtoms';
 import {
-  researchRunsAtom,
   researchReportAtom,
   researchLoadingAtom,
   startResearch,
-  cancelResearch,
+  researchRunsAtom,
   loadResearchRuns,
-  loadResearchRun,
   loadResearchReport,
   TERMINAL_RUN_STATUSES,
 } from '../../atoms/researchAtoms';
 import { saveThesisFromReport } from '../../client/thesis';
+import { mergeRun, useRunFeed } from './useRunFeed';
+import { ResearchDocument, ResearchProgress } from './ResearchDocument';
 import { ReportComparison, useReportVersions, VersionPicker } from './ReportVersions';
 import { ResearchReportView } from './ResearchReportView';
 import { ResearchMarketWorkspace } from './ResearchMarketWorkspace';
@@ -26,7 +26,6 @@ import { readPersisted, writePersisted } from '../../lib/persistedPrefs';
 import { ContentReveal } from '../motion/ContentReveal';
 import { useFinagentClient } from '../../client';
 
-const POLL_MS = 900;
 const SYMBOL_REGEX = /^[A-Z0-9]{1,6}\.(US|HK|SG|SH|SZ|HAS)$/;
 
 /** localStorage key for the last strategy chosen for a symbol (V9 §20). */
@@ -41,7 +40,11 @@ export const ResearchPanel: React.FC = () => {
   const symbol = useAtomValue(activeSymbolAtom);
   const setActiveSymbol = useSetAtom(activeSymbolAtom);
   const setNavSection = useSetAtom(navSectionAtom);
-  const [runs, setRuns] = useAtom(researchRunsAtom);
+  const desktop = useAtomValue(desktopEnabledAtom);
+  const store = useStore();
+  const [focusedId, focusRun] = useAtom(focusedRunIdAtom);
+  const { runs, setRuns, activeRun } = useRunFeed(symbol);
+  const focused = runs.find(run => run.id === focusedId && run.symbol === symbol);
   const [selection, setSelection] = useAtom(selectedReportAtom);
   const refresh = useAtomValue(workspaceRefreshAtom);
   const [report, setReport] = useAtom(researchReportAtom);
@@ -81,21 +84,18 @@ export const ResearchPanel: React.FC = () => {
     }
   }, [pendingStrategy, setPendingStrategy, symbol]);
 
+  const autoFocus = useRef(!symbol);
   useEffect(() => {
-    let alive = true;
-    void loadResearchRuns().then((loaded) => {
-      if (!alive) return;
-      setRuns(loaded);
-      const validRuns = loaded.filter((run) => SYMBOL_REGEX.test(run.symbol));
-      const recent = validRuns.find((run) => run.status === 'interrupted' || !(run.status in TERMINAL_RUN_STATUSES)) ?? validRuns[0];
-      if (recent) setActiveSymbol((current) => current ?? recent.symbol);
-    });
-    return () => { alive = false; };
-  }, [setRuns, setActiveSymbol]);
+    if (!autoFocus.current || !runs.length) return;
+    autoFocus.current = false;
+    const valid = runs.filter(run => SYMBOL_REGEX.test(run.symbol));
+    const recent = valid.find(run => run.status === 'interrupted' || !(run.status in TERMINAL_RUN_STATUSES)) ?? valid[0];
+    if (recent) setActiveSymbol(current => current ?? recent.symbol);
+  }, [runs, setActiveSymbol]);
 
   const versions = useReportVersions(symbol, runs, refresh + reportAttempt);
-  const pinned = selection?.symbol === symbol ? selection.reportId : undefined;
-  const targetId = pinned ?? versions[0]?.id;
+  const pinned = selection?.symbol === symbol ? selection.reportId : focused?.reportId;
+  const targetId = pinned ?? (desktop && (focusedId || activeRun) ? undefined : versions[0]?.id);
   const position = versions.findIndex(v => v.id === targetId);
   const previous = position >= 0 ? versions[position + 1] : undefined;
   const selectVersion = (reportId: string) => {
@@ -104,7 +104,7 @@ export const ResearchPanel: React.FC = () => {
   useEffect(() => {
     let alive = true;
     setFailedReportId(null);
-    setReport(current => !pinned && current?.symbol === symbol && current.id !== targetId ? current : null);
+    setReport(current => !desktop && !pinned && current?.symbol === symbol && current.id !== targetId ? current : null);
     if (targetId) {
       void loadResearchReport(targetId).then((loaded) => {
         if (!alive) return;
@@ -117,43 +117,21 @@ export const ResearchPanel: React.FC = () => {
       });
     }
     return () => { alive = false; };
-  }, [symbol, pinned, targetId, reportAttempt, refresh, setReport]);
+  }, [symbol, desktop, pinned, targetId, reportAttempt, refresh, setReport]);
 
-  // Poll the newest active run for this symbol while it is non-terminal.
-  const activeRun = runs.find(
-    (run) => run.symbol === symbol && !(run.status in TERMINAL_RUN_STATUSES)
-  );
-  useEffect(() => {
-    if (!activeRun) return;
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout>;
-    const poll = async () => {
-      const updated = await loadResearchRun(activeRun.id);
-      if (!alive) return;
-      if (updated) {
-        setRuns((current) => [updated, ...current.filter((run) => run.id !== updated.id)]);
-        if (updated.status in TERMINAL_RUN_STATUSES) return;
-      }
-      timer = setTimeout(poll, POLL_MS);
-    };
-    timer = setTimeout(poll, POLL_MS);
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
-  }, [activeRun?.id, setRuns]);
-
-  const handleStart = async (targetSymbol = symbol) => {
+  const handleStart = async (targetSymbol = symbol, strategy = strategyId) => {
     if (!targetSymbol || loading || activeRun) return;
     setSelection(null);
     setLoading(true);
     setError(null);
     try {
-      const started = await startResearch({ symbol: targetSymbol, strategyId });
+      const started = await startResearch({ symbol: targetSymbol, strategyId: strategy });
       if (started) {
-        setRuns((current) => [started, ...current.filter((run) => run.id !== started.id)]);
+        setRuns(current => current.some(run => run.id === started.id) ? current : mergeRun(current, started));
+        if (desktop && store.get(desktopPageAtom) === 'research' && store.get(activeSymbolAtom) === targetSymbol &&
+          !store.get(selectedReportAtom) && !store.get(focusedRunIdAtom)) focusRun(started.id);
         // Remember this strategy for the symbol so the next run defaults to it.
-        writePersisted(lastStrategyKey(targetSymbol), strategyId);
+        writePersisted(lastStrategyKey(targetSymbol), strategy);
       } else {
         setError(t('research.notAvailable'));
       }
@@ -184,7 +162,11 @@ export const ResearchPanel: React.FC = () => {
 
   const handleCancel = async () => {
     if (!activeRun) return;
-    await cancelResearch(activeRun.id);
+    setError(null);
+    try {
+      const response = await client.research?.cancel({ runId: activeRun.id });
+      if (!response?.ok) setError(t('research.cancelFailed'));
+    } catch { setError(t('research.cancelFailed')); }
   };
 
   const currentReport = report?.symbol === symbol && report?.id === targetId ? report : null;
@@ -209,6 +191,11 @@ export const ResearchPanel: React.FC = () => {
     (run.status === 'interrupted' || (run.status === 'failed' && run.error)));
 
   const handleRecovery = async (runId: string, action: 'resume' | 'restart' | 'discard') => {
+    const page = store.get(desktopPageAtom);
+    const section = store.get(navSectionAtom);
+    const stillHere = () => store.get(desktopEnabledAtom) === desktop && store.get(desktopPageAtom) === page &&
+      store.get(navSectionAtom) === section && store.get(activeSymbolAtom) === symbol &&
+      store.get(selectedReportAtom) === selection && store.get(focusedRunIdAtom) === focusedId;
     setLoading(true);
     setError(null);
     try {
@@ -216,15 +203,43 @@ export const ResearchPanel: React.FC = () => {
       if (!method) throw new Error(t('research.notAvailable'));
       const result = await method({ runId });
       if (!result.ok) throw new Error(result.error.message);
-      if (action !== 'discard' && result.data) {
+      if (action !== 'discard' && result.data && stillHere()) {
         setSelection(null);
-        setActiveSymbol((result.data as ResearchRunSummary).symbol);
+        const recovered = result.data as ResearchRunSummary;
+        setActiveSymbol(recovered.symbol);
+        if (desktop) focusRun(recovered.id);
       }
-      setRuns(await loadResearchRuns());
+      // A progress event can arrive while the recovery snapshot is in transit.
+      const before = new Set(store.get(researchRunsAtom));
+      const snapshot = await loadResearchRuns();
+      if (snapshot.length) setRuns(current => current.filter(run => !before.has(run)).reduce(mergeRun, snapshot));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
+      if (stillHere()) setError(caught instanceof Error ? caught.message : String(caught));
     } finally { setLoading(false); }
   };
+
+  const saveAction = currentReport && (
+    <ReportSaveAction key={currentReport.id} report={currentReport}
+      onView={() => { setNavSection('thesis'); selectVersion(currentReport.id); }} />
+  );
+  const task = focused ?? activeRun;
+  if (desktop && !pinned && task && (task.status === 'cancelled' || !(task.status in TERMINAL_RUN_STATUSES))) {
+    return <div className="td-scroll" data-testid="research-panel">
+      <ResearchProgress key={task.id} run={task} error={error} onCancel={handleCancel}
+        onRetry={() => void handleStart(task.symbol, task.strategyId)} busy={loading || (!!activeRun && activeRun.id !== task.id)} />
+    </div>;
+  }
+  if (desktop && pinned && currentReport) {
+    return <div className="td-scroll" data-testid="research-panel" key={pinned}>
+      {researchOrigin && <button className="td-link mx-6 mt-4" data-testid="research-back-origin"
+        onClick={handleBackToOrigin}>← {t('research.backToOrigin', { label: researchOrigin.label })}</button>}
+      <ContentReveal testId="research-report-reveal">
+        <ResearchDocument report={currentReport} picker={picker} comparison={comparison} previous={previous}
+          save={saveAction} run={runs.find(run => run.reportId === pinned && run.symbol === symbol)}
+          onConfigure={() => setSelection(null)} />
+      </ContentReveal>
+    </div>;
+  }
 
   return (
     <div className="trail-pilot-shell flex h-full flex-col" data-testid="research-panel">
@@ -370,9 +385,7 @@ export const ResearchPanel: React.FC = () => {
               key={visibleReport.id}
               report={visibleReport}
               comparison={comparison}
-              nextAction={!activeRun && !loading && currentReport && (
-                <ReportSaveAction key={currentReport.id} report={currentReport} onView={() => { setNavSection('thesis'); selectVersion(currentReport.id); }} />
-              )}
+              nextAction={!activeRun && !loading && saveAction}
             />
           </ContentReveal>
         )}

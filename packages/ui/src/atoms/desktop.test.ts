@@ -7,6 +7,7 @@ import {
 import { activeSessionIdAtom, sessionDraftAtomFamily } from './sessionAtoms';
 import { pendingResearchStrategyAtom, researchOriginAtom } from './discoverAtoms';
 import { compareSymbolsAtom } from './compareAtoms';
+import { researchRunsAtom } from './researchAtoms';
 
 describe('desktop opt-in', () => {
   it('keeps classic navigation and panel preference while sharing the session and draft', () => {
@@ -57,4 +58,56 @@ describe('desktop opt-in', () => {
     store.set(navSectionAtom, 'settings');
     expect(store.get(desktopPageAtom)).toBe('settings');
   });
+});
+
+it('attaches the progress task on ordinary entry, but never over a pinned version', () => {
+  const store = createStore();
+  const symbol = '600519.SH';
+  const run = { symbol, startedAt: 5, plannedCapabilities: [], completedCapabilities: [], failedCapabilities: [] };
+  store.set(desktopEnabledAtom, true);
+  store.set(selectDesktopSymbolAtom, symbol, 'research');
+  store.set(researchRunsAtom, [
+    { ...run, id: 'other', symbol: '300750.SZ', status: 'fetching' },
+    { ...run, id: 'cancelled', status: 'cancelled' },
+    { ...run, id: 'current', status: 'fetching' },
+  ]);
+  expect(store.get(workspaceContextAtom)).toEqual({ activeSymbol: symbol, research: { runId: 'current' } });
+  store.set(selectDesktopSymbolAtom, symbol, 'research', 'B');
+  expect(store.get(workspaceContextAtom).research).toBeUndefined();
+  store.set(selectDesktopSymbolAtom, symbol, 'research');
+  store.set(researchRunsAtom, runs => runs.filter(item => item.id !== 'current'));
+  expect(store.get(workspaceContextAtom).research).toBeUndefined();
+});
+
+it('tracks the exact report reference and detaches it without navigating away', async () => {
+  const { researchDetailAtom, detachResearchAtom, selectedReportAtom } = await import('./workspaceAtoms');
+  const { researchReportAtom } = await import('./researchAtoms');
+  const store = createStore();
+  const symbol = '600519.SH';
+  store.set(desktopEnabledAtom, true);
+  store.set(selectDesktopSymbolAtom, symbol, 'research', 'B');
+  store.set(researchReportAtom, {
+    id: 'B', symbol, summary: 'Source B', generatedAt: 2, runStatus: 'completed', confidence: .5,
+    stance: 'neutral', bullCase: [], bearCase: [], catalysts: [], risks: [], capabilityRuns: [],
+    sections: [{ key: 'profile', title: 'Profile', verdict: 'neutral', summary: 'Data', evidence: [
+      { runId: 'cap-b', capabilityId: 'company.profile', claim: 'Source B', fetchedAt: 1 },
+    ] }],
+  });
+  store.set(researchRunsAtom, [{
+    id: 'running', symbol, startedAt: 4, status: 'synthesizing',
+    plannedCapabilities: [], completedCapabilities: [], failedCapabilities: [],
+  }]);
+  expect(store.get(workspaceContextAtom).research).toEqual({ reportId: 'B' });
+  store.set(researchDetailAtom, { reportId: 'B', evidenceIndex: 0 });
+  expect(store.get(workspaceContextAtom).research).toEqual({ reportId: 'B', evidenceIndex: 0, evidenceRunId: 'cap-b' });
+  store.set(detachResearchAtom, true);
+  expect(store.get(workspaceContextAtom)).toEqual({});
+  expect(store.get(activeSymbolAtom)).toBe(symbol);
+  expect(store.get(selectedReportAtom)?.reportId).toBe('B');
+  store.set(researchDetailAtom, { reportId: 'B', previousReportId: 'A' });
+  expect(store.get(workspaceContextAtom).research).toEqual({ reportId: 'B', previousReportId: 'A' });
+  store.set(selectedReportAtom, { symbol, reportId: 'C' });
+  expect(store.get(workspaceContextAtom).research).toBeUndefined();
+  store.set(selectDesktopSymbolAtom, '300750.SZ', 'research');
+  expect(store.get(workspaceContextAtom)).toEqual({ activeSymbol: '300750.SZ', activeView: 'overview' });
 });

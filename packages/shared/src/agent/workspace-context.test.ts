@@ -104,6 +104,29 @@ describe('WorkspaceContext → prompt', () => {
     expect(events).toContain('run_completed');
   });
 
+  it('identifies the pinned comparison and evidence without injecting report contents or stale context', async () => {
+    const proc = new FakePiProcess();
+    const client = new PiRpcClient({ spawnProcess: createSpawn(proc) });
+    const adapter = new PiRuntimeAdapter({ rpcClient: client, sessionDir: '/tmp/ws-test' });
+    const research = {
+      runId: 'run-B', previousReportId: 'report-A', reportId: 'report-B',
+      evidenceRunId: 'source-2', evidenceIndex: 1, claim: 'Private claim',
+    };
+    for (const context of [{ activeSymbol: 'AAPL.US', research }, { activeSymbol: 'NVDA.US' }]) {
+      for await (const _event of adapter.run({
+        sessionId: 's1', runId: context.activeSymbol, content: 'Which version?', workspaceContext: context,
+      })) { /* consume the stream */ }
+    }
+    const [first, next] = proc.received.filter(line => line.type === 'prompt').map(line => String(line.message));
+    for (const id of ['run-B', 'report-A', 'report-B', 'source-2']) {
+      expect(first).toContain(id);
+      expect(next).not.toContain(id);
+    }
+    expect(first).toContain('evidenceIndex":1');
+    expect(first).not.toContain('Private claim');
+    expect(first.endsWith('User request: Which version?')).toBe(true);
+  });
+
   it('omits the workspace section when no context is provided', async () => {
     const proc = new FakePiProcess();
     const client = new PiRpcClient({ spawnProcess: createSpawn(proc) });

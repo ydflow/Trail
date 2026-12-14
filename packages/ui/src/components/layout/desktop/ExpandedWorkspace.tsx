@@ -20,7 +20,9 @@ export function ExpandedWorkspace({ page, index }: ExpandedProps) {
   const navigate = useSetAtom(desktopPageAtom);
   const active = useAtomValue(activeSymbolAtom);
   const pinned = useAtomValue(selectedReportAtom);
-  const report = index.reports?.find(item => (!active || active === item.symbol) && (!pinned || pinned.reportId === item.id));
+  const report = pinned
+    ? (index.graphReport?.id === pinned.reportId && index.graphReport.symbol === active ? index.graphReport : undefined)
+    : index.reports?.find(item => !active || active === item.symbol);
   if (page === 'graph') return <ReportWorkspace key={report?.id} report={report} index={index} />;
   if (page === 'lab') return <LabWorkspace />;
   return <div className="td-expanded" data-testid="desktop-methods">

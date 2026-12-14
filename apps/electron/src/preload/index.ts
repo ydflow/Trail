@@ -82,6 +82,7 @@ export interface ElectronAPI {
     getRun: (input: { runId: string }) => Promise<unknown>;
     listReports: (input: { symbol?: string }) => Promise<unknown>;
     listReportVersions: (input: { symbol?: string }) => Promise<unknown>;
+    onProgress: (callback: (summary: unknown) => void) => () => void;
     getReport: (input: { reportId: string }) => Promise<unknown>;
     getDiff: (input: ResearchDiffRequest) => Promise<unknown>;
   };
@@ -302,6 +303,11 @@ const electronAPI: ElectronAPI = {
     getRun: (input: { runId: string }) => ipcRenderer.invoke('research:getRun', input),
     listReports: (input: { symbol?: string }) => ipcRenderer.invoke('research:listReports', input),
     listReportVersions: (input: { symbol?: string }) => ipcRenderer.invoke('research:listReportVersions', input),
+    onProgress: (callback) => {
+      const listener = (_event: unknown, summary: unknown) => callback(summary);
+      ipcRenderer.on('research:progress', listener);
+      return () => { ipcRenderer.removeListener('research:progress', listener); };
+    },
     getReport: (input: { reportId: string }) => ipcRenderer.invoke('research:getReport', input),
     getDiff: (input: ResearchDiffRequest) => ipcRenderer.invoke('research:getDiff', input),
   },

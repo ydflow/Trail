@@ -6,7 +6,7 @@ import type { ResearchReport, ResearchRunSummary } from '@finagent/core';
 import { installHappyDom } from '../../test/setupHappyDom';
 import { TestI18n } from '../../test/testI18n';
 import { FinagentClientProvider, fallbackClient } from '../../client';
-import { activeSymbolAtom } from '../../atoms/workspaceAtoms';
+import { activeSymbolAtom, selectedReportAtom } from '../../atoms/workspaceAtoms';
 import { researchReportAtom, researchRunsAtom } from '../../atoms/researchAtoms';
 
 let restore: () => void;
@@ -238,6 +238,92 @@ it('pins B across a late C response, binds A → B, and never substitutes C for 
     expect(node.querySelector('[data-testid="report-unavailable"]')).not.toBeNull();
     expect(node.querySelector('[data-testid="research-report"]')).toBeNull();
     expect(node.querySelector('[data-testid="research-next-action"]')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    delete (window as unknown as { electronAPI?: unknown }).electronAPI;
+  }
+});
+
+it('does not rewind progress when the initial snapshot arrives late and unsubscribes on exit', async () => {
+  const symbol = '600519.SH';
+  const queued: ResearchRunSummary = {
+    id: 'current', symbol, status: 'queued', startedAt: 1,
+    plannedCapabilities: ['company.profile'], completedCapabilities: [], failedCapabilities: [],
+  };
+  let snapshot!: (runs: ResearchRunSummary[]) => void;
+  let notify!: (run: ResearchRunSummary) => void;
+  let stopped = false;
+  const research = {
+    ...fallbackClient.research!,
+    listRuns: async () => ({ ok: true as const, data: await new Promise<ResearchRunSummary[]>(resolve => { snapshot = resolve; }) }),
+    onProgress: (listener: typeof notify) => { notify = listener; return () => { stopped = true; }; },
+  };
+  (window as unknown as { electronAPI: unknown }).electronAPI = { research };
+  const store = createStore();
+  store.set(activeSymbolAtom, symbol);
+  const root = createRoot(document.createElement('div'));
+  try {
+    await act(async () => root.render(<TestI18n><Provider store={store}>
+      <FinagentClientProvider client={{ ...fallbackClient, research }}><ResearchPanel /></FinagentClientProvider>
+    </Provider></TestI18n>));
+    await act(async () => notify({ ...queued, status: 'fetching' }));
+    await act(async () => snapshot([queued]));
+    expect(store.get(researchRunsAtom)[0]?.status).toBe('fetching');
+    await act(async () => notify({ ...queued, status: 'cancelled' }));
+    await act(async () => notify(queued));
+    expect(store.get(researchRunsAtom)[0]?.status).toBe('cancelled');
+  } finally {
+    await act(async () => root.unmount());
+    delete (window as unknown as { electronAPI?: unknown }).electronAPI;
+  }
+  expect(stopped).toBe(true);
+});
+
+it('keeps a new selection and progress when a recovery command returns out of order', async () => {
+  const interrupted: ResearchRunSummary = {
+    id: 'previous', symbol: 'NVDA.US', status: 'interrupted', startedAt: 1, recoverable: true,
+    plannedCapabilities: ['company.profile'], completedCapabilities: [], failedCapabilities: [],
+  };
+  let finish!: () => void;
+  let snapshot!: () => void;
+  let notify!: (run: ResearchRunSummary) => void;
+  let firstRead = true;
+  const research = {
+    ...fallbackClient.research!,
+    listRuns: async () => {
+      if (!firstRead) await new Promise<void>(resolve => { snapshot = resolve; });
+      firstRead = false;
+      return { ok: true as const, data: [interrupted] };
+    },
+    resume: async () => {
+      await new Promise<void>(resolve => { finish = resolve; });
+      return { ok: true as const, data: { ...interrupted, status: 'recovering' as const } };
+    },
+    onProgress: (listener: typeof notify) => { notify = listener; return () => {}; },
+  };
+  (window as unknown as { electronAPI: unknown }).electronAPI = { research };
+  const store = createStore();
+  store.set(activeSymbolAtom, interrupted.symbol);
+  const node = document.createElement('div');
+  const root = createRoot(node);
+  try {
+    await act(async () => root.render(<TestI18n><Provider store={store}>
+      <FinagentClientProvider client={{ ...fallbackClient, research }}><ResearchPanel /></FinagentClientProvider>
+    </Provider></TestI18n>));
+    await act(async () => node.querySelector<HTMLButtonElement>('[data-testid="research-recovery"] button')!.click());
+    const selection = { symbol: 'AAPL.US', reportId: 'B' };
+    await act(async () => {
+      store.set(activeSymbolAtom, selection.symbol);
+      store.set(selectedReportAtom, selection);
+      finish();
+    });
+    await act(async () => {
+      notify({ ...interrupted, status: 'fetching' });
+      snapshot();
+    });
+    expect(store.get(activeSymbolAtom)).toEqual(selection.symbol);
+    expect(store.get(selectedReportAtom)).toEqual(selection);
+    expect(store.get(researchRunsAtom)[0]?.status).toEqual('fetching');
   } finally {
     await act(async () => root.unmount());
     delete (window as unknown as { electronAPI?: unknown }).electronAPI;

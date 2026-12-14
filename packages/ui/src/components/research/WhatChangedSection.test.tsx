@@ -153,3 +153,13 @@ describe('WhatChangedSection', () => {
     expect(text).toContain('No material changes');
   });
 });
+
+it('shows non-material changes without assigning a material flag in read-only review', () => {
+  const text = renderText(<WhatChangedSection review diff={diff({ changes: [
+    { category: 'valuation', label: 'PE ratio', before: 0, after: 1, direction: 'improved', material: false, evidence: [] },
+  ] })} />);
+  expect(text).toContain('PE ratio');
+  expect(text).toContain('−0');
+  expect(text).toContain('+1');
+  expect(text).not.toContain('No material changes');
+});

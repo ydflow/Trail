@@ -4,8 +4,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { Simulate } from 'react-dom/test-utils';
 import { createStore, Provider } from 'jotai';
 import type { ApiResult } from '@finagent/core';
-import { activeSessionIdAtom, sessionDraftAtomFamily, sessionInteractionLockedAtom } from '../../atoms/sessionAtoms';
-import { applyAgentEventAtom, runViewAtom, type RunView } from '../../atoms/runAtoms';
+import { activeSessionIdAtom, messagesAtomFamily, sessionDraftAtomFamily, sessionInteractionLockedAtom } from '../../atoms/sessionAtoms';
+import { applyAgentEventAtom, lastRunSummaryAtom, runViewAtom, type RunView } from '../../atoms/runAtoms';
+import { desktopEnabledAtom, detachResearchAtom, researchDetailAtom, selectDesktopSymbolAtom } from '../../atoms/workspaceAtoms';
+import { researchReportAtom } from '../../atoms/researchAtoms';
 import { fallbackClient, FinagentClientProvider, type FinagentClient } from '../../client';
 import { installHappyDom } from '../../test/setupHappyDom';
 import { TestI18n } from '../../test/testI18n';
@@ -129,6 +131,77 @@ it('retries a failed stop and preserves the next question until explicitly sent'
   await act(async () => send.click());
   expect(startRun).toHaveBeenCalledTimes(1);
   expect(startRun.mock.calls[0]?.slice(0, 2)).toEqual([run.sessionId, 'Next question']);
+});
+
+it('retries the failed question only in its original session, report and evidence selection', async () => {
+  const symbol = '600519.SH';
+  const { sessionId, runId } = run;
+  const question = 'Explain this source';
+  const report = {
+    id: 'B', symbol, summary: 'Source B', generatedAt: 2, runStatus: 'completed' as const, confidence: .5,
+    stance: 'neutral' as const, bullCase: [], bearCase: [], catalysts: [], risks: [], capabilityRuns: [],
+    sections: [{ key: 'profile', title: 'Profile', verdict: 'neutral' as const, summary: 'Data', evidence: [
+      { runId: 'cap', capabilityId: 'company.profile', claim: 'First', fetchedAt: 1 },
+      { runId: 'cap', capabilityId: 'company.profile', claim: 'Second', fetchedAt: 1 },
+    ] }],
+  };
+  const select = (id: string, index: number) => {
+    store.set(selectDesktopSymbolAtom, symbol, 'research', id);
+    store.set(researchReportAtom, { ...report, id });
+    store.set(researchDetailAtom, { reportId: id, evidenceIndex: index });
+  };
+  store.set(runViewAtom, null);
+  store.set(sessionInteractionLockedAtom, false);
+  store.set(desktopEnabledAtom, true);
+  select('B', 0);
+  store.set(sessionDraftAtomFamily(sessionId), question);
+  const started = { id: runId, sessionId, status: 'running' as const, input: question, startedAt: 1 };
+  const startRun = mock<FinagentClient['kernel']['startRun']>(async (_session, input) => input === question
+    ? { ok: true, data: started } : { ok: false, error: { code: 'OFFLINE', message: 'Offline' } });
+  await render({ ...fallbackClient.kernel, startRun,
+    getMessages: async id => ({ ok: true, data: store.get(messagesAtomFamily(id)) }),
+  });
+  const send = () => container.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')!.click();
+  const retry = () => Array.from(container.querySelectorAll<HTMLButtonElement>('[data-testid="runtime-infra-banner"] button'))
+    .find(button => button.textContent === 'Retry');
+  await act(async () => send());
+  await act(async () => store.set(applyAgentEventAtom, {
+    id: 'started', sessionId, runId, sequence: 1, timestamp: 1, type: 'run_started',
+    payload: { run: started, userMessage: { id: 'first', role: 'user', content: question, timestamp: 1 } },
+  }));
+  await act(async () => store.set(applyAgentEventAtom, {
+    id: 'failed', sessionId, runId, sequence: 2, timestamp: 2, type: 'run_failed',
+    payload: { error: { code: 'PI_RUNTIME_NOT_FOUND', message: 'Unavailable' } },
+  }));
+  expect(retry()?.disabled).toBe(false);
+  await act(async () => select('C', 0));
+  await act(async () => retry()!.click());
+  expect(startRun).toHaveBeenCalledTimes(1);
+  expect(retry()?.disabled).toBe(true);
+  await act(async () => store.set(sessionDraftAtomFamily(sessionId), 'New question'));
+  await act(async () => send());
+  expect(store.get(lastRunSummaryAtom)?.workspaceContext?.research?.reportId).toBe('B');
+  expect(retry()?.disabled).toBe(true);
+  await act(async () => select('B', 1));
+  expect(retry()?.disabled).toBe(true);
+  await act(async () => select('B', 0));
+  await act(async () => store.set(detachResearchAtom, true));
+  expect(retry()?.disabled).toBe(true);
+  await act(async () => select('B', 0));
+  await act(async () => store.set(activeSessionIdAtom, 'other'));
+  expect(Boolean(container.querySelector('[data-testid="runtime-infra-banner"]'))).toBe(false);
+  await act(async () => {
+    store.set(activeSessionIdAtom, sessionId);
+    store.set(messagesAtomFamily(sessionId), messages => [
+      ...messages, { id: 'late', role: 'user', content: 'Late transcript', timestamp: 3 },
+    ]);
+  });
+  expect(retry()?.disabled).toBe(false);
+  await act(async () => retry()!.click());
+  expect(startRun.mock.calls[2]).toEqual([sessionId, question, {
+    activeSymbol: symbol, research: { reportId: 'B', evidenceIndex: 0, evidenceRunId: 'cap' },
+  }]);
+  expect(store.get(sessionDraftAtomFamily(sessionId))).toBe('New question');
 });
 
 it('keeps a newer stop request pending when an older cancellation fails late', async () => {

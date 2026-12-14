@@ -1,7 +1,22 @@
 // Synthetic CLI responses only. Parsing, routing, research and storage run in
 // the application. Unknown operations fail instead of consulting a provider.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 const [, , method, symbol] = process.argv;
+
+// The flow test holds one CLI response until the UI has cancelled its run.
+// Only the isolated fixture process observes these test-profile markers.
+let pe = 12;
+if (method === 'calc-index' && process.env.TRAIL_OFFLINE_PROBE === 'isolated') {
+  const profile = process.env.FINAGENT_USER_DATA_DIR;
+  const deadline = Date.now() + 20_000;
+  while (existsSync(join(profile, 'hold-valuation'))) {
+    if (Date.now() > deadline) throw new Error('Valuation fixture was not released');
+    await delay(50);
+  }
+  if (existsSync(join(profile, 'revised-valuation'))) pe = 45;
+}
 const names = {
   '600519.SH': '贵州茅台', '300750.SZ': '宁德时代', '600276.SH': '恒瑞医药',
   '688981.SH': '中芯国际', '0700.HK': '腾讯控股', 'NVDA.US': 'NVIDIA', 'AAPL.US': 'Apple', 'TSLA.US': 'Tesla',
@@ -17,7 +32,7 @@ function response() {
     case '--version': return 'offline-fixture';
     case 'quote': return { symbol, last_price: last, prev_close: prev, volume: 10000, timestamp };
     case 'static': return { symbol, name: names[symbol] ?? symbol, currency, lot_size: 1 };
-    case 'calc-index': return { symbol, pe: 12, pb: 2, dps_rate: 0.03, turnover_rate: 0.02, total_market_value: 1000000 };
+    case 'calc-index': return { symbol, pe, pb: 2, dps_rate: 0.03, turnover_rate: 0.02, total_market_value: 1000000 };
     case 'financial-report': return { list: { IS: { indicators: [{ title: 'Synthetic',
       accounts: [{ field: 'Revenue', name: '收入', values: [
         { fp_end: 1767139200, period: 'FY 2025', year: 2025, value: 120000 },

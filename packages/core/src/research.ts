@@ -44,6 +44,8 @@ export interface CapabilityRunSummary {
   runId: string;
   capabilityId: string;
   status: CapabilityRunStatus;
+  /** Answering adapter from the run's provenance. Absent on legacy reports. */
+  provider?: string;
   fetchedAt?: number;
   marketTime?: number;
   error?: string;
