@@ -11,6 +11,7 @@ import { isStrategyId, RESEARCH_STRATEGIES } from '../strategies/index.ts'
  */
 
 export interface MarkdownOptions {
+  checks?: import('@finagent/core').ReportChecks
   /** Append the evidence list (section title + claim + capability + run id + retrieval time). Default true. */
   includeEvidence?: boolean
   /** Print the research strategy badge line. Default true. */
@@ -90,6 +91,19 @@ export function reportToMarkdown(report: ResearchReport, options: MarkdownOption
   if (includeEvidence) {
     lines.push('')
     lines.push('## Evidence')
+    const checks = options.checks
+    if (checks && checks.reportId === report.id && !checks.blocked) {
+      lines.push('', 'Report ' + report.id + ' · ' + report.runStatus)
+      // Do not export the local PDF, snippets, names, paths, queries or user annotations.
+      for (const [index, check] of checks.claims.entries()) {
+        if (!check.cited) continue
+        const locations = check.sources.map(s => s.ref
+          ? [s.period, s.basis, 'p.' + s.page, 'T' + s.table, 'R' + s.row, 'C' + s.column, s.currency, s.version].join(' ')
+          : [s.runId, s.field, s.version].join(' '))
+        lines.push('', '- [' + (index + 1) + '] ' + check.field + ' · ' + check.semantic +
+          ' · ' + (check.formula ?? '—') + ' · ' + locations.join(' / '))
+      }
+    }
     const refs = report.sections.flatMap((section) =>
       section.evidence.map((ref) => ({
         sectionTitle: section.title,

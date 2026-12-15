@@ -421,6 +421,7 @@ export class AgentKernelHost {
     });
     this.researchService = new ResearchService({
       assertFilings: plan => this.filings.assertReferences(plan),
+      readSources: plan => this.filings.readSources(plan),
       getRoleModel: async () => (await roleAdapter())?.identity,
       runRole: async (role, identity, prompt, signal) => {
         const adapter = await roleAdapter();
@@ -538,6 +539,7 @@ export class AgentKernelHost {
     });
 
     this.kernel = new AgentKernel({
+      searchFilings: input => this.filings.search(input),
       storageDir: join(userData, 'store'),
       piSessionDir: join(userData, 'pi-sessions'),
       provider,
@@ -949,6 +951,16 @@ export class AgentKernelHost {
     );
   }
 
+  searchFilings(input: unknown) {
+    return input && typeof input === 'object' && 'reportId' in input
+      ? this.researchService.searchReport(input)
+      : this.kernel.searchFilings(input);
+  }
+
+  researchCheckReport(input: unknown) {
+    return this.researchService.checkReport(input);
+  }
+
   async researchGetReport(input: unknown): Promise<ResearchReport | undefined> {
     const request = requireObject(input);
     return this.researchService.getReport(requireString(request.reportId, 'reportId'));
@@ -980,6 +992,7 @@ export class AgentKernelHost {
         'No research report for this symbol. Run Deep Research first.'
       );
     }
+    if (report.verification) await this.researchService.assertFinal(report);
     return this.thesisService.saveFromReport(report);
   }
 
@@ -2538,13 +2551,15 @@ export class AgentKernelHost {
     const request = requireObject(input);
     const report = await this.researchService.getReport(requireString(request.reportId, 'reportId'));
     if (!report) throw createCodeError('REPORT_NOT_FOUND', 'Unknown research report.');
-    return reportToMarkdown(redactForShare(report));
+    const checks = await this.researchService.assertFinal(report);
+    return reportToMarkdown(redactForShare(report), { checks });
   }
 
   async exportShareCard(input: unknown): Promise<ShareCard> {
     const request = requireObject(input);
     const report = await this.researchService.getReport(requireString(request.reportId, 'reportId'));
     if (!report) throw createCodeError('REPORT_NOT_FOUND', 'Unknown research report.');
+    await this.researchService.assertFinal(report);
     return reportToShareCard(redactForShare(report));
   }
 

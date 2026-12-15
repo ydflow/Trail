@@ -112,6 +112,7 @@ var electronAPI = {
     command: (input) => import_electron.ipcRenderer.invoke("announcements:command", input)
   },
   filings: {
+    search: (input) => import_electron.ipcRenderer.invoke("filings:search", input),
     command: (input) => import_electron.ipcRenderer.invoke("filings:command", input),
     drop: (files) => import_electron.ipcRenderer.invoke("filings:drop", files.map((file) => import_electron.webUtils.getPathForFile(file)))
   },
@@ -134,6 +135,7 @@ var electronAPI = {
         import_electron.ipcRenderer.removeListener("research:progress", listener);
       };
     },
+    checkReport: (input) => import_electron.ipcRenderer.invoke("research:checkReport", input),
     getReport: (input) => import_electron.ipcRenderer.invoke("research:getReport", input),
     getDiff: (input) => import_electron.ipcRenderer.invoke("research:getDiff", input)
   },

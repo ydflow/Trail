@@ -101,6 +101,7 @@ export const ExportMenu: React.FC<ExportMenuProps> = ({ report }) => {
     <div className="relative" ref={menuRef} data-testid="export-menu">
       <button
         type="button"
+        disabled={report.verification?.blocked}
         onClick={() => setOpen((value) => !value)}
         aria-haspopup="menu"
         aria-expanded={open}

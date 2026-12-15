@@ -122,7 +122,12 @@ function summarizeFacts(
       const change = field(item, 'change');
       const move = change === null ? '' : (zh ? '，较前收 ' : ', change vs. previous close ') +
         (change > 0 ? '+' : '') + change.toFixed(2);
-      return fact(`${price(last)} (${clock.format(at)} ${timeZone})${move}` + (zh ? '。' : '.'),
+      const info = data['company.profile'];
+      // Current snapshot only. Never substitute annual EPS or the provider's unqualified P/E.
+      const eps = isRecord(info) && info.symbol === symbol && info.currency === 'CNY' &&
+        !plan.cutoffMs && /^\d{6}\.(SH|SZ)$/.test(symbol) ? field(info, 'epsTtm') : null;
+      const ratio = eps != null && eps > 0 ? ' · PE-TTM ' + (last / eps).toFixed(2) : '';
+      return fact(`${price(last)} (${clock.format(at)} ${timeZone})${move}${ratio}` + (zh ? '。' : '.'),
         verdictFor(key, 'success', item));
     }
     if (key === 'market.kline') {
@@ -136,6 +141,9 @@ function summarizeFacts(
         verdictFor(key, 'success', bars));
     }
     if (key === 'company.valuation') {
+      if (!isRecord(item) || item.symbol !== symbol) {
+        return fact(zh ? '缺少可核实的证券标识。' : 'Listing identifier unavailable.');
+      }
       const pe = field(item, 'pe');
       const pb = field(item, 'pb');
       const earnings = pe !== null && pe > 0

@@ -119,3 +119,20 @@ test('queue cancellation aborts parsing and a retry is a new attempt with the sa
   expect((await store.command({ action: 'list', symbol })).documents).toHaveLength(1);
   expect(attempt).toBe(2);
 });
+
+test('read-only search is bound to one profile and checks every read, including previously seen files', async () => {
+  const alice = await setup();
+  const bob = await setup();
+  const { documentId } = await alice.ingest('paper');
+  const request = { symbol, documentIds: [documentId!], query: '原文' };
+  expect((await alice.store.search(request)).hits[0]?.ref.segmentId).toBe('p1');
+  expect((await bob.store.search(request)).hits).toHaveLength(0);
+  expect((await alice.store.search({ ...request, symbol: '300750.SZ' })).hits).toHaveLength(0);
+  expect((await alice.store.search({ ...request, cutoffMs: Date.parse('2026-04-25T09:00Z') })).hits).toHaveLength(0);
+  for (const patch of [{ documentIds: [] }, { query: '  ' }, { root: alice.root }, { domain: 'notes' },
+    { documentIds: ['..'] }, { query: 'a'.repeat(2001) }, { cutoffMs: -1 }]) {
+    await expect(alice.store.search({ ...request, ...patch })).rejects.toMatchObject({ code: 'FILING_INVALID' });
+  }
+  await alice.store.command({ action: 'delete', symbol, documentId });
+  expect((await alice.store.search(request)).hits).toHaveLength(0);
+});
