@@ -26,6 +26,7 @@ function createElectronClient(): FinagentClient {
   }
 
   return {
+    dictation: window.electronAPI.dictation,
     window: {
       minimize: () => window.electronAPI.window.minimize(),
       maximize: () => window.electronAPI.window.maximize(),

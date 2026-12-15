@@ -15,6 +15,7 @@ import { i18nCurrentLocale } from '@finagent/i18n';
 import { randomUUID } from 'node:crypto';
 import { limitToAsOf } from './as-of.ts';
 import { LocalResearchSynthesizer } from './synthesizer-local.ts';
+import { reviewPlan, type RoleAccess } from './roles.ts';
 import { addUsage, checkBudget } from '../kernel/run-budget.ts';
 import { createCodeError } from '../agent/errors.ts';
 import { materialDigests, type ResearchCheckpoint } from './checkpoint.ts';
@@ -39,6 +40,7 @@ export interface ResearchRunnerOptions {
 
 export interface ResearchRunRequest {
   question?: string;
+  access?: RoleAccess;
   checkpoint?: ResearchCheckpoint;
   onCheckpoint?: (checkpoint: ResearchCheckpoint) => Promise<void>;
   beforeSynthesis?: () => Promise<void>;
@@ -144,7 +146,7 @@ export class ResearchRunner {
       .filter((p) => p.available && !cp?.outcomes.some((o) => o.record.capabilityId === p.capabilityId))
       .map((p) => {
         const cap = this.registry.get(p.capabilityId);
-        if (!cap || cap.riskLevel !== 'read') {
+        if (!cap || cap.riskLevel !== 'read' || (effective && cap.auth !== 'public')) {
           throw createCodeError('RESEARCH_CAPABILITY_UNSAFE', 'Research requires a registered read-only capability: ' + p.capabilityId);
         }
         return { cap, input: 'input' in p ? p.input : buildCapabilityInput(p.capabilityId, symbol) };
@@ -212,6 +214,11 @@ export class ResearchRunner {
       signal?.throwIfAborted();
       if (!cp?.synthesis) await request.beforeSynthesis?.();
       signal?.throwIfAborted();
+      // A prior model dispatch without a durable result has unknown completion.
+      // Do not repeat a potentially billable call on automatic recovery.
+      if (cp && !cp.synthesis && effective?.request.permissions.externalModel && cp.budget.usage.modelCalls > 0) {
+        throw createCodeError('RESEARCH_MODEL_UNCERTAIN', 'Model call completion is uncertain. Review and restart.');
+      }
       if (!cp?.synthesis) await charge('modelCalls');
       signal?.throwIfAborted();
       const synthesizer = effective ? new LocalResearchSynthesizer() : this.synthesizer;
@@ -229,6 +236,10 @@ export class ResearchRunner {
         },
         signal
       );
+      if (effective && !cp?.synthesis) {
+        synthesis = await reviewPlan(effective, outcomes, synthesis, cp?.summary.locale, request.access ?? {},
+          () => charge('modelCalls'), signal);
+      }
       // A section key identifies one report dimension; never append duplicates.
       synthesis = { ...synthesis, sections: [...new Map(synthesis.sections.map((section) => [section.key, section])).values()] };
       if (signal?.aborted) throw createCodeError('RESEARCH_CANCELLED', 'Research cancelled.');
@@ -266,6 +277,7 @@ export class ResearchRunner {
     if (cp && effective) {
       report.plan = effective;
       report.materials = cp.materials ?? [];
+      if (effective.request.options?.followUp && failedIds.length) report.followUpTools = failedIds;
       const { toolCalls, modelCalls } = cp.budget.usage;
       report.usage = { toolCalls, modelCalls };
     }

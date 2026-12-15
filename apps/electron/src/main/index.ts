@@ -1,6 +1,7 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell, systemPreferences } from 'electron';
+import { dictateOnce } from './offlineDictation.ts';
 import { dirname, join } from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { AgentKernelHost, toIpcResult } from './kernelHost.ts';
 import { registerAboutIpc } from './about.ts';
 import { writeSupportBundle } from '@finagent/shared/diagnostics';
@@ -36,6 +37,10 @@ app.on('second-instance', () => {
 const agentKernelHost = new AgentKernelHost();
 registerAboutIpc();
 const isDev = !app.isPackaged;
+const devRenderer = isDev && process.env.FINAGENT_FORCE_PROD_LOAD !== '1';
+const rendererFile = join(__dirname, '../../dist/renderer/index.html');
+let dictation: AbortController | undefined;
+const cancelDictation = () => dictation?.abort();
 
 function createWindow() {
   // Test-harness window policy (see docs/release-gates.md §Test tiers):
@@ -64,16 +69,21 @@ function createWindow() {
   agentKernelHost.attach(mainWindow);
 
   // Load the app
-  if (isDev && process.env.FINAGENT_FORCE_PROD_LOAD !== '1') {
+  if (devRenderer) {
     mainWindow.loadURL('http://localhost:5173');
     if (process.env.FINAGENT_OPEN_DEVTOOLS === '1') {
       mainWindow.webContents.openDevTools();
     }
   } else {
-    mainWindow.loadFile(join(__dirname, '../../dist/renderer/index.html'));
+    mainWindow.loadFile(rendererFile);
   }
 
+  mainWindow.on('hide', cancelDictation);
+  mainWindow.on('minimize', cancelDictation);
+  mainWindow.webContents.on('did-start-navigation', cancelDictation);
+  mainWindow.webContents.on('render-process-gone', cancelDictation);
   mainWindow.on('closed', () => {
+    cancelDictation();
     mainWindow = null;
   });
 }
@@ -87,6 +97,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  cancelDictation();
   void agentKernelHost.dispose();
 });
 
@@ -110,6 +121,38 @@ ipcMain.handle('window:maximize', () => {
 ipcMain.handle('window:close', () => mainWindow?.close());
 
 ipcMain.handle('window:isMaximized', () => mainWindow?.isMaximized());
+
+// Only the foreground app document can ask. The renderer cannot supply a
+// command, output path, consent message, or grant.
+ipcMain.handle('dictation:start', async (event, language: unknown) => {
+  const owner = mainWindow;
+  if (process.platform !== 'win32' || dictation || !owner) return { status: 'unavailable' };
+  const controller = new AbortController();
+  dictation = controller;
+  const frame = event.senderFrame;
+  const access = () => {
+    if (!frame || owner.isDestroyed() || !owner.isVisible() || owner.isMinimized() ||
+        owner.webContents !== event.sender || frame !== owner.webContents.mainFrame) return false;
+    const url = new URL(frame.url);
+    url.hash = '';
+    const trusted = devRenderer ? url.origin === 'http://localhost:5173' : url.href === pathToFileURL(rendererFile).href;
+    return trusted && systemPreferences.getMediaAccessStatus('microphone') === 'granted';
+  };
+  try {
+    if (!owner.isFocused()) return { status: 'denied' };
+    return await dictateOnce(language, {
+      access, confirm: options => dialog.showMessageBox(owner, options),
+    }, controller.signal);
+  } catch {
+    return { status: 'unavailable' };
+  } finally {
+    dictation = undefined;
+  }
+});
+
+ipcMain.handle('dictation:cancel', event => {
+  if (mainWindow?.webContents === event.sender && event.senderFrame === event.sender.mainFrame) cancelDictation();
+});
 
 // Agent Kernel IPC
 ipcMain.handle('kernel:hydrate', async () =>

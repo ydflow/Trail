@@ -126,12 +126,19 @@ export function validateCheckpoint(value: unknown, runId: string): ResearchCheck
     cp.plan.some(p => JSON.stringify(p.input) !== JSON.stringify(buildCapabilityInput(p.capabilityId, cp.summary.symbol))) ||
     cp.budget.limits.toolCalls !== plan.request.budget.toolCalls ||
     cp.budget.limits.modelCalls !== plan.request.budget.modelCalls ||
+    (plan.request.options?.maxMinutes !== undefined &&
+      cp.budget.limits.wallClockMs !== plan.request.options.maxMinutes * 60_000) ||
     cp.budget.usage.toolCalls > plan.request.budget.toolCalls || cp.budget.usage.modelCalls > plan.request.budget.modelCalls ||
     cp.budget.usage.toolCalls !== Object.values(cp.retry.attempts).reduce((a, b) => a + b, 0) ||
     cp.budget.usage.modelCalls !== cp.retry.synthesisAttempts
   )) throw checkpointError('Saved request, model, budget or tool input is inconsistent.');
   if (cp.report && JSON.stringify(cp.report.plan) !== JSON.stringify(plan)) {
     throw checkpointError('Report does not belong to the saved request.');
+  }
+  if (cp.report?.followUpTools && (!plan?.request.options?.followUp ||
+      JSON.stringify(cp.report.followUpTools) !== JSON.stringify(ids.filter(id =>
+        !cp.outcomes.some(o => o.record.capabilityId === id && o.record.status === 'success'))))) {
+    throw checkpointError('Follow-up tools must match the unfulfilled part of the plan.');
   }
   if (cp.synthesis) {
     parseSynthesisJson(JSON.stringify(cp.synthesis));

@@ -181,7 +181,13 @@ export interface EvaluationChannel {
   >;
 }
 
+export interface OfflineDictationClient {
+  start: (locale: 'zh-CN' | 'en-US') => Promise<{ status: 'ok'; text: string } | { status: 'denied' | 'empty' | 'unavailable' }>;
+  cancel: () => Promise<void>;
+}
+
 export interface FinagentClient {
+  dictation?: OfflineDictationClient;
   window?: WindowControlsClient;
   kernel: {
     hydrate: () => Promise<ApiResult<KernelHydrate>>;

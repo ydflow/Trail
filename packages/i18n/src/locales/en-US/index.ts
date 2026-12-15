@@ -1,3 +1,5 @@
+import { plan } from './plan.ts';
+import { entry } from './entry.ts';
 import { common } from './common.ts';
 import { navigation } from './navigation.ts';
 import { settings } from './settings.ts';
@@ -27,6 +29,8 @@ import { demo } from './demo.ts';
  * discover, research, …) alongside the matching zh-CN entry.
  */
 export const enUsResources = {
+  plan,
+  entry,
   common,
   demo,
   navigation,

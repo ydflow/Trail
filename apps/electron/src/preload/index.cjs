@@ -28,6 +28,10 @@ var exports_preload = {};
 module.exports = __toCommonJS(exports_preload);
 var import_electron = require("electron");
 var electronAPI = {
+  dictation: process.platform === "win32" ? {
+    start: (language) => import_electron.ipcRenderer.invoke("dictation:start", language),
+    cancel: () => import_electron.ipcRenderer.invoke("dictation:cancel")
+  } : undefined,
   window: {
     minimize: () => import_electron.ipcRenderer.invoke("window:minimize"),
     maximize: () => import_electron.ipcRenderer.invoke("window:maximize"),

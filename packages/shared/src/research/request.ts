@@ -2,34 +2,45 @@ import { createHash } from 'node:crypto';
 import { Type } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
 import type {
-  CapabilityRegistry, EffectiveResearchPlan, ResearchExecutionIdentity, ResearchRequestV1,
+  CapabilityRegistry, EffectiveResearchPlan, ResearchExecutionIdentity, ResearchRequestV1, ResearchRole,
 } from '@finagent/core';
 import { createCodeError } from '../agent/errors.ts';
 import { isStrategyId, RESEARCH_STRATEGIES } from '../strategies/presets.ts';
 import { planForStrategy } from './planner.ts';
 
 const strict = { additionalProperties: false };
+const roles = ['market', 'company', 'research', 'report'] as const satisfies ResearchRole[];
+const roleModel = Type.Optional(Type.Union([Type.Literal('local'), Type.Literal('configured')]));
 const schema = Type.Object({
   version: Type.Literal(1),
   symbol: Type.String({ maxLength: 32 }),
   question: Type.String({ minLength: 1, maxLength: 1000 }),
   cutoff: Type.Optional(Type.String({ maxLength: 16 })),
   timeZone: Type.String({ minLength: 1, maxLength: 100 }),
-  mode: Type.Union([Type.Literal('quick'), Type.Literal('standard')]),
+  mode: Type.Union([Type.Literal('quick'), Type.Literal('standard'), Type.Literal('debate')]),
   allowedSources: Type.Array(Type.Union([Type.Literal('market'), Type.Literal('company'), Type.Literal('research')]),
     { minItems: 1, maxItems: 3, uniqueItems: true }),
   strategyId: Type.String({ maxLength: 32 }),
   model: Type.Literal('local'),
+  options: Type.Optional(Type.Object({
+    tools: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }),
+      { minItems: 1, maxItems: 16, uniqueItems: true })),
+    followUp: Type.Optional(Type.Boolean()),
+    maxMinutes: Type.Optional(Type.Integer({ minimum: 1, maximum: 60 })),
+    roles: Type.Optional(Type.Object({
+      market: roleModel, company: roleModel, research: roleModel, report: roleModel,
+    }, strict)),
+  }, strict)),
   permissions: Type.Object({
-    personalNotes: Type.Literal(false), portfolio: Type.Literal(false), externalModel: Type.Literal(false),
+    personalNotes: Type.Boolean(), portfolio: Type.Literal(false), externalModel: Type.Boolean(),
   }, strict),
   budget: Type.Object({
-    toolCalls: Type.Integer({ minimum: 1, maximum: 16 }), modelCalls: Type.Literal(1),
+    toolCalls: Type.Integer({ minimum: 1, maximum: 16 }), modelCalls: Type.Integer({ minimum: 1, maximum: 5 }),
   }, strict),
 }, strict);
 
 function denied(): never {
-  throw createCodeError('RESEARCH_PERMISSION_DENIED', 'Select public read-only sources and local synthesis only.');
+  throw createCodeError('RESEARCH_PERMISSION_DENIED', 'Review the read-only sources and permissions for this plan.');
 }
 
 function invalidTime(): never {
@@ -41,7 +52,11 @@ function plainRecord(value: object) {
   return prototype === Object.prototype || prototype === null;
 }
 
-function parseRequest(input: unknown): ResearchRequestV1 {
+export function configuredRoles(request: Pick<ResearchRequestV1, 'options'>): ResearchRole[] {
+  return roles.filter(role => request.options?.roles?.[role] === 'configured');
+}
+
+export function parseRequest(input: unknown): ResearchRequestV1 {
   if (!Value.Check(schema, input)) {
     const field = Value.Errors(schema, input).First()?.path.split('/')[1];
     if (field === 'permissions' || field === 'model' || field === 'allowedSources') denied();
@@ -63,14 +78,32 @@ function parseRequest(input: unknown): ResearchRequestV1 {
   }
   const question = input.question.trim();
   if (!question) throw createCodeError('RESEARCH_REQUEST_INVALID', 'A research question is required.');
+  const { options } = input;
+  const { personalNotes, externalModel } = input.permissions;
+  if ((options && !plainRecord(options)) || (options?.roles && !plainRecord(options.roles)) ||
+      (options?.tools && Object.keys(options.tools).length !== options.tools.length)) denied();
+  // A legacy request has no UI for explicitly granting sensitive access.
+  if (personalNotes && (!options || input.cutoff !== undefined)) denied();
+  const configured = configuredRoles({ options });
+  if (externalModel !== (configured.length > 0)) denied();
+  if (input.budget.modelCalls !== 1 + configured.length) {
+    throw createCodeError('RESEARCH_REQUEST_INVALID', 'Allow exactly one synthesis and one call per configured role.');
+  }
 
   // Rebuild in canonical field order. No references to renderer-owned objects survive.
   return {
     version: 1, symbol, question, ...(input.cutoff !== undefined ? { cutoff: input.cutoff } : {}),
     timeZone: input.timeZone, mode: input.mode, allowedSources: [...input.allowedSources].sort(),
     strategyId: input.strategyId, model: 'local',
-    permissions: { personalNotes: false, portfolio: false, externalModel: false },
-    budget: { toolCalls: input.budget.toolCalls, modelCalls: 1 },
+    ...(options && { options: {
+      ...(options.tools && { tools: [...options.tools] }),
+      ...(options.followUp !== undefined && { followUp: options.followUp }),
+      ...(options.maxMinutes !== undefined && { maxMinutes: options.maxMinutes }),
+      ...(options.roles && { roles: Object.fromEntries(roles.filter(role => options.roles![role] !== undefined)
+        .map(role => [role, options.roles![role]])) }),
+    } }),
+    permissions: { personalNotes, portfolio: false, externalModel },
+    budget: { toolCalls: input.budget.toolCalls, modelCalls: input.budget.modelCalls },
   };
 }
 
@@ -137,8 +170,10 @@ function digest(value: unknown): string {
 /** Main-process authority for both preview and execution, including recovery. */
 export function resolveResearchPlan(
   input: unknown, registry: CapabilityRegistry, identity: ResearchExecutionIdentity, now: number,
+  roleModel?: ResearchExecutionIdentity, notesAvailable = false,
 ): EffectiveResearchPlan {
   const request = parseRequest(input);
+  if (request.permissions.personalNotes && !notesAvailable) denied();
   if (identity.provider !== 'local' || identity.model !== 'local-research-v1') denied();
   const model = { provider: identity.provider, model: identity.model, config: identity.config };
   const cutoffMs = resolveCutoff(request, now);
@@ -153,7 +188,17 @@ export function resolveResearchPlan(
       return { ...step, priority: index < 0 ? Infinity : index };
     })
     .sort((a, b) => a.priority - b.priority);
-  const selected = request.mode === 'quick' ? plan.slice(0, 3) : plan;
+  const tools = request.options?.tools;
+  const availableTools = plan.filter(step => {
+    const cap = registry.get(step.capabilityId);
+    return !cap || (cap.riskLevel === 'read' && cap.auth === 'public');
+  }).map(step => step.capabilityId);
+  if (tools?.some(id => !availableTools.includes(id))) denied();
+  if (tools && request.mode === 'quick' && tools.length > 3) {
+    throw createCodeError('RESEARCH_BUDGET_EXHAUSTED', 'Quick research allows at most three tools.');
+  }
+  const selected = tools ? tools.map(id => plan.find(step => step.capabilityId === id)!)
+    : request.mode === 'quick' ? plan.slice(0, 3) : plan;
   if (!selected.length) {
     throw createCodeError('RESEARCH_SOURCE_UNAVAILABLE', 'No allowed source matches this strategy.');
   }
@@ -166,6 +211,13 @@ export function resolveResearchPlan(
   }
 
   const capabilityIds = selected.map(step => step.capabilityId);
+  for (const role of configuredRoles(request)) {
+    if (role !== 'report' && !capabilityIds.some(id => id.startsWith(role + '.'))) denied();
+  }
+  if (request.permissions.externalModel && (!roleModel?.provider || !roleModel.model || !roleModel.config)) {
+    throw createCodeError('RESEARCH_MODEL_UNAVAILABLE', 'No configured model is available for this plan.');
+  }
+  const external = request.permissions.externalModel ? roleModel : undefined;
   const strategyVersion = digest(RESEARCH_STRATEGIES[request.strategyId]);
   const snapshotId = digest({
     symbol: request.symbol, sources: request.allowedSources, config: model.config, cutoffMs,
@@ -177,6 +229,12 @@ export function resolveResearchPlan(
   const planData = {
     version: 1 as const, request, ...(cutoffMs !== undefined ? { cutoffMs } : {}),
     strategyVersion, model, snapshotId, capabilityIds,
+    ...(request.options && { availableTools, notesAvailable }),
+    ...(external && { externalModel: { provider: external.provider, model: external.model } }),
   };
-  return { ...planData, id: digest(planData) };
+  // The private route fingerprint binds preview to execution without exposing
+  // provider settings in reports or changing existing local-only plan ids.
+  return { ...planData, id: digest(external ? [planData, external.config] : planData),
+    ...(request.options && roleModel?.provider && roleModel.model && roleModel.config &&
+      { availableModel: { provider: roleModel.provider, model: roleModel.model } }) };
 }

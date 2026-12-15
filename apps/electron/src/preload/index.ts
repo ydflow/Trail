@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import type { OfflineDictationClient } from '@finagent/ui';
 import type { ResearchDiffRequest, ResearchRequestV1, ResearchStartInput } from '@finagent/core';
 
 interface ProviderSettingsInput {
@@ -10,6 +11,7 @@ interface ProviderSettingsInput {
 }
 
 export interface ElectronAPI {
+  dictation?: OfflineDictationClient;
   window: {
     minimize: () => Promise<void>;
     maximize: () => Promise<void>;
@@ -212,6 +214,10 @@ export interface ElectronAPI {
 }
 
 const electronAPI: ElectronAPI = {
+  dictation: process.platform === 'win32' ? {
+    start: language => ipcRenderer.invoke('dictation:start', language),
+    cancel: () => ipcRenderer.invoke('dictation:cancel'),
+  } : undefined,
   window: {
     minimize: () => ipcRenderer.invoke('window:minimize'),
     maximize: () => ipcRenderer.invoke('window:maximize'),

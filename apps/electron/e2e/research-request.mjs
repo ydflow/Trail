@@ -68,6 +68,10 @@ function context(text, input) {
   }
 }
 
+async function openSettings(id) {
+  if (!await id('entry-budget').isVisible()) await id('entry-options').click();
+}
+
 await session(async ({ page, id, nav, research, shot }) => {
   await id('enable-trail-desktop').waitFor();
   if (await page.locator('html.dark').count()) await id('workspace-theme-toggle').click();
@@ -108,6 +112,7 @@ await session(async ({ page, id, nav, research, shot }) => {
     await nav('entry');
     await id('entry-ticker').fill(symbol);
     await id('entry-question').fill(input.question);
+    await openSettings(id);
     await id('entry-cutoff').fill(input.cutoff);
     await id('entry-zone').selectOption(input.timeZone);
     await id('entry-source-company').uncheck();
@@ -126,6 +131,7 @@ await session(async ({ page, id, nav, research, shot }) => {
       await id('permissions-back').click();
       await id('plan-back').click();
       assert.equal(await id('entry-question').inputValue(), input.question);
+      await openSettings(id);
       assert.equal(await id('entry-cutoff').inputValue(), input.cutoff);
       assert.equal(await id('entry-zone').inputValue(), input.timeZone);
       assert.equal(await id('entry-source-research').isChecked(), false);
@@ -134,7 +140,7 @@ await session(async ({ page, id, nav, research, shot }) => {
       await id('request-plan').waitFor();
       console.log('PASS permissions and plan round trip retains question, time and sources');
     }
-    const expected = await research('preview', input);
+    const expected = await research('preview', { ...input, options: { maxMinutes: 5 } });
     assert.equal(expected.cutoffMs, expectedMs);
     assert.equal(expected.capabilityIds[0], firstCapability);
     assert.ok(expected.capabilityIds.every(capability => capability.startsWith('market.')));
@@ -194,6 +200,7 @@ await session(async ({ page, id, nav, research, shot }) => {
   await nav('entry');
   await id('entry-ticker').fill(symbol);
   await id('entry-question').fill(question);
+  await openSettings(id);
   await id('entry-budget').selectOption('1');
   await id('entry-submit').click();
   await page.getByRole('alert').first().waitFor();
@@ -206,6 +213,7 @@ await session(async ({ page, id, nav, research, shot }) => {
   await id('request-plan').waitFor();
   assert.equal(await page.locator('.td-plan-path li').count(), 3);
   await id('plan-back').click();
+  await openSettings(id);
   await id('entry-strategy').selectOption('comprehensive');
   await id('entry-mode').selectOption('standard');
   assert.equal((await research('listRuns')).length, 0);
@@ -245,6 +253,7 @@ await session(async ({ page, id, nav, research, resize, shot }) => {
   await nav('entry');
   await id('entry-ticker').fill(symbol);
   await id('entry-question').fill(question);
+  await openSettings(id);
   await id('entry-cutoff').fill(cutoff);
   await id('entry-zone').selectOption(request.timeZone);
   await id('entry-source-company').uncheck();

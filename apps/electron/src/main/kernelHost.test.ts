@@ -100,6 +100,7 @@ class FakeAgentKernel {
 }
 
 mock.module('electron', () => ({
+  dialog: { showMessageBox: async () => ({ response: 0 }) },
   app: {
     getPath: () => '/tmp/finagent-test',
   },
@@ -161,6 +162,7 @@ mock.module('@finagent/shared', () => ({
   },
   ResearchReportRepository: class extends noopStore {},
   LocalResearchSynthesizer: class {},
+  createJudgeClient: () => { throw new Error('Unexpected external request in kernel host test'); },
   createAgentSynthesizer: (runner: unknown) => runner,
   createAgentEvaluator: (runner: unknown) => runner,
   createLocalThesisEvaluator: () => ({}),
