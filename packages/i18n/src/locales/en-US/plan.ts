@@ -16,7 +16,7 @@ export const plan = {
   more: "Expand",
   first: "Independent evidence",
   follow: "Follow up on gaps",
-  followHelp: "List gaps for follow-up within the same budget.",
+  followHelp: "One follow-up round within the same budget.",
   materials: "Sources and budget",
   duration: "Time limit",
   minutes: "{{count}} min",

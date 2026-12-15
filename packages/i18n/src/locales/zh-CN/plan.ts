@@ -16,7 +16,7 @@ export const plan = {
   more: "展开",
   first: "首轮独立取证",
   follow: "证据不足时补查",
-  followHelp: "列出待补查的资料，共享总预算。",
+  followHelp: "最多补查一轮，共享总预算。",
   materials: "资料与预算",
   duration: "最长用时",
   minutes: "{{count}} 分钟",

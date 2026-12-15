@@ -172,6 +172,8 @@ export const research = {
   failedCount: '({{failed}} 项失败)',
   empty: '暂无研究。选择一个标的并开始深度研究。',
   runStatus: {
+    paused: '已暂停',
+    waiting_approval: '等待授权',
     interrupted: '已中断',
     recovering: '正在恢复已保存的进度',
     queued: '排队中',

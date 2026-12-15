@@ -289,6 +289,9 @@ ipcMain.handle('research:listRuns', async () =>
   toIpcResult(() => agentKernelHost.researchListRuns())
 );
 
+ipcMain.handle('research:control', async (_event, input: unknown) =>
+  toIpcResult(() => agentKernelHost.researchControl(input))
+);
 ipcMain.handle('research:resume', async (_event, input: unknown) =>
   toIpcResult(() => agentKernelHost.researchResume(input))
 );

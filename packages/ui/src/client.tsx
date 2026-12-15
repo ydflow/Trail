@@ -258,6 +258,7 @@ export interface FinagentClient {
     list: () => Promise<ApiResult<CapabilityMetadata[]>>;
   };
   research?: {
+    control?: (runId: string, command: import('@finagent/core').ResearchRunCommand) => Promise<ApiResult<ResearchRunSummary>>;
     resume?: (input: { runId: string }) => Promise<ApiResult<ResearchRunSummary>>;
     restart?: (input: { runId: string }) => Promise<ApiResult<ResearchRunSummary>>;
     discard?: (input: { runId: string }) => Promise<ApiResult<void>>;
@@ -384,6 +385,7 @@ export const fallbackClient: FinagentClient = {
     list: missingClient('capabilities.list'),
   },
   research: {
+    control: missingClient('research.control'),
     resume: missingClient('research.resume'),
     restart: missingClient('research.restart'),
     discard: missingClient('research.discard'),

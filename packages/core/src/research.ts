@@ -11,6 +11,8 @@ export type ResearchStance = 'bullish' | 'bearish' | 'neutral';
 
 export type ResearchRunStatus =
   | 'queued'
+  | 'paused'
+  | 'waiting_approval'
   | 'interrupted'
   | 'recovering'
   | 'fetching'
@@ -112,7 +114,38 @@ export type ResearchStartInput =
   | { symbol: string; strategyId?: string }
   | { request: ResearchRequestV1; planId: string };
 
-export interface ResearchReport {
+export type ResearchRunCommand =
+  | { action: 'pause' | 'approve' | 'decline' | 'retry' }
+  | { action: 'supplement'; text: string };
+
+export interface ResearchRunStep {
+  id: string;
+  capabilityId: string;
+  branch: string;
+  round: number;
+  status: CapabilityRunStatus | 'running' | 'unknown';
+  startedAt: number;
+  finishedAt?: number;
+  runId?: string;
+  /** Closed diagnostic codes only, never adapter prose. */
+  error?: string;
+}
+
+export interface ResearchRunEvent {
+  type: string;
+  at: number;
+  stepId?: string;
+  code?: string;
+}
+
+export interface ResearchRunTrace {
+  steps?: ResearchRunStep[];
+  events?: ResearchRunEvent[];
+  limits?: { toolCalls?: number; modelCalls?: number; wallClockMs?: number };
+}
+
+export interface ResearchReport extends ResearchRunTrace {
+  activeMs?: number;
   plan?: EffectiveResearchPlan;
   /** Missing tools eligible for a single, budgeted follow-up. */
   followUpTools?: string[];
@@ -153,8 +186,19 @@ export interface ResearchReport {
 export type ResearchReportVersion = Pick<ResearchReport, 'id' | 'symbol' | 'generatedAt'>;
 
 /** Lightweight progress record for the Research UI. */
-export interface ResearchRunSummary {
+export interface ResearchRunSummary extends ResearchRunTrace {
   plan?: EffectiveResearchPlan;
+  revision?: number;
+  usage?: { toolCalls: number; modelCalls: number; wallClockMs: number };
+  approval?: {
+    kind: 'budget' | 'permissions' | 'uncertain';
+    extraToolCalls?: number;
+    stepIds?: string[];
+    /** A model charge cannot safely be repeated. Only decline or cancel. */
+    model?: true;
+  };
+  supplements?: string[];
+  retryable?: boolean;
   id: string;
   symbol: string;
   status: ResearchRunStatus;

@@ -167,11 +167,10 @@ function digest(value: unknown): string {
   return 'sha256:' + createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
-/** Main-process authority for both preview and execution, including recovery. */
-export function resolveResearchPlan(
+function publicScope(
   input: unknown, registry: CapabilityRegistry, identity: ResearchExecutionIdentity, now: number,
-  roleModel?: ResearchExecutionIdentity, notesAvailable = false,
-): EffectiveResearchPlan {
+  notesAvailable: boolean,
+) {
   const request = parseRequest(input);
   if (request.permissions.personalNotes && !notesAvailable) denied();
   if (identity.provider !== 'local' || identity.model !== 'local-research-v1') denied();
@@ -214,10 +213,6 @@ export function resolveResearchPlan(
   for (const role of configuredRoles(request)) {
     if (role !== 'report' && !capabilityIds.some(id => id.startsWith(role + '.'))) denied();
   }
-  if (request.permissions.externalModel && (!roleModel?.provider || !roleModel.model || !roleModel.config)) {
-    throw createCodeError('RESEARCH_MODEL_UNAVAILABLE', 'No configured model is available for this plan.');
-  }
-  const external = request.permissions.externalModel ? roleModel : undefined;
   const strategyVersion = digest(RESEARCH_STRATEGIES[request.strategyId]);
   const snapshotId = digest({
     symbol: request.symbol, sources: request.allowedSources, config: model.config, cutoffMs,
@@ -226,10 +221,37 @@ export function resolveResearchPlan(
       .filter(cap => inScope(cap.id) && cap.auth === 'public' && cap.riskLevel === 'read')
       .map(cap => cap.id).sort(),
   });
-  const planData = {
+  return {
     version: 1 as const, request, ...(cutoffMs !== undefined ? { cutoffMs } : {}),
     strategyVersion, model, snapshotId, capabilityIds,
     ...(request.options && { availableTools, notesAvailable }),
+  };
+}
+
+/** Rebuild the public plan without consulting any revoked model or note adapter.
+ * External route matching is separately mandatory before dispatch. */
+export function verifyPublicScope(saved: EffectiveResearchPlan, registry: CapabilityRegistry, now: number) {
+  const { id, externalModel, availableModel: _picker, ...scope } = saved;
+  const expected = publicScope(saved.request, registry, saved.model, now, saved.notesAvailable === true);
+  if (JSON.stringify(scope) !== JSON.stringify(expected) || !!externalModel !== saved.request.permissions.externalModel ||
+      (!externalModel && id !== digest(expected))) {
+    throw createCodeError('RESEARCH_PLAN_CHANGED', 'The saved public research scope is inconsistent.');
+  }
+}
+
+/** Main-process authority for both preview and execution, including recovery. */
+export function resolveResearchPlan(
+  input: unknown, registry: CapabilityRegistry, identity: ResearchExecutionIdentity, now: number,
+  roleModel?: ResearchExecutionIdentity, notesAvailable = false,
+): EffectiveResearchPlan {
+  const scope = publicScope(input, registry, identity, now, notesAvailable);
+  const { request } = scope;
+  if (request.permissions.externalModel && (!roleModel?.provider || !roleModel.model || !roleModel.config)) {
+    throw createCodeError('RESEARCH_MODEL_UNAVAILABLE', 'No configured model is available for this plan.');
+  }
+  const external = request.permissions.externalModel ? roleModel : undefined;
+  const planData = {
+    ...scope,
     ...(external && { externalModel: { provider: external.provider, model: external.model } }),
   };
   // The private route fingerprint binds preview to execution without exposing

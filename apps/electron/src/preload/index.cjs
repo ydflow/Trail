@@ -109,6 +109,7 @@ var electronAPI = {
     list: () => import_electron.ipcRenderer.invoke("capabilities:list")
   },
   research: {
+    control: (input) => import_electron.ipcRenderer.invoke("research:control", input),
     resume: (input) => import_electron.ipcRenderer.invoke("research:resume", input),
     restart: (input) => import_electron.ipcRenderer.invoke("research:restart", input),
     discard: (input) => import_electron.ipcRenderer.invoke("research:discard", input),

@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { OfflineDictationClient } from '@finagent/ui';
-import type { ResearchDiffRequest, ResearchRequestV1, ResearchStartInput } from '@finagent/core';
+import type { ResearchDiffRequest, ResearchRequestV1, ResearchRunCommand, ResearchStartInput } from '@finagent/core';
 
 interface ProviderSettingsInput {
   apiKey?: string;
@@ -75,6 +75,7 @@ export interface ElectronAPI {
     list: () => Promise<unknown>;
   };
   research: {
+    control: (input: { runId: string; command: ResearchRunCommand }) => Promise<unknown>;
     resume: (input: { runId: string }) => Promise<unknown>;
     restart: (input: { runId: string }) => Promise<unknown>;
     discard: (input: { runId: string }) => Promise<unknown>;
@@ -302,6 +303,7 @@ const electronAPI: ElectronAPI = {
     list: () => ipcRenderer.invoke('capabilities:list'),
   },
   research: {
+    control: input => ipcRenderer.invoke('research:control', input),
     resume: (input: { runId: string }) => ipcRenderer.invoke('research:resume', input),
     restart: (input: { runId: string }) => ipcRenderer.invoke('research:restart', input),
     discard: (input: { runId: string }) => ipcRenderer.invoke('research:discard', input),

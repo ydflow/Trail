@@ -177,6 +177,8 @@ export const research = {
   failedCount: '({{failed}} failed)',
   empty: 'No research yet. Pick a symbol and start Deep Research.',
   runStatus: {
+    paused: 'Paused',
+    waiting_approval: 'Awaiting approval',
     interrupted: 'Interrupted',
     recovering: 'Restoring saved progress',
     queued: 'Queued',

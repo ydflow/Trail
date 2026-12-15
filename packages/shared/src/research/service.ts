@@ -1,16 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import type {
   EffectiveResearchPlan, CapabilityRegistry, ResearchExecutionIdentity, ResearchReport, ResearchReportVersion, ResearchRunSummary,
-  ResearchRequestV1, ResearchRole, ResearchSynthesizer, StrategyId, SupportedLocale,
+  ResearchRequestV1, ResearchRole, ResearchRunCommand, ResearchSynthesizer, StrategyId, SupportedLocale,
 } from '@finagent/core';
 import { i18nCurrentLocale } from '@finagent/i18n';
 import { redact } from '../diagnostics/redact.ts';
 import { createCodeError } from '../agent/errors.ts';
 import { createUsage, resolveBudget, type ResolveBudgetInput } from '../kernel/run-budget.ts';
-import { configuredRoles, parseRequest, resolveResearchPlan } from './request.ts';
+import { configuredRoles, parseRequest, resolveResearchPlan, verifyPublicScope } from './request.ts';
 import { isStrategyId } from '../strategies/presets.ts';
 import { buildCapabilityInput, planForStrategy } from './planner.ts';
-import { CHECKPOINT_VERSION, SETTLED_RESEARCH_STATUSES, type ResearchCheckpoint } from './checkpoint.ts';
+import { CHECKPOINT_VERSION, materialDigests, SETTLED_RESEARCH_STATUSES, upgradeAttempts, type ResearchCheckpoint } from './checkpoint.ts';
+import {
+  appendSupplement, closeRunningSteps, invalidControl, markUnknown, parseControl, project, recordEvent, requestApproval, retryable,
+} from './session.ts';
 import { ResearchReportRepository } from './repository.ts';
 import { ResearchRunner, type ResearchRunResult } from './runner.ts';
 
@@ -38,6 +41,8 @@ export interface ResearchServiceOptions {
 
 interface ActiveRun {
   runId: string;
+  cp: ResearchCheckpoint;
+  pause?: (supplement?: string) => Promise<void>;
   controller: AbortController;
   publishing?: boolean;
   done?: Promise<void>;
@@ -93,6 +98,7 @@ export class ResearchService {
   private readonly runner: ResearchRunner;
   private readonly now: () => number;
   private readonly active = new Map<string, ActiveRun>();
+  private worker?: ActiveRun;
   /** Never serialized. A persisted plan or a renderer digest is not consent. */
   private readonly grants = new Map<string, PlanGrant>();
   private readonly memory = new Map<string, ResearchRunSummary>();
@@ -209,7 +215,8 @@ export class ResearchService {
     return this.command(() => this.startNew(symbol, strategyId, locale));
   }
 
-  private async startNew(symbol: string, strategyId?: StrategyId, locale?: SupportedLocale, effective?: EffectiveResearchPlan): Promise<ResearchRunSummary> {
+  private async startNew(symbol: string, strategyId?: StrategyId, locale?: SupportedLocale, effective?: EffectiveResearchPlan,
+    previous?: ResearchCheckpoint): Promise<ResearchRunSummary> {
     const key = symbol.trim().toUpperCase();
     if (!/^[A-Z0-9]{1,6}\.(US|HK|SG|SH|SZ|HAS)$/.test(key)) {
       throw createCodeError('RESEARCH_SYMBOL_INVALID', 'Research requires a valid market symbol.');
@@ -224,7 +231,7 @@ export class ResearchService {
     const plan = steps.map((p) => ({ ...p, input: buildCapabilityInput(p.capabilityId, key) }));
     const summary: ResearchRunSummary = {
       id: 'research-' + randomUUID(), symbol: key, status: 'queued', startedAt: this.now(),
-      ...(effective ? { plan: effective } : {}),
+      ...(effective ? { plan: effective, steps: [] } : {}),
       plannedCapabilities: plan.map((p) => p.capabilityId),
       completedCapabilities: [], failedCapabilities: [],
       strategyId, locale: locale ?? i18nCurrentLocale(), recoveryCount: 0,
@@ -237,6 +244,14 @@ export class ResearchService {
       retry: { attempts: {}, synthesisAttempts: 0 }, inFlight: [],
       events: [{ runId: summary.id, parentRunId: summary.id, spanId: randomUUID(), type: 'started', at: this.now() }],
     };
+    if (previous) {
+      cp.retriedFrom = previous.summary.id;
+      cp.outcomes = previous.outcomes.filter(o => !retryable(o));
+      cp.materials = materialDigests(cp.outcomes);
+      cp.summary.completedCapabilities = cp.outcomes.filter(o => o.record.status === 'success').map(o => o.record.capabilityId);
+      cp.summary.supplements = previous.summary.supplements;
+      recordEvent(cp, 'retry', this.now());
+    }
     await this.persist(cp);
     this.launch(cp);
     return structuredClone(summary);
@@ -247,27 +262,155 @@ export class ResearchService {
       const summary = await this.getRun(runId);
       if (!summary) throw createCodeError('RESEARCH_RUN_NOT_FOUND', 'Research run not found.');
       if (this.active.get(summary.symbol)?.runId === runId || SETTLED_RESEARCH_STATUSES.has(summary.status)) return summary;
-      this.assertInactive(summary.symbol);
+      this.assertInactive(summary.symbol, runId);
       const cp = await this.options.repository.getCheckpoint(runId);
       if (!cp) throw createCodeError('RESEARCH_CHECKPOINT_MISSING', 'This legacy run has no checkpoint. Restart or discard it.');
-      const saved = cp.summary.plan;
-      const plan = saved && await this.confirm(saved.request, saved.id);
-      if (plan && (JSON.stringify({ ...plan, availableModel: undefined }) !== JSON.stringify({ ...saved, availableModel: undefined }) ||
-          JSON.stringify(this.limits(plan)) !== JSON.stringify(cp.budget.limits) ||
-          cp.plan.some(step => step.available !== !!this.options.registry.get(step.capabilityId)))) {
+      if (cp.summary.approval) return summary;
+      return this.continueRun(cp);
+    });
+  }
+
+  private async continueRun(cp: ResearchCheckpoint, approved?: 'permissions' | 'uncertain' | 'budget') {
+    const saved = cp.summary.plan;
+    const now = this.now();
+    if (saved) {
+      verifyPublicScope(saved, this.options.registry, now);
+    } else {
+      const { strategyId, symbol } = cp.summary;
+      if (!/^[A-Z0-9]{1,6}\.(US|HK|SG|SH|SZ|HAS)$/.test(symbol) ||
+          (strategyId !== undefined && !isStrategyId(strategyId))) invalidControl();
+      const canonical = planForStrategy(strategyId, this.options.registry);
+      if (canonical.length !== cp.plan.length || cp.plan.some(({ capabilityId, available, input }, index) => {
+        const cap = this.options.registry.get(capabilityId);
+        return canonical[index].capabilityId !== capabilityId ||
+          JSON.stringify(input) !== JSON.stringify(buildCapabilityInput(capabilityId, symbol)) ||
+          ((available || cp.outcomes.some(o => o.record.capabilityId === capabilityId)) &&
+            (!cap || cap.auth !== 'public' || cap.riskLevel !== 'read'));
+      })) throw createCodeError('RESEARCH_PERMISSION_DENIED', 'Review the legacy inputs and start a new plan.');
+    }
+    if (saved && !cp.localOnly && cp.inFlight.length &&
+        JSON.stringify(await this.localIdentity()) !== JSON.stringify(cp.identity)) {
+      throw createCodeError('RESEARCH_IDENTITY_CHANGED', 'Public source configuration changed before recovery.');
+    }
+    const legacyModel = !saved && cp.retry.synthesisAttempts > 0 &&
+      (cp.events.some(e => e.agentRunId) || !['injected', 'local'].includes(cp.identity.provider));
+    const remote = saved?.request.permissions.externalModel && cp.budget.usage.modelCalls > (cp.version === 2 ? 0 : 1);
+    if (!cp.localOnly && !cp.synthesis && (legacyModel || remote)) {
+      requestApproval(cp, { kind: 'uncertain', model: true }, now);
+      await this.persist(cp);
+      return structuredClone(cp.summary);
+    }
+    if (!cp.localOnly && cp.inFlight.length) {
+      markUnknown(cp, now);
+      requestApproval(cp, { kind: 'uncertain',
+        stepIds: cp.summary.steps?.filter(s => s.status === 'unknown').map(s => s.id) }, now);
+      await this.persist(cp);
+      return structuredClone(cp.summary);
+    }
+    if (saved && !cp.localOnly) {
+      if (sensitive(saved.request) && approved !== 'permissions') {
+        requestApproval(cp, { kind: 'permissions' }, now);
+        await this.persist(cp);
+        return structuredClone(cp.summary);
+      }
+      if (approved === 'permissions') await this.preview(saved.request);
+      const plan = await this.confirm(saved.request, saved.id);
+      const limits = this.limits(plan);
+      if (cp.extraToolCalls) limits.toolCalls! += cp.extraToolCalls;
+      const ceiling = resolveBudget(this.options.budgets ?? {}).limits.toolCalls ?? Infinity;
+      if (JSON.stringify({ ...plan, availableModel: undefined }) !== JSON.stringify({ ...saved, availableModel: undefined }) ||
+          JSON.stringify(limits) !== JSON.stringify(cp.budget.limits) || limits.toolCalls! > ceiling ||
+          cp.plan.some(step => step.available !== !!this.options.registry.get(step.capabilityId))) {
         throw createCodeError('RESEARCH_PLAN_CHANGED', 'Saved research plan or permissions changed.');
       }
-      const identity = plan?.model ?? await this.identity();
-      if (JSON.stringify(identity) !== JSON.stringify(cp.identity)) {
-        throw createCodeError('RESEARCH_IDENTITY_CHANGED', 'Provider/model/config changed. Restore the original configuration or restart.');
+    } else if (!saved && !cp.localOnly && JSON.stringify(await this.identity()) !== JSON.stringify(cp.identity)) {
+      throw createCodeError('RESEARCH_IDENTITY_CHANGED', 'Provider/model/config changed. Restore the original configuration or restart.');
+    }
+    delete cp.pauseRequested;
+    cp.summary = { ...cp.summary, status: 'recovering', error: undefined, finishedAt: undefined,
+      recoverable: false, recoveryCount: (cp.summary.recoveryCount ?? 0) + 1 };
+    recordEvent(cp, 'recovery', this.now());
+    await this.persist(cp);
+    const recovering = structuredClone(cp.summary);
+    this.launch(cp);
+    return recovering;
+  }
+
+  async control(runId: string, command: ResearchRunCommand): Promise<ResearchRunSummary> {
+    const input = parseControl(command);
+    const revision = this.memory.get(runId)?.revision;
+    return this.command(async () => {
+      const summary = await this.getRun(runId);
+      if (!summary) throw createCodeError('RESEARCH_RUN_NOT_FOUND', 'Research run not found.');
+      const active = this.active.get(summary.symbol);
+      if (active && active.runId !== runId) invalidControl();
+      if (active && active.done) {
+        if (input.action !== 'pause' && input.action !== 'supplement') invalidControl();
+        if (!active.pause || active.publishing) invalidControl();
+        await active.pause(input.action === 'supplement' ? input.text : undefined);
+        await active.done;
+        return (await this.getRun(runId))!;
       }
-      cp.summary = { ...cp.summary, status: 'recovering', error: undefined, finishedAt: undefined,
-        recoverable: false, recoveryCount: (cp.summary.recoveryCount ?? 0) + 1 };
-      cp.events.push({ runId, parentRunId: runId, spanId: randomUUID(), type: 'recovery', at: this.now() });
-      await this.persist(cp);
-      const recovering = structuredClone(cp.summary);
-      this.launch(cp);
-      return recovering;
+      const cp = active?.cp ?? await this.options.repository.getCheckpoint(runId);
+      if (!cp) throw createCodeError('RESEARCH_CHECKPOINT_MISSING', 'No durable checkpoint for this task.');
+      const saved = cp.summary.plan;
+      if (input.action === 'pause' || input.action === 'supplement') {
+        if (!active && summary.status !== 'paused') invalidControl();
+        if (input.action === 'supplement') appendSupplement(cp, input.text, this.now());
+        if (active) {
+          this.active.delete(summary.symbol);
+          this.grants.delete(summary.symbol);
+          cp.summary.status = 'paused';
+          cp.summary.recoverable = true;
+          recordEvent(cp, 'paused', this.now());
+        }
+        await this.persist(cp);
+        return structuredClone(cp.summary);
+      }
+      if (active) invalidControl();
+      this.assertInactive(summary.symbol, runId);
+      if (input.action === 'retry') {
+        if (!saved || !cp.summary.retryable || cp.retriedFrom ||
+            !['partial', 'failed'].includes(cp.summary.status) || !cp.outcomes.some(retryable)) invalidControl();
+        if (sensitive(saved.request)) await this.preview(saved.request);
+        const plan = await this.confirm(saved.request, saved.id);
+        return this.startNew(summary.symbol, summary.strategyId, summary.locale, plan, cp);
+      }
+      const approval = cp.summary.approval;
+      if (cp.summary.status !== 'waiting_approval' || !approval ||
+          (revision !== undefined && revision !== cp.summary.revision)) invalidControl();
+      const { kind } = approval;
+      const code = kind === 'budget' ? 'BUDGET' : kind === 'permissions' ? 'PERMISSIONS' : 'UNCERTAIN';
+      delete cp.summary.approval;
+      if (input.action === 'decline') {
+        this.grants.delete(summary.symbol);
+        cp.localOnly = true;
+        cp.inFlight = [];
+        recordEvent(cp, 'declined', this.now(), code);
+        return this.continueRun(cp);
+      }
+      if (approval.model) invalidControl();
+      if (kind === 'budget') {
+        const extra = approval.extraToolCalls;
+        if (!saved || !extra || cp.extraToolCalls || extra > cp.plan.length) invalidControl();
+        const missing = cp.plan.filter(p => p.available && !cp.outcomes.some(o => o.record.capabilityId === p.capabilityId));
+        const retries = saved.request.options?.followUp && !cp.retriedFrom
+          ? cp.outcomes.filter(o => retryable(o) && cp.retry.attempts[o.record.capabilityId] === 1).length : 0;
+        if (cp.budget.usage.toolCalls + (missing.length || retries) !== saved.request.budget.toolCalls + extra) invalidControl();
+        const limit = saved.request.budget.toolCalls + extra;
+        const ceiling = resolveBudget(this.options.budgets ?? {}).limits.toolCalls ?? Infinity;
+        if (limit > ceiling) throw createCodeError('RESEARCH_BUDGET_EXHAUSTED', 'Host budget ceiling reached.');
+        upgradeAttempts(cp);
+        cp.extraToolCalls = extra;
+        cp.budget.limits.toolCalls = limit;
+      } else if (kind === 'uncertain') {
+        // A retry always receives a new step id. Keep the unknown attempt and
+        // its cost, and leave all known successes untouched.
+        cp.outcomes = cp.outcomes.filter(o => o.record.status === 'success' || !cp.inFlight.includes(o.record.capabilityId));
+        cp.inFlight = [];
+      }
+      recordEvent(cp, 'approved', this.now(), code);
+      return this.continueRun(cp, kind);
     });
   }
 
@@ -275,7 +418,7 @@ export class ResearchService {
     return this.command(async () => {
       const summary = await this.getRun(runId);
       if (!summary) throw createCodeError('RESEARCH_RUN_NOT_FOUND', 'Research run not found.');
-      this.assertInactive(summary.symbol);
+      this.assertInactive(summary.symbol, runId);
       const plan = summary.plan && await this.confirm(summary.plan.request, summary.plan.id);
       await this.discardRun(runId);
       return this.startNew(plan?.request.symbol ?? summary.symbol, plan?.request.strategyId ?? summary.strategyId, summary.locale, plan);
@@ -289,22 +432,36 @@ export class ResearchService {
   private async discardRun(runId: string): Promise<void> {
     const summary = await this.getRun(runId);
     if (!summary) throw createCodeError('RESEARCH_RUN_NOT_FOUND', 'Research run not found.');
-    this.assertInactive(summary.symbol);
+    this.assertInactive(summary.symbol, runId);
     if (summary.status === 'completed' || summary.status === 'partial') {
       throw createCodeError('RESEARCH_RUN_FINISHED', 'Completed reports cannot be discarded as interrupted runs.');
     }
-    const cancelled: ResearchRunSummary = { ...summary, status: 'cancelled', cancelled: true, recoverable: false, finishedAt: this.now() };
+    const cancelled: ResearchRunSummary = { ...summary, status: 'cancelled', approval: undefined,
+      cancelled: true, recoverable: false, finishedAt: this.now() };
     let cp: ResearchCheckpoint | undefined;
     try { cp = await this.options.repository.getCheckpoint(runId); } catch { /* Preserve corrupt original. */ }
-    if (cp) { cp.summary = cancelled; await this.persist(cp); }
+    if (cp) {
+      cp.summary = cancelled;
+      recordEvent(cp, 'cancelled', this.now());
+      await this.persist(cp);
+    }
     else { await this.options.repository.saveRunSummary(cancelled); this.updateProgress(cancelled); }
   }
 
   async cancel(runId: string): Promise<void> {
     await this.ready;
     const active = [...this.active.values()].find((run) => run.runId === runId);
-    if (!active) throw createCodeError('RESEARCH_RUN_NOT_FOUND', 'No active research run.');
+    if (!active) {
+      const summary = this.memory.get(runId);
+      if (summary && ['paused', 'waiting_approval', 'interrupted'].includes(summary.status)) return this.discard(runId);
+      throw createCodeError('RESEARCH_RUN_NOT_FOUND', 'No active research run.');
+    }
     if (active.publishing) throw createCodeError('RESEARCH_RUN_FINISHED', 'Report publication has already started.');
+    if (!active.done) {
+      this.active.delete(active.cp.summary.symbol);
+      this.grants.delete(active.cp.summary.symbol);
+      return this.discard(runId);
+    }
     active.controller.abort();
     // Only the worker can commit cancellation. Re-saving an earlier snapshot
     // here races its last capability result and can undo already accounted work.
@@ -338,14 +495,21 @@ export class ResearchService {
     return summaries.map(({ id, symbol, generatedAt }) => ({ id, symbol, generatedAt }));
   }
 
-  private assertInactive(symbol: string): void {
-    if (this.active.has(symbol)) throw createCodeError('RESEARCH_RUN_ACTIVE', 'A research run for this symbol is already active.');
+  private assertInactive(symbol: string, except?: string): void {
+    if (this.active.has(symbol) || [...this.memory.values()].some(run => run.id !== except && run.symbol === symbol &&
+        (run.status === 'paused' || run.status === 'waiting_approval'))) {
+      throw createCodeError('RESEARCH_RUN_ACTIVE', 'A research run for this symbol is already active.');
+    }
   }
 
   private async persist(cp: ResearchCheckpoint): Promise<void> {
     if (this.active.get(cp.summary.symbol)?.controller.signal.aborted) {
-      cp.summary = { ...cp.summary, status: 'cancelled', cancelled: true, recoverable: false, finishedAt: this.now() };
+      closeRunningSteps(cp, this.now());
+      cp.summary = { ...cp.summary, status: 'cancelled', approval: undefined, cancelled: true, recoverable: false, finishedAt: this.now() };
+      recordEvent(cp, 'cancelled', this.now());
     }
+    cp.summary.revision = (this.memory.get(cp.summary.id)?.revision ?? 0) + 1;
+    project(cp);
     await this.options.repository.saveCheckpoint(cp);
     await this.options.repository.saveRunSummary(cp.summary);
     this.updateProgress(cp.summary);
@@ -355,18 +519,30 @@ export class ResearchService {
     const previous = this.memory.get(summary.id);
     this.memory.set(summary.id, structuredClone(summary));
     // Budget and execution metadata can change without any new UI progress.
-    if (previous?.status === summary.status &&
+    if ((!summary.plan || previous?.events?.length === summary.events?.length) && previous?.status === summary.status &&
         previous.completedCapabilities.length === summary.completedCapabilities.length &&
         previous.failedCapabilities.length === summary.failedCapabilities.length) return;
     notify(this.options.onProgress, summary);
   }
 
   private launch(cp: ResearchCheckpoint): void {
-    const active: ActiveRun = { runId: cp.summary.id, controller: new AbortController() };
+    const active: ActiveRun = { cp, runId: cp.summary.id, controller: new AbortController() };
     this.active.set(cp.summary.symbol, active);
+    this.pump();
+  }
+
+  /** One foreground task at a time. The runner parallelizes its independent public reads. */
+  private pump(): void {
+    if (this.worker) return;
+    const active = this.active.values().next().value;
+    if (!active) return;
+    this.worker = active;
+    const { cp } = active;
     active.done = this.execute(cp, active).finally(() => {
       this.active.delete(cp.summary.symbol);
       if (this.grants.get(cp.summary.symbol)?.consumed) this.grants.delete(cp.summary.symbol);
+      this.worker = undefined;
+      this.pump();
     });
     void active.done.catch(() => undefined);
   }
@@ -374,7 +550,10 @@ export class ResearchService {
   private async execute(cp: ResearchCheckpoint, active: ActiveRun): Promise<void> {
     const plan = cp.summary.plan;
     const limit = cp.budget.limits.wallClockMs;
-    const deadline = plan && limit !== undefined ? cp.summary.startedAt + limit : Infinity;
+    const began = this.now();
+    const spent = cp.budget.usage.wallClockMs;
+    const elapsed = () => spent + Math.max(0, this.now() - began);
+    const deadline = plan && limit !== undefined ? began + limit - spent : Infinity;
     const timeout = new AbortController();
     const signal = AbortSignal.any([active.controller.signal, timeout.signal]);
     const exhausted = () => createCodeError('RESEARCH_BUDGET_EXHAUSTED', 'Research budget exhausted: wallClockMs');
@@ -385,6 +564,7 @@ export class ResearchService {
       ? setTimeout(() => timeout.abort(exhausted()), Math.max(0, deadline - this.now())) : undefined;
     try {
       checkTime();
+      if (plan) verifyPublicScope(plan, this.options.registry, this.now());
       const verifyGrant = () => {
         checkTime();
         signal.throwIfAborted();
@@ -393,9 +573,17 @@ export class ResearchService {
           throw createCodeError('RESEARCH_PERMISSION_DENIED', 'Access was revoked.');
         }
       };
-      if (plan && sensitive(plan.request)) verifyGrant();
+      if (plan && sensitive(plan.request) && !cp.localOnly) {
+        if (this.now() >= (this.grants.get(plan.request.symbol)?.expires ?? 0)) {
+          requestApproval(cp, { kind: 'permissions' }, this.now());
+          await this.persist(cp);
+          return;
+        }
+        verifyGrant();
+      }
       const verifyIdentity = async () => {
         checkTime();
+        if (cp.localOnly) return;
         const identity = await interruptible(signal, () => plan ? this.localIdentity() : this.identity());
         checkTime();
         if (JSON.stringify(identity) !== JSON.stringify(cp.identity)) {
@@ -405,6 +593,8 @@ export class ResearchService {
       const result = await this.runner.run({
         runId: cp.summary.id, symbol: cp.summary.symbol, strategyId: cp.summary.strategyId,
         locale: cp.summary.locale, signal, checkpoint: cp,
+        elapsedMs: elapsed,
+        registerPause: pause => { active.pause = pause; },
         access: {
           runRole: async (role, prompt) => {
             verifyGrant();
@@ -448,17 +638,17 @@ export class ResearchService {
         // Once publication starts, the report must not be labelled cancelled.
         active.publishing = true;
         await this.options.repository.saveReport(result.report);
-        await this.options.onReport?.(result.report);
+        if (!cp.localOnly) await this.options.onReport?.(result.report);
         cp.summary = { ...cp.summary, status: result.report.runStatus,
           reportId: result.report.id, finishedAt: this.now(), recoverable: false };
         cp.events.push({ runId: cp.summary.id, parentRunId: cp.summary.id, spanId: randomUUID(), type: 'published', at: this.now() });
       } else {
         cp.summary = result.summary;
       }
-      cp.budget.usage.wallClockMs = this.now() - cp.summary.startedAt;
+      cp.budget.usage.wallClockMs = elapsed();
       await this.persist(cp);
       // Versioned requests never use generic telemetry or agent publication.
-      if (!cp.summary.plan) notify(this.options.onRunComplete, {
+      if (!cp.summary.plan && !cp.localOnly && SETTLED_RESEARCH_STATUSES.has(cp.summary.status)) notify(this.options.onRunComplete, {
         summary: cp.summary,
         report: cp.summary.reportId ? result.report : undefined,
       });
@@ -468,7 +658,9 @@ export class ResearchService {
         const saved = await this.options.repository.getCheckpoint(cp.summary.id);
         if (!saved) throw error;
         const expired = timeout.signal.aborted || this.now() >= deadline;
-        if (expired) saved.budget.usage.wallClockMs = Math.max(saved.budget.usage.wallClockMs, this.now() - saved.summary.startedAt);
+        if (expired) closeRunningSteps(saved, this.now());
+        else if (!active.controller.signal.aborted) markUnknown(saved, this.now());
+        saved.budget.usage.wallClockMs = Math.max(elapsed(), expired ? limit ?? 0 : 0);
         saved.summary = { ...saved.summary, status: expired ? 'failed' : 'interrupted', recoverable: !expired,
           ...(expired && { finishedAt: this.now() }),
           error: expired ? exhausted().message : redact(error instanceof Error ? error.message : String(error)) };
@@ -505,9 +697,13 @@ export class ResearchService {
           await repository.saveReport(cp.report);
         }
         this.memory.set(runId, cp.summary);
-        if (!SETTLED_RESEARCH_STATUSES.has(cp.summary.status)) {
+        if (!SETTLED_RESEARCH_STATUSES.has(cp.summary.status) &&
+            cp.summary.status !== 'paused' && cp.summary.status !== 'waiting_approval') {
+          markUnknown(cp, this.now());
           cp.summary = { ...cp.summary, status: 'interrupted', recoverable: true };
           cp.events.push({ runId, parentRunId: runId, spanId: randomUUID(), type: 'interrupted', at: this.now() });
+          cp.summary.revision = (cp.summary.revision ?? 0) + 1;
+          project(cp);
           await repository.saveCheckpoint(cp);
           this.memory.set(runId, cp.summary);
         }
@@ -524,7 +720,8 @@ export class ResearchService {
       }
     }
     for (const summary of this.memory.values()) {
-      if (!SETTLED_RESEARCH_STATUSES.has(summary.status) && summary.status !== 'interrupted') {
+      if (!SETTLED_RESEARCH_STATUSES.has(summary.status) && summary.status !== 'interrupted' &&
+          summary.status !== 'paused' && summary.status !== 'waiting_approval') {
         summary.status = 'interrupted';
         summary.recoverable = false;
         summary.error = 'Legacy run has no durable checkpoint. Restart or discard it.';

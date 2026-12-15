@@ -95,6 +95,7 @@ function createElectronClient(): FinagentClient {
     },
     research: {
       preview: (input) => ipcResult(window.electronAPI.research.preview(input)),
+      control: (runId, command) => ipcResult(window.electronAPI.research.control({ runId, command })),
       resume: (input) => ipcResult(window.electronAPI.research.resume(input)),
       restart: (input) => ipcResult(window.electronAPI.research.restart(input)),
       discard: (input) => ipcResult(window.electronAPI.research.discard(input)),

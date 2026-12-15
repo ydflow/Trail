@@ -1,5 +1,7 @@
 import { plan } from './plan.ts';
 import { entry } from './entry.ts';
+import { run } from './run.ts';
+import { runTrace } from './runTrace.ts';
 import { common } from './common.ts';
 import { navigation } from './navigation.ts';
 import { settings } from './settings.ts';
@@ -28,6 +30,8 @@ import { demo } from './demo.ts';
 export const zhCnResources = {
   plan,
   entry,
+  run,
+  runTrace,
   common,
   demo,
   navigation,

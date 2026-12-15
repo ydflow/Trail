@@ -27,6 +27,7 @@ export const researchDetailAtom = atom(
   },
 );
 export const focusedRunIdAtom = atom<string | null>(null);
+export const liveTraceAtom = atom<{ runId: string; stepId?: string } | null>(null);
 type ReportSelection = { symbol: string; reportId: string };
 const selection = atom<ReportSelection | null>(null);
 export const selectedReportAtom = atom(
@@ -34,6 +35,7 @@ export const selectedReportAtom = atom(
   (_get, set, next: ReportSelection | null) => {
     set(selection, next);
     set(focusedRunIdAtom, null);
+    set(liveTraceAtom, null);
     set(researchDetailAtom, null);
   },
 );

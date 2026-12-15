@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { useAtom, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowLeft, ArrowUpRight, BookOpenCheck, Check, Circle, CircleAlert, CircleCheck, Clock3,
-  FileText, GitCompare, ListChecks, LoaderCircle, Sparkle, X,
+  ArrowLeft, ArrowUpRight, BookOpenCheck, CircleAlert, Clock3,
+  FileText, GitCompare, ListChecks, Sparkle, X,
 } from 'lucide-react';
 import type { ResearchReport, ResearchReportVersion, ResearchRunSummary } from '@finagent/core';
 import { RequestContext } from './ResearchRequest';
@@ -13,71 +13,6 @@ import { MarkdownContent } from '../chat/MarkdownContent';
 import { ExportMenu } from './ExportMenu';
 import { ResearchReportView } from './ResearchReportView';
 import { strategyNameKey } from './StrategyPicker';
-
-export function ResearchProgress({ run, error, busy, onCancel, onRetry }: {
-  run: ResearchRunSummary; error: string | null; busy: boolean;
-  onCancel: () => Promise<void>; onRetry: () => void;
-}) {
-  const { t, i18n } = useTranslation();
-  const [stopping, setStopping] = useState(false);
-  const cancelled = run.status === 'cancelled';
-  const capabilities = run.plannedCapabilities;
-  const settled = new Set([...run.completedCapabilities, ...run.failedCapabilities]);
-  const done = capabilities.filter(id => settled.has(id)).length;
-  const synthesizing = run.status === 'synthesizing';
-  return <article className="td-document" data-testid="research-progress" data-run-id={run.id}>
-    <div className="td-title">
-      <h1>{run.symbol} · {t('research.deepResearch')}</h1>
-      {cancelled ? <button className="td-primary" data-testid="retry-research" disabled={busy} onClick={onRetry}>
-        {t('research.retryRun')}
-      </button> : <button className="td-outline" disabled={busy || stopping} data-testid="cancel-research"
-        onClick={async () => { setStopping(true); try { await onCancel(); } finally { setStopping(false); } }}>
-        <X size={15} />{t('research.cancelRun')}
-      </button>}
-    </div>
-    <div className="td-document-meta">
-      <b className="td-badge" role="status">{t('research.runStatus.' + run.status)}</b>
-      <span><Clock3 size={15} />{new Date(run.startedAt).toLocaleString(i18n.language)}</span>
-      <span>{t(strategyNameKey(run.strategyId))}</span>
-    </div>
-    {run.plan && <RequestContext plan={run.plan} />}
-    {error && <p role="alert">{error}</p>}
-    <div className="td-doc-tabs"><strong>{t('research.stages.label')}</strong></div>
-    <ol className="td-run-steps">
-      <li><Check size={17} /><h2>{t('research.stagePlan')}</h2><p>{t(strategyNameKey(run.strategyId))}</p></li>
-      <li className={!synthesizing && !cancelled ? 'is-current' : ''}>
-        <ListChecks size={17} />
-        <div className="td-row"><h2>{t('research.stageFetch')}</h2>
-          {capabilities.length > 0 && <span>{t('research.capabilitiesCount', { done, planned: capabilities.length })}</span>}
-        </div>
-        {capabilities.length > 0 && <>
-          <div className="td-meter" role="progressbar" aria-label={t('research.dataProgress')}
-            aria-valuenow={done} aria-valuemin={0} aria-valuemax={capabilities.length}>
-            <div style={{ width: 100 * done / capabilities.length + '%' }} />
-          </div>
-          <div className="td-source-rows">
-            {capabilities.map(id => {
-              const success = run.completedCapabilities.includes(id);
-              const failed = run.failedCapabilities.includes(id);
-              const Icon = success ? CircleCheck : failed ? CircleAlert : cancelled ? Circle : LoaderCircle;
-              return <div key={id} className="td-source-row">
-                <span className="td-tile"><Icon size={18} className={!cancelled && !settled.has(id) ? 'motion-safe:animate-spin' : ''} /></span>
-                <div><strong>{t(semanticCapabilityLabelKey(id))}</strong><small>{id}</small></div>
-                <b className="td-badge" data-status={success ? 'completed' : failed ? 'failed' : undefined}>
-                  {t(success ? 'research.collected' : failed ? 'research.gap' : cancelled ? 'research.runStatus.cancelled' : 'research.waiting')}
-                </b>
-              </div>;
-            })}
-          </div>
-        </>}
-      </li>
-      <li className={synthesizing ? 'is-current' : ''}><FileText size={17} />
-        <h2>{t('research.stageFinish')}</h2><p>{t(cancelled ? 'research.cancelledHint' : 'research.reportPending')}</p>
-      </li>
-    </ol>
-    <small className="td-run-id">{t('research.runId')} · {run.id}</small>
-  </article>;
-}
 
 export function ResearchDocument({ report, previous, run, picker, comparison, save, onConfigure }: {
   report: ResearchReport; previous?: ResearchReportVersion; run?: ResearchRunSummary;

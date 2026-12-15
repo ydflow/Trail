@@ -2,8 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { Search } from 'lucide-react';
-import type { ResearchReport, ResearchRunSummary, StrategyId } from '@finagent/core';
-import { activeSymbolAtom, desktopEnabledAtom, desktopPageAtom, focusedRunIdAtom, navSectionAtom, selectedReportAtom, workspaceRefreshAtom } from '../../atoms';
+import type { ResearchReport, ResearchRunCommand, ResearchRunSummary, StrategyId } from '@finagent/core';
+import { activeSymbolAtom, desktopEnabledAtom, desktopPageAtom, focusedRunIdAtom, liveTraceAtom, navSectionAtom, selectedReportAtom, workspaceRefreshAtom } from '../../atoms';
 import { pendingResearchStrategyAtom, researchOriginAtom } from '../../atoms/discoverAtoms';
 import {
   researchReportAtom,
@@ -15,8 +15,10 @@ import {
   TERMINAL_RUN_STATUSES,
 } from '../../atoms/researchAtoms';
 import { saveThesisFromReport } from '../../client/thesis';
-import { mergeRun, useRunFeed } from './useRunFeed';
-import { ResearchDocument, ResearchProgress } from './ResearchDocument';
+import { mergeRun, mergeSnapshot, useRunFeed } from './useRunFeed';
+import { ResearchDocument } from './ResearchDocument';
+import { ResearchProgress } from './RunProgress';
+import { RunTrace } from './RunTrace';
 import { ReportComparison, useReportVersions, VersionPicker } from './ReportVersions';
 import { ResearchReportView } from './ResearchReportView';
 import { ResearchMarketWorkspace } from './ResearchMarketWorkspace';
@@ -44,6 +46,7 @@ export const ResearchPanel: React.FC = () => {
   const desktop = useAtomValue(desktopEnabledAtom);
   const store = useStore();
   const [focusedId, focusRun] = useAtom(focusedRunIdAtom);
+  const [trace, setTrace] = useAtom(liveTraceAtom);
   const { runs, setRuns, activeRun } = useRunFeed(symbol);
   const focused = runs.find(run => run.id === focusedId && run.symbol === symbol);
   const [selection, setSelection] = useAtom(selectedReportAtom);
@@ -161,13 +164,48 @@ export const ResearchPanel: React.FC = () => {
     void handleStart(value);
   };
 
-  const handleCancel = async () => {
-    if (!activeRun) return;
+  const stillHere = () => store.get(desktopEnabledAtom) === desktop && store.get(activeSymbolAtom) === symbol &&
+    store.get(selectedReportAtom) === selection && store.get(focusedRunIdAtom) === focusedId &&
+    (!desktop || store.get(desktopPageAtom) === 'research');
+
+  const handleCancel = async (task = activeRun) => {
+    if (!task || loading) return;
+    setError(null);
+    setLoading(true);
+    try {
+      const response = await client.research?.cancel({ runId: task.id });
+      if (!response?.ok && stillHere()) setError(t('research.cancelFailed'));
+    } catch { if (stillHere()) setError(t('research.cancelFailed')); }
+    finally { setLoading(false); }
+  };
+
+  // The host may emit a newer revision or complete a retry before resolving the command.
+  const handleControl = async (task: ResearchRunSummary, command: ResearchRunCommand) => {
+    if (loading || !client.research?.control) return false;
+    setLoading(true);
     setError(null);
     try {
-      const response = await client.research?.cancel({ runId: activeRun.id });
-      if (!response?.ok) setError(t('research.cancelFailed'));
-    } catch { setError(t('research.cancelFailed')); }
+      const result = await client.research.control(task.id, command);
+      if (!result.ok) {
+        if (stillHere()) setError(t('research.' + result.error.code, t('run.controlError')));
+        return false;
+      }
+      const next = result.data;
+      const retry = command.action === 'retry';
+      if (next.symbol !== task.symbol || (retry ? next.id === task.id : next.id !== task.id)) {
+        if (stillHere()) setError(t('run.controlError'));
+        return false;
+      }
+      setRuns(current => mergeRun(current, next));
+      if (retry && stillHere()) {
+        setSelection(null);
+        focusRun(next.id);
+      }
+      return true;
+    } catch {
+      if (stillHere()) setError(t('run.controlError'));
+      return false;
+    } finally { setLoading(false); }
   };
 
   const currentReport = report?.symbol === symbol && report?.id === targetId ? report : null;
@@ -203,17 +241,19 @@ export const ResearchPanel: React.FC = () => {
       const method = client.research?.[action];
       if (!method) throw new Error(t('research.notAvailable'));
       const result = await method({ runId });
-      if (!result.ok) throw new Error(result.error.message);
+      if (!result.ok) throw new Error(desktop ? t('research.' + result.error.code, t('run.controlError')) : result.error.message);
       if (action !== 'discard' && result.data && stillHere()) {
         setSelection(null);
         const recovered = result.data as ResearchRunSummary;
+        setRuns(current => mergeRun(current, recovered));
         setActiveSymbol(recovered.symbol);
         if (desktop) focusRun(recovered.id);
       }
       // A progress event can arrive while the recovery snapshot is in transit.
       const before = new Set(store.get(researchRunsAtom));
       const snapshot = await loadResearchRuns();
-      if (snapshot.length) setRuns(current => current.filter(run => !before.has(run)).reduce(mergeRun, snapshot));
+      if (snapshot.length) setRuns(current => mergeSnapshot(current, before, snapshot));
+      if (action === 'discard' && desktop && stillHere()) store.set(desktopPageAtom, 'tasks');
     } catch (caught) {
       if (stillHere()) setError(caught instanceof Error ? caught.message : String(caught));
     } finally { setLoading(false); }
@@ -224,19 +264,36 @@ export const ResearchPanel: React.FC = () => {
       onView={() => { setNavSection('thesis'); selectVersion(currentReport.id); }} />
   );
   const task = focused ?? activeRun;
-  if (desktop && !pinned && task && (task.status === 'cancelled' || !(task.status in TERMINAL_RUN_STATUSES))) {
-    return <div className="td-scroll" data-testid="research-panel">
-      <ResearchProgress key={task.id} run={task} error={error} onCancel={handleCancel}
-        onRetry={() => void (task.plan ? handleRecovery(task.id, 'restart') : handleStart(task.symbol, task.strategyId))} busy={loading || (!!activeRun && activeRun.id !== task.id)} />
+  const traced = trace && runs.find(run => run.id === trace.runId && run.symbol === symbol);
+  if (desktop && trace && traced) {
+    return <div className="td-scroll td-live-trace" data-testid="research-panel">
+      <RunTrace summary={traced} initialStepId={trace.stepId} onBack={() => setTrace(null)} />
+    </div>;
+  }
+  if (desktop && !pinned && task) {
+    return <div className="td-scroll" data-testid="research-panel" key={task.id}>
+      <ResearchProgress run={task} error={error} busy={loading || (!!activeRun && activeRun.id !== task.id)}
+        control={client.research?.control && (command => handleControl(task, command))}
+        onCancel={() => void handleCancel(task)} onTrace={stepId => setTrace({ runId: task.id, stepId })}
+        onResume={client.research?.resume && (() => void handleRecovery(task.id, 'resume'))}
+        onRestart={() => void (task.plan || task.status !== 'cancelled'
+          ? handleRecovery(task.id, 'restart') : handleStart(task.symbol, task.strategyId))}
+        onDiscard={client.research?.discard && (() => void handleRecovery(task.id, 'discard'))} />
     </div>;
   }
   if (desktop && pinned && currentReport) {
+    const source = runs.find(run => run.reportId === pinned && run.symbol === symbol);
+    const canRetry = source?.retryable && (source.status === 'failed' || source.status === 'partial') && client.research?.control;
     return <div className="td-scroll" data-testid="research-panel" key={pinned}>
       {researchOrigin && <button className="td-link mx-6 mt-4" data-testid="research-back-origin"
         onClick={handleBackToOrigin}>← {t('research.backToOrigin', { label: researchOrigin.label })}</button>}
       <ContentReveal testId="research-report-reveal">
-        <ResearchDocument report={currentReport} picker={picker} comparison={comparison} previous={previous}
-          save={saveAction} run={runs.find(run => run.reportId === pinned && run.symbol === symbol)}
+        {error && <p role="alert" className="td-run-error">{error}</p>}
+        <ResearchDocument report={currentReport} picker={<>{picker}
+          {canRetry && <button type="button" data-testid="run-retry" className="td-outline" disabled={loading || !!activeRun}
+            onClick={() => void handleControl(source, { action: 'retry' })}>{t('run.retry')}</button>}
+        </>} comparison={comparison} previous={previous}
+          save={saveAction} run={source}
           onConfigure={() => setSelection(null)} />
       </ContentReveal>
     </div>;

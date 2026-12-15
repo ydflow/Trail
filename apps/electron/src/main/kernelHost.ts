@@ -861,6 +861,26 @@ export class AgentKernelHost {
     await this.researchService.cancel(requireString(request.runId, 'runId'));
   }
 
+  async researchControl(input: unknown): Promise<ResearchRunSummary> {
+    const envelope = requireObject(input);
+    const command = requireObject(envelope.command);
+    const runId = requireString(envelope.runId, 'runId');
+    // Approvals are decisions on the main process's pending request. The
+    // renderer cannot supply steps, budget amounts, credentials or permissions.
+    if (Object.keys(envelope).length === 2 && /^[A-Za-z0-9_-]{1,128}$/.test(runId)) {
+      const { action, text } = command;
+      if (Object.keys(command).length === 1 &&
+          (action === 'pause' || action === 'retry' || action === 'approve' || action === 'decline')) {
+        return this.researchService.control(runId, { action });
+      }
+      if (Object.keys(command).length === 2 && action === 'supplement' &&
+          typeof text === 'string' && text.trim() && text.length <= 500) {
+        return this.researchService.control(runId, { action, text: text.trim() });
+      }
+    }
+    throw createCodeError('INVALID_ARGUMENT', 'Invalid research control request.');
+  }
+
   async researchResume(input: unknown): Promise<ResearchRunSummary> {
     return this.researchService.resume(requireString(requireObject(input).runId, 'runId'));
   }
