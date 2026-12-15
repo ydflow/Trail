@@ -35,7 +35,7 @@ export const filings = {
   periodEnd: 'Period ending {{period}}',
   revision: 'Revision',
   local: 'Manual import',
-  cninfo: 'CNINFO',
+  tushare: 'Tushare announcement · PDF hosted at static.cninfo.com.cn',
   localOnly: 'Local only',
   source: 'Source and original hash',
   locate: 'Original source',

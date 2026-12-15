@@ -28,6 +28,7 @@ export const SUPPORTED_NAMESPACES: readonly string[] = [
   'research',
   'entry',
   'filings',
+  'announcements',
   'plan',
   'run',
   'runTrace',

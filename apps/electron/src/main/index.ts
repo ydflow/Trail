@@ -88,7 +88,10 @@ function createWindow() {
   });
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  createWindow();
+  agentKernelHost.announcements.start();
+});
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
@@ -222,10 +225,21 @@ ipcMain.handle('tushare:status', () =>
   toIpcResult(() => agentKernelHost.tushare.status())
 );
 ipcMain.handle('tushare:setEnabled', (_event, enabled: unknown) =>
-  toIpcResult(() => agentKernelHost.tushare.setEnabled(enabled))
+  toIpcResult(async () => {
+    if (enabled !== false) return agentKernelHost.tushare.setEnabled(enabled);
+    const [status] = await Promise.all([
+      agentKernelHost.tushare.setEnabled(false), agentKernelHost.announcements.revokeSource('tushare'),
+    ]);
+    return status;
+  })
 );
 ipcMain.handle('tushare:setToken', (_event, token: unknown) =>
-  toIpcResult(() => agentKernelHost.tushare.setToken(token))
+  toIpcResult(async () => {
+    const [status] = await Promise.all([
+      agentKernelHost.tushare.setToken(token), agentKernelHost.announcements.revokeSource('tushare'),
+    ]);
+    return status;
+  })
 );
 ipcMain.handle('tushare:test', () =>
   toIpcResult(() => agentKernelHost.tushare.test())
@@ -283,6 +297,11 @@ function filingOwner(event: Electron.IpcMainInvokeEvent) {
   }
   throw Object.assign(new Error('Local filing access denied.'), { code: 'FILING_DENIED' });
 }
+
+ipcMain.handle('announcements:command', (event, input: unknown) => toIpcResult(async () => {
+  filingOwner(event);
+  return agentKernelHost.announcements.command(input);
+}));
 
 ipcMain.handle('filings:command', (event, input: unknown) => toIpcResult(async () => {
   const owner = filingOwner(event);

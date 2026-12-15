@@ -108,6 +108,9 @@ var electronAPI = {
   capabilities: {
     list: () => import_electron.ipcRenderer.invoke("capabilities:list")
   },
+  announcements: {
+    command: (input) => import_electron.ipcRenderer.invoke("announcements:command", input)
+  },
   filings: {
     command: (input) => import_electron.ipcRenderer.invoke("filings:command", input),
     drop: (files) => import_electron.ipcRenderer.invoke("filings:drop", files.map((file) => import_electron.webUtils.getPathForFile(file)))

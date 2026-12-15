@@ -1,6 +1,7 @@
 import { plan } from './plan.ts';
 import { entry } from './entry.ts';
 import { filings } from './filings.ts';
+import { announcements } from './announcements.ts';
 import { run } from './run.ts';
 import { runTrace } from './runTrace.ts';
 import { common } from './common.ts';
@@ -35,6 +36,7 @@ export const enUsResources = {
   plan,
   entry,
   filings,
+  announcements,
   run,
   runTrace,
   common,

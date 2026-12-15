@@ -74,6 +74,9 @@ export interface ElectronAPI {
   capabilities: {
     list: () => Promise<unknown>;
   };
+  announcements?: {
+    command: (input: import('@finagent/core').AnnouncementCommand) => Promise<unknown>;
+  };
   filings?: {
     command: (input: import('@finagent/core').FilingCommand) => Promise<unknown>;
     drop: (files: File[]) => Promise<unknown>;
@@ -305,6 +308,9 @@ const electronAPI: ElectronAPI = {
   },
   capabilities: {
     list: () => ipcRenderer.invoke('capabilities:list'),
+  },
+  announcements: {
+    command: input => ipcRenderer.invoke('announcements:command', input),
   },
   filings: {
     command: input => ipcRenderer.invoke('filings:command', input),

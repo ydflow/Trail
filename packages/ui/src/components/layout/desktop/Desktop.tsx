@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ChevronRight, History, Moon, PanelRightOpen, RefreshCw, Sun } from 'lucide-react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
+import { isMainlandStockSymbol } from '@finagent/core';
 import {
   activeSymbolAtom, agentPanelVisibleAtom, desktopPageAtom, detachResearchAtom, liveTraceAtom, researchContextAtom,
   fetchQuoteAtom, openAssistantAtom, watchlistAtom, watchlistLatestTimestampAtom, workspaceRefreshAtom,
@@ -11,6 +12,10 @@ import { useFinagentClient } from '../../../client';
 import { researchReportAtom, researchRunsAtom } from '../../../atoms/researchAtoms';
 import { EvidencePanel } from '../../research/ResearchDocument';
 import { FilingPanel } from '../../filings/FilingReferences';
+import { Announcements } from '../../filings/Announcements';
+import { FilingViewer } from '../../filings/FilingViewer';
+import { ThesisPanel } from '../../thesis/ThesisPanel';
+import { Dialog } from '../../primitives/Dialog';
 import { AgentPanel } from '../../agent/AgentPanel';
 import { ErrorBoundary } from '../../primitives/ErrorBoundary';
 import { FinanceWorkspace } from '../../workspace/FinanceWorkspace';
@@ -51,6 +56,14 @@ export function Desktop({ focused }: { focused: boolean }) {
   const docked = visible && !wide && !narrow;
   const index = useResearchIndex();
   const watch = useWatchlist();
+  const active = useAtomValue(activeSymbolAtom);
+  const company = active ?? watch.watchlist.find(isMainlandStockSymbol) ?? index.reports?.[0]?.symbol ?? '';
+  const [original, setOriginal] = useState<{ page: string; symbol: string; documentId: string }>();
+  const announcementsPage = page === 'thesis' || page === 'archive';
+  useEffect(() => setOriginal(undefined), [page, company]);
+  const closeOriginal = () => setOriginal(undefined);
+  const source = announcementsPage && original?.symbol === company && original.page === page &&
+    <FilingViewer key={original.documentId} inspect symbol={company} documentId={original.documentId} close={closeOriginal} />;
 
   useEffect(() => {
     const query = window.matchMedia(narrowQuery);
@@ -78,7 +91,14 @@ export function Desktop({ focused }: { focused: boolean }) {
         : <div className="td-content"><ResearchList page="tasks" index={index} names={watch.names} /></div>;
       case 'replay': return <ResearchReplayView />;
       case 'entry': return <NewResearch index={index} {...watch} />;
+      case 'thesis':
       case 'archive':
+        return <div className="td-content ta-workspace">
+          <Announcements symbol={company} names={watch.names} compact={page === 'archive'}
+            choose={symbol => select(symbol, page)} open={documentId => setOriginal({ page, symbol: company, documentId })} />
+          {page === 'thesis' ? <ThesisPanel /> : <ResearchList page={page} index={index} names={watch.names} />}
+          {source && (!docked || focused) && <Dialog open onClose={closeOriginal} className="ta-dialog">{source}</Dialog>}
+        </div>;
       case 'tasks': return <div className="td-content"><ResearchList page={page} index={index} names={watch.names} /></div>;
       case 'graph':
       case 'methods':
@@ -107,7 +127,8 @@ export function Desktop({ focused }: { focused: boolean }) {
         </>}
       </ErrorBoundary>
     </main>
-    {docked && !focused && (detail?.filingIndex != null && report && focus?.reportId === report.id && detail.reportId === report.id
+    {docked && !focused && (source ? <div className="td-assistant tf-aside"><ErrorBoundary>{source}</ErrorBoundary></div>
+      : detail?.filingIndex != null && report && focus?.reportId === report.id && detail.reportId === report.id
       ? <div className="td-assistant tf-aside"><ErrorBoundary>
         <FilingPanel report={report} index={detail.filingIndex} close={() => setDetail(null)} />
       </ErrorBoundary></div>
@@ -139,7 +160,7 @@ function DesktopBar({ docked, focusAssistant, toolbar }: {
     </> : page === 'research' && focus ? <>
       <button onClick={() => navigate(route === 'reviews' ? 'thesis' : route)}>{t('navigation.' + route)}</button>
       <ChevronRight size={15} /><h1>{focus.runId ? t('research.deepResearch') : symbol}</h1>
-    </> : <h1>{t('navigation.' + page)}</h1>}
+    </> : <h1>{t('navigation.' + (page === 'thesis' ? 'reviews' : page))}</h1>}
     {page === 'desk' && <span className="td-date">{new Date().toLocaleDateString(i18n.language, {
       month: 'long', day: 'numeric', weekday: 'long',
     })}</span>}

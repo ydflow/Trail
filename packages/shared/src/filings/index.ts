@@ -1,3 +1,5 @@
+export { AnnouncementSync } from './sync.ts';
+export { discoverTushare, downloadOriginal } from './sources.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, open, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, isAbsolute, join } from 'node:path';
@@ -200,7 +202,7 @@ export class FilingStore {
   }
 
   async ingest(bytes: Uint8Array,
-    meta: FilingMetadata & Pick<FilingDocument, 'name' | 'source' | 'announcementId'>,
+    meta: FilingMetadata & Pick<FilingDocument, 'name' | 'source' | 'announcementId' | 'previousId'>,
     signal: AbortSignal, onProgress?: (page: number, total: number) => void) {
     validateMetadata(meta);
     signal.throwIfAborted();
@@ -224,11 +226,12 @@ export class FilingStore {
       const match = await duplicate(docs);
       if (match) return match;
       signal.throwIfAborted();
-      const previous = docs.find(d => d.period === meta.period && d.name === meta.name);
+      const previous = meta.source === 'local' ? docs.find(d => d.period === meta.period && d.name === meta.name)
+        : docs.find(d => d.id === meta.previousId && d.published < meta.published);
       const document: FilingDocument = {
         ...meta, id: randomUUID(), hash, bytes: bytes.length, importedAt: Date.now(),
         pageCount: index.pages.length, segmentCount: index.segments.length, warnings: index.warnings,
-        access: 'local-only', ...(previous && { previousId: previous.id }),
+        access: 'local-only', previousId: previous?.id,
       };
       const staging = join(this.root, '.' + document.id);
       await mkdir(staging, { mode: 0o700 });

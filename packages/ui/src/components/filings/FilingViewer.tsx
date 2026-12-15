@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   BookOpenText, Check, ChevronLeft, ChevronRight, FileText, Maximize2, PencilLine, Plus, Search, X,
@@ -12,6 +12,7 @@ import { PdfPage } from './PdfPage';
 interface Props extends FilingScope {
   documentId: string;
   segmentId?: string;
+  inspect?: boolean;
   close: () => void;
   editing?: { refs: FilingReference[]; toggle?: (ref: FilingReference) => void };
 }
@@ -81,7 +82,7 @@ function Correction({ bounds, select, pending, save, cancel }: {
   </form>;
 }
 
-export function FilingViewer({ documentId, segmentId, symbol, cutoffMs, editing, close }: Props) {
+export function FilingViewer({ documentId, segmentId, symbol, cutoffMs, editing, inspect, close }: Props) {
   const { t } = useTranslation();
   const { filings } = useFinagentClient();
   const [page, setPage] = useState<number>();
@@ -95,6 +96,7 @@ export function FilingViewer({ documentId, segmentId, symbol, cutoffMs, editing,
   const [expanded, zoom] = useState(false);
   const [attempt, retry] = useState(0);
   const [number, setNumber] = useState('');
+  const viewer = useRef<HTMLElement>(null);
   const doc = reply?.document;
   const actual = reply?.page;
   const physical = reply?.pages?.find(item => item.page === actual);
@@ -176,7 +178,7 @@ export function FilingViewer({ documentId, segmentId, symbol, cutoffMs, editing,
       onClick={() => zoom(true)}><Maximize2 size={15} />{t('filings.expand')}</button>
   </form>;
 
-  return <section className={'tf-viewer' + (editing ? ' tf-editor' : ' td-evidence')} data-testid="filing-viewer"
+  return <section ref={viewer} className={'tf-viewer' + (editing ? ' tf-editor' : ' td-evidence')} data-testid="filing-viewer"
     onKeyDown={event => { if (!editing && !expanded && event.key === 'Escape') close(); }}
     tabIndex={-1} data-document-id={documentId} data-segment-id={selected?.id} aria-busy={pending}>
     {!editing && <header className="td-row">
@@ -205,7 +207,7 @@ export function FilingViewer({ documentId, segmentId, symbol, cutoffMs, editing,
         <p>{t('filings.' + doc.source)} · {t('filings.localOnly')}</p>
         <code>SHA-256 · {doc.hash}</code></details>
     </div>}
-    {doc && editing && <div className="tf-index">
+    {doc && (editing || inspect) && <div className="tf-index">
       {doc.warnings.map(code => <p className="tf-warning" key={code}>{t(issueKey(code), t('filings.review'))}</p>)}
       {physical?.status !== 'text' && physical && <p className="tf-warning">{t('filings.' + physical.status)}</p>}
       {edit ? <Correction bounds={bounds} select={select} pending={pending}
@@ -213,8 +215,8 @@ export function FilingViewer({ documentId, segmentId, symbol, cutoffMs, editing,
         : <>
           <div className="td-row">
             <b>{t('filings.onPage')}</b>
-            <button className="td-link" data-testid="filing-correct" disabled={pending}
-              onClick={() => correct(true)}><PencilLine size={15} />{t('filings.correct')}</button>
+            {editing && <button className="td-link" data-testid="filing-correct" disabled={pending}
+              onClick={() => correct(true)}><PencilLine size={15} />{t('filings.correct')}</button>}
           </div>
           <label className="tf-search"><Search size={16} />
             <input data-testid="filing-search" type="search" value={search} placeholder={t('filings.search')}
@@ -223,13 +225,19 @@ export function FilingViewer({ documentId, segmentId, symbol, cutoffMs, editing,
           <div className="tf-segments">
             {visible.map(segment => <button key={segment.id} data-testid="filing-segment" data-kind={segment.kind}
               data-segment-id={segment.id} data-manual={!!segment.manual} aria-pressed={picked === segment.id}
-              disabled={pending} onClick={() => pick(segment.id)}>
+              disabled={pending} onClick={() => {
+                pick(segment.id);
+                if (inspect && viewer.current) {
+                  viewer.current.focus({ preventScroll: true });
+                  viewer.current.scrollTop = 0;
+                }
+              }}>
               <small><Location segment={segment} /></small><span>{segment.text}</span>
             </button>)}
             {!visible.length && <p className="tf-hint">{t(query ? 'filings.noMatch' : 'filings.review')}</p>}
           </div>
-          {(!editing.toggle || full) && <p className="tf-warning">{t(full ? 'filings.limit' : 'filings.scope')}</p>}
-          {target && <div className="td-row tf-add">
+          {editing && (!editing.toggle || full) && <p className="tf-warning">{t(full ? 'filings.limit' : 'filings.scope')}</p>}
+          {target && editing && <div className="td-row tf-add">
             <span>{t('filings.chosen', { count: editing.refs.length })}</span>
             <button className={included ? 'td-outline' : 'td-primary'} data-testid="filing-toggle"
               aria-pressed={!!included} disabled={!editing.toggle || !!full || pending}

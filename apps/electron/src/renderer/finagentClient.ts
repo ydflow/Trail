@@ -93,6 +93,9 @@ function createElectronClient(): FinagentClient {
     capabilities: {
       list: () => ipcResult(window.electronAPI.capabilities.list()),
     },
+    announcements: window.electronAPI.announcements && {
+      command: input => ipcResult(window.electronAPI.announcements!.command(input)),
+    },
     filings: window.electronAPI.filings && {
       command: input => ipcResult(window.electronAPI.filings!.command(input)),
       drop: files => ipcResult(window.electronAPI.filings!.drop(files)),

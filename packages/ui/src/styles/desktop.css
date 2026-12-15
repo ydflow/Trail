@@ -9,6 +9,7 @@
 @import "./desktop-assistant.css";
 @import "./desktop-research.css";
 @import "./desktop-filings.css";
+@import "./desktop-announcements.css";
 
 .trail-opt-in {
   -webkit-app-region: no-drag;

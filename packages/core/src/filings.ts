@@ -45,7 +45,7 @@ export interface FilingDocument extends FilingMetadata {
   pageCount: number;
   segmentCount: number;
   warnings: string[];
-  source: 'local' | 'cninfo';
+  source: 'local' | 'tushare';
   access: 'local-only';
   previousId?: string;
   announcementId?: string;

@@ -38,7 +38,7 @@ async function expectSafeFailure(pending: Promise<unknown>, code: string) {
 
 test('Tushare posts only to its HTTPS endpoint, keeping credentials inside the JSON body', async () => {
   const calls = intercept(() => Response.json(empty));
-  const apis = ['stock_basic', 'daily', 'daily_basic', 'income', 'balancesheet', 'cashflow', 'moneyflow'];
+  const apis = ['stock_basic', 'daily', 'daily_basic', 'income', 'balancesheet', 'cashflow', 'moneyflow', 'anns_d'];
   for (const api of apis) {
     expect(await requestTushare(api, params, fields, marker)).toEqual([]);
   }

@@ -645,6 +645,7 @@ export * from './answer-blocks.ts';
 export * from './citations.ts';
 export * from './capability.ts';
 export * from './research.ts';
+export * from './announcements.ts';
 export * from './filings.ts';
 export * from './thesis.ts';
 export * from './alert-rules.ts';

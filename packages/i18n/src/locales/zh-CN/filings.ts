@@ -35,7 +35,7 @@ export const filings = {
   periodEnd: '报告期 {{period}}',
   revision: '修订版',
   local: '手动导入',
-  cninfo: '巨潮资讯',
+  tushare: 'Tushare 公告 · PDF 托管于 static.cninfo.com.cn',
   localOnly: '仅限本机',
   source: '资料来源与原件哈希',
   locate: '原文定位',
