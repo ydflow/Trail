@@ -108,6 +108,7 @@ var electronAPI = {
     resume: (input) => import_electron.ipcRenderer.invoke("research:resume", input),
     restart: (input) => import_electron.ipcRenderer.invoke("research:restart", input),
     discard: (input) => import_electron.ipcRenderer.invoke("research:discard", input),
+    preview: (input) => import_electron.ipcRenderer.invoke("research:preview", input),
     start: (input) => import_electron.ipcRenderer.invoke("research:start", input),
     cancel: (input) => import_electron.ipcRenderer.invoke("research:cancel", input),
     listRuns: () => import_electron.ipcRenderer.invoke("research:listRuns"),

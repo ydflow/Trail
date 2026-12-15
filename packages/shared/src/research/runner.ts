@@ -13,9 +13,11 @@ import {
 } from '@finagent/core';
 import { i18nCurrentLocale } from '@finagent/i18n';
 import { randomUUID } from 'node:crypto';
+import { limitToAsOf } from './as-of.ts';
+import { LocalResearchSynthesizer } from './synthesizer-local.ts';
 import { addUsage, checkBudget } from '../kernel/run-budget.ts';
 import { createCodeError } from '../agent/errors.ts';
-import type { ResearchCheckpoint } from './checkpoint.ts';
+import { materialDigests, type ResearchCheckpoint } from './checkpoint.ts';
 import type { SupportedLocale } from '@finagent/core';
 import type { CapabilityRegistry } from '@finagent/core';
 import { CapabilityExecutor, type RunOutcome } from '../capabilities/index.ts';
@@ -40,6 +42,7 @@ export interface ResearchRunRequest {
   checkpoint?: ResearchCheckpoint;
   onCheckpoint?: (checkpoint: ResearchCheckpoint) => Promise<void>;
   beforeSynthesis?: () => Promise<void>;
+  verifySource?: () => Promise<void>;
   symbol: string;
   runId: string;
   /** V5: research strategy whose plan drives this run (optional, legacy plan otherwise). */
@@ -81,6 +84,7 @@ export class ResearchRunner {
   async run(request: ResearchRunRequest): Promise<ResearchRunResult> {
     const { symbol, runId, signal } = request;
     const cp = request.checkpoint;
+    const effective = cp?.summary.plan;
     const startedAt = cp?.summary.startedAt ?? this.now();
     const plan = cp?.plan ?? planForStrategy(request.strategyId, this.registry);
     const plannedIds = plan.map((p) => p.capabilityId);
@@ -107,7 +111,12 @@ export class ResearchRunner {
     const charge = (kind: 'toolCalls' | 'modelCalls', stepId?: string) => checkpoint(() => {
       if (!cp) return;
       cp.budget.usage.wallClockMs = this.now() - startedAt;
-      const exhausted = checkBudget(cp.budget.limits, cp.budget.usage);
+      // Consuming the last tool slot must not prevent the separately budgeted synthesis.
+      const limits = { ...cp.budget.limits };
+      if (kind === 'modelCalls') delete limits.toolCalls;
+      else delete limits.modelCalls;
+      if (!stepId?.startsWith('research.')) delete limits.searchIterations;
+      const exhausted = checkBudget(limits, cp.budget.usage);
       if (exhausted) throw createCodeError('RESEARCH_BUDGET_EXHAUSTED', 'Research budget exhausted: ' + exhausted.key);
       cp.budget.usage = addUsage(cp.budget.usage, {
         [kind]: 1, ...(stepId?.startsWith('research.') ? { searchIterations: 1 } : {}),
@@ -148,11 +157,20 @@ export class ResearchRunner {
         const spec = specs[next++];
         try {
           await charge('toolCalls', spec.cap.id);
-          const outcome = await this.executor.run(spec.cap, spec.input, { timeoutMs: TIMEOUT_MS, signal });
+          // Never persist a result fetched across a source configuration change.
+          if (effective) await request.verifySource?.();
+          const raw = await this.executor.run(spec.cap, spec.input, { timeoutMs: TIMEOUT_MS, signal });
+          if (effective) await request.verifySource?.();
+          const source = raw.result?.provenance;
+          const demo = source?.provider === 'demo' || source?.providerId === 'demo';
+          const outcome: RunOutcome = effective && demo
+            ? { record: { ...raw.record, status: 'unavailable', error: 'RESEARCH_DEMO_EXCLUDED' } }
+            : effective?.cutoffMs === undefined ? raw : limitToAsOf(raw, effective.cutoffMs, symbol, request.locale);
           outcomes.push(outcome);
           await checkpoint(() => {
             if (!cp) return;
             cp.outcomes.push(outcome);
+            if (effective) cp.materials!.push(...materialDigests([outcome]));
             cp.inFlight = cp.inFlight.filter((id) => id !== spec.cap.id);
             cp.summary.completedCapabilities = cp.outcomes.filter((o) => o.record.status === 'success').map((o) => o.record.capabilityId);
             cp.summary.failedCapabilities = cp.outcomes.filter((o) => o.record.status !== 'success').map((o) => o.record.capabilityId);
@@ -196,9 +214,11 @@ export class ResearchRunner {
       signal?.throwIfAborted();
       if (!cp?.synthesis) await charge('modelCalls');
       signal?.throwIfAborted();
-      synthesis = cp?.synthesis ?? await this.synthesizer.synthesize(
+      const synthesizer = effective ? new LocalResearchSynthesizer() : this.synthesizer;
+      synthesis = cp?.synthesis ?? await synthesizer.synthesize(
         { symbol, plannedCapabilities: plannedIds, runs, dataBundle,
-          ...(request.question ? { question: request.question } : {}),
+          ...(effective ? { plan: effective, question: effective.request.question, locale: cp?.summary.locale }
+            : request.question ? { question: request.question } : {}),
           ...(cp ? { recovery: {
             runId, attempt: cp.retry.synthesisAttempts,
             onAgentRun: (agentRunId: string, sessionId: string) => checkpoint(() => {
@@ -243,6 +263,12 @@ export class ResearchRunner {
       locale: request.locale,
     });
 
+    if (cp && effective) {
+      report.plan = effective;
+      report.materials = cp.materials ?? [];
+      const { toolCalls, modelCalls } = cp.budget.usage;
+      report.usage = { toolCalls, modelCalls };
+    }
     if (cp) {
       await checkpoint(() => {
         cp.report = report;

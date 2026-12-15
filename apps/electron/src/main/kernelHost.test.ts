@@ -122,6 +122,9 @@ const noopStore = class {
 
 mock.module('@finagent/shared', () => ({
   AgentKernel: FakeAgentKernel,
+  ExperimentService: class {
+    static runResearchReplay() { throw new Error('Unexpected replay during host test'); }
+  },
   MarketDataService: class extends FakeMarketDataService {
     constructor(options?: { fetchers?: unknown }) {
       super(options);

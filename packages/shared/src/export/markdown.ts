@@ -55,7 +55,13 @@ export function reportToMarkdown(report: ResearchReport, options: MarkdownOption
   const meta: string[] = [`Generated ${new Date(report.generatedAt).toISOString()}`]
   const strategy = strategyName(report.strategyId)
   if (includeStrategy && strategy) meta.unshift(`Strategy: ${strategy}`)
-  lines.push(`**${STANCE_LABEL[report.stance].toUpperCase()}** · Confidence: ${Math.round(report.confidence * 100)}% · ${meta.join(' · ')}`)
+  if (report.plan) {
+    const { cutoff, timeZone, allowedSources } = report.plan.request
+    lines.push(`**LOCAL FACTS** · ${meta.join(' · ')}`)
+    lines.push('', `Sources: ${allowedSources.join(', ')} · ${cutoff ? cutoff + ' ' + timeZone : 'Current data'}`)
+  } else {
+    lines.push(`**${STANCE_LABEL[report.stance].toUpperCase()}** · Confidence: ${Math.round(report.confidence * 100)}% · ${meta.join(' · ')}`)
+  }
   lines.push('')
   lines.push(report.summary)
   lines.push('')

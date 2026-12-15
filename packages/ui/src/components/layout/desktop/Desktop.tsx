@@ -17,6 +17,8 @@ import { useTheme } from '../ThemeProvider';
 import { WorkspaceTopbar } from '../WorkspaceTopbar';
 import { DesktopRail } from './DesktopRail';
 import { AssistantIntro, ResearchDesk, ResearchList } from './ResearchDesk';
+import { ExecutionRecord } from '../../research/ResearchRequest';
+import { selectDesktopSymbolAtom } from '../../../atoms/workspaceAtoms';
 import { ResearchReplayView } from '../../evaluation/ResearchReplayView';
 import { NewResearch } from './NewResearch';
 import { ExpandedWorkspace } from './ExpandedWorkspace';
@@ -32,7 +34,8 @@ export function Desktop({ focused }: { focused: boolean }) {
   const visible = useAtomValue(agentPanelVisibleAtom);
   const focus = useAtomValue(researchContextAtom);
   const report = useAtomValue(researchReportAtom);
-  const wide = page === 'entry' || page === 'graph' || page === 'lab' || page === 'replay';
+  const select = useSetAtom(selectDesktopSymbolAtom);
+  const wide = page === 'execution' || page === 'entry' || page === 'graph' || page === 'lab' || page === 'replay';
   const collapsed = compact ?? narrow;
   const docked = visible && !wide && !narrow;
   const index = useResearchIndex();
@@ -59,6 +62,9 @@ export function Desktop({ focused }: { focused: boolean }) {
   function workspace() {
     switch (page) {
       case 'desk': return <ResearchDesk index={index} {...watch} />;
+      case 'execution': return report?.plan
+        ? <ExecutionRecord report={report} onBack={() => select(report.symbol, 'research', report.id)} />
+        : <div className="td-content"><ResearchList page="tasks" index={index} names={watch.names} /></div>;
       case 'replay': return <ResearchReplayView />;
       case 'entry': return <NewResearch index={index} {...watch} />;
       case 'archive':

@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type {
-  CapabilityRegistry, ResearchExecutionIdentity, ResearchReport, ResearchReportVersion, ResearchRunSummary,
+  EffectiveResearchPlan, CapabilityRegistry, ResearchExecutionIdentity, ResearchReport, ResearchReportVersion, ResearchRunSummary,
   ResearchSynthesizer, StrategyId, SupportedLocale,
 } from '@finagent/core';
 import { i18nCurrentLocale } from '@finagent/i18n';
 import { redact } from '../diagnostics/redact.ts';
 import { createCodeError } from '../agent/errors.ts';
 import { createUsage, resolveBudget, type ResolveBudgetInput } from '../kernel/run-budget.ts';
+import { resolveResearchPlan } from './request.ts';
 import { isStrategyId } from '../strategies/presets.ts';
 import { buildCapabilityInput, planForStrategy } from './planner.ts';
 import { CHECKPOINT_VERSION, SETTLED_RESEARCH_STATUSES, type ResearchCheckpoint } from './checkpoint.ts';
@@ -24,6 +25,8 @@ export interface ResearchServiceOptions {
   onReport?: (report: ResearchReport) => Promise<void> | void;
   /** Observability runs after durable publication and cannot fail the research run. */
   onRunComplete?: (result: ResearchRunResult) => Promise<void> | void;
+  /** Hash of the current public data routing settings. Does not load a model. */
+  getSourceConfig?: () => Promise<string>;
   getIdentity?: () => Promise<ResearchExecutionIdentity>;
   budgets?: ResolveBudgetInput;
 }
@@ -72,11 +75,47 @@ export class ResearchService {
     return this.options.getIdentity?.() ?? { provider: 'injected', model: 'injected', config: 'v1' };
   }
 
+  private async localIdentity(): Promise<ResearchExecutionIdentity> {
+    return { provider: 'local', model: 'local-research-v1', config: await this.options.getSourceConfig?.() ?? 'v1' };
+  }
+
+  async preview(input: unknown): Promise<EffectiveResearchPlan> {
+    const plan = resolveResearchPlan(input, this.options.registry, await this.localIdentity(), this.now());
+    this.limits(plan);
+    return plan;
+  }
+
+  private limits(plan?: EffectiveResearchPlan) {
+    const limits = resolveBudget(this.options.budgets ?? {}).limits;
+    if (!plan) return limits;
+    const { toolCalls, modelCalls } = plan.request.budget;
+    if (toolCalls > (limits.toolCalls ?? Infinity) || modelCalls > (limits.modelCalls ?? Infinity)) {
+      throw createCodeError('RESEARCH_BUDGET_EXHAUSTED', 'Request exceeds the research budget.');
+    }
+    return { ...limits, toolCalls, modelCalls };
+  }
+
+  private async confirm(input: unknown, planId: string) {
+    const plan = await this.preview(input);
+    if (plan.id !== planId) {
+      throw createCodeError('RESEARCH_PLAN_CHANGED', 'Research configuration changed. Review the plan again.');
+    }
+    return plan;
+  }
+
+  startRequest(input: unknown, planId: string, locale?: SupportedLocale) {
+    const snapshot = structuredClone(input);
+    return this.command(async () => {
+      const plan = await this.confirm(snapshot, planId);
+      return this.startNew(plan.request.symbol, plan.request.strategyId, locale, plan);
+    });
+  }
+
   start(symbol: string, strategyId?: StrategyId, locale?: SupportedLocale): Promise<ResearchRunSummary> {
     return this.command(() => this.startNew(symbol, strategyId, locale));
   }
 
-  private async startNew(symbol: string, strategyId?: StrategyId, locale?: SupportedLocale): Promise<ResearchRunSummary> {
+  private async startNew(symbol: string, strategyId?: StrategyId, locale?: SupportedLocale, effective?: EffectiveResearchPlan): Promise<ResearchRunSummary> {
     const key = symbol.trim().toUpperCase();
     if (!/^[A-Z0-9]{1,6}\.(US|HK|SG|SH|SZ|HAS)$/.test(key)) {
       throw createCodeError('RESEARCH_SYMBOL_INVALID', 'Research requires a valid market symbol.');
@@ -85,18 +124,22 @@ export class ResearchService {
       throw createCodeError('RESEARCH_STRATEGY_INVALID', 'Unknown research strategy.');
     }
     this.assertInactive(key);
-    const plan = planForStrategy(strategyId, this.options.registry)
-      .map((p) => ({ ...p, input: buildCapabilityInput(p.capabilityId, key) }));
+    const steps = effective
+      ? effective.capabilityIds.map(capabilityId => ({ capabilityId, available: !!this.options.registry.get(capabilityId) }))
+      : planForStrategy(strategyId, this.options.registry);
+    const plan = steps.map((p) => ({ ...p, input: buildCapabilityInput(p.capabilityId, key) }));
     const summary: ResearchRunSummary = {
       id: 'research-' + randomUUID(), symbol: key, status: 'queued', startedAt: this.now(),
+      ...(effective ? { plan: effective } : {}),
       plannedCapabilities: plan.map((p) => p.capabilityId),
       completedCapabilities: [], failedCapabilities: [],
       strategyId, locale: locale ?? i18nCurrentLocale(), recoveryCount: 0,
     };
     const cp: ResearchCheckpoint = {
-      version: CHECKPOINT_VERSION, summary, plan, outcomes: [], phase: 'fetching',
-      identity: await this.identity(),
-      budget: { limits: resolveBudget(this.options.budgets ?? {}).limits, usage: createUsage() },
+      ...(effective ? { version: CHECKPOINT_VERSION, materials: [] } : { version: 1 as const }),
+      summary, plan, outcomes: [], phase: 'fetching',
+      identity: effective?.model ?? await this.identity(),
+      budget: { limits: this.limits(effective), usage: createUsage() },
       retry: { attempts: {}, synthesisAttempts: 0 }, inFlight: [],
       events: [{ runId: summary.id, parentRunId: summary.id, spanId: randomUUID(), type: 'started', at: this.now() }],
     };
@@ -113,7 +156,14 @@ export class ResearchService {
       this.assertInactive(summary.symbol);
       const cp = await this.options.repository.getCheckpoint(runId);
       if (!cp) throw createCodeError('RESEARCH_CHECKPOINT_MISSING', 'This legacy run has no checkpoint. Restart or discard it.');
-      const identity = await this.identity();
+      const saved = cp.summary.plan;
+      const plan = saved && await this.confirm(saved.request, saved.id);
+      if (plan && (JSON.stringify(plan) !== JSON.stringify(saved) ||
+          JSON.stringify(this.limits(plan)) !== JSON.stringify(cp.budget.limits) ||
+          cp.plan.some(step => step.available !== !!this.options.registry.get(step.capabilityId)))) {
+        throw createCodeError('RESEARCH_PLAN_CHANGED', 'Saved research plan or permissions changed.');
+      }
+      const identity = plan?.model ?? await this.identity();
       if (JSON.stringify(identity) !== JSON.stringify(cp.identity)) {
         throw createCodeError('RESEARCH_IDENTITY_CHANGED', 'Provider/model/config changed. Restore the original configuration or restart.');
       }
@@ -132,8 +182,9 @@ export class ResearchService {
       const summary = await this.getRun(runId);
       if (!summary) throw createCodeError('RESEARCH_RUN_NOT_FOUND', 'Research run not found.');
       this.assertInactive(summary.symbol);
+      const plan = summary.plan && await this.confirm(summary.plan.request, summary.plan.id);
       await this.discardRun(runId);
-      return this.startNew(summary.symbol, summary.strategyId, summary.locale);
+      return this.startNew(plan?.request.symbol ?? summary.symbol, plan?.request.strategyId ?? summary.strategyId, summary.locale, plan);
     });
   }
 
@@ -225,17 +276,20 @@ export class ResearchService {
 
   private async execute(cp: ResearchCheckpoint, active: ActiveRun): Promise<void> {
     try {
+      const verifyIdentity = async () => {
+        const identity = cp.summary.plan ? await this.localIdentity() : await this.identity();
+        if (JSON.stringify(identity) !== JSON.stringify(cp.identity)) {
+          throw createCodeError('RESEARCH_IDENTITY_CHANGED', 'Provider/model/config changed while fetching. Restore it before resuming.');
+        }
+      };
       const result = await this.runner.run({
         runId: cp.summary.id, symbol: cp.summary.symbol, strategyId: cp.summary.strategyId,
         locale: cp.summary.locale, signal: active.controller.signal, checkpoint: cp,
         onCheckpoint: async (snapshot) => {
           if (!active.controller.signal.aborted) await this.persist(snapshot);
         },
-        beforeSynthesis: async () => {
-          if (JSON.stringify(await this.identity()) !== JSON.stringify(cp.identity)) {
-            throw createCodeError('RESEARCH_IDENTITY_CHANGED', 'Provider/model/config changed while fetching. Restore it before resuming.');
-          }
-        },
+        beforeSynthesis: verifyIdentity,
+        verifySource: verifyIdentity,
       });
       if (result.report && !active.controller.signal.aborted) {
         // Once publication starts, the report must not be labelled cancelled.
@@ -250,7 +304,8 @@ export class ResearchService {
       }
       cp.budget.usage.wallClockMs = this.now() - cp.summary.startedAt;
       await this.persist(cp);
-      notify(this.options.onRunComplete, {
+      // Versioned requests are confined to local synthesis and local publication.
+      if (!cp.summary.plan) notify(this.options.onRunComplete, {
         summary: cp.summary,
         report: cp.summary.reportId ? result.report : undefined,
       });

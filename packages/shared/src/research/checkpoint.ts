@@ -6,14 +6,22 @@ import type { RunOutcome } from '../capabilities/executor.ts';
 import { BUDGET_KEYS, type RunBudgetLimits, type RunBudgetUsage } from '../kernel/run-budget.ts';
 import { createCodeError } from '../agent/errors.ts';
 import { parseSynthesisJson } from './agent-synth.ts';
-import type { PlannedCapability } from './planner.ts';
+import { buildCapabilityInput, type PlannedCapability } from './planner.ts';
 
-export const CHECKPOINT_VERSION = 1;
+export const CHECKPOINT_VERSION = 2;
+
+export function materialDigests(outcomes: RunOutcome[]) {
+  return outcomes.filter(o => o.record.status === 'success').map(o => ({
+    runId: o.record.id,
+    digest: createHash('sha256').update(JSON.stringify(o.result)).digest('hex'),
+  }));
+}
 export const SETTLED_RESEARCH_STATUSES = new Set(['completed', 'partial', 'failed', 'cancelled']);
 
 /** The checkpoint is authoritative; runs.json is only its UI projection. */
 export interface ResearchCheckpoint {
-  version: 1;
+  version: 1 | 2;
+  materials?: ResearchReport['materials'];
   summary: ResearchRunSummary;
   identity: ResearchExecutionIdentity;
   plan: Array<PlannedCapability & { input: unknown }>;
@@ -44,7 +52,7 @@ const provenance = Type.Object({
 });
 const usage = Type.Object(Object.fromEntries(BUDGET_KEYS.map((key) => [key, number])));
 const schema = Type.Object({
-  version: Type.Literal(CHECKPOINT_VERSION),
+  version: Type.Union([Type.Literal(1), Type.Literal(CHECKPOINT_VERSION)]),
   summary: Type.Object({
     id: Type.String({ pattern: '^[a-zA-Z0-9_-]+$' }),
     symbol: Type.String({ minLength: 1 }),
@@ -86,7 +94,7 @@ export function checkpointError(message: string): Error {
 }
 
 export function validateCheckpoint(value: unknown, runId: string): ResearchCheckpoint {
-  if (!value || typeof value !== 'object' || !('version' in value) || value.version !== CHECKPOINT_VERSION) {
+  if (!value || typeof value !== 'object' || !('version' in value) || (value.version !== 1 && value.version !== CHECKPOINT_VERSION)) {
     throw checkpointError('Unsupported research checkpoint version. Original file preserved.');
   }
   if (!Value.Check(schema, value)) throw checkpointError('Invalid research checkpoint schema. Original file preserved.');
@@ -104,6 +112,26 @@ export function validateCheckpoint(value: unknown, runId: string): ResearchCheck
       Object.keys(cp.budget.limits).some((key) => !BUDGET_KEYS.includes(key as typeof BUDGET_KEYS[number])) ||
       cp.events.some((e) => e.runId !== runId || e.parentRunId !== runId)) {
     throw checkpointError('Checkpoint identity, plan or evidence is inconsistent.');
+  }
+  const plan = cp.summary.plan;
+  if ((cp.version === CHECKPOINT_VERSION) !== !!plan ||
+      (plan && (JSON.stringify(cp.materials) !== JSON.stringify(materialDigests(cp.outcomes)) ||
+        (cp.report && JSON.stringify(cp.report.materials) !== JSON.stringify(cp.materials))))) {
+    throw checkpointError('Checkpoint request or material digests are inconsistent.');
+  }
+  if (plan && (
+    plan.version !== 1 || plan.request?.version !== 1 || plan.request.symbol !== cp.summary.symbol ||
+    plan.request.strategyId !== cp.summary.strategyId || JSON.stringify(plan.model) !== JSON.stringify(cp.identity) ||
+    JSON.stringify(plan.capabilityIds) !== JSON.stringify(ids) ||
+    cp.plan.some(p => JSON.stringify(p.input) !== JSON.stringify(buildCapabilityInput(p.capabilityId, cp.summary.symbol))) ||
+    cp.budget.limits.toolCalls !== plan.request.budget.toolCalls ||
+    cp.budget.limits.modelCalls !== plan.request.budget.modelCalls ||
+    cp.budget.usage.toolCalls > plan.request.budget.toolCalls || cp.budget.usage.modelCalls > plan.request.budget.modelCalls ||
+    cp.budget.usage.toolCalls !== Object.values(cp.retry.attempts).reduce((a, b) => a + b, 0) ||
+    cp.budget.usage.modelCalls !== cp.retry.synthesisAttempts
+  )) throw checkpointError('Saved request, model, budget or tool input is inconsistent.');
+  if (cp.report && JSON.stringify(cp.report.plan) !== JSON.stringify(plan)) {
+    throw checkpointError('Report does not belong to the saved request.');
   }
   if (cp.synthesis) {
     parseSynthesisJson(JSON.stringify(cp.synthesis));

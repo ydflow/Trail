@@ -396,6 +396,19 @@ export class AgentKernelHost {
           this.window.webContents.send('research:progress', summary);
         }
       },
+      getSourceConfig: async () => {
+        const [routing, longbridge, massive, tushare] = await Promise.all([
+          this.connectionStore.getRouting(DEFAULT_PROVIDER_ROUTING),
+          this.connectionStore.getConfig('longbridge'),
+          this.connectionStore.getConfig('massive'),
+          this.tushare.status(),
+        ]);
+        return createHash('sha256').update(JSON.stringify({
+          routing, longbridgeEnabled: longbridge?.enabled !== false,
+          massiveEnabled: massive?.enabled !== false, endpoint: massive?.endpoint,
+          tushareEnabled: tushare.enabled, demoData,
+        })).digest('hex');
+      },
       getIdentity: async () => {
         const state = provider === 'local' ? undefined : await this.requireLlm().getState();
         return {
@@ -408,6 +421,8 @@ export class AgentKernelHost {
         };
       },
       onReport: async (report) => {
+        // A scoped fact summary is not a current investment opinion.
+        if (report.plan) return;
         await this.outcomeService.createOpinionFromReport(report);
         await this.saveDiffForReport(report);
       },
@@ -797,15 +812,25 @@ export class AgentKernelHost {
 
   // -- Deep Research ---------------------------------------------------------
 
+  researchPreview(input: unknown) {
+    return this.researchService.preview(input);
+  }
+
   async researchStart(input: unknown): Promise<ResearchRunSummary> {
     const request = requireObject(input);
+    const keys = Object.keys(request);
+    if ('request' in request && keys.length === 2 && 'planId' in request) {
+      return this.researchService.startRequest(request.request, requireString(request.planId, 'planId'), await this.effectiveRunLocale());
+    }
+    // Only the original symbol/strategy shape may use the legacy execution path.
+    if (keys.some(key => key !== 'symbol' && key !== 'strategyId')) {
+      throw createCodeError('RESEARCH_REQUEST_INVALID', 'Expected a previewed research request.');
+    }
     const symbol = requireString(request.symbol, 'symbol').toUpperCase();
-    const strategyId =
-      typeof request.strategyId === 'string' &&
-      (STRATEGY_IDS as readonly string[]).includes(request.strategyId)
-        ? (request.strategyId as StrategyId)
-        : undefined;
-    return this.researchService.start(symbol, strategyId, await this.effectiveRunLocale());
+    if (request.strategyId !== undefined && !STRATEGY_IDS.includes(request.strategyId as StrategyId)) {
+      throw createCodeError('RESEARCH_STRATEGY_INVALID', 'Unknown research strategy.');
+    }
+    return this.researchService.start(symbol, request.strategyId as StrategyId | undefined, await this.effectiveRunLocale());
   }
 
   async researchCancel(input: unknown): Promise<void> {
@@ -2224,7 +2249,7 @@ export class AgentKernelHost {
     }
     // Explicit comparisons are read-only. Today's thesis and the automation
     // cache describe the latest state, never a historical snapshot.
-    if (pinned) return buildDiff(previous, current);
+    if (pinned || previous.plan || current.plan) return buildDiff(previous, current);
     const cached = await this.diffRepository.getBySymbol(symbol);
     if (cached?.previousReportId === previousId && cached.currentReportId === currentId) return cached;
     const diff = buildDiff(previous, current, { thesis: await this.latestThesisFor(symbol) });

@@ -227,7 +227,7 @@ export const ResearchPanel: React.FC = () => {
   if (desktop && !pinned && task && (task.status === 'cancelled' || !(task.status in TERMINAL_RUN_STATUSES))) {
     return <div className="td-scroll" data-testid="research-panel">
       <ResearchProgress key={task.id} run={task} error={error} onCancel={handleCancel}
-        onRetry={() => void handleStart(task.symbol, task.strategyId)} busy={loading || (!!activeRun && activeRun.id !== task.id)} />
+        onRetry={() => void (task.plan ? handleRecovery(task.id, 'restart') : handleStart(task.symbol, task.strategyId))} busy={loading || (!!activeRun && activeRun.id !== task.id)} />
     </div>;
   }
   if (desktop && pinned && currentReport) {

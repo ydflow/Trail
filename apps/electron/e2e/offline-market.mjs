@@ -47,7 +47,7 @@ function response() {
       const noise = Math.sin(seed * (index + 1)) + 0.8 * Math.sin(seed + index / 2);
       const close = index === 29 ? last : index === 28 ? prev
         : prev - (last - prev) * (28 - index) / 10 + noise;
-      return { symbol, timestamp: timestamp - (29 - index) * 86400, open: close - 1,
+      return { symbol, adjustment: 'none', timestamp: timestamp - (29 - index) * 86400, open: close - 1,
         high: close + 1, low: close - 2, close, volume: 1000 + index };
     });
     case 'portfolio': return {

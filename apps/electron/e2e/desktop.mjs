@@ -270,7 +270,7 @@ await run(async ({ page, application, id, nav, button, current, pref, research, 
   await id('entry-ticker').fill('600519.SH');
   await id('entry-question').fill(question);
   await capture('entry');
-  await id('entry-submit').click();
+  await id('entry-assistant').click();
   await id('assistant-focus').waitFor();
   assert.equal(await id('agent-input').inputValue(), question);
   const draftSession = await page.locator('.trail-session-row--active').getAttribute('data-session-id');

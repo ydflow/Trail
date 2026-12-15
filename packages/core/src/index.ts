@@ -8,7 +8,13 @@ export type { SupportedLocale, LocalePreference } from './locale.ts';
 // Stream Event Protocol v1 (docs/adr/0001-stream-event-protocol.md)
 export * from './stream-events.ts';
 
-export interface Quote {
+/** Some legacy CLI dates parse for display but do not identify an exact instant. */
+interface MarketTimestamp {
+  timestamp: number;
+  timestampUnverified?: true;
+}
+
+export interface Quote extends MarketTimestamp {
   source?: 'tushare';
   symbol: string;
   /** Trail canonical instrument id when the quote was resolved through the catalog. */
@@ -17,7 +23,6 @@ export interface Quote {
   change: number;
   changePercent: number;
   volume: number;
-  timestamp: number;
   high: number;
   low: number;
   open: number;
@@ -41,10 +46,11 @@ export interface Portfolio {
   positions: Position[];
 }
 
-export interface Kline {
+export interface Kline extends MarketTimestamp {
   source?: 'tushare';
+  /** Only present when the source explicitly identifies a raw, unadjusted bar. */
+  adjustment?: 'none';
   symbol: string;
-  timestamp: number;
   open: number;
   high: number;
   low: number;
@@ -52,9 +58,8 @@ export interface Kline {
   volume: number;
 }
 
-export interface IntradayData {
+export interface IntradayData extends MarketTimestamp {
   symbol: string;
-  timestamp: number;
   price: number;
   volume: number;
 }

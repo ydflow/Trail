@@ -114,7 +114,10 @@ export function reportToShareCard(report: ResearchReport): ShareCard {
   const sections = pickShareSections(report)
   const strategy = strategyName(report.strategyId)
   const generated = new Date(report.generatedAt).toISOString()
-  const confidence = Math.round(report.confidence * 100)
+  const label = report.plan ? 'LOCAL FACTS' : STANCE_LABEL[report.stance]
+  const detail = report.plan
+    ? (report.plan.cutoffMs == null ? 'Current sources' : new Date(report.plan.cutoffMs).toISOString())
+    : Math.round(report.confidence * 100) + '% confidence'
   const riskLines = keyRiskLines(report)
 
   const verdictRows = sections
@@ -147,8 +150,8 @@ export function reportToShareCard(report: ResearchReport): ShareCard {
     `  <rect width="${CARD_WIDTH}" height="${CARD_HEIGHT}" rx="20" fill="#10141a"/>`,
     `  <rect width="${CARD_WIDTH}" height="6" fill="${STANCE_TONE[report.stance]}"/>`,
     `  <text x="32" y="54" font-size="34" font-weight="700" fill="#f5f7fa" font-family="${FONT_FAMILY}">${escapeXml(report.symbol)}</text>`,
-    `  <text x="608" y="54" text-anchor="end" font-size="18" font-weight="700" fill="${STANCE_TONE[report.stance]}" font-family="${FONT_FAMILY}">${STANCE_LABEL[report.stance]}</text>`,
-    `  <text x="608" y="78" text-anchor="end" font-size="13" fill="#8b93a1" font-family="${FONT_FAMILY}">${confidence}% confidence</text>`,
+    `  <text x="608" y="54" text-anchor="end" font-size="18" font-weight="700" fill="${STANCE_TONE[report.stance]}" font-family="${FONT_FAMILY}">${label}</text>`,
+    `  <text x="608" y="78" text-anchor="end" font-size="13" fill="#8b93a1" font-family="${FONT_FAMILY}">${detail}</text>`,
     strategyLine,
     dateLine,
     `  <line x1="32" y1="124" x2="608" y2="124" stroke="#232a33" stroke-width="1"/>`,
@@ -162,7 +165,7 @@ export function reportToShareCard(report: ResearchReport): ShareCard {
   ].join('\n')
 
   const textLines: string[] = [
-    `${report.symbol} — ${STANCE_LABEL[report.stance]} · ${confidence}% confidence`,
+    `${report.symbol} — ${label} · ${detail}`,
   ]
   const meta: string[] = [`Generated ${generated}`]
   if (strategy) meta.unshift(strategy)

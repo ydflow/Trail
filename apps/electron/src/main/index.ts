@@ -230,6 +230,10 @@ ipcMain.handle('memory:forget', (_event, symbol: unknown, id: unknown) =>
   toIpcResult(() => agentKernelHost.forgetMemory(symbol, id))
 );
 
+ipcMain.handle('research:preview', async (_event, input: unknown) =>
+  toIpcResult(() => agentKernelHost.researchPreview(input))
+);
+
 ipcMain.handle('research:start', async (_event, input: unknown) =>
   toIpcResult(() => agentKernelHost.researchStart(input))
 );
