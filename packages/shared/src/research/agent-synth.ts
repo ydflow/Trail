@@ -104,6 +104,7 @@ export function createAgentSynthesizer(
   const fallback = new LocalResearchSynthesizer();
   return {
     async synthesize(input, signal) {
+      if (input.plan?.request.permissions.externalModel === false) return fallback.synthesize(input, signal);
       try {
         return await run(input, signal);
       } catch (error) {

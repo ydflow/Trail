@@ -153,7 +153,7 @@ export const ResearchMarketWorkspace: React.FC<ResearchMarketWorkspaceProps> = (
     : loading ? t('research.starting')
     : reportStatus === 'loading' ? t(selected ? 'research.loadingSelected' : 'research.loadingReport')
     : reportStatus === 'failed' ? t(selected ? 'research.selectedUnavailable' : 'research.reportUnavailable')
-    : report ? t(`research.stance.${stance}`) : t('research.workspace.awaitingDecision');
+    : report?.plan ? t('research.planSynthesis') : report ? t(`research.stance.${stance}`) : t('research.workspace.awaitingDecision');
   const ambientState: AgentMotionState = activeRun === 'synthesizing'
     ? 'synthesizing'
     : activeRun
@@ -275,7 +275,7 @@ export const ResearchMarketWorkspace: React.FC<ResearchMarketWorkspaceProps> = (
             </div>
           </div>
         </div>
-        {report && <div className="trail-research-confidence-row">
+        {report && !report.plan && <div className="trail-research-confidence-row">
           <span>{t('research.confidence')}</span>
           <div className="trail-research-confidence-ring" style={{ '--confidence': `${confidence * 3.6}deg` } as React.CSSProperties}>
             <span>{confidence}%</span>

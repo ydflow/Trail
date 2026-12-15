@@ -56,6 +56,7 @@ import { DEFAULT_EVALUATION_SETTINGS } from './settings.ts';
 import { EvaluationStore } from './store.ts';
 import { LangfuseEvaluationBackend } from './langfuse/backend.ts';
 import { scoresFromEvaluation } from './langfuse/scores.ts';
+import { runResearchReplay } from './research-replay.ts';
 
 /**
  * LLM control surface the runner needs to apply + verify experiment config
@@ -249,6 +250,11 @@ function toApiErrorLike(error: unknown): ApiError {
 }
 
 export class ExperimentService {
+  /** No user kernel, live provider, evaluation store or trace exporter participates in local replay. */
+  static runResearchReplay() {
+    return runResearchReplay();
+  }
+
   private readonly store: EvaluationStore;
   private readonly kernel: ExperimentKernel;
   private readonly backend: EvaluationBackend;

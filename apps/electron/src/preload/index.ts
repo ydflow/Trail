@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { ResearchDiffRequest } from '@finagent/core';
+import type { ResearchDiffRequest, ResearchRequestV1, ResearchStartInput } from '@finagent/core';
 
 interface ProviderSettingsInput {
   apiKey?: string;
@@ -76,7 +76,8 @@ export interface ElectronAPI {
     resume: (input: { runId: string }) => Promise<unknown>;
     restart: (input: { runId: string }) => Promise<unknown>;
     discard: (input: { runId: string }) => Promise<unknown>;
-    start: (input: { symbol: string; strategyId?: string }) => Promise<unknown>;
+    preview: (input: ResearchRequestV1) => Promise<unknown>;
+    start: (input: ResearchStartInput) => Promise<unknown>;
     cancel: (input: { runId: string }) => Promise<unknown>;
     listRuns: () => Promise<unknown>;
     getRun: (input: { runId: string }) => Promise<unknown>;
@@ -198,6 +199,7 @@ export interface ElectronAPI {
     setLangfuseCredential: (input: { publicKey: string; secretKey: string }) => Promise<unknown>;
     removeLangfuseCredential: () => Promise<unknown>;
     testLangfuseConnection: () => Promise<unknown>;
+    runResearchReplay: () => Promise<unknown>;
     listExperiments: () => Promise<unknown>;
     getExperiment: (input: { id: string }) => Promise<unknown>;
     getCase: (input: { id: string }) => Promise<unknown>;
@@ -297,7 +299,8 @@ const electronAPI: ElectronAPI = {
     resume: (input: { runId: string }) => ipcRenderer.invoke('research:resume', input),
     restart: (input: { runId: string }) => ipcRenderer.invoke('research:restart', input),
     discard: (input: { runId: string }) => ipcRenderer.invoke('research:discard', input),
-    start: (input: { symbol: string; strategyId?: string }) => ipcRenderer.invoke('research:start', input),
+    preview: (input) => ipcRenderer.invoke('research:preview', input),
+    start: (input) => ipcRenderer.invoke('research:start', input),
     cancel: (input: { runId: string }) => ipcRenderer.invoke('research:cancel', input),
     listRuns: () => ipcRenderer.invoke('research:listRuns'),
     getRun: (input: { runId: string }) => ipcRenderer.invoke('research:getRun', input),
@@ -444,6 +447,7 @@ const electronAPI: ElectronAPI = {
     setLangfuseCredential: (input) => ipcRenderer.invoke('evaluation:setLangfuseCredential', input),
     removeLangfuseCredential: () => ipcRenderer.invoke('evaluation:removeLangfuseCredential'),
     testLangfuseConnection: () => ipcRenderer.invoke('evaluation:testLangfuseConnection'),
+    runResearchReplay: () => ipcRenderer.invoke('evaluation:runResearchReplay'),
     listExperiments: () => ipcRenderer.invoke('evaluation:listExperiments'),
     getExperiment: (input) => ipcRenderer.invoke('evaluation:getExperiment', input),
     getCase: (input) => ipcRenderer.invoke('evaluation:getCase', input),

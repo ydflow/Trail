@@ -1,5 +1,5 @@
 import { atom } from 'jotai';
-import type { ResearchReport, ResearchRunSummary, ResearchRunStatus } from '@finagent/core';
+import type { ResearchStartInput, ResearchReport, ResearchRunSummary, ResearchRunStatus } from '@finagent/core';
 import { unwrapIpcResult } from '../client/unwrap';
 
 /**
@@ -42,10 +42,7 @@ function api(): ResearchElectronApi['research'] {
 }
 
 /** Input for a Deep Research start. `strategyId` is optional (V5 presets). */
-export interface ResearchStartInput {
-  symbol: string;
-  strategyId?: string;
-}
+export type { ResearchStartInput };
 
 /**
  * Start a Deep Research run for a symbol with an optional research strategy.
@@ -59,7 +56,7 @@ export async function startResearch(
     if (!research?.start) return undefined;
     return (
       unwrapIpcResult<ResearchRunSummary>(
-        await research.start({ symbol: input.symbol.toUpperCase(), strategyId: input.strategyId })
+        await research.start('request' in input ? input : { symbol: input.symbol.toUpperCase(), strategyId: input.strategyId })
       ) ?? undefined
     );
   } catch {

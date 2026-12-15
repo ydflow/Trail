@@ -1,3 +1,4 @@
+import { RequestContext } from './ResearchRequest';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ResearchReport, ResearchSection } from '@finagent/core';
@@ -30,6 +31,7 @@ export const ResearchReportView: React.FC<{
 
   return (
     <div className="trail-pilot-report" data-testid={embedded ? undefined : 'research-report'} data-report-id={report.id}>
+      {report.plan && !embedded && <RequestContext plan={report.plan} />}
       <div className="trail-pilot-verdict">
         <div className="trail-pilot-verdict-top">
           <div>
@@ -37,24 +39,24 @@ export const ResearchReportView: React.FC<{
               {t('research.reportFor', { symbol: report.symbol })}
             </div>
             <h3 className={`mt-1 text-[17px] font-bold ${STANCE_TONE[report.stance]}`}>
-              {t(`research.stance.${report.stance}`)}
+              {report.plan ? t('research.planSynthesis') : t(`research.stance.${report.stance}`)}
             </h3>
           </div>
           <div className="flex items-start gap-3">
-            <div className="text-right">
+            {!report.plan && <div className="text-right">
               <div className="trail-pilot-verdict-label">
                 {t('research.confidence')}
               </div>
               <div className="trail-pilot-confidence">
                 {confidence}%
               </div>
-            </div>
+            </div>}
             <ExportMenu report={report} />
           </div>
         </div>
         <MarkdownContent content={report.summary} className="trail-pilot-summary" />
         <div className="trail-pilot-report-meta">
-          {report.runStatus === 'partial'
+          {report.runStatus === 'failed' ? t('research.runStatus.failed') : report.runStatus === 'partial'
             ? t('research.partialRun')
             : t('research.allCompleted')}{' '}
           · {t('research.capabilityCalls', { count: report.capabilityRuns.length })} ·{' '}

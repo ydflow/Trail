@@ -93,7 +93,7 @@ export const desktopEnabledAtom = atom(
 
 const desktopSections = {
   desk: 'today', entry: 'research', archive: 'research', tasks: 'research',
-  graph: 'thesis', methods: 'skills', lab: 'evaluation',
+  graph: 'thesis', methods: 'skills', lab: 'evaluation', replay: 'evaluation', execution: 'research',
 } as const satisfies Record<string, NavSection>;
 export type DesktopPage = NavSection | keyof typeof desktopSections;
 const desktopPage = atom<DesktopPage>('desk');

@@ -230,6 +230,10 @@ ipcMain.handle('memory:forget', (_event, symbol: unknown, id: unknown) =>
   toIpcResult(() => agentKernelHost.forgetMemory(symbol, id))
 );
 
+ipcMain.handle('research:preview', async (_event, input: unknown) =>
+  toIpcResult(() => agentKernelHost.researchPreview(input))
+);
+
 ipcMain.handle('research:start', async (_event, input: unknown) =>
   toIpcResult(() => agentKernelHost.researchStart(input))
 );
@@ -409,6 +413,10 @@ ipcMain.handle('evaluation:removeLangfuseCredential', async () =>
 
 ipcMain.handle('evaluation:testLangfuseConnection', async () =>
   toIpcResult(() => agentKernelHost.testLangfuseConnection())
+);
+
+ipcMain.handle('evaluation:runResearchReplay', async () =>
+  toIpcResult(() => agentKernelHost.runResearchReplay())
 );
 
 ipcMain.handle('evaluation:listExperiments', async () =>

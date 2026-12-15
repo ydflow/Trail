@@ -6,7 +6,8 @@ import {
   FileText, GitCompare, ListChecks, LoaderCircle, Sparkle, X,
 } from 'lucide-react';
 import type { ResearchReport, ResearchReportVersion, ResearchRunSummary } from '@finagent/core';
-import { agentPanelVisibleAtom, researchDetailAtom } from '../../atoms';
+import { RequestContext } from './ResearchRequest';
+import { agentPanelVisibleAtom, desktopPageAtom, researchDetailAtom } from '../../atoms';
 import { semanticCapabilityLabelKey } from '../../lib/agentPresentation';
 import { MarkdownContent } from '../chat/MarkdownContent';
 import { ExportMenu } from './ExportMenu';
@@ -39,6 +40,7 @@ export function ResearchProgress({ run, error, busy, onCancel, onRetry }: {
       <span><Clock3 size={15} />{new Date(run.startedAt).toLocaleString(i18n.language)}</span>
       <span>{t(strategyNameKey(run.strategyId))}</span>
     </div>
+    {run.plan && <RequestContext plan={run.plan} />}
     {error && <p role="alert">{error}</p>}
     <div className="td-doc-tabs"><strong>{t('research.stages.label')}</strong></div>
     <ol className="td-run-steps">
@@ -82,6 +84,7 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
   picker: React.ReactNode; comparison: React.ReactNode; save: React.ReactNode; onConfigure: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const navigate = useSetAtom(desktopPageAtom);
   const [detail, setDetail] = useAtom(researchDetailAtom);
   const [full, setFull] = useState(false);
   const [inline, setInline] = useState(false);
@@ -117,6 +120,11 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
       <span><FileText size={15} />{t('research.evidenceSourceCount', { count: rows.length })}</span>
       <b data-status={report.runStatus} className="td-badge">{t('research.runStatus.' + report.runStatus)}</b>
     </div>
+    {report.plan && <RequestContext plan={report.plan}>
+      <button className="td-link" data-testid="open-execution" onClick={() => navigate('execution')}>
+        <ListChecks size={16} />{t('research.executionTitle')}
+      </button>
+    </RequestContext>}
     {reviewing ? <>
       <div className="td-doc-tabs">
         <strong>{t('research.compareVersions')}</strong>
@@ -137,8 +145,9 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
       </div>
       {full ? <ResearchReportView report={report} embedded /> : <>
         <section className="td-verdict">
-          <h2><Sparkle className="td-gem" size={21} />{t('research.stance.' + report.stance)}
-            <span>{t('research.confidence')} {Math.round(report.confidence * 100)}%</span></h2>
+          <h2><Sparkle className="td-gem" size={21} />{report.plan ? t('research.planSynthesis') : <>
+            {t('research.stance.' + report.stance)}
+            <span>{t('research.confidence')} {Math.round(report.confidence * 100)}%</span></>}</h2>
           <MarkdownContent content={report.summary} />
         </section>
         <h2>{t('research.basis')}</h2>

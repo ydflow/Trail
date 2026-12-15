@@ -3,6 +3,24 @@
 Hand-run evaluation/verification tooling for the agent-evaluation domain
 (docs/EVALUATION.md). Nothing here runs as part of app startup.
 
+## Offline deep-research replay
+
+```sh
+bun scripts/eval/run.ts --research-replay --out replay.json
+```
+
+This standalone command compares the value and growth presets using the same
+synthetic A-share snapshot, question, local synthesizer and per-run budget.
+Omit `--out` to print the full artifact. The adapter runs the production
+planner, manifests and research runner without opening the agent kernel,
+contacting providers or writing the user's report history.
+
+Check the requested and effective plans against the calls, report and evidence
+ids. A mismatch invalidates the comparison, clears its ranking and exits with
+code 2. The ranking compares tool recall on four requested dimensions only.
+Equal scores tie. It says nothing about investment performance. Ordinary
+assistant experiments still record a requested strategy as unapplied.
+
 ## `trace-smoke.mjs`
 
 Spawns the Pi runtime with the Finagent + LangSmith extensions and sends a

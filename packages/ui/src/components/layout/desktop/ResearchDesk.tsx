@@ -190,10 +190,10 @@ export function ResearchList({ page, index, names, preview, resume }: ListProps)
             {names[item.symbol] && names[item.symbol] !== item.symbol && <small>{item.symbol}</small>}
             {reportId && numbers.has(reportId) && <small>v{numbers.get(reportId)}</small>}
           </strong>
-          <span>{'summary' in item ? String(item.summary) : <>
+          <span>{source?.plan?.request.question || ('summary' in item ? String(item.summary) : <>
             {status && <b className="td-badge" data-status={status}>{t('research.runStatus.' + status)}</b>}
             {report ? t(strategyNameKey(source?.strategyId)) : item.completedCapabilities.length + ' / ' + item.plannedCapabilities.length}
-          </>}</span>
+          </>)}</span>
         </div>
         {(!preview || archive) && <time>{new Date(time).toLocaleString(i18n.language, {
           month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: preview ? undefined : '2-digit',

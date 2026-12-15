@@ -165,6 +165,7 @@ export interface EvaluationChannel {
   setLangfuseCredential: (publicKey: string, secretKey: string) => Promise<ApiResult<void>>;
   removeLangfuseCredential: () => Promise<ApiResult<void>>;
   testLangfuseConnection: () => Promise<ApiResult<LangfuseConnectionStatus>>;
+  runResearchReplay?: () => Promise<ApiResult<import('@finagent/core').ResearchReplay>>;
   listExperiments: () => Promise<ApiResult<EvaluationExperiment[]>>;
   getExperiment: (id: string) => Promise<ApiResult<EvaluationExperimentDetail | undefined>>;
   /** Benchmark case definition (prompt/expectations) for the detail view (spec §69). */
@@ -254,7 +255,8 @@ export interface FinagentClient {
     resume?: (input: { runId: string }) => Promise<ApiResult<ResearchRunSummary>>;
     restart?: (input: { runId: string }) => Promise<ApiResult<ResearchRunSummary>>;
     discard?: (input: { runId: string }) => Promise<ApiResult<void>>;
-    start: (input: { symbol: string; strategyId?: string }) => Promise<ApiResult<ResearchRunSummary>>;
+    preview?: (input: import('@finagent/core').ResearchRequestV1) => Promise<ApiResult<import('@finagent/core').EffectiveResearchPlan>>;
+    start: (input: import('@finagent/core').ResearchStartInput) => Promise<ApiResult<ResearchRunSummary>>;
     cancel: (input: { runId: string }) => Promise<ApiResult<void>>;
     listRuns: () => Promise<ApiResult<ResearchRunSummary[]>>;
     getRun: (input: { runId: string }) => Promise<ApiResult<ResearchRunSummary | undefined>>;

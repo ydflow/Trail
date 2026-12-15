@@ -61,7 +61,46 @@ export interface ResearchSection {
   evidence: EvidenceRef[];
 }
 
+export type ResearchSource = 'market' | 'company' | 'research';
+
+/** User intent. A missing cutoff requests current data, not a historical reconstruction. */
+export interface ResearchRequestV1 {
+  version: 1;
+  symbol: string;
+  question: string;
+  /** Local wall time YYYY-MM-DDTHH:mm, interpreted in timeZone by the main process. */
+  cutoff?: string;
+  timeZone: string;
+  mode: 'quick' | 'standard';
+  allowedSources: ResearchSource[];
+  strategyId: StrategyId;
+  model: 'local';
+  permissions: { personalNotes: false; portfolio: false; externalModel: false };
+  budget: { toolCalls: number; modelCalls: 1 };
+}
+
+/** Main-process resolution. The renderer can return the digest, never an executable plan. */
+export interface EffectiveResearchPlan {
+  version: 1;
+  request: ResearchRequestV1;
+  cutoffMs?: number;
+  strategyVersion: string;
+  model: ResearchExecutionIdentity;
+  /** Identifies source configuration and time constraints. Results are pinned separately. */
+  snapshotId: string;
+  capabilityIds: string[];
+  id: string;
+}
+
+export type ResearchStartInput =
+  | { symbol: string; strategyId?: string }
+  | { request: ResearchRequestV1; planId: string };
+
 export interface ResearchReport {
+  plan?: EffectiveResearchPlan;
+  /** Digests cover the materials admitted to synthesis after filtering. */
+  materials?: Array<{ runId: string; digest: string }>;
+  usage?: { toolCalls: number; modelCalls: number };
   id: string;
   symbol: string;
   /** Canonical instrument id when the run was bound to a catalog listing. */
@@ -97,6 +136,7 @@ export type ResearchReportVersion = Pick<ResearchReport, 'id' | 'symbol' | 'gene
 
 /** Lightweight progress record for the Research UI. */
 export interface ResearchRunSummary {
+  plan?: EffectiveResearchPlan;
   id: string;
   symbol: string;
   status: ResearchRunStatus;
@@ -126,6 +166,9 @@ export interface ResearchExecutionIdentity {
  * not prose) plus the per-capability run outcomes.
  */
 export interface ResearchSynthesisInput {
+  locale?: SupportedLocale;
+  plan?: EffectiveResearchPlan;
+  question?: string;
   /** Links new synthesis spans to the original durable research run. */
   recovery?: {
     runId: string;
