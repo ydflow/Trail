@@ -65,6 +65,7 @@ function accessNarrowed(current: EffectiveResearchPlan, next: ResearchRequestV1)
   const { request } = current;
   const tools = next.options?.tools;
   return (request.permissions.personalNotes && !next.permissions.personalNotes) ||
+    (request.options?.probe && !next.options?.probe) ||
     (!!request.options?.decision && (request.options.decision !== next.options?.decision ||
       request.filingRefs?.some(ref => !next.filingRefs?.some(nextRef => nextRef.documentId === ref.documentId)))) ||
     configuredRoles(request).some(role => next.options?.roles?.[role] !== 'configured') ||

@@ -95,6 +95,7 @@ export function publicLog(trace: ReturnType<typeof projectTrace>) {
   return {
     version: 1, usage: trace.usage, limits: trace.limits,
     decisions: trace.report?.retrieval?.decisions?.steps.map(step => ({
+      lane: step.lane === 'A' || step.lane === 'B' ? step.lane : 'initial',
       round: number(step.round), durationMs: number(step.elapsedMs), called: step.called === true,
       state: ['judged', 'empty', 'disabled', 'interrupted', 'failed'].includes(step.state) ? step.state : 'unknown',
     })),

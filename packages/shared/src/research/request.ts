@@ -28,6 +28,7 @@ const schema = Type.Object({
   options: Type.Optional(Type.Object({
     tools: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }),
       { minItems: 1, maxItems: 16, uniqueItems: true })),
+    probe: Type.Optional(Type.Boolean()),
     followUp: Type.Optional(Type.Boolean()),
     decision: Type.Optional(Type.Union([Type.Literal('single'), Type.Literal('multi')])),
     maxMinutes: Type.Optional(Type.Integer({ minimum: 1, maximum: 60 })),
@@ -39,7 +40,7 @@ const schema = Type.Object({
     personalNotes: Type.Boolean(), portfolio: Type.Literal(false), externalModel: Type.Boolean(),
   }, strict),
   budget: Type.Object({
-    toolCalls: Type.Integer({ minimum: 1, maximum: 16 }), modelCalls: Type.Integer({ minimum: 1, maximum: 8 }),
+    toolCalls: Type.Integer({ minimum: 1, maximum: 16 }), modelCalls: Type.Integer({ minimum: 1, maximum: 10 }),
   }, strict),
 }, strict);
 
@@ -92,9 +93,9 @@ export function parseRequest(input: unknown): ResearchRequestV1 {
   if (personalNotes && (!options || input.cutoff !== undefined)) denied();
   const configured = configuredRoles({ options });
   if (externalModel !== (configured.length > 0)) denied();
-  if (options?.decision && !filingRefs?.length) denied();
+  if ((options?.decision && !filingRefs?.length) || (options?.probe && !options.decision)) denied();
   const decisions = options?.decision === 'multi' ? 3 : options?.decision ? 1 : 0;
-  if (input.budget.modelCalls !== 1 + configured.length + decisions) {
+  if (input.budget.modelCalls !== 1 + configured.length + decisions + (options?.probe ? 2 : 0)) {
     throw createCodeError('RESEARCH_REQUEST_INVALID', 'Review the synthesis, role and local decision budgets.');
   }
 
@@ -106,6 +107,7 @@ export function parseRequest(input: unknown): ResearchRequestV1 {
     strategyId: input.strategyId, model: 'local',
     ...(options && { options: {
       ...(options.tools && { tools: [...options.tools] }),
+      ...(options.probe && { probe: true }),
       ...(options.decision && { decision: options.decision }),
       ...(options.followUp !== undefined && { followUp: options.followUp }),
       ...(options.maxMinutes !== undefined && { maxMinutes: options.maxMinutes }),

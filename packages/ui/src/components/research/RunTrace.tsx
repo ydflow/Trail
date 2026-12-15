@@ -195,7 +195,8 @@ function TraceView({ source, onBack, initialStepId }: {
       {report?.retrieval?.decisions && <details className="tt-reused" data-testid="trace-decisions">
         <summary>{t('lookup.method')} · {t('lookup.measure', { ...report.decisionProgress })}</summary>
         {report.retrieval.decisions.steps.map(step => <p key={step.lane + step.round}>
-          {t('lookup.round', { count: step.round })} · {step.elapsedMs} ms · {
+          {step.lane === 'initial' ? t('lookup.round', { count: step.round }) : t('lookup.probe') + ' ' + step.lane}
+          {' · '}{step.state === 'interrupted' ? '—' : step.elapsedMs + ' ms'} · {
             t('lookup.' + (step.state === 'judged' ? 'local' : step.state === 'pending' ? 'localWait' : step.state))}
         </p>)}
       </details>}

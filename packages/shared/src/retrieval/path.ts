@@ -9,7 +9,8 @@ import { eligible, type Bridge } from './search.ts';
 import { search } from './index.ts';
 
 export type Ledger = DecisionLedger;
-interface Options {
+export interface RetrievalOptions {
+  seed?: string[];
   signal?: AbortSignal;
   decide?: Decide | null;
   ledger?: Ledger;
@@ -72,7 +73,7 @@ function select(hits: FilingHit[], scores: number[], seen: Set<string>, room: nu
 }
 
 /** One read-only query. The assistant and the research runner share this path. */
-export async function retrieve(input: FilingQuery, sources: FilingSource[], opts: Options = {}): Promise<KeywordSearch> {
+export async function retrieve(input: FilingQuery, sources: FilingSource[], opts: RetrievalOptions = {}): Promise<KeywordSearch> {
   const { signal, replay, lane = 'initial', ledger = { steps: [] } } = opts;
   if (!input.decision) return search(input, sources, signal);
   const request = { ...input, cutoffMs: Math.min(input.cutoffMs ?? Date.now(), Date.now()) };
@@ -100,7 +101,7 @@ export async function retrieve(input: FilingQuery, sources: FilingSource[], opts
       break;
     }
     const start = performance.now();
-    const batch = await search(request, files, signal, via?.bridge);
+    const batch = await search(request, files, signal, via?.bridge ?? (opts.seed ? { words: opts.seed } : undefined));
     first ??= batch;
     const { hits, terms, expanded } = batch;
     const bridge = via?.bridge.note?.heading ?? via?.bridge.words.join(' · ');

@@ -302,7 +302,11 @@ export function ResearchProgress(props: Props) {
         <h2>{t('run.followUp')}</h2><StepList rows={later} onTrace={onTrace} />
       </li>}
       {run.decisionProgress && <li className={run.decisionProgress.active ? 'is-current' : 'is-done'} data-testid="decision-progress">
-        <h2>{t(run.decisionProgress.active ? 'lookup.localWait' : 'lookup.method')}</h2>
+        <h2 data-lane={run.decisionProgress.lane}>
+          {run.decisionProgress.lane && run.decisionProgress.lane !== 'initial'
+            ? t('lookup.probe') + ' ' + run.decisionProgress.lane
+            : t(run.decisionProgress.active ? 'lookup.localWait' : 'lookup.method')}
+        </h2>
         <p>{t('lookup.measure', { ...run.decisionProgress })}</p>
       </li>}
       {!onlySteps && <li className={status === 'synthesizing' && !run.decisionProgress?.active ? 'is-current' : ''}>

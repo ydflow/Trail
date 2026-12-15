@@ -19,7 +19,7 @@ import { persistedAtom } from '../lib/persistedPrefs';
 export const detachResearchAtom = atom(false);
 type ResearchDetail = {
   reportId: string; evidenceIndex?: number; filingIndex?: number; previousReportId?: string;
-  checkId?: string; verification?: boolean; lookup?: boolean;
+  checkId?: string; verification?: boolean; lookup?: boolean; probe?: 'compare' | 'review';
 };
 const detail = atom<ResearchDetail | null>(null);
 export const researchDetailAtom = atom(

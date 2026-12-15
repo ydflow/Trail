@@ -1,0 +1,116 @@
+import { expect, test } from 'bun:test';
+import type { DecisionLedger, FilingQuery, KeywordSearch } from '@finagent/core';
+import type { FilingSource } from '../filings/facts.ts';
+import { retrieve } from '../retrieval/path.ts';
+import { compareProbes, probeTopics, assessment, describeReview, changedTerm } from './probe.ts';
+
+const scope: FilingQuery = { symbol: '600519.SH', documentIds: ['a'], query: '合同负债下降能证明需求走弱和付款条件变更吗' };
+const file = { document: { id: 'a', hash: 'a', symbol: scope.symbol, access: 'local-only',
+  published: '2026-04-01', period: '2025-12-31' }, version: 'one', segments: [
+  { id: 's1', kind: 'paragraph', page: 1, text: '合同负债中包含经销商预收货款' },
+  { id: 's2', kind: 'paragraph', page: 2, text: '单位：元 币种：人民币' },
+  { id: 's3', kind: 'cell', page: 2, table: 1, row: 1, column: 2, text: '2025 年度' },
+  { id: 's4', kind: 'cell', page: 2, table: 1, row: 2, column: 1, text: '销售商品、提供劳务收到的现金' },
+  { id: 's5', kind: 'cell', page: 2, table: 1, row: 2, column: 2, text: '435,000.00', unit: '元' },
+] } as FilingSource;
+const judge = async (_q: string, lines: string[]) => lines.map(() => .7);
+async function start() {
+  const ledger: DecisionLedger = { steps: [] };
+  const base = await retrieve({ ...scope, decision: 'single' }, [file], { decide: judge, ledger });
+  return { ledger, base };
+}
+function compare(base: KeywordSearch, ledger: DecisionLedger, decide = judge, limit = 3) {
+  return compareProbes(scope, [file], base, [], { ledger, decide, limit });
+}
+
+test('pure lookup stays on the first pass, one spare call is not split unfairly', async () => {
+  expect(probeTopics('合同负债期末数是多少')).toEqual([]);
+  const { ledger, base } = await start();
+  expect((await compare(base, ledger, judge, 2)).stop).toBe('budget');
+  expect(ledger.steps).toHaveLength(1);
+});
+
+test('only new, rechecked numeric facts survive, never promote a causal explanation or a duplicate', async () => {
+  const { ledger, base } = await start();
+  const probe = await compare(base, ledger);
+  expect(probe.branches.map(b => b.accepted.length)).toEqual([1, 0]);
+  expect(probe.branches[1].duplicates).toBe(1);
+  const result = assessment(probe);
+  expect(JSON.stringify(result)).not.toMatch(/600519|435|经销商|s5|2025/);
+  expect(result.open).toEqual(['demand', 'terms']);
+  expect(describeReview(result, 'zh-CN')).toContain('待查');
+  const revised = assessment(probe, ['terms']);
+  expect(revised.open).toEqual(['demand']);
+  expect(describeReview(revised, 'zh-CN')).not.toContain('付款条件');
+  expect(assessment(probe, [], true).added).toBe(0);
+  const again = await compareProbes(scope, [file], base, [{ documentId: 'a', segmentId: 's5' }],
+    { ledger, decide: async () => { throw Error('must not run'); }, limit: 3 });
+  expect(again.branches[0].accepted).toEqual([]);
+  expect(ledger.steps).toHaveLength(3);
+});
+
+test('failed A cannot pollute B or be silently retried on restart', async () => {
+  const { ledger, base } = await start();
+  const inputs: string[] = [];
+  const probe = await compare(base, ledger, async (q, lines) => {
+    inputs.push(q);
+    if (inputs.length === 1) throw Error('private failure');
+    return judge(q, lines);
+  });
+  expect(inputs).toHaveLength(2);
+  expect(inputs[1]).not.toContain('销售收现');
+  expect(probe.branches.map(b => b.state)).toEqual(['failed', 'judged']);
+  expect(probe.branches.flatMap(b => b.accepted)).toEqual([]);
+  ledger.steps[1].state = 'pending';
+  ledger.steps.pop();
+  let count = 0;
+  const restored = await compare(base, ledger, async (q, lines) => { count++; return judge(q, lines); });
+  expect(count).toBe(1);
+  expect(restored.branches.map(b => b.state)).toEqual(['interrupted', 'judged']);
+  expect(ledger.steps.filter(s => s.called)).toHaveLength(3);
+});
+
+test('scope loss or snapshot changes cannot be treated as an ordinary empty branch', async () => {
+  const { ledger, base } = await start();
+  await expect(compareProbes(scope, [], base, [], { ledger, decide: judge, limit: 3 })).rejects.toThrow();
+  await expect(compareProbes(scope, [file], base, [], { ledger, decide: judge, limit: 3,
+    validate: async () => { throw Error('revoked'); } })).rejects.toThrow('revoked');
+  expect(ledger.steps).toHaveLength(1);
+});
+
+test('only a stated, completed change to a dealer term is literal support', () => {
+  const accepts = (text: string, manual = false) => {
+    const copy = structuredClone(file);
+    Object.assign(copy.segments[0], { text, manual });
+    return changedTerm(copy, { documentId: 'a', segmentId: 's1' });
+  };
+  expect(accepts('公司经销商预付比例已由30%调整为50%。')).toBe(true);
+  expect(accepts('经销商付款期限已由7天变更为14天')).toBe(true);
+  expect(accepts('经销商付款期限已由7天变更为14天', true)).toBe(false);
+  for (const s of ['经销商预付比例拟由30%调整为50%', '经销商付款期限已由7天变更为7天',
+    '公司预付款项已由30%调整为50%', '经销商预付比例已由30%调整为110%', '经销商付款期限已由30%调整为40%',
+    '经销商预付比例已由30%调整为50%的说法不实。']) expect(accepts(s)).toBe(false);
+});
+
+test('missing initial model, explicit refusal or exhausted budget cannot run a hidden second pass', async () => {
+  const ledger: DecisionLedger = { steps: [] };
+  const base = await retrieve({ ...scope, decision: 'single' }, [file], { ledger, decide: null });
+  const result = await compare(base, ledger);
+  expect(result.stop).toBe('unavailable');
+  expect(result.branches).toHaveLength(0);
+  expect(ledger.steps.some(s => s.called)).toBe(false);
+});
+
+test('a directly cited dealer change survives the comparison and does not justify an extra pass by itself', async () => {
+  const source = structuredClone(file);
+  source.segments[0].text = '经销商预付比例已由20%调整为30%。';
+  const input = { ...scope, query: '经销商预付比例是否改变' };
+  const ledger: DecisionLedger = { steps: [] };
+  const base = await retrieve({ ...input, decision: 'single' }, [source], { ledger, decide: judge });
+  const probe = await compareProbes(input, [source], base, [{ documentId: 'a', segmentId: 's1' }],
+    { ledger, limit: 3, decide: judge });
+  expect(probe.stop).toBe('noGap');
+  expect(assessment(probe)).toMatchObject({ termsConfirmed: true, open: [], added: 0 });
+  expect(ledger.steps).toHaveLength(1);
+  expect(probeTopics('终端销量是多少？')).toEqual([]);
+});

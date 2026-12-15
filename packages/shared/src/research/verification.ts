@@ -14,6 +14,7 @@ import type { ResearchReportRepository } from './repository.ts';
 import { createCodeError } from '../agent/errors.ts';
 import { materialDigests } from './checkpoint.ts';
 import { calculate, gap, type Operand } from './recalculation.ts';
+import { assessment, describeReview, useful } from './probe.ts';
 import { verifyLiteral } from './claim-verifier.ts';
 
 export type ReadSources = (plan: EffectiveResearchPlan) => Promise<FilingSource[]>;
@@ -28,6 +29,9 @@ const claimId = Type.String({ pattern: '^(peTtm|pe|pb)$' });
 const strict = { additionalProperties: false };
 const command = Type.Union([
   Type.Object({ action: Type.Literal('read'), reportId }, strict),
+  Type.Object({ action: Type.Literal('discard'), reportId }, strict),
+  Type.Object({ action: Type.Literal('withdraw'), reportId,
+    topic: Type.Union([Type.Literal('demand'), Type.Literal('terms')]) }, strict),
   Type.Object({ action: Type.Literal('correct'), reportId, claimId }, strict),
   Type.Object({ action: Type.Literal('draft'), reportId, claimId,
     value: Type.String({ pattern: '^[0-9]{1,12}([.][0-9]{1,8})?$' }) }, strict),
@@ -78,12 +82,26 @@ export async function reviewStored(repository: ResearchReportRepository, read: R
   const checks = verifyReport(report, cp.outcomes, files);
   if (input.action === 'read') return checks;
 
-  const field = input.claimId;
-  const target = checks.claims.find(c => c.id === field);
-  const value = input.action === 'correct' ? target?.expected : input.value;
-  if (!target?.editable || !value || (input.action === 'correct' && target.status !== 'contradicted') ||
-      (input.action === 'draft' && (checks.blocked || Number(value) <= 0)) ||
-      !revise(report, target, value)) throw unavailable();
+  let field: string;
+  if (input.action === 'withdraw' || input.action === 'discard') {
+    const probe = report.retrieval?.probe;
+    const review = report.probeReview;
+    if (!probe || !review || checks.blocked) throw unavailable();
+    if (input.action === 'withdraw' ? !review.open.includes(input.topic) : !review.added) throw unavailable();
+    const prior = describeReview(review, report.locale);
+    if (!report.summary.endsWith(prior)) throw unavailable();
+    field = input.action === 'withdraw' ? input.topic : 'all';
+    report.probeReview = assessment(probe, input.action === 'withdraw'
+      ? [...review.withdrawn, input.topic] : review.withdrawn, input.action === 'discard' || review.discarded);
+    report.summary = report.summary.slice(0, -prior.length) + describeReview(report.probeReview, report.locale);
+  } else {
+    field = input.claimId;
+    const target = checks.claims.find(c => c.id === field);
+    const value = input.action === 'correct' ? target?.expected : input.value;
+    if (!target?.editable || !value || (input.action === 'correct' && target.status !== 'contradicted') ||
+        (input.action === 'draft' && (checks.blocked || Number(value) <= 0)) ||
+        !revise(report, target, value)) throw unavailable();
+  }
   const parentId = report.id;
   report.id = 'report-' + randomUUID();
   report.generatedAt = Math.max(now(), report.generatedAt + 1);
@@ -107,23 +125,34 @@ function filingChecks(report: ResearchReport, files: FilingSource[]) {
   const plan = report.plan!;
   const checks: CheckedClaim[] = [];
   const amounts = new Map<string, Operand[]>();
-  const selected = plan.request.filingRefs ?? [];
-  for (const [i, ref] of selected.entries()) {
+  const attached = plan.request.filingRefs ?? [];
+  const probe = report.retrieval?.probe;
+  const extra = report.probeReview && !report.probeReview.discarded
+    ? probe?.branches.flatMap(b => b.accepted.map(ref => ({ ref, target: b.target }))) ?? [] : [];
+  const direct = probe?.before.confirmedTerms;
+  const confirms = (r: typeof attached[number]) => direct?.documentId === r.documentId && direct.segmentId === r.segmentId;
+  if (direct && !attached.some(confirms)) extra.push({ ref: direct, target: 'settlement' });
+  for (const [i, ref] of [...attached, ...extra.map(e => e.ref)].entries()) {
     const version = report.verification?.sources.find(s => s.documentId === ref.documentId)?.version;
     const file = files.find(f => f.document.id === ref.documentId && f.document.symbol === report.symbol &&
       f.version === version && f.document.access === 'local-only' && plan.request.allowedSources.includes('company') &&
       visibleFrom(f.document.published) <= (plan.cutoffMs ?? report.generatedAt));
     const fact = file && locateFact(file, ref);
+    const target = confirms(ref) ? 'settlement' : extra[i - attached.length]?.target;
     const id = 'pdf-' + i;
-    if (!fact) {
+    if (!file || !fact || (target && !useful(file, ref, target))) {
       checks.push(claim(id, 'PDF', [], gap('version')));
       continue;
     }
     const { numeric, ...source } = fact;
+    if (target === 'settlement') {
+      checks.push(claim(id, 'PDF', [{ ...source, field: 'PDF' }], { status: 'supported' }));
+      continue;
+    }
     const check = claim(id, source.field, [source], numeric ? calculate('amount', [numeric]) : gap('unsupported'));
     check.cited = !!numeric;
     checks.push(check);
-    if (!numeric) continue;
+    if (!numeric || target) continue;
     const group = amounts.get(numeric.field) ?? [];
     group.push({ ...numeric, ...source });
     amounts.set(numeric.field, group);

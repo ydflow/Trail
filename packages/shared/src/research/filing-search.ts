@@ -1,13 +1,15 @@
 import type { DecisionLedger, FilingQuery, RetrievalTrace } from '@finagent/core';
 import type { FilingSource } from '../filings/facts.ts';
 import { createCodeError } from '../agent/errors.ts';
-import { retrieve } from '../retrieval/path.ts';
+import { compareProbes } from './probe.ts';
+import { retrieve, type RetrievalOptions } from '../retrieval/path.ts';
 import type { ResearchCheckpoint } from './checkpoint.ts';
 
 export async function runFilingSearch(cp: ResearchCheckpoint, query: FilingQuery, files: FilingSource[],
   checkpoint: (mutate: () => void) => Promise<void>, read: () => Promise<FilingSource[]>,
   signal?: AbortSignal): Promise<RetrievalTrace> {
-  const decision = cp.localOnly ? undefined : cp.summary.plan?.request.options?.decision;
+  // A retry of individual failed tools must not initiate another adjustment.
+  const decision = cp.localOnly || cp.retriedFrom ? undefined : cp.summary.plan?.request.options?.decision;
   const ledger: DecisionLedger = cp.decisions ?? { steps: [] };
   const { limits, usage } = cp.budget;
   const available = (limits.searchIterations ?? Infinity) - usage.searchIterations + ledger.steps.length;
@@ -20,8 +22,8 @@ export async function runFilingSearch(cp: ResearchCheckpoint, query: FilingQuery
     }
   };
   if (decision && limit < 1) throw createCodeError('RESEARCH_BUDGET_EXHAUSTED', 'No filing search budget.');
-  const result = await retrieve({ ...query, decision }, files, {
-    signal, ledger, limit, validate,
+  const options: RetrievalOptions = {
+    signal, validate,
     persist: (step, starting) => checkpoint(() => {
       if (starting) {
         if (step.called && cp.budget.usage.modelCalls >= (limits.modelCalls ?? Infinity) - 1) {
@@ -31,12 +33,18 @@ export async function runFilingSearch(cp: ResearchCheckpoint, query: FilingQuery
         if (step.called) cp.budget.usage.modelCalls++;
       }
       cp.decisions = ledger;
-      cp.summary.decisionProgress = { rounds: ledger.steps.length,
+      cp.summary.decisionProgress = { lane: step.lane, rounds: ledger.steps.length,
         calls: ledger.steps.filter(s => s.called).length, active: step.state === 'pending' };
     }),
-  });
+  };
+  const result = await retrieve({ ...query, decision }, files, { ...options, ledger, limit });
+  const request = cp.summary.plan?.request;
+  // The preview reserves the two additional calls and all configured roles.
+  const probe = decision && request?.options?.probe ? await compareProbes(query, files, result, request.filingRefs ?? [],
+    { ...options, ledger, limit: Math.min(available, limit + 2) }) : undefined;
   const method = result.path?.method === 'multi' ? 'sag2-v1'
     : result.path?.method === 'single' ? 'decision-v1' : 'fts5-bm25-v1';
-  return { method, elapsedMs: result.elapsedMs, matches: result.hits.map(h => h.ref),
+  const elapsedMs = result.elapsedMs + (probe?.branches.reduce((n, b) => n + b.elapsedMs, 0) ?? 0);
+  return { method, elapsedMs, ...(probe && { probe }), matches: result.hits.map(h => h.ref),
     ...(decision && { decisions: ledger }) };
 }

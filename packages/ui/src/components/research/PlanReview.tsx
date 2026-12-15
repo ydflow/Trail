@@ -42,7 +42,8 @@ function PlanPath({ plan }: { plan: EffectiveResearchPlan }) {
       </article>)}
     </div>
     <b><GitFork size={16} />{plan.request.options?.decision && <>{t('lookup.' + plan.request.options.decision)}<ArrowRight size={15} /></>}
-      {t(plan.request.options?.followUp ? 'plan.follow' : 'plan.finish')}
+      {plan.request.options?.probe && <>{t('lookup.pSeparate')}<ArrowRight size={15} /></>}
+      {t(plan.request.options?.followUp ? 'lookup.pRetry' : 'plan.finish')}
       <ArrowRight size={15} /><FileCheck2 size={16} />{t('plan.receipt')}</b>
   </div>;
 }
@@ -116,7 +117,7 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
   function update(next: ResearchRequestV1) {
     const models = Object.values(next.options?.roles ?? {}).filter(value => value === 'configured').length;
     const decisions = next.options?.decision === 'multi' ? 3 : next.options?.decision ? 1 : 0;
-    void review({ ...next, budget: { ...next.budget, modelCalls: 1 + models + decisions },
+    void review({ ...next, budget: { ...next.budget, modelCalls: 1 + models + decisions + (next.options?.probe ? 2 : 0) },
       permissions: { ...next.permissions, externalModel: models > 0 } });
   }
   function toggleTool(id: string) {
@@ -131,7 +132,7 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
     const subset = next === 'quick' ? tools?.slice(0, 3) : tools;
     update({ ...request, mode: next, options: { ...options, tools: subset, roles: undefined } });
   }
-  const resetAccess = () => update({ ...request, options: { ...options, roles: undefined, decision: undefined },
+  const resetAccess = () => update({ ...request, options: { ...options, roles: undefined, decision: undefined, probe: undefined },
     permissions: { ...access, personalNotes: false } });
   const message = failure || error;
   function applyDate() {
@@ -177,14 +178,21 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
     <label className="td-row">{t('lookup.mode')}
       <select disabled={locked} data-testid="plan-decision" value={options?.decision ?? ''} onChange={e => {
         const decision = e.target.value === 'multi' ? 'multi' : e.target.value === 'single' ? 'single' : undefined;
-        update({ ...request, options: { ...options, decision } });
+        update({ ...request, options: { ...options, decision, probe: decision ? options?.probe : undefined } });
       }}>
         <option value="">{t('lookup.keyword')}</option>
         <option value="single">{t('lookup.single')}</option>
         <option value="multi">{t('lookup.multi')}</option>
       </select>
     </label>
-    {options?.decision && <small>{t('lookup.local')} · {t('lookup.notice')}</small>}
+    {options?.decision && <>
+      <small>{t('lookup.local')} · {t('lookup.notice')}</small>
+      <label className="tx-permit">
+        <input type="checkbox" disabled={locked} data-testid="plan-probe" checked={!!options.probe}
+          onChange={e => update({ ...request, options: { ...options, probe: e.target.checked } })} />
+        {t('lookup.pAllow')}
+      </label>
+    </>}
   </div>;
   const modelPanel = <>
     <div className="td-plan-reason">
@@ -329,7 +337,8 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
         </label>
         <hr />
         <label className="td-row tp-toggle">
-          <span><strong>{t('plan.follow')}</strong><small>{t('plan.followHelp')}</small></span>
+          <span><strong>{t(options?.decision ? 'lookup.pRetry' : 'plan.follow')}</strong>
+            <small>{t(options?.decision ? 'lookup.pRetryHelp' : 'plan.followHelp')}</small></span>
           <input type="checkbox" data-testid="plan-followup" disabled={locked} checked={!!options?.followUp}
             onChange={e => update({ ...request, options: { ...options, followUp: e.target.checked } })} />
         </label>

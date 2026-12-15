@@ -6,6 +6,7 @@ import {
   FileText, GitCompare, ListChecks, Sparkle, X,
 } from 'lucide-react';
 import type { ResearchReport, ResearchReportVersion, ResearchRunSummary } from '@finagent/core';
+import { ProbeReview } from './ProbeReview';
 import { RequestContext } from './ResearchRequest';
 import { DocumentSearch } from '../filings/DocumentSearch';
 import { FilingPanel, FilingReferences } from '../filings/FilingReferences';
@@ -64,6 +65,12 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
     });
   };
   const back = () => { setFull(false); setDetail(null); };
+  const showProbe = (probe: 'compare' | 'review') => {
+    setFull(false); showPanel(true); setDetail({ reportId: report.id, probe });
+  };
+  if (focus?.probe && report.probeReview && report.retrieval?.probe) return <ProbeReview key={report.id}
+    report={report} audit={audit} page={focus.probe} select={showProbe} back={back}
+    lookup={() => setDetail({ reportId: report.id, lookup: true })} />;
   if (focus?.lookup && report.retrieval) return <DocumentSearch key={report.id} symbol={report.symbol}
     report={report} claims={audit.checks?.claims} close={back} inspect={id => inspect(id)} />;
   if (focus?.verification && audit.checks) return <NumberReview report={report} picker={picker}
@@ -102,6 +109,8 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
         {report.retrieval && <button data-testid="report-lookup" onClick={() => {
           showPanel(true); setDetail({ reportId: report.id, lookup: true });
         }}>{t(report.retrieval.decisions ? 'lookup.method' : 'lookup.title')}</button>}
+        {report.probeReview && <button data-testid="open-probe" onClick={() => showProbe('compare')}>{t('lookup.pCompare')}</button>}
+        {!!report.probeReview?.before.length && <button data-testid="open-verdict" onClick={() => showProbe('review')}>{t('lookup.pReview')}</button>}
         {previous && <button data-testid="open-comparison" onClick={() => setDetail({ reportId: report.id, previousReportId: previous.id })}>
           <GitCompare size={16} />{t('research.compareVersions')}
         </button>}

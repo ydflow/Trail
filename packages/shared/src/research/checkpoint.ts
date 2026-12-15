@@ -106,11 +106,11 @@ const schema = Type.Object({
   decisions: Type.Optional(Type.Object({
     snapshot: Type.String({ pattern: '^[a-f0-9]{64}$' }),
     steps: Type.Array(Type.Object({
-      lane: Type.Literal('initial'), round: Type.Integer({ minimum: 1, maximum: 3 }),
+      lane: Type.Union(['initial', 'A', 'B'].map(s => Type.Literal(s))), round: Type.Integer({ minimum: 1, maximum: 3 }),
       state: Type.Union(['pending', 'judged', 'disabled', 'failed', 'empty', 'interrupted'].map(s => Type.Literal(s))),
       called: Type.Boolean(), elapsedMs: number, candidates: Type.String({ pattern: '^[a-f0-9]{64}$' }),
       scores: Type.Optional(Type.Array(Type.Number({ minimum: 0, maximum: 1 }), { minItems: 1, maxItems: 6 })),
-    }, { additionalProperties: false }), { minItems: 1, maxItems: 3 }),
+    }, { additionalProperties: false }), { minItems: 1, maxItems: 5 }),
   }, { additionalProperties: false })),
   budget: Type.Object({ limits: Type.Record(Type.String(), number), usage }),
   retry: Type.Object({
@@ -172,11 +172,15 @@ export function validateCheckpoint(value: unknown, runId: string): ResearchCheck
   const plan = cp.summary.plan;
   const decisions = cp.decisions?.steps ?? [];
   const mode = plan?.request.options?.decision;
-  if (decisions.length > (mode === 'multi' ? 3 : mode ? 1 : 0) ||
-      decisions.length > cp.budget.usage.searchIterations ||
-      decisions.some((d, i) => d.round !== i + 1 || (d.state === 'judged') !== !!d.scores ||
+  const initial = decisions.filter(d => d.lane === 'initial').length;
+  const extra = decisions.length - initial;
+  if (initial > (mode === 'multi' ? 3 : mode ? 1 : 0) ||
+      (extra && (!initial || !plan?.request.options?.probe || extra > 2)) ||
+      decisions.length > Math.min(cp.budget.usage.searchIterations, cp.budget.limits.searchIterations ?? Infinity) ||
+      decisions.some((d, i) => d.lane !== (i < initial ? 'initial' : i === initial ? 'A' : 'B') ||
+        d.round !== (i < initial ? i + 1 : 1) || (d.state === 'judged') !== !!d.scores ||
         d.called !== !['disabled', 'empty'].includes(d.state) ||
-        (d.state !== 'judged' && i < decisions.length - 1))) {
+        ((d.lane === 'initial' ? d.state !== 'judged' : d.state === 'pending') && i < decisions.length - 1))) {
     throw checkpointError('Invalid local filing decision history.');
   }
   const steps = cp.summary.steps ?? [];

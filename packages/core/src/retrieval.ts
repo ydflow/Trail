@@ -27,7 +27,7 @@ export interface FilingHit {
   manual?: boolean;
 }
 export interface DecisionStep {
-  lane: 'initial';
+  lane: 'initial' | 'A' | 'B';
   round: number;
   state: 'pending' | 'judged' | 'disabled' | 'failed' | 'empty' | 'interrupted';
   called: boolean;
@@ -67,7 +67,34 @@ export interface KeywordSearch {
   elapsedMs: number;
   cutoffMs: number;
 }
+export type ReviewTopic = 'demand' | 'terms';
+export interface ProbeBranch {
+  lane: 'A' | 'B';
+  target: 'receipts' | 'settlement' | 'revenue';
+  state: DecisionStep['state'];
+  called: boolean;
+  elapsedMs: number;
+  hits: FilingReference[];
+  duplicates: number;
+  accepted: FilingReference[];
+}
+export interface ProbeTrace {
+  stop: 'compared' | 'budget' | 'unavailable' | 'noGap';
+  before: { open: ReviewTopic[]; evidence: FilingReference[]; confirmedTerms?: FilingReference };
+  branches: ProbeBranch[];
+}
+/** This delta contains no company, amount, user text or document identifiers. */
+export interface ProbeReview {
+  before: ReviewTopic[];
+  open: ReviewTopic[];
+  withdrawn: ReviewTopic[];
+  discarded: boolean;
+  added: number;
+  termsConfirmed: boolean;
+  results: Array<{ target: ProbeBranch['target']; state: DecisionStep['state']; useful: boolean }>;
+}
 export interface RetrievalTrace {
+  probe?: ProbeTrace;
   method: 'fts5-bm25-v1' | 'decision-v1' | 'sag2-v1';
   decisions?: DecisionLedger;
   elapsedMs: number;

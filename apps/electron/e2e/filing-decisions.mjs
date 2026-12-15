@@ -26,6 +26,7 @@ let original;
 
 async function session(label, decisions, run) {
   const { application, page } = await launchOffline(profile, { decisions });
+  const child = application.process();
   const { capture, resize, research } = researchControls(application, page, output);
   const id = key => page.getByTestId(key);
   const errors = [];
@@ -75,7 +76,7 @@ async function session(label, decisions, run) {
     }
     await id('desktop').waitFor();
     page.on('dialog', async d => { console.log('Unexpected dialog', d.type()); await d.dismiss(); });
-    await run({ application, page, research, id, filing, invoke, resize, shot, assistant, open });
+    await run({ application, page, research, id, filing, invoke, resize, shot, assistant, open, profile });
     assert.deepEqual(errors, []);
     console.log('PASS', label);
   } catch (e) {
@@ -83,7 +84,11 @@ async function session(label, decisions, run) {
     await capture('failure-' + label).catch(() => {});
     console.log(errors, (await page.locator('body').innerText().catch(() => '')).slice(-560));
     throw e;
-  } finally { save('audit-' + label, await closeOffline(application)); }
+  } finally {
+    if (child.exitCode === null && !child.signalCode) {
+      save('audit-' + label, await closeOffline(application));
+    }
+  }
 }
 
 async function prepare({ application, filing, page, id }) {
@@ -141,7 +146,7 @@ async function prepare({ application, filing, page, id }) {
   assert.equal(await id('plan-decision').inputValue(), 'multi');
 }
 
-await session('run', true, async ctx => {
+async function checkInitial(ctx) {
   const { id, page, filing, invoke, research, resize, shot, assistant } = ctx;
   await prepare(ctx);
   await shot('03-plan');
@@ -217,9 +222,9 @@ await session('run', true, async ctx => {
   await id('workspace-theme-toggle').click();
   await shot('21-narrow-dark');
   await id('workspace-theme-toggle').click();
-});
+}
 
-await session('restart', false, async ({ id, open, assistant, shot, filing, research, invoke }) => {
+async function checkRestart({ id, open, assistant, shot, filing, research, invoke }) {
   await open(original);
   await id('report-lookup').click();
   await id('decision-round').nth(2).waitFor();
@@ -238,5 +243,13 @@ await session('restart', false, async ({ id, open, assistant, shot, filing, rese
   const remaining = await invoke('search', { reportId: original, query: question });
   assert.equal(remaining.path, undefined);
   assert.ok(!remaining.hits.some(h => h.ref.documentId === files[0].id));
-});
+}
+
+if (process.argv.includes('--probe')) {
+  const { verifyProbe } = await import('./verify-probe.mjs');
+  await verifyProbe({ session, prepare, save, files });
+} else {
+  await session('run', true, checkInitial);
+  await session('restart', false, checkRestart);
+}
 console.log('PASS', Object.keys(layout).length, 'filing decision states');

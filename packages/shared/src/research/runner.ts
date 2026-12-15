@@ -13,6 +13,7 @@ import {
 } from '@finagent/core';
 import { i18nCurrentLocale } from '@finagent/i18n';
 import { randomUUID } from 'node:crypto';
+import { assessment, describeReview } from './probe.ts';
 import { bodyDigest, verifyReport, type ReadSources } from './verification.ts';
 import { planQuery } from '../retrieval/index.ts';
 import { runFilingSearch } from './filing-search.ts';
@@ -347,6 +348,10 @@ export class ResearchRunner {
       report.plan = effective;
       report.materials = cp.materials ?? [];
       if (retrieval) report.retrieval = retrieval;
+      if (retrieval?.probe) {
+        report.probeReview = assessment(retrieval.probe);
+        report.summary += '\n\n' + describeReview(report.probeReview, report.locale);
+      }
       // Revalidate after synthesis. A later edit must never stand in for an earlier hit.
       const files = originals.length ? (await this.options.readSources?.(effective) ?? [])
         .filter(f => originals.some(o => o.document.id === f.document.id && o.version === f.version)) : [];
