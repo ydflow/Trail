@@ -12,6 +12,7 @@
 @import "./desktop-checks.css";
 @import "./desktop-lookup.css";
 @import "./desktop-probe.css";
+@import "./desktop-judgments.css";
 @import "./desktop-announcements.css";
 
 .trail-opt-in {

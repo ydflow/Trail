@@ -41,7 +41,7 @@ async function session(label, decisions, run) {
     console.log('Capture', name);
     await capture(name);
     const measurements = await page.evaluate(() => {
-      const nodes = [...document.querySelectorAll('.td-rail,.td-main,.td-assistant,.td-scroll,.td-document,.tk-controls,.tk-flow,.tk-hit,.tk-assistant,.tp-models,.tx-map nav,.tx-map button,.tx-probe,.tx-branch,.tx-budget,.tx-review')];
+      const nodes = [...document.querySelectorAll('.td-rail,.td-main,.td-assistant,.td-scroll,.td-document,.tk-controls,.tk-flow,.tk-hit,.tk-assistant,.tp-models,.tx-map nav,.tx-map button,.tx-probe,.tx-branch,.tx-budget,.tx-review,.jg,.jg-stage,.jg-tools,.jg-dock,.jg-card,.jg-meta')];
       return { width: innerWidth, height: innerHeight, dark: document.documentElement.classList.contains('dark'),
         columns: nodes.filter(n => n.matches('.td-rail,.td-main,.td-assistant')).map(n => n.getBoundingClientRect().width),
         overflow: nodes.filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1).map(n => n.className) };
@@ -245,7 +245,10 @@ async function checkRestart({ id, open, assistant, shot, filing, research, invok
   assert.ok(!remaining.hits.some(h => h.ref.documentId === files[0].id));
 }
 
-if (process.argv.includes('--probe')) {
+if (process.argv.includes('--graph')) {
+  const { verifyGraph } = await import('./verify-graph.mjs');
+  await verifyGraph({ session, prepare, save, files });
+} else if (process.argv.includes('--probe')) {
   const { verifyProbe } = await import('./verify-probe.mjs');
   await verifyProbe({ session, prepare, save, files });
 } else {

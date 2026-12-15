@@ -646,6 +646,7 @@ export * from './citations.ts';
 export * from './capability.ts';
 export * from './research.ts';
 export * from './verification.ts';
+export * from './judgments.ts';
 export * from './announcements.ts';
 export * from './filings.ts';
 export * from './retrieval.ts';

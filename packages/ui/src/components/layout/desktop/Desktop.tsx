@@ -103,7 +103,7 @@ export function Desktop({ focused }: { focused: boolean }) {
       case 'tasks': return <div className="td-content"><ResearchList page={page} index={index} names={watch.names} /></div>;
       case 'graph':
       case 'methods':
-      case 'lab': return <ExpandedWorkspace page={page} index={index} />;
+      case 'lab': return <ExpandedWorkspace page={page} index={index} toolbar={toolbar} />;
       default: return null;
     }
   }
@@ -113,7 +113,7 @@ export function Desktop({ focused }: { focused: boolean }) {
     <main className={'td-main' + (content ? ' td-page' : ' trail-workspace-center')}>
       <ErrorBoundary key={page}>
         {content ? <>
-          <DesktopBar docked={docked} focusAssistant={wide || narrow} />
+          <DesktopBar docked={docked} focusAssistant={wide || narrow} toolbar={page === 'graph' ? setToolbar : undefined} />
           <div className="td-scroll" key={page}>{content}</div>
         </> : <>
           {page === 'research' ? <DesktopBar docked={docked} focusAssistant={narrow || wide} toolbar={setToolbar} /> : <WorkspaceTopbar focusAssistant={narrow} />}

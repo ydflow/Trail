@@ -128,9 +128,11 @@ try {
 
   await nav('graph');
   const graph = id('desktop-graph');
-  await graph.getByText(b.summary, { exact: true }).first().waitFor();
+  await graph.locator('.jg-meta button').first().click();
+  await page.getByText(b.summary, { exact: true }).first().waitFor();
+  await page.getByRole('dialog').getByRole('button', { name: '返回图谱' }).click();
   assert.equal(await page.locator('.td-recent[title^="' + symbol + ' · "]').count(), 1);
-  await graph.locator('.td-graph-column').nth(1).locator('button.td-link').click();
+  await id('graph-report').click();
   await expectReport(b);
   console.log('PASS historical graph returns B without duplicating latest report');
 

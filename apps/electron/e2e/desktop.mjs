@@ -235,10 +235,11 @@ await run(async ({ page, application, id, nav, button, current, pref, research, 
   await nav('desk');
   await button('查看判断图谱').click();
   await current('graph');
-  await page.locator('.td-graph-column button[aria-pressed]').nth(1).click();
-  const title = await page.locator('.td-graph-column button[aria-pressed="true"] strong').innerText();
-  assert.equal(await page.locator('.td-judgment strong').first().innerText(), title);
-  assert.match(await id('desktop-graph').innerText(), /600519\.SH[\s\S]*影响路径与节点分析尚未接入/);
+  await id('graph-all').click();
+  await id('graph-node').nth(1).click();
+  const title = await id('graph-node').nth(1).locator('strong span').innerText();
+  assert.equal(await id('graph-context').innerText(), '@ ' + title);
+  assert.match(await id('desktop-graph').innerText(), /600519\.SH/);
   await capture('graph');
   await id('workspace-agent-toggle').click();
   await id('assistant-focus').waitFor();

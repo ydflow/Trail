@@ -10,7 +10,7 @@ import { ProbeReview } from './ProbeReview';
 import { RequestContext } from './ResearchRequest';
 import { DocumentSearch } from '../filings/DocumentSearch';
 import { FilingPanel, FilingReferences } from '../filings/FilingReferences';
-import { agentPanelVisibleAtom, desktopPageAtom, researchDetailAtom } from '../../atoms';
+import { agentPanelVisibleAtom, desktopPageAtom, researchDetailAtom, selectDesktopSymbolAtom } from '../../atoms';
 import { semanticCapabilityLabelKey } from '../../lib/agentPresentation';
 import { MarkdownContent } from '../chat/MarkdownContent';
 import { ExportMenu } from './ExportMenu';
@@ -25,6 +25,7 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
 }) {
   const { t, i18n } = useTranslation();
   const navigate = useSetAtom(desktopPageAtom);
+  const select = useSetAtom(selectDesktopSymbolAtom);
   const [detail, setDetail] = useAtom(researchDetailAtom);
   const [full, setFull] = useState(false);
   const [inline, setInline] = useState(false);
@@ -102,6 +103,7 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
     </> : <>
       <div className="td-doc-tabs">
         <button aria-pressed={!full} onClick={back}>{t('research.conclusion')}</button>
+        <button data-testid="report-graph" onClick={() => select(report.symbol, 'graph', report.id)}>{t('navigation.graph')}</button>
         <button aria-pressed={full} onClick={() => { setFull(true); setDetail(null); }}>{t('research.fullReport')}</button>
         {report.verification && <button data-testid="open-checks" disabled={!audit.checks}
           onClick={() => inspect(undefined, true)}>{t('checks.title')}

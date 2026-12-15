@@ -47,6 +47,14 @@ interface Draft {
 const empty: Draft = { question: '', attachment: '', automatic: true, settings: defaults };
 const entryDraft = atom(empty);
 
+export const supplementAtom = atom(null, (get, set, symbol: string, question: string) => {
+  const current = get(entryDraft);
+  if (current.question || current.attachment || current.settings.filingRefs?.length) return false;
+  set(entryDraft, { ...empty, symbol, question: question.slice(0, 500) });
+  set(selectDesktopSymbolAtom, symbol, 'entry');
+  return true;
+});
+
 export const returnForEvidence = atom(null, (get, set, request: ResearchRequestV1) => {
   const { symbol, question, ...settings } = request;
   const current = get(entryDraft);
