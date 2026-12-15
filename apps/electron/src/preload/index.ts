@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { ResearchDiffRequest, ResearchRequestV1, ResearchStartInput } from '@finagent/core';
+import type { OfflineDictationClient } from '@finagent/ui';
+import type { ResearchDiffRequest, ResearchRequestV1, ResearchRunCommand, ResearchStartInput } from '@finagent/core';
 
 interface ProviderSettingsInput {
   apiKey?: string;
@@ -10,6 +11,7 @@ interface ProviderSettingsInput {
 }
 
 export interface ElectronAPI {
+  dictation?: OfflineDictationClient;
   window: {
     minimize: () => Promise<void>;
     maximize: () => Promise<void>;
@@ -73,6 +75,7 @@ export interface ElectronAPI {
     list: () => Promise<unknown>;
   };
   research: {
+    control: (input: { runId: string; command: ResearchRunCommand }) => Promise<unknown>;
     resume: (input: { runId: string }) => Promise<unknown>;
     restart: (input: { runId: string }) => Promise<unknown>;
     discard: (input: { runId: string }) => Promise<unknown>;
@@ -212,6 +215,10 @@ export interface ElectronAPI {
 }
 
 const electronAPI: ElectronAPI = {
+  dictation: process.platform === 'win32' ? {
+    start: language => ipcRenderer.invoke('dictation:start', language),
+    cancel: () => ipcRenderer.invoke('dictation:cancel'),
+  } : undefined,
   window: {
     minimize: () => ipcRenderer.invoke('window:minimize'),
     maximize: () => ipcRenderer.invoke('window:maximize'),
@@ -296,6 +303,7 @@ const electronAPI: ElectronAPI = {
     list: () => ipcRenderer.invoke('capabilities:list'),
   },
   research: {
+    control: input => ipcRenderer.invoke('research:control', input),
     resume: (input: { runId: string }) => ipcRenderer.invoke('research:resume', input),
     restart: (input: { runId: string }) => ipcRenderer.invoke('research:restart', input),
     discard: (input: { runId: string }) => ipcRenderer.invoke('research:discard', input),

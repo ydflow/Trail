@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { app, Notification, shell, type BrowserWindow } from 'electron';
+import { app, dialog, Notification, shell, type BrowserWindow } from 'electron';
 import type {
   AgentEvent,
   AlertRule,
@@ -75,6 +75,7 @@ import type {
 import { DEFAULT_INSTRUMENT_CATALOG, DEFAULT_WATCHLIST_SYMBOLS, InstrumentResolver, STRATEGY_IDS } from '@finagent/core';
 import { isLocalePreference } from '@finagent/i18n';
 import { createAppPreferencesService, type AppPreferencesService } from './app-preferences.ts';
+import { accessDialog, researchModel } from './researchAccess.ts';
 import { createMem0Memory } from './mem0-memory.ts';
 import { buildImpactPrompt, buildRiskSummaryPrompt, buildSynthesisPrompt } from './research-prompts.ts';
 import {
@@ -379,7 +380,29 @@ export class AgentKernelHost {
     this.registry = createFullRegistry(capabilityFetchers);
     this.executor = new CapabilityExecutor();
 
+    const roleAdapter = async () => {
+      const model = this.usesPi && (await this.requireLlm().getState()).model;
+      if (!model) return;
+      const custom = await this.credentials.getCustomProvider(model.provider);
+      if (custom && !custom.models.some(item => item.id === model.id)) return;
+      return custom
+        ? researchModel({ ...model, api: custom.api, baseUrl: custom.baseUrl }, custom.apiKey)
+        : researchModel(model, await this.credentials.getCredential(model.provider));
+    };
     this.researchService = new ResearchService({
+      getRoleModel: async () => (await roleAdapter())?.identity,
+      runRole: async (role, identity, prompt, signal) => {
+        const adapter = await roleAdapter();
+        if (!adapter) throw createCodeError('RESEARCH_MODEL_UNAVAILABLE', 'Research model unavailable.');
+        return adapter.run(role, identity, prompt, signal);
+      },
+      readNotes: this.researchMemory.enabled
+        ? async symbol => (await this.researchMemory.list(symbol)).map(note => note.text) : undefined,
+      confirmAccess: async plan => {
+        if (!this.window || this.window.isDestroyed()) return false;
+        const options = accessDialog(plan, await this.effectiveRunLocale());
+        return (await dialog.showMessageBox(this.window, options)).response === 1;
+      },
       registry: this.registry,
       synthesizer:
         provider === 'local'
@@ -836,6 +859,26 @@ export class AgentKernelHost {
   async researchCancel(input: unknown): Promise<void> {
     const request = requireObject(input);
     await this.researchService.cancel(requireString(request.runId, 'runId'));
+  }
+
+  async researchControl(input: unknown): Promise<ResearchRunSummary> {
+    const envelope = requireObject(input);
+    const command = requireObject(envelope.command);
+    const runId = requireString(envelope.runId, 'runId');
+    // Approvals are decisions on the main process's pending request. The
+    // renderer cannot supply steps, budget amounts, credentials or permissions.
+    if (Object.keys(envelope).length === 2 && /^[A-Za-z0-9_-]{1,128}$/.test(runId)) {
+      const { action, text } = command;
+      if (Object.keys(command).length === 1 &&
+          (action === 'pause' || action === 'retry' || action === 'approve' || action === 'decline')) {
+        return this.researchService.control(runId, { action });
+      }
+      if (Object.keys(command).length === 2 && action === 'supplement' &&
+          typeof text === 'string' && text.trim() && text.length <= 500) {
+        return this.researchService.control(runId, { action, text: text.trim() });
+      }
+    }
+    throw createCodeError('INVALID_ARGUMENT', 'Invalid research control request.');
   }
 
   async researchResume(input: unknown): Promise<ResearchRunSummary> {

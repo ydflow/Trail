@@ -15,9 +15,13 @@ import { i18nCurrentLocale } from '@finagent/i18n';
 import { randomUUID } from 'node:crypto';
 import { limitToAsOf } from './as-of.ts';
 import { LocalResearchSynthesizer } from './synthesizer-local.ts';
+import { reviewPlan, type RoleAccess } from './roles.ts';
 import { addUsage, checkBudget } from '../kernel/run-budget.ts';
 import { createCodeError } from '../agent/errors.ts';
 import { materialDigests, type ResearchCheckpoint } from './checkpoint.ts';
+import {
+  appendSupplement, dispatch, invalidControl, needBudget, project, recordEvent, retryable, settleStep, stepError,
+} from './session.ts';
 import type { SupportedLocale } from '@finagent/core';
 import type { CapabilityRegistry } from '@finagent/core';
 import { CapabilityExecutor, type RunOutcome } from '../capabilities/index.ts';
@@ -39,6 +43,9 @@ export interface ResearchRunnerOptions {
 
 export interface ResearchRunRequest {
   question?: string;
+  access?: RoleAccess;
+  elapsedMs?: () => number;
+  registerPause?: (pause?: (supplement?: string) => Promise<void>) => void;
   checkpoint?: ResearchCheckpoint;
   onCheckpoint?: (checkpoint: ResearchCheckpoint) => Promise<void>;
   beforeSynthesis?: () => Promise<void>;
@@ -100,17 +107,22 @@ export class ResearchRunner {
     };
 
     let checkpointWrites = Promise.resolve();
+    const elapsed = request.elapsedMs ?? (() => this.now() - startedAt);
     const checkpoint = (mutate: () => void): Promise<void> => {
       const next = checkpointWrites.then(async () => {
         mutate();
-        if (cp) await request.onCheckpoint?.(structuredClone(cp));
+        if (cp) {
+          cp.budget.usage.wallClockMs = elapsed();
+          project(cp);
+          await request.onCheckpoint?.(structuredClone(cp));
+        }
       });
       checkpointWrites = next.catch(() => undefined);
       return next;
     };
     const charge = (kind: 'toolCalls' | 'modelCalls', stepId?: string) => checkpoint(() => {
-      if (!cp) return;
-      cp.budget.usage.wallClockMs = this.now() - startedAt;
+      if (!cp || (stepId && cp.pauseRequested)) return;
+      cp.budget.usage.wallClockMs = elapsed();
       // Consuming the last tool slot must not prevent the separately budgeted synthesis.
       const limits = { ...cp.budget.limits };
       if (kind === 'modelCalls') delete limits.toolCalls;
@@ -124,8 +136,10 @@ export class ResearchRunner {
       if (stepId) {
         cp.retry.attempts[stepId] = (cp.retry.attempts[stepId] ?? 0) + 1;
         cp.inFlight = [...new Set([...cp.inFlight, stepId])];
+        dispatch(cp, stepId, this.now());
       } else {
         cp.retry.synthesisAttempts += 1;
+        recordEvent(cp, 'synthesis', this.now());
       }
     });
     const emit = async (status: ResearchRunStatus, extra?: Partial<ResearchRunSummary>) => {
@@ -138,49 +152,86 @@ export class ResearchRunner {
     // Publication is an idempotent replay of a saved report, never new synthesis.
     if (cp?.report) return { summary: cp.summary, report: cp.report };
 
+    if (cp && cp.inFlight.length && !cp.localOnly) {
+      throw createCodeError('RESEARCH_STEP_UNCERTAIN', 'Review the previous dispatch before retrying.');
+    }
+    request.registerPause?.(supplement => checkpoint(() => {
+      if (!cp || cp.phase !== 'fetching' || signal?.aborted) invalidControl();
+      if (supplement) appendSupplement(cp, supplement, this.now());
+      cp.pauseRequested = true;
+      recordEvent(cp, 'pause_requested', this.now());
+    }));
     await emit('fetching');
 
     const specs = plan
-      .filter((p) => p.available && !cp?.outcomes.some((o) => o.record.capabilityId === p.capabilityId))
+      .filter(p => p.available && !cp?.localOnly)
       .map((p) => {
         const cap = this.registry.get(p.capabilityId);
-        if (!cap || cap.riskLevel !== 'read') {
+        if (!cap || cap.riskLevel !== 'read' || (effective && cap.auth !== 'public')) {
           throw createCodeError('RESEARCH_CAPABILITY_UNSAFE', 'Research requires a registered read-only capability: ' + p.capabilityId);
         }
         return { cap, input: 'input' in p ? p.input : buildCapabilityInput(p.capabilityId, symbol) };
       });
     const outcomes: RunOutcome[] = [...(cp?.outcomes ?? [])];
-    let next = 0;
-    let workerError: unknown;
-    const workers = Array.from({ length: Math.min(CONCURRENCY, specs.length) }, async () => {
-      while (next < specs.length && !signal?.aborted && !workerError) {
-        const spec = specs[next++];
-        try {
-          await charge('toolCalls', spec.cap.id);
-          // Never persist a result fetched across a source configuration change.
-          if (effective) await request.verifySource?.();
-          const raw = await this.executor.run(spec.cap, spec.input, { timeoutMs: TIMEOUT_MS, signal });
-          if (effective) await request.verifySource?.();
-          const source = raw.result?.provenance;
-          const demo = source?.provider === 'demo' || source?.providerId === 'demo';
-          const outcome: RunOutcome = effective && demo
-            ? { record: { ...raw.record, status: 'unavailable', error: 'RESEARCH_DEMO_EXCLUDED' } }
-            : effective?.cutoffMs === undefined ? raw : limitToAsOf(raw, effective.cutoffMs, symbol, request.locale);
-          outcomes.push(outcome);
-          await checkpoint(() => {
-            if (!cp) return;
-            cp.outcomes.push(outcome);
-            if (effective) cp.materials!.push(...materialDigests([outcome]));
-            cp.inFlight = cp.inFlight.filter((id) => id !== spec.cap.id);
-            cp.summary.completedCapabilities = cp.outcomes.filter((o) => o.record.status === 'success').map((o) => o.record.capabilityId);
-            cp.summary.failedCapabilities = cp.outcomes.filter((o) => o.record.status !== 'success').map((o) => o.record.capabilityId);
-            cp.events.push({ runId, parentRunId: runId, spanId: randomUUID(), type: 'step', stepId: spec.cap.id, at: this.now() });
-          });
-        } catch (error) { workerError = error; }
-      }
-    });
-    await Promise.allSettled(workers);
-    if (workerError) throw workerError;
+    const fetchBatch = async (batch: typeof specs) => {
+      let next = 0;
+      let workerError: unknown;
+      const workers = Array.from({ length: Math.min(CONCURRENCY, batch.length) }, async () => {
+        while (next < batch.length && !signal?.aborted && !workerError && !cp?.pauseRequested) {
+          const spec = batch[next++];
+          try {
+            await charge('toolCalls', spec.cap.id);
+            if (cp && !cp.inFlight.includes(spec.cap.id)) break;
+            // Never persist a result fetched across a source configuration change.
+            if (effective) await request.verifySource?.();
+            const raw = await this.executor.run(spec.cap, spec.input, { timeoutMs: TIMEOUT_MS, signal });
+            if (effective) await request.verifySource?.();
+            const source = raw.result?.provenance;
+            const demo = source?.provider === 'demo' || source?.providerId === 'demo';
+            const outcome: RunOutcome = effective && demo
+              ? { record: { ...raw.record, status: 'unavailable', error: 'RESEARCH_DEMO_EXCLUDED' } }
+              : effective?.cutoffMs === undefined ? raw : limitToAsOf(raw, effective.cutoffMs, symbol, request.locale);
+            const diagnostic = stepError(outcome.record);
+            if (effective && diagnostic) outcome.record.error = diagnostic;
+            const index = outcomes.findIndex(o => o.record.capabilityId === spec.cap.id);
+            if (index < 0) outcomes.push(outcome);
+            else outcomes[index] = outcome;
+            await checkpoint(() => {
+              if (!cp) return;
+              const prior = cp.outcomes.findIndex(o => o.record.capabilityId === spec.cap.id);
+              if (prior < 0) cp.outcomes.push(outcome);
+              else cp.outcomes[prior] = outcome;
+              if (effective) cp.materials = materialDigests(cp.outcomes);
+              cp.inFlight = cp.inFlight.filter((id) => id !== spec.cap.id);
+              cp.summary.completedCapabilities = cp.outcomes.filter((o) => o.record.status === 'success').map((o) => o.record.capabilityId);
+              cp.summary.failedCapabilities = cp.outcomes.filter((o) => o.record.status !== 'success').map((o) => o.record.capabilityId);
+              settleStep(cp, outcome, this.now());
+            });
+          } catch (error) { workerError = error; }
+        }
+      });
+      await Promise.allSettled(workers);
+      if (workerError) throw workerError;
+    };
+
+    const first = specs.filter(({ cap }) => !outcomes.some(o => o.record.capabilityId === cap.id));
+    if (cp && needBudget(cp, first.map(s => s.cap.id), this.now())) return { summary: cp.summary };
+    if (!cp?.localOnly) await fetchBatch(first);
+    await checkpointWrites;
+    if (cp && effective?.request.options?.followUp && !cp.localOnly && !cp.retriedFrom &&
+        !cp.pauseRequested && !signal?.aborted) {
+      const missing = specs.filter(({ cap }) => cp.retry.attempts[cap.id] === 1 &&
+        outcomes.some(o => o.record.capabilityId === cap.id && retryable(o)));
+      if (needBudget(cp, missing.map(s => s.cap.id), this.now())) return { summary: cp.summary };
+      if (!cp.localOnly) await fetchBatch(missing);
+    }
+    request.registerPause?.();
+    await checkpointWrites;
+    if (cp?.pauseRequested && !signal?.aborted) {
+      delete cp.pauseRequested;
+      recordEvent(cp, 'paused', this.now());
+      return { summary: await emit('paused', { recoverable: true }) };
+    }
 
     const successIds = outcomes
       .filter((o) => o.record.status === 'success')
@@ -212,12 +263,26 @@ export class ResearchRunner {
       signal?.throwIfAborted();
       if (!cp?.synthesis) await request.beforeSynthesis?.();
       signal?.throwIfAborted();
-      if (!cp?.synthesis) await charge('modelCalls');
+      // A prior model dispatch without a durable result has unknown completion.
+      // Do not repeat a potentially billable call on automatic recovery.
+      if (cp && !cp.localOnly && !cp.synthesis && effective?.request.permissions.externalModel &&
+          cp.budget.usage.modelCalls > (cp.version === 2 ? 0 : 1)) {
+        throw createCodeError('RESEARCH_MODEL_UNCERTAIN', 'Model call completion is uncertain. Review and restart.');
+      }
+      // A scoped local synthesis is deterministic. If its charge was committed
+      // before a crash, reconstruct locally without charging a second time.
+      if (!cp?.synthesis && !((effective || cp?.localOnly) && cp?.budget.usage.modelCalls)) await charge('modelCalls');
       signal?.throwIfAborted();
-      const synthesizer = effective ? new LocalResearchSynthesizer() : this.synthesizer;
+      const synthesizer = effective || cp?.localOnly ? new LocalResearchSynthesizer() : this.synthesizer;
+      // Supplemental text affects the local evidence selection only. It was
+      // not in the outbound preview and must never enter a role prompt.
+      const localPlan = effective && cp?.summary.supplements?.length ? {
+        ...effective, request: { ...effective.request,
+          question: [effective.request.question, ...cp.summary.supplements].join('\n') },
+      } : effective;
       synthesis = cp?.synthesis ?? await synthesizer.synthesize(
         { symbol, plannedCapabilities: plannedIds, runs, dataBundle,
-          ...(effective ? { plan: effective, question: effective.request.question, locale: cp?.summary.locale }
+          ...(localPlan ? { plan: localPlan, question: localPlan.request.question, locale: cp?.summary.locale }
             : request.question ? { question: request.question } : {}),
           ...(cp ? { recovery: {
             runId, attempt: cp.retry.synthesisAttempts,
@@ -229,6 +294,10 @@ export class ResearchRunner {
         },
         signal
       );
+      if (effective && !cp?.synthesis && !cp?.localOnly) {
+        synthesis = await reviewPlan(effective, outcomes, synthesis, cp?.summary.locale, request.access ?? {},
+          () => charge('modelCalls'), signal);
+      }
       // A section key identifies one report dimension; never append duplicates.
       synthesis = { ...synthesis, sections: [...new Map(synthesis.sections.map((section) => [section.key, section])).values()] };
       if (signal?.aborted) throw createCodeError('RESEARCH_CANCELLED', 'Research cancelled.');
@@ -266,10 +335,21 @@ export class ResearchRunner {
     if (cp && effective) {
       report.plan = effective;
       report.materials = cp.materials ?? [];
+      if (effective.request.options?.followUp && failedIds.length) report.followUpTools = failedIds;
       const { toolCalls, modelCalls } = cp.budget.usage;
       report.usage = { toolCalls, modelCalls };
     }
     if (cp) {
+      const completeHistory = plan.every(p => !p.available || outcomes.some(o => o.record.capabilityId === p.capabilityId));
+      cp.summary.retryable = !!effective && !cp.retriedFrom && completeHistory && outcomes.some(retryable);
+      project(cp);
+      if (effective) {
+        report.steps = structuredClone(cp.summary.steps ?? []);
+        report.events = structuredClone(cp.summary.events);
+        report.limits = cp.summary.limits;
+        report.activeMs = elapsed();
+      }
+      if (cp.localOnly && report.runStatus === 'completed') report.runStatus = 'partial';
       await checkpoint(() => {
         cp.report = report;
         cp.phase = 'publishing';

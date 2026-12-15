@@ -61,7 +61,8 @@ export const research = {
   AS_OF_SYMBOL_MISMATCH: "Listing mismatch",
   AS_OF_UNVERIFIED: "Time, adjustment or data validity could not be verified",
   RESEARCH_REQUEST_INVALID: "Check the research question and budget.",
-  RESEARCH_PERMISSION_DENIED: "Choose at least one public source. Only local synthesis is available.",
+  RESEARCH_PERMISSION_DENIED: "Access denied or expired. Check the selected sources or restore defaults.",
+  RESEARCH_MODEL_UNAVAILABLE: "Model unavailable. Check settings or use local rules.",
   RESEARCH_CUTOFF_INVALID: "Select an unambiguous valid local time.",
   RESEARCH_CUTOFF_FUTURE: "The cutoff cannot be in the future.",
   RESEARCH_SOURCE_UNAVAILABLE: "No selected sources match this strategy. Change the strategy or sources.",
@@ -176,6 +177,8 @@ export const research = {
   failedCount: '({{failed}} failed)',
   empty: 'No research yet. Pick a symbol and start Deep Research.',
   runStatus: {
+    paused: 'Paused',
+    waiting_approval: 'Awaiting approval',
     interrupted: 'Interrupted',
     recovering: 'Restoring saved progress',
     queued: 'Queued',

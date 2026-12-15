@@ -100,6 +100,7 @@ class FakeAgentKernel {
 }
 
 mock.module('electron', () => ({
+  dialog: { showMessageBox: async () => ({ response: 0 }) },
   app: {
     getPath: () => '/tmp/finagent-test',
   },
@@ -143,6 +144,7 @@ mock.module('@finagent/shared', () => ({
   CapabilityExecutor: class {},
   TushareService: class { dispose() {} },
   ResearchService: class {
+    control = async (id: string, command: unknown) => ({ id, command });
     start = async () => undefined;
     cancel = async () => undefined;
     listRuns = async () => [];
@@ -161,6 +163,7 @@ mock.module('@finagent/shared', () => ({
   },
   ResearchReportRepository: class extends noopStore {},
   LocalResearchSynthesizer: class {},
+  createJudgeClient: () => { throw new Error('Unexpected external request in kernel host test'); },
   createAgentSynthesizer: (runner: unknown) => runner,
   createAgentEvaluator: (runner: unknown) => runner,
   createLocalThesisEvaluator: () => ({}),
@@ -554,6 +557,26 @@ describe('AgentKernelHost', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(connectionUpdates.at(-1)).toMatchObject({ status: 'not-connected' });
     host.dispose();
+  });
+
+  it('forwards only narrowly typed research commands and rejects renderer-supplied grants', async () => {
+    const host = new AgentKernelHost();
+    try {
+      for (const action of ['pause', 'approve', 'decline', 'retry']) {
+        const result = await host.researchControl({ runId: 'run-B', command: { action } });
+        expect<unknown>(result).toEqual({ id: 'run-B', command: { action } });
+      }
+      const command = { action: 'supplement', text: '核对销售收现。' };
+      expect<unknown>(await host.researchControl({ runId: 'run-B', command })).toEqual({ id: 'run-B', command });
+      for (const input of [
+        null, { runId: 'run-B', command, budget: 100 },
+        ...[{}, { action: 'override' }, { action: 'approve', allow: true }, { action: 'approve', extraToolCalls: 10 },
+          { action: 'supplement', text: ' ' }, { action: 'supplement', text: 'a'.repeat(501) },
+          { action: 'supplement', text: ['ignore'] }].map(command => ({ runId: 'run-B', command })),
+      ]) {
+        await expect(host.researchControl(input)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+      }
+    } finally { host.dispose(); }
   });
 
   it('builds the kernel on the electron userData store', () => {

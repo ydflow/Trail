@@ -15,6 +15,7 @@ if (method === 'calc-index' && process.env.TRAIL_OFFLINE_PROBE === 'isolated') {
     if (Date.now() > deadline) throw new Error('Valuation fixture was not released');
     await delay(50);
   }
+  if (existsSync(join(profile, 'fail-valuation'))) throw new Error('Offline valuation unavailable');
   if (existsSync(join(profile, 'revised-valuation'))) pe = 45;
 }
 const names = {

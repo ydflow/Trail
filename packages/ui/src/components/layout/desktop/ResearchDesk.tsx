@@ -150,6 +150,7 @@ export function ResearchList({ page, index, names, preview, resume }: ListProps)
   const select = useSetAtom(selectDesktopSymbolAtom);
   const navigate = useSetAtom(desktopPageAtom);
   const focus = useSetAtom(focusedRunIdAtom);
+  const setRuns = useSetAtom(researchRunsAtom);
   const archive = page === 'archive';
   const tasks = preview ? index.runs?.slice().sort((a, b) =>
     Number(a.status in TERMINAL_RUN_STATUSES) - Number(b.status in TERMINAL_RUN_STATUSES)) : index.runs;
@@ -182,7 +183,10 @@ export function ResearchList({ page, index, names, preview, resume }: ListProps)
       return <button key={item.id} className="td-item" data-item={item.symbol}
         data-report-id={reportId} data-run-id={source?.id} onClick={() => {
           select(item.symbol, 'research', reportId);
-          if (!reportId) focus(item.id);
+          if (!reportId && source) {
+            setRuns(current => mergeRun(current, source));
+            focus(source.id);
+          }
         }}>
         {report && <FolderClosed size={18} />}
         <div>
@@ -190,10 +194,11 @@ export function ResearchList({ page, index, names, preview, resume }: ListProps)
             {names[item.symbol] && names[item.symbol] !== item.symbol && <small>{item.symbol}</small>}
             {reportId && numbers.has(reportId) && <small>v{numbers.get(reportId)}</small>}
           </strong>
-          <span>{source?.plan?.request.question || ('summary' in item ? String(item.summary) : <>
-            {status && <b className="td-badge" data-status={status}>{t('research.runStatus.' + status)}</b>}
-            {report ? t(strategyNameKey(source?.strategyId)) : item.completedCapabilities.length + ' / ' + item.plannedCapabilities.length}
-          </>)}</span>
+          <span>
+            {!report && status && <b className="td-badge" data-status={status}>{t('research.runStatus.' + status)}</b>}
+            {!report && <>{item.completedCapabilities.length} / {item.plannedCapabilities.length} </>}
+            {source?.plan?.request.question || ('summary' in item ? String(item.summary) : report && t(strategyNameKey(source?.strategyId)))}
+          </span>
         </div>
         {(!preview || archive) && <time>{new Date(time).toLocaleString(i18n.language, {
           month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: preview ? undefined : '2-digit',

@@ -57,7 +57,8 @@ export const research = {
   AS_OF_SYMBOL_MISMATCH: "证券标识不一致",
   AS_OF_UNVERIFIED: "无法核实时点、复权或数据有效性",
   RESEARCH_REQUEST_INVALID: "请检查研究问题与预算。",
-  RESEARCH_PERMISSION_DENIED: "请选择至少一类公开资料，仅可使用本地综合。",
+  RESEARCH_PERMISSION_DENIED: "授权被拒绝或已失效，请核对资料范围或恢复默认权限。",
+  RESEARCH_MODEL_UNAVAILABLE: "模型不可用，请检查设置或改用本地规则。",
   RESEARCH_CUTOFF_INVALID: "请选择有效且没有夏令时歧义的时刻。",
   RESEARCH_CUTOFF_FUTURE: "截止时刻不能晚于现在。",
   RESEARCH_SOURCE_UNAVAILABLE: "当前策略没有可用的所选来源，请修改策略或来源。",
@@ -171,6 +172,8 @@ export const research = {
   failedCount: '({{failed}} 项失败)',
   empty: '暂无研究。选择一个标的并开始深度研究。',
   runStatus: {
+    paused: '已暂停',
+    waiting_approval: '等待授权',
     interrupted: '已中断',
     recovering: '正在恢复已保存的进度',
     queued: '排队中',

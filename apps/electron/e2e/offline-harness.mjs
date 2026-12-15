@@ -20,7 +20,7 @@ export function testProfile(locale = 'zh-CN') {
   return profile;
 }
 
-export async function launchOffline(profile) {
+export async function launchOffline(profile, { notes = false } = {}) {
   const home = dirname(profile);
   const envFile = join(home, 'fixture.env');
   writeFileSync(envFile, 'TRAIL_OFFLINE_PROBE=isolated\n');
@@ -37,6 +37,7 @@ export async function launchOffline(profile) {
       TMPDIR: home, TEMP: home, TMP: home, TEST_NODE: process.execPath,
       FINAGENT_AGENT_PROVIDER: 'local', FINAGENT_FORCE_PROD_LOAD: '1',
       FINAGENT_E2E: '1', FINAGENT_E2E_HIDDEN: '1',
+      ...(notes && { TRAIL_MEM0_URL: 'http://127.0.0.1:1' }), // network guard fails any actual request
       FINAGENT_USER_DATA_DIR: profile, FINAGENT_ENV_FILE: envFile,
     },
     timeout: 30000,

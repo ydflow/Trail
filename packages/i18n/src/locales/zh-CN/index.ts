@@ -1,3 +1,7 @@
+import { plan } from './plan.ts';
+import { entry } from './entry.ts';
+import { run } from './run.ts';
+import { runTrace } from './runTrace.ts';
 import { common } from './common.ts';
 import { navigation } from './navigation.ts';
 import { settings } from './settings.ts';
@@ -24,6 +28,10 @@ import { demo } from './demo.ts';
 
 /** zh-CN resource bundle — every namespace mirrors en-US key-for-key. */
 export const zhCnResources = {
+  plan,
+  entry,
+  run,
+  runTrace,
   common,
   demo,
   navigation,

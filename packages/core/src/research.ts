@@ -11,6 +11,8 @@ export type ResearchStance = 'bullish' | 'bearish' | 'neutral';
 
 export type ResearchRunStatus =
   | 'queued'
+  | 'paused'
+  | 'waiting_approval'
   | 'interrupted'
   | 'recovering'
   | 'fetching'
@@ -62,6 +64,15 @@ export interface ResearchSection {
 }
 
 export type ResearchSource = 'market' | 'company' | 'research';
+export type ResearchRole = ResearchSource | 'report';
+
+export interface ResearchPlanOptions {
+  /** Absence restores the preset. An edited plan may only narrow its scope. */
+  tools?: string[];
+  followUp?: boolean;
+  maxMinutes?: number;
+  roles?: Partial<Record<ResearchRole, 'local' | 'configured'>>;
+}
 
 /** User intent. A missing cutoff requests current data, not a historical reconstruction. */
 export interface ResearchRequestV1 {
@@ -71,12 +82,13 @@ export interface ResearchRequestV1 {
   /** Local wall time YYYY-MM-DDTHH:mm, interpreted in timeZone by the main process. */
   cutoff?: string;
   timeZone: string;
-  mode: 'quick' | 'standard';
+  mode: 'quick' | 'standard' | 'debate';
   allowedSources: ResearchSource[];
   strategyId: StrategyId;
   model: 'local';
-  permissions: { personalNotes: false; portfolio: false; externalModel: false };
-  budget: { toolCalls: number; modelCalls: 1 };
+  options?: ResearchPlanOptions;
+  permissions: { personalNotes: boolean; portfolio: false; externalModel: boolean };
+  budget: { toolCalls: number; modelCalls: number };
 }
 
 /** Main-process resolution. The renderer can return the digest, never an executable plan. */
@@ -89,6 +101,12 @@ export interface EffectiveResearchPlan {
   /** Identifies source configuration and time constraints. Results are pinned separately. */
   snapshotId: string;
   capabilityIds: string[];
+  /** Candidates for editing, including those disabled by the user. */
+  availableTools?: string[];
+  notesAvailable?: boolean;
+  /** Local picker metadata. This is not a selected model or an authorization. */
+  availableModel?: Pick<ResearchExecutionIdentity, 'provider' | 'model'>;
+  externalModel?: Pick<ResearchExecutionIdentity, 'provider' | 'model'>;
   id: string;
 }
 
@@ -96,8 +114,41 @@ export type ResearchStartInput =
   | { symbol: string; strategyId?: string }
   | { request: ResearchRequestV1; planId: string };
 
-export interface ResearchReport {
+export type ResearchRunCommand =
+  | { action: 'pause' | 'approve' | 'decline' | 'retry' }
+  | { action: 'supplement'; text: string };
+
+export interface ResearchRunStep {
+  id: string;
+  capabilityId: string;
+  branch: string;
+  round: number;
+  status: CapabilityRunStatus | 'running' | 'unknown';
+  startedAt: number;
+  finishedAt?: number;
+  runId?: string;
+  /** Closed diagnostic codes only, never adapter prose. */
+  error?: string;
+}
+
+export interface ResearchRunEvent {
+  type: string;
+  at: number;
+  stepId?: string;
+  code?: string;
+}
+
+export interface ResearchRunTrace {
+  steps?: ResearchRunStep[];
+  events?: ResearchRunEvent[];
+  limits?: { toolCalls?: number; modelCalls?: number; wallClockMs?: number };
+}
+
+export interface ResearchReport extends ResearchRunTrace {
+  activeMs?: number;
   plan?: EffectiveResearchPlan;
+  /** Missing tools eligible for a single, budgeted follow-up. */
+  followUpTools?: string[];
   /** Digests cover the materials admitted to synthesis after filtering. */
   materials?: Array<{ runId: string; digest: string }>;
   usage?: { toolCalls: number; modelCalls: number };
@@ -135,8 +186,19 @@ export interface ResearchReport {
 export type ResearchReportVersion = Pick<ResearchReport, 'id' | 'symbol' | 'generatedAt'>;
 
 /** Lightweight progress record for the Research UI. */
-export interface ResearchRunSummary {
+export interface ResearchRunSummary extends ResearchRunTrace {
   plan?: EffectiveResearchPlan;
+  revision?: number;
+  usage?: { toolCalls: number; modelCalls: number; wallClockMs: number };
+  approval?: {
+    kind: 'budget' | 'permissions' | 'uncertain';
+    extraToolCalls?: number;
+    stepIds?: string[];
+    /** A model charge cannot safely be repeated. Only decline or cancel. */
+    model?: true;
+  };
+  supplements?: string[];
+  retryable?: boolean;
   id: string;
   symbol: string;
   status: ResearchRunStatus;

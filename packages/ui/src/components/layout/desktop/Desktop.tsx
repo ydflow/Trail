@@ -3,12 +3,12 @@ import { ChevronRight, History, Moon, PanelRightOpen, RefreshCw, Sun } from 'luc
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import {
-  activeSymbolAtom, agentPanelVisibleAtom, desktopPageAtom, researchContextAtom,
+  activeSymbolAtom, agentPanelVisibleAtom, desktopPageAtom, detachResearchAtom, liveTraceAtom, researchContextAtom,
   fetchQuoteAtom, openAssistantAtom, watchlistAtom, watchlistLatestTimestampAtom, workspaceRefreshAtom,
 } from '../../../atoms';
 import { commandPaletteOpenAtom } from '../../../atoms/commandPaletteAtoms';
 import { useFinagentClient } from '../../../client';
-import { researchReportAtom } from '../../../atoms/researchAtoms';
+import { researchReportAtom, researchRunsAtom } from '../../../atoms/researchAtoms';
 import { EvidencePanel } from '../../research/ResearchDocument';
 import { AgentPanel } from '../../agent/AgentPanel';
 import { ErrorBoundary } from '../../primitives/ErrorBoundary';
@@ -17,7 +17,8 @@ import { useTheme } from '../ThemeProvider';
 import { WorkspaceTopbar } from '../WorkspaceTopbar';
 import { DesktopRail } from './DesktopRail';
 import { AssistantIntro, ResearchDesk, ResearchList } from './ResearchDesk';
-import { ExecutionRecord } from '../../research/ResearchRequest';
+import { ExecutionRecord } from '../../research/RunTrace';
+import { RunSlots, canSupplement } from '../../research/RunProgress';
 import { selectDesktopSymbolAtom } from '../../../atoms/workspaceAtoms';
 import { ResearchReplayView } from '../../evaluation/ResearchReplayView';
 import { NewResearch } from './NewResearch';
@@ -35,7 +36,15 @@ export function Desktop({ focused }: { focused: boolean }) {
   const focus = useAtomValue(researchContextAtom);
   const report = useAtomValue(researchReportAtom);
   const select = useSetAtom(selectDesktopSymbolAtom);
-  const wide = page === 'execution' || page === 'entry' || page === 'graph' || page === 'lab' || page === 'replay';
+  const trace = useAtomValue(liveTraceAtom);
+  const detached = useAtomValue(detachResearchAtom);
+  const activeRun = useAtomValue(researchRunsAtom).find(run => run.id === focus?.runId);
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
+  const [aside, setAside] = useState<HTMLDivElement | null>(null);
+  const [chat, setChat] = useState<string>();
+  const client = useFinagentClient();
+  const notes = activeRun && client.research?.control && !detached && chat !== activeRun.id && canSupplement(activeRun);
+  const wide = (page === 'research' && !!trace) || page === 'execution' || page === 'entry' || page === 'graph' || page === 'lab' || page === 'replay';
   const collapsed = compact ?? narrow;
   const docked = visible && !wide && !narrow;
   const index = useResearchIndex();
@@ -84,19 +93,29 @@ export function Desktop({ focused }: { focused: boolean }) {
           <DesktopBar docked={docked} focusAssistant={wide || narrow} />
           <div className="td-scroll" key={page}>{content}</div>
         </> : <>
-          {page === 'research' ? <DesktopBar docked={docked} focusAssistant={narrow} /> : <WorkspaceTopbar focusAssistant={narrow} />}
-          <div className="min-h-0 flex-1"><FinanceWorkspace /></div>
+          {page === 'research' ? <DesktopBar docked={docked} focusAssistant={narrow || wide} toolbar={setToolbar} /> : <WorkspaceTopbar focusAssistant={narrow} />}
+          <div className="min-h-0 flex-1">
+            <RunSlots.Provider value={{ toolbar, aside: notes ? aside : null,
+              name: activeRun ? watch.names[activeRun.symbol] : undefined,
+              showConversation: () => setChat(activeRun?.id),
+            }}>
+              <FinanceWorkspace />
+            </RunSlots.Provider>
+          </div>
         </>}
       </ErrorBoundary>
     </main>
-    {docked && !focused && <div className="td-assistant">
+    {docked && !focused && (notes ? <div className="td-assistant td-run-aside" ref={setAside} /> : <div className="td-assistant">
       <ErrorBoundary><AgentPanel desktopIntro={<AssistantIntro index={index} />}
         evidence={focus?.evidenceIndex != null && report && <EvidencePanel report={report} index={focus.evidenceIndex} />} /></ErrorBoundary>
-    </div>}
+    </div>)}
   </div>;
 }
 
-function DesktopBar({ docked, focusAssistant }: { docked: boolean; focusAssistant: boolean }) {
+function DesktopBar({ docked, focusAssistant, toolbar }: {
+  docked: boolean; focusAssistant: boolean; toolbar?: React.Ref<HTMLDivElement>;
+}) {
+  const trace = useAtomValue(liveTraceAtom);
   const { t, i18n } = useTranslation();
   const [page, navigate] = useAtom(desktopPageAtom);
   const symbol = useAtomValue(activeSymbolAtom);
@@ -108,7 +127,10 @@ function DesktopBar({ docked, focusAssistant }: { docked: boolean; focusAssistan
   const setVisible = useSetAtom(agentPanelVisibleAtom);
   return <header className="td-bar">
     {(page === 'lab' || page === 'replay') && <><button onClick={() => navigate('evaluation')}>{t('navigation.evaluationCenter')}</button><ChevronRight size={14} /></>}
-    {page === 'research' && focus ? <>
+    {page === 'research' && trace ? <>
+      <button onClick={() => navigate('tasks')}>{t('navigation.tasks')}</button>
+      <ChevronRight size={15} /><h1>{t('research.executionTitle')}</h1>
+    </> : page === 'research' && focus ? <>
       <button onClick={() => navigate(route === 'reviews' ? 'thesis' : route)}>{t('navigation.' + route)}</button>
       <ChevronRight size={15} /><h1>{focus.runId ? t('research.deepResearch') : symbol}</h1>
     </> : <h1>{t('navigation.' + page)}</h1>}
@@ -117,6 +139,7 @@ function DesktopBar({ docked, focusAssistant }: { docked: boolean; focusAssistan
     })}</span>}
     {page === 'graph' && symbol && <><ChevronRight size={14} /><strong>{symbol}</strong></>}
     <div className="td-flex" />
+    {toolbar && <div ref={toolbar} className="td-run-toolbar-slot" />}
     {page === 'entry' && <button onClick={() => navigate('archive')}><History size={16} />{t('navigation.quickHistory')}</button>}
     {['desk', 'archive', 'tasks', 'graph'].includes(page) && <Refresh />}
     <button type="button" className="td-icon" data-testid="workspace-theme-toggle" aria-label={t('navigation.toggleTheme')}
