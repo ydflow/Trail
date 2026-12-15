@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ArrowUp, ArrowUpRight, ChevronLeft, ChevronRight, FileText, GitCompare, Maximize, Minus, Plus,
   Scan, Search, SlidersHorizontal, Sparkle, Store, TextQuote, Waypoints, X } from 'lucide-react';
 import { compareJudgments, judgmentGraph, type Judgment, type JudgmentGraph, type JudgmentLink, type ResearchReport } from '@finagent/core';
-import { agentPanelVisibleAtom, researchDetailAtom, selectDesktopSymbolAtom } from '../../../atoms';
+import { openReviewAtom, agentPanelVisibleAtom, researchDetailAtom, selectDesktopSymbolAtom } from '../../../atoms';
 import { useFinagentClient } from '../../../client';
 import { Dialog } from '../../primitives/Dialog';
 import { FilingViewer } from '../../filings/FilingViewer';
@@ -50,7 +50,7 @@ export function ReportWorkspace({ report, index, toolbar }: Props) {
     {error ? <div role="alert">{t('judgment.different')} <button className="td-link" onClick={() => refresh(n => n+1)}>{t('navigation.refreshData')}</button></div>
       : !report || !pair || pair.now.reportId !== report.id
         ? <p role="status">{t(index.loading || report ? 'navigation.pending' : index.incomplete ? 'navigation.loadFailed' : 'navigation.emptyArchive')}</p>
-        : <Canvas report={report} {...pair} toolbar={toolbar} versions={versions.map(v => v.id)} />}
+        : <Canvas reviews={index.reviews} report={report} {...pair} toolbar={toolbar} versions={versions.map(v => v.id)} />}
   </div>;
 }
 
@@ -64,8 +64,8 @@ export function judgmentText(row: Judgment, tr: Copy): string {
   return row.links.map(l => [l.period, l.value, l.unit].join(' ')).join(' · ');
 }
 
-function Canvas({ report, now, prior, versions, toolbar }: {
-  report: ResearchReport; now: JudgmentGraph; prior?: JudgmentGraph; versions: string[]; toolbar?: HTMLDivElement | null;
+function Canvas({ reviews, report, now, prior, versions, toolbar }: {
+  reviews: number | null; report: ResearchReport; now: JudgmentGraph; prior?: JudgmentGraph; versions: string[]; toolbar?: HTMLDivElement | null;
 }) {
   const { t, i18n } = useTranslation();
   const tr = (k: string) => t('judgment.' + k);
@@ -82,6 +82,7 @@ function Canvas({ report, now, prior, versions, toolbar }: {
   const [question, ask] = useState('');
   const [answer, show] = useState('');
   const [summary, read] = useState(false);
+  const review = useSetAtom(openReviewAtom);
   const select = useSetAtom(selectDesktopSymbolAtom);
   const setDetail = useSetAtom(researchDetailAtom);
   const setVisible = useSetAtom(agentPanelVisibleAtom);
@@ -185,6 +186,8 @@ function Canvas({ report, now, prior, versions, toolbar }: {
       {report.symbol}<span>{new Date(report.generatedAt).toLocaleDateString(i18n.language)}</span>
       <button onClick={() => read(true)}>{tr('summary')}</button>
       <b>{t('judgment.changed', { count: affected.length })}</b>
+      {prior && <button data-testid="graph-review" onClick={() => review({ symbol: report.symbol, reportId: report.id, key: row?.key })}>
+        {t('navigation.reviews')} · {reviews}</button>}
       {now.blocked && <span role="alert">{tr('unavailable')}</span>}
       <button style={{ marginLeft: 'auto' }} data-testid="graph-fit" onClick={() => scale(Math.min(1,width/1210))}><Scan size={16}/>{tr('fit')}</button>
     </div>

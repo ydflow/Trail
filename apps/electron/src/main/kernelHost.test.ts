@@ -143,6 +143,9 @@ mock.module('@finagent/shared', () => ({
   createFullRegistry: () => ({ list: () => [] }),
   CapabilityExecutor: class {},
   TushareService: class { dispose() {} },
+  ReviewService: class {
+    command() { throw new Error('Unexpected decision write during host test'); }
+  },
   ResearchService: class {
     control = async (id: string, command: unknown) => ({ id, command });
     start = async () => undefined;

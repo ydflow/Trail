@@ -24,9 +24,11 @@ export function latestBySymbol<T extends { symbol: string }>(items: T[], time: (
 }
 
 interface ResearchIndex {
+  allVersions?: ResearchReportVersion[] | null;
   versions: ResearchReportVersion[] | null;
   reports: ResearchReport[] | null;
   runs: ResearchRunSummary[] | null;
+  archive?: import('@finagent/core').ArchiveItem[];
   reviews: number | null;
   firstReviewSymbol?: string;
   graphReport?: ResearchReport;
@@ -50,10 +52,11 @@ export function useResearchIndex(): ResearchIndex {
     const updates = new Map<string, ResearchRunSummary>();
     async function load() {
       const request = ++sequence;
-      const [runs, theses, catalog] = await Promise.all([
+      const [runs, theses, catalog, queue] = await Promise.all([
         research?.listRuns().catch(() => null),
         thesis?.list().catch(() => null),
         research?.listReportVersions?.({}).catch(() => null),
+        research?.review?.({ action: 'index' }).catch(() => null),
       ]);
       if (disposed || request !== sequence) return;
       const versions = catalog?.ok ? catalog.data : runs?.ok ? runs.data.flatMap(run => run.reportId
@@ -73,14 +76,15 @@ export function useResearchIndex(): ResearchIndex {
       const byId = new Map(records.filter((item): item is ResearchReport => !!item).map(report => [report.id, report]));
       reportCache.current = byId;
       const reviews = theses?.ok ? thesesNeedingReview(theses.data) : null;
+      const archive = queue?.ok ? queue.data.index : undefined;
       setIndex({
-        versions,
+        versions, archive,
         graphReport: graphId ? byId.get(graphId) : undefined,
         runs: runs?.ok ? [...updates.values(), ...runs.data.filter(run => !updates.has(run.id))] : null,
         reports: versions ? latest.flatMap(entry => byId.get(entry.id) ?? []) : null,
-        incomplete: records.includes(null) || (!!research?.listReportVersions && !catalog?.ok),
-        reviews: reviews?.length ?? null,
-        firstReviewSymbol: reviews?.[0]?.symbol,
+        incomplete: records.includes(null) || (!!research?.review && !archive) || (!!research?.listReportVersions && !catalog?.ok),
+        reviews: archive ? archive.reduce((n,v) => n+v.pending, reviews?.length ?? 0) : reviews?.length ?? null,
+        firstReviewSymbol: archive?.find(v => v.pending)?.symbol ?? reviews?.[0]?.symbol,
         loading: false,
       });
       if (!research?.onProgress && runs?.ok && runs.data.some(run => !(run.status in TERMINAL_RUN_STATUSES))) {

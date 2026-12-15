@@ -108,6 +108,7 @@ import {
   ProviderRouter,
   ResearchReportRepository,
   ResearchService,
+  ReviewService,
   ThesisImpactRepository,
   ThesisRepository,
   ThesisService,
@@ -273,6 +274,7 @@ export class AgentKernelHost {
   private readonly executor: CapabilityExecutor;
   readonly filings: FilingStore;
   readonly announcements: AnnouncementSync;
+  private readonly reviewService: ReviewService;
   private readonly researchService: ResearchService;
   private readonly outcomeRepository: OutcomeRepository;
   private readonly outcomeService: OutcomeService;
@@ -495,6 +497,7 @@ export class AgentKernelHost {
       executor: this.executor,
       repository: new ScreeningRunRepository(new JsonFileStore(userData)),
     });
+    this.reviewService = new ReviewService(new JsonFileStore(join(userData, 'store')), this.researchService);
     this.diffRepository = new ResearchDiffRepository(new JsonFileStore(userData));
     this.importRepository = new ManualPortfolioRepository(new JsonFileStore(userData));
 
@@ -955,6 +958,10 @@ export class AgentKernelHost {
     return input && typeof input === 'object' && 'reportId' in input
       ? this.researchService.searchReport(input)
       : this.kernel.searchFilings(input);
+  }
+
+  researchReview(input: unknown) {
+    return this.reviewService.command(input);
   }
 
   researchCheckReport(input: unknown) {

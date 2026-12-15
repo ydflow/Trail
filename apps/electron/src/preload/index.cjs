@@ -135,6 +135,7 @@ var electronAPI = {
         import_electron.ipcRenderer.removeListener("research:progress", listener);
       };
     },
+    review: (input) => import_electron.ipcRenderer.invoke("research:review", input),
     checkReport: (input) => import_electron.ipcRenderer.invoke("research:checkReport", input),
     getReport: (input) => import_electron.ipcRenderer.invoke("research:getReport", input),
     getDiff: (input) => import_electron.ipcRenderer.invoke("research:getDiff", input)

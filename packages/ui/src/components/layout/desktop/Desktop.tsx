@@ -22,6 +22,9 @@ import { FinanceWorkspace } from '../../workspace/FinanceWorkspace';
 import { useTheme } from '../ThemeProvider';
 import { WorkspaceTopbar } from '../WorkspaceTopbar';
 import { DesktopRail } from './DesktopRail';
+import { Archive } from './Archive';
+import { ReviewQueue, ReviewWorkspace } from './ReviewWorkspace';
+import { reviewRouteAtom } from '../../../atoms';
 import { AssistantIntro, ResearchDesk, ResearchList } from './ResearchDesk';
 import { ExecutionRecord } from '../../research/RunTrace';
 import { RunSlots, canSupplement } from '../../research/RunProgress';
@@ -60,6 +63,9 @@ export function Desktop({ focused }: { focused: boolean }) {
   const active = useAtomValue(activeSymbolAtom);
   const company = active ?? watch.watchlist.find(isMainlandStockSymbol) ?? index.reports?.[0]?.symbol ?? '';
   const [original, setOriginal] = useState<{ page: string; symbol: string; documentId: string }>();
+  const review = useAtomValue(reviewRouteAtom);
+  const reviewing = page === 'thesis' && review && review.symbol === company;
+  const comparison = reviewing || (page === 'archive' && !!index.archive?.length);
   const announcementsPage = page === 'thesis' || page === 'archive';
   useEffect(() => setOriginal(undefined), [page, company]);
   const closeOriginal = () => setOriginal(undefined);
@@ -94,10 +100,13 @@ export function Desktop({ focused }: { focused: boolean }) {
       case 'entry': return <NewResearch index={index} {...watch} />;
       case 'thesis':
       case 'archive':
+        if (reviewing && review) return <ReviewWorkspace key={JSON.stringify(review)} index={index}
+          name={watch.names[company]} route={review} aside={docked ? aside : null}/>;
         return <div className="td-content ta-workspace">
+          {page === 'archive' ? <Archive index={index} names={watch.names} company={company} aside={docked ? aside : null}/> : <ReviewQueue index={index}/>}
           <Announcements symbol={company} names={watch.names} compact={page === 'archive'}
             choose={symbol => select(symbol, page)} open={documentId => setOriginal({ page, symbol: company, documentId })} />
-          {page === 'thesis' ? <ThesisPanel /> : <ResearchList page={page} index={index} names={watch.names} />}
+          {page === 'thesis' && <ThesisPanel />}
           {source && (!docked || focused) && <Dialog open onClose={closeOriginal} className="ta-dialog">{source}</Dialog>}
         </div>;
       case 'tasks': return <div className="td-content"><ResearchList page={page} index={index} names={watch.names} /></div>;
@@ -133,7 +142,7 @@ export function Desktop({ focused }: { focused: boolean }) {
       ? <div className="td-assistant tf-aside"><ErrorBoundary>
         <FilingPanel report={report} index={detail.filingIndex} close={() => setDetail(null)} />
       </ErrorBoundary></div>
-      : notes || inspecting ? <div className="td-assistant td-run-aside" ref={setAside} /> : <div className="td-assistant">
+      : comparison || notes || inspecting ? <div className="td-assistant td-run-aside" ref={setAside} /> : <div className="td-assistant">
       <ErrorBoundary><AgentPanel desktopIntro={<AssistantIntro index={index} />}
         evidence={focus?.evidenceIndex != null && report && <EvidencePanel report={report} index={focus.evidenceIndex} />} /></ErrorBoundary>
     </div>)}

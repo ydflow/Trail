@@ -116,6 +116,7 @@ function createElectronClient(): FinagentClient {
       onProgress: typeof window.electronAPI.research?.onProgress === 'function'
         ? (callback) => window.electronAPI.research.onProgress((summary) => callback(summary as ResearchRunSummary))
         : undefined,
+      review: (input) => ipcResult(window.electronAPI.research.review(input)),
       checkReport: (input) => ipcResult(window.electronAPI.research.checkReport(input)),
       getReport: (input) => ipcResult(window.electronAPI.research.getReport(input)),
       getDiff: (input) => ipcResult(window.electronAPI.research.getDiff(input)),

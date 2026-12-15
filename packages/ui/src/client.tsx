@@ -278,6 +278,7 @@ export interface FinagentClient {
     listReports: (input: { symbol?: string }) => Promise<ApiResult<ResearchReport[]>>;
     listReportVersions?: (input: { symbol?: string }) => Promise<ApiResult<ResearchReportVersion[]>>;
     onProgress?: (callback: (summary: ResearchRunSummary) => void) => () => void;
+    review?: (input: import('@finagent/core').ReviewCommand) => Promise<ApiResult<import('@finagent/core').ReviewResult>>;
     checkReport?: (input: import('@finagent/core').CheckCommand) => Promise<ApiResult<import('@finagent/core').ReportChecks>>;
     getReport: (input: { reportId: string }) => Promise<ApiResult<ResearchReport | undefined>>;
     getDiff: (input: ResearchDiffRequest) => Promise<ApiResult<ResearchDiff | undefined>>;

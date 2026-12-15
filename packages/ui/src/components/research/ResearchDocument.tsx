@@ -10,7 +10,7 @@ import { ProbeReview } from './ProbeReview';
 import { RequestContext } from './ResearchRequest';
 import { DocumentSearch } from '../filings/DocumentSearch';
 import { FilingPanel, FilingReferences } from '../filings/FilingReferences';
-import { agentPanelVisibleAtom, desktopPageAtom, researchDetailAtom, selectDesktopSymbolAtom } from '../../atoms';
+import { openReviewAtom, agentPanelVisibleAtom, desktopPageAtom, researchDetailAtom, selectDesktopSymbolAtom } from '../../atoms';
 import { semanticCapabilityLabelKey } from '../../lib/agentPresentation';
 import { MarkdownContent } from '../chat/MarkdownContent';
 import { ExportMenu } from './ExportMenu';
@@ -25,6 +25,7 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
 }) {
   const { t, i18n } = useTranslation();
   const navigate = useSetAtom(desktopPageAtom);
+  const review = useSetAtom(openReviewAtom);
   const select = useSetAtom(selectDesktopSymbolAtom);
   const [detail, setDetail] = useAtom(researchDetailAtom);
   const [full, setFull] = useState(false);
@@ -96,6 +97,8 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
     {reviewing ? <>
       <div className="td-doc-tabs">
         <strong>{t('research.compareVersions')}</strong>
+        <button className="td-link" data-testid="report-review" onClick={() => review({ symbol: report.symbol,
+          reportId: report.id, previousId: previous.id })}>{t('navigation.reviews')}</button>
         <button className="td-link" data-testid="report-back" onClick={back}><ArrowLeft size={16} />{t('research.returnReport')}</button>
       </div>
       {comparison}

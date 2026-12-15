@@ -21,3 +21,5 @@ export {
   type SanitizePolicy,
   type SanitizeResult,
 } from './sanitize.ts';
+
+export { ReviewService } from './review.ts';

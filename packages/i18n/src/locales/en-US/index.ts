@@ -3,6 +3,7 @@ import { entry } from './entry.ts';
 import { filings } from './filings.ts';
 import { checks } from './checks.ts';
 import { judgment } from './judgment.ts';
+import { decisions } from './decisions.ts';
 import { lookup } from './lookup.ts';
 import { announcements } from './announcements.ts';
 import { run } from './run.ts';
@@ -41,6 +42,7 @@ export const enUsResources = {
   filings,
   checks,
   judgment,
+  decisions,
   lookup,
   announcements,
   run,
