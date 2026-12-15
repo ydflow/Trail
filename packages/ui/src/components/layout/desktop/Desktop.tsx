@@ -22,6 +22,10 @@ import { FinanceWorkspace } from '../../workspace/FinanceWorkspace';
 import { useTheme } from '../ThemeProvider';
 import { WorkspaceTopbar } from '../WorkspaceTopbar';
 import { DesktopRail } from './DesktopRail';
+import { Archive } from './Archive';
+import { ReviewQueue, ReviewWorkspace } from './ReviewWorkspace';
+import { TrackingInbox, TrackingWorkspace } from './TrackingWorkspace';
+import { openTrackingAtom, trackingRouteAtom, reviewRouteAtom } from '../../../atoms';
 import { AssistantIntro, ResearchDesk, ResearchList } from './ResearchDesk';
 import { ExecutionRecord } from '../../research/RunTrace';
 import { RunSlots, canSupplement } from '../../research/RunProgress';
@@ -60,6 +64,20 @@ export function Desktop({ focused }: { focused: boolean }) {
   const active = useAtomValue(activeSymbolAtom);
   const company = active ?? watch.watchlist.find(isMainlandStockSymbol) ?? index.reports?.[0]?.symbol ?? '';
   const [original, setOriginal] = useState<{ page: string; symbol: string; documentId: string }>();
+  const tracking = useAtomValue(trackingRouteAtom);
+  const goTracking = useSetAtom(openTrackingAtom);
+  const reloadTracking = useSetAtom(workspaceRefreshAtom);
+  useEffect(() => client.research?.onTracking?.(eventId => {
+    reloadTracking(n => n+1);
+    if (eventId) void client.research?.tracking?.({ action: 'list' }).then(result => {
+      const e = result.ok && result.data.events.find(item => item.id === eventId);
+      if (e) goTracking({ symbol: e.symbol, reportId: e.reportId, eventId });
+    }).catch(() => undefined);
+  }), [client, goTracking, reloadTracking]);
+  const managing = page === 'thesis' && tracking && tracking.symbol === company;
+  const review = useAtomValue(reviewRouteAtom);
+  const reviewing = page === 'thesis' && review && review.symbol === company;
+  const comparison = managing || reviewing || (page === 'archive' && !!index.archive?.length);
   const announcementsPage = page === 'thesis' || page === 'archive';
   useEffect(() => setOriginal(undefined), [page, company]);
   const closeOriginal = () => setOriginal(undefined);
@@ -94,16 +112,21 @@ export function Desktop({ focused }: { focused: boolean }) {
       case 'entry': return <NewResearch index={index} {...watch} />;
       case 'thesis':
       case 'archive':
+        if (managing && tracking) return <TrackingWorkspace key={JSON.stringify(tracking)}
+          route={tracking} aside={docked ? aside : null} name={watch.names[company]} index={index}/>;
+        if (reviewing && review) return <ReviewWorkspace key={JSON.stringify(review)} index={index}
+          name={watch.names[company]} route={review} aside={docked ? aside : null}/>;
         return <div className="td-content ta-workspace">
+          {page === 'archive' ? <Archive index={index} names={watch.names} company={company} aside={docked ? aside : null}/> : <><TrackingInbox index={index}/><ReviewQueue index={index}/></>}
           <Announcements symbol={company} names={watch.names} compact={page === 'archive'}
             choose={symbol => select(symbol, page)} open={documentId => setOriginal({ page, symbol: company, documentId })} />
-          {page === 'thesis' ? <ThesisPanel /> : <ResearchList page={page} index={index} names={watch.names} />}
+          {page === 'thesis' && <ThesisPanel />}
           {source && (!docked || focused) && <Dialog open onClose={closeOriginal} className="ta-dialog">{source}</Dialog>}
         </div>;
       case 'tasks': return <div className="td-content"><ResearchList page={page} index={index} names={watch.names} /></div>;
       case 'graph':
       case 'methods':
-      case 'lab': return <ExpandedWorkspace page={page} index={index} />;
+      case 'lab': return <ExpandedWorkspace page={page} index={index} toolbar={toolbar} />;
       default: return null;
     }
   }
@@ -113,7 +136,7 @@ export function Desktop({ focused }: { focused: boolean }) {
     <main className={'td-main' + (content ? ' td-page' : ' trail-workspace-center')}>
       <ErrorBoundary key={page}>
         {content ? <>
-          <DesktopBar docked={docked} focusAssistant={wide || narrow} />
+          <DesktopBar docked={docked} focusAssistant={wide || narrow} toolbar={page === 'graph' ? setToolbar : undefined} />
           <div className="td-scroll" key={page}>{content}</div>
         </> : <>
           {page === 'research' ? <DesktopBar docked={docked} focusAssistant={narrow || wide} toolbar={setToolbar} /> : <WorkspaceTopbar focusAssistant={narrow} />}
@@ -133,7 +156,7 @@ export function Desktop({ focused }: { focused: boolean }) {
       ? <div className="td-assistant tf-aside"><ErrorBoundary>
         <FilingPanel report={report} index={detail.filingIndex} close={() => setDetail(null)} />
       </ErrorBoundary></div>
-      : notes || inspecting ? <div className="td-assistant td-run-aside" ref={setAside} /> : <div className="td-assistant">
+      : comparison || notes || inspecting ? <div className="td-assistant td-run-aside" ref={setAside} /> : <div className="td-assistant">
       <ErrorBoundary><AgentPanel desktopIntro={<AssistantIntro index={index} />}
         evidence={focus?.evidenceIndex != null && report && <EvidencePanel report={report} index={focus.evidenceIndex} />} /></ErrorBoundary>
     </div>)}

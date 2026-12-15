@@ -14,6 +14,7 @@ import { readPersisted } from '../../../lib/persistedPrefs';
 import { mergeRun } from '../../research/useRunFeed';
 import { DEFAULT_STRATEGY_ID, strategyNameKey } from '../../research/StrategyPicker';
 import { Sparkline } from './Sparkline';
+import { openReviewAtom, openTrackingAtom } from '../../../atoms';
 import { formatNumber } from '@finagent/i18n';
 import { useQuote, type DesktopIndex, type useWatchlist } from './useDesktopData';
 
@@ -29,6 +30,12 @@ export function ResearchDesk({ index, watchlist, names, series }: DeskProps) {
   const client = useFinagentClient();
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState(false);
+  const review = useSetAtom(openReviewAtom);
+  const pending = index.archive?.find(v => v.pending);
+  const track = useSetAtom(openTrackingAtom);
+  const event = index.tracking?.events.find(e => e.next && !e.decision);
+  const openPending = () => event && event.symbol === pending?.symbol && event.reportId === pending.id ? track({ symbol: event.symbol, reportId: event.reportId, eventId: event.id })
+    : pending && review({ symbol: pending.symbol, reportId: pending.id });
   const report = index.reports?.[0];
   const symbol = report?.symbol ?? watchlist[0];
   const active = index.runs?.find(run => run.symbol === symbol && !(run.status in TERMINAL_RUN_STATUSES));
@@ -58,7 +65,8 @@ export function ResearchDesk({ index, watchlist, names, series }: DeskProps) {
     <section className="td-card td-focus">
       <div className="td-row">
         <h2><Sparkle className="td-gem" size={22} />{t('navigation.todayFocus')}</h2>
-        <button className="td-link" onClick={() => index.firstReviewSymbol
+        <button className="td-link" data-testid="desk-reviews" onClick={() => pending
+          ? openPending() : index.firstReviewSymbol
           ? select(index.firstReviewSymbol, 'thesis') : navigate('thesis')}>{t('navigation.reviewNeeded')}
           {index.reviews !== null && <b>{index.reviews}</b>}<ChevronRight size={15} />
         </button>
@@ -72,7 +80,9 @@ export function ResearchDesk({ index, watchlist, names, series }: DeskProps) {
           <h2>{report ? t('research.reportFor', { symbol: report.symbol }) : t('navigation.startHere')}</h2>
           <p title={report?.summary}>{report?.summary || t('navigation.startHint')}</p>
           <div className="td-actions">
-            {symbol && <button className="td-primary" data-testid="desk-start" disabled={starting}
+            {pending && pending.symbol === report?.symbol && <button className="td-primary" data-testid="desk-compare"
+              onClick={openPending}>{t(event && event.reportId === pending.id ? 'tracking.notice' : 'decisions.compare')} · {pending.pending}</button>}
+            {symbol && <button className={pending && pending.symbol === report?.symbol ? 'td-outline' : 'td-primary'} data-testid="desk-start" disabled={starting}
               onClick={() => void start()}>{t(starting ? 'research.starting' : active ? 'research.viewProgress' : 'research.deepResearch')}
               <ArrowUpRight size={15} />
             </button>}
@@ -158,7 +168,7 @@ export function ResearchList({ page, index, names, preview, resume }: ListProps)
   const sources = new Map(index.runs?.map(run => [run.reportId, run]));
   const numbers = new Map<string, number>();
   const counts = new Map<string, number>();
-  for (const version of (index.versions ?? []).slice().reverse()) {
+  for (const version of (index.allVersions ?? index.versions ?? []).slice().reverse()) {
     const number = (counts.get(version.symbol) ?? 0) + 1;
     counts.set(version.symbol, number);
     numbers.set(version.id, number);

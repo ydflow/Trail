@@ -10,7 +10,7 @@ import { ProbeReview } from './ProbeReview';
 import { RequestContext } from './ResearchRequest';
 import { DocumentSearch } from '../filings/DocumentSearch';
 import { FilingPanel, FilingReferences } from '../filings/FilingReferences';
-import { agentPanelVisibleAtom, desktopPageAtom, researchDetailAtom } from '../../atoms';
+import { openTrackingAtom, openReviewAtom, agentPanelVisibleAtom, desktopPageAtom, researchDetailAtom, selectDesktopSymbolAtom } from '../../atoms';
 import { semanticCapabilityLabelKey } from '../../lib/agentPresentation';
 import { MarkdownContent } from '../chat/MarkdownContent';
 import { ExportMenu } from './ExportMenu';
@@ -25,6 +25,9 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
 }) {
   const { t, i18n } = useTranslation();
   const navigate = useSetAtom(desktopPageAtom);
+  const track = useSetAtom(openTrackingAtom);
+  const review = useSetAtom(openReviewAtom);
+  const select = useSetAtom(selectDesktopSymbolAtom);
   const [detail, setDetail] = useAtom(researchDetailAtom);
   const [full, setFull] = useState(false);
   const [inline, setInline] = useState(false);
@@ -95,6 +98,8 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
     {reviewing ? <>
       <div className="td-doc-tabs">
         <strong>{t('research.compareVersions')}</strong>
+        <button className="td-link" data-testid="report-review" onClick={() => review({ symbol: report.symbol,
+          reportId: report.id, previousId: previous.id })}>{t('navigation.reviews')}</button>
         <button className="td-link" data-testid="report-back" onClick={back}><ArrowLeft size={16} />{t('research.returnReport')}</button>
       </div>
       {comparison}
@@ -102,6 +107,7 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
     </> : <>
       <div className="td-doc-tabs">
         <button aria-pressed={!full} onClick={back}>{t('research.conclusion')}</button>
+        <button data-testid="report-graph" onClick={() => select(report.symbol, 'graph', report.id)}>{t('navigation.graph')}</button>
         <button aria-pressed={full} onClick={() => { setFull(true); setDetail(null); }}>{t('research.fullReport')}</button>
         {report.verification && <button data-testid="open-checks" disabled={!audit.checks}
           onClick={() => inspect(undefined, true)}>{t('checks.title')}
@@ -109,6 +115,8 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
         {report.retrieval && <button data-testid="report-lookup" onClick={() => {
           showPanel(true); setDetail({ reportId: report.id, lookup: true });
         }}>{t(report.retrieval.decisions ? 'lookup.method' : 'lookup.title')}</button>}
+        {!!report.probeReview?.before.length && <button data-testid="report-track"
+          onClick={() => track({ symbol: report.symbol, reportId: report.id })}>{t('tracking.title')}</button>}
         {report.probeReview && <button data-testid="open-probe" onClick={() => showProbe('compare')}>{t('lookup.pCompare')}</button>}
         {!!report.probeReview?.before.length && <button data-testid="open-verdict" onClick={() => showProbe('review')}>{t('lookup.pReview')}</button>}
         {previous && <button data-testid="open-comparison" onClick={() => setDetail({ reportId: report.id, previousReportId: previous.id })}>

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell, systemPreferences } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell, powerMonitor, systemPreferences } from 'electron';
 import { dictateOnce } from './offlineDictation.ts';
 import { dirname, join } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
@@ -91,6 +91,8 @@ function createWindow() {
 app.whenReady().then(() => {
   createWindow();
   agentKernelHost.announcements.start();
+  void agentKernelHost.scanTracking();
+  powerMonitor.on('resume', () => { void agentKernelHost.scanTracking(); });
 });
 
 app.on('window-all-closed', () => {
@@ -300,7 +302,12 @@ function filingOwner(event: Electron.IpcMainInvokeEvent) {
 
 ipcMain.handle('announcements:command', (event, input: unknown) => toIpcResult(async () => {
   filingOwner(event);
-  return agentKernelHost.announcements.command(input);
+  const result = await agentKernelHost.announcements.command(input);
+  if (input && typeof input === 'object' && 'action' in input && input.action !== 'status') {
+    agentKernelHost.trackingChanged();
+    void agentKernelHost.scanTracking();
+  }
+  return result;
 }));
 
 ipcMain.handle('filings:search', (event, input: unknown) => toIpcResult(async () => {
@@ -317,7 +324,14 @@ ipcMain.handle('filings:command', (event, input: unknown) => toIpcResult(async (
     filingOwner(event);
     return { tickets: result.canceled ? [] : await agentKernelHost.filings.authorize(result.filePaths) };
   }
-  return agentKernelHost.filings.command(input);
+  const result = await agentKernelHost.filings.command(input);
+  if (input && typeof input === 'object' && 'action' in input && (input.action === 'delete' || input.action === 'correct')) {
+    agentKernelHost.trackingChanged();
+  }
+  if (result.job?.state === 'queued') {
+    void agentKernelHost.filings.idle().then(() => agentKernelHost.scanTracking()).catch(() => undefined);
+  }
+  return result;
 }));
 
 ipcMain.handle('filings:drop', (event, paths: unknown) => toIpcResult(async () => {
@@ -378,6 +392,12 @@ ipcMain.handle('research:listReportVersions', async (_event, input: unknown) =>
   toIpcResult(() => agentKernelHost.researchListReportVersions(input))
 );
 
+ipcMain.handle('research:review', async (_event, input: unknown) =>
+  toIpcResult(() => agentKernelHost.researchReview(input))
+);
+ipcMain.handle('research:tracking', async (_event, input: unknown) =>
+  toIpcResult(() => agentKernelHost.researchTracking(input))
+);
 ipcMain.handle('research:checkReport', async (_event, input: unknown) =>
   toIpcResult(() => agentKernelHost.researchCheckReport(input))
 );

@@ -92,6 +92,18 @@ export class AnnouncementSync {
     return result.data;
   }
 
+  async trackingIds(symbol: string) {
+    const state = await this.read(symbol);
+    const grant = state.grant;
+    if (!state.enabled || !grant?.allowHostedPdf || this.revoking.has(symbol) ||
+        (await this.options.connections())[grant.source] !== 'ready') return new Set<string>();
+    return new Set(state.items.flatMap(item => {
+      const date = item.annDate ?? item.published.slice(0,10);
+      return item.source === grant.source && item.state === 'ready' && item.documentId &&
+        date >= grant.from && date <= (grant.through ?? dateAt(this.now())) ? [item.documentId] : [];
+    }));
+  }
+
   private save(stock: string, state: Checkpoint) {
     return this.disk.write(stock + '.json', state);
   }
