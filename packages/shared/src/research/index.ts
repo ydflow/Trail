@@ -23,3 +23,5 @@ export {
 } from './sanitize.ts';
 
 export { ReviewService } from './review.ts';
+
+export { TrackingService } from './tracking.ts';

@@ -1,4 +1,6 @@
 export const decisions = {
+  tracked: '已跟踪',
+  disclosure: '新披露复核',
   title: "逐条复核",
   pending: "待复核",
   same: "未受影响",

@@ -109,6 +109,7 @@ import {
   ResearchReportRepository,
   ResearchService,
   ReviewService,
+  TrackingService,
   ThesisImpactRepository,
   ThesisRepository,
   ThesisService,
@@ -274,6 +275,7 @@ export class AgentKernelHost {
   private readonly executor: CapabilityExecutor;
   readonly filings: FilingStore;
   readonly announcements: AnnouncementSync;
+  private readonly trackingService: TrackingService;
   private readonly reviewService: ReviewService;
   private readonly researchService: ResearchService;
   private readonly outcomeRepository: OutcomeRepository;
@@ -498,6 +500,26 @@ export class AgentKernelHost {
       repository: new ScreeningRunRepository(new JsonFileStore(userData)),
     });
     this.reviewService = new ReviewService(new JsonFileStore(join(userData, 'store')), this.researchService);
+    this.trackingService = new TrackingService(new JsonFileStore(join(userData, 'store')), {
+      graph: async reportId => (await this.reviewService.command({ action: 'read', reportId })).pair?.current,
+      sources: async (symbol, now, scope) => this.filings.trackingSources(symbol, now,
+        scope === 'authorized' ? await this.announcements.trackingIds(symbol) : new Set()),
+      history: () => this.reviewService.disclosureHistory(),
+      record: (event, graph, reason, text) => this.reviewService.confirmDisclosure(event, graph, reason, text),
+      changed: () => this.trackingChanged(),
+      notify: async event => {
+        if (!Notification.isSupported()) return false;
+        const zh = (await this.effectiveRunLocale()) === 'zh-CN';
+        const note = new Notification({ title: 'Trail · ' + event.symbol,
+          body: zh ? '新披露影响了跟踪中的判断，点击复核。' : 'New filing. Click to review the linked judgment.' });
+        note.on('click', () => {
+          this.window?.show();
+          this.trackingChanged(event.id);
+        });
+        note.show();
+        return true;
+      },
+    });
     this.diffRepository = new ResearchDiffRepository(new JsonFileStore(userData));
     this.importRepository = new ManualPortfolioRepository(new JsonFileStore(userData));
 
@@ -958,6 +980,18 @@ export class AgentKernelHost {
     return input && typeof input === 'object' && 'reportId' in input
       ? this.researchService.searchReport(input)
       : this.kernel.searchFilings(input);
+  }
+
+  trackingChanged(id?: string) {
+    if (this.window && !this.window.isDestroyed()) this.window.webContents.send('research:tracking-changed', id);
+  }
+
+  researchTracking(input: unknown) {
+    return this.trackingService.command(input);
+  }
+
+  scanTracking() {
+    return this.trackingService.scan().catch(() => undefined);
   }
 
   researchReview(input: unknown) {
@@ -2634,6 +2668,7 @@ export class AgentKernelHost {
 
   private startAutomationScheduler(): void {
     this.automationTimer = setInterval(() => {
+      void this.scanTracking();
       void this.tickAutomations();
     }, 60_000);
   }
@@ -2866,6 +2901,7 @@ export class AgentKernelHost {
   }
 
   async dispose() {
+    if (this.automationTimer) clearInterval(this.automationTimer);
     this.announcements.dispose();
     this.filings.dispose();
     this.tushare.dispose();

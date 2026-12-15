@@ -102,12 +102,15 @@ const desktopSections = {
 } as const satisfies Record<string, NavSection>;
 export type DesktopPage = NavSection | keyof typeof desktopSections;
 export interface ReviewRoute { symbol: string; reportId: string; previousId?: string; key?: string }
+export interface TrackingRoute extends ReviewRoute { ruleId?: string; eventId?: string }
+export const trackingRouteAtom = atom<TrackingRoute | null>(null);
 export const reviewRouteAtom = atom<ReviewRoute | null>(null);
 const desktopPage = atom<DesktopPage>('desk');
 export const desktopPageAtom = atom(
   get => get(desktopPage),
   (_get, set, page: DesktopPage) => {
     set(reviewRouteAtom, null);
+    set(trackingRouteAtom, null);
     if (page !== 'thesis' && page !== 'graph') set(selectedReportAtom, null);
     set(desktopPage, page);
   },
@@ -143,6 +146,11 @@ export const selectDesktopSymbolAtom = atom(null, (_get, set, symbol: string, pa
   set(desktopPageAtom, page);
   set(selectedReportAtom, reportId ? { symbol, reportId } : null);
 });
+export const openTrackingAtom = atom(null, (_get, set, target: TrackingRoute) => {
+  set(selectDesktopSymbolAtom, target.symbol, 'thesis', target.reportId);
+  set(trackingRouteAtom, target);
+});
+
 export const openReviewAtom = atom(null, (_get, set, target: ReviewRoute) => {
   set(selectDesktopSymbolAtom, target.symbol, 'thesis', target.reportId);
   set(reviewRouteAtom, target);

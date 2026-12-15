@@ -1,4 +1,6 @@
 export const decisions = {
+  tracked: 'Tracked',
+  disclosure: 'New filing',
   title: "Review changes",
   pending: "Pending",
   same: "Unchanged",

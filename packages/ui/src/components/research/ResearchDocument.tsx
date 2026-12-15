@@ -10,7 +10,7 @@ import { ProbeReview } from './ProbeReview';
 import { RequestContext } from './ResearchRequest';
 import { DocumentSearch } from '../filings/DocumentSearch';
 import { FilingPanel, FilingReferences } from '../filings/FilingReferences';
-import { openReviewAtom, agentPanelVisibleAtom, desktopPageAtom, researchDetailAtom, selectDesktopSymbolAtom } from '../../atoms';
+import { openTrackingAtom, openReviewAtom, agentPanelVisibleAtom, desktopPageAtom, researchDetailAtom, selectDesktopSymbolAtom } from '../../atoms';
 import { semanticCapabilityLabelKey } from '../../lib/agentPresentation';
 import { MarkdownContent } from '../chat/MarkdownContent';
 import { ExportMenu } from './ExportMenu';
@@ -25,6 +25,7 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
 }) {
   const { t, i18n } = useTranslation();
   const navigate = useSetAtom(desktopPageAtom);
+  const track = useSetAtom(openTrackingAtom);
   const review = useSetAtom(openReviewAtom);
   const select = useSetAtom(selectDesktopSymbolAtom);
   const [detail, setDetail] = useAtom(researchDetailAtom);
@@ -114,6 +115,8 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
         {report.retrieval && <button data-testid="report-lookup" onClick={() => {
           showPanel(true); setDetail({ reportId: report.id, lookup: true });
         }}>{t(report.retrieval.decisions ? 'lookup.method' : 'lookup.title')}</button>}
+        {!!report.probeReview?.before.length && <button data-testid="report-track"
+          onClick={() => track({ symbol: report.symbol, reportId: report.id })}>{t('tracking.title')}</button>}
         {report.probeReview && <button data-testid="open-probe" onClick={() => showProbe('compare')}>{t('lookup.pCompare')}</button>}
         {!!report.probeReview?.before.length && <button data-testid="open-verdict" onClick={() => showProbe('review')}>{t('lookup.pReview')}</button>}
         {previous && <button data-testid="open-comparison" onClick={() => setDetail({ reportId: report.id, previousReportId: previous.id })}>

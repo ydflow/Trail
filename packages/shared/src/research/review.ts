@@ -39,6 +39,33 @@ const ticket = (reportId: string, previousId: string) => JSON.stringify([reportI
 export class ReviewService {
   constructor(private readonly store: JsonFileStore, private readonly reports: Reports) {}
 
+  async disclosureHistory() {
+    const book = await this.store.read<Ledger>(file, { version: 1, groups: {}, drafts: {}, history: [] });
+    if (book.version !== 1 || !Array.isArray(book.history)) throw invalid();
+    return book.history.filter(e => e.triggerId);
+  }
+
+  // Only the tracking service can sign a disclosure. The renderer cannot supply a graph, version or source.
+  async confirmDisclosure(event: import('@finagent/core').DisclosureEvent, graph: JudgmentGraph, reason: string, text?: string) {
+    return withWriteLock(this.store.resolve(file), async () => {
+      const ledger = await this.store.read<Ledger>(file, { version: 1, groups: {}, drafts: {}, history: [] });
+      if (ledger.version !== 1 || graph.blocked || event.reportId !== graph.reportId || event.symbol !== graph.symbol ||
+          !graph.rows.some(r => r.key === event.key) || !event.previous || !event.next ||
+          !reason.trim() || ledger.history.some(e => e.triggerId === event.id)) throw invalid();
+      const chain = ledger.history.filter(e => e.symbol === graph.symbol && e.key === event.key);
+      const prior = chain.at(-1);
+      const decision: ReviewEntry = {
+        id: randomUUID(), symbol: graph.symbol, at: Date.now(), key: event.key,
+        triggerId: event.id, origin: 'disclosure', reason, choice: text ? 'edit' : 'keep', text: text ?? prior?.text,
+        reportId: graph.reportId, previousId: graph.reportId, method: graph.strategy,
+        sourceId: text ? graph.reportId : prior?.sourceId ?? graph.reportId, parent: prior?.id, version: chain.length+1,
+      };
+      ledger.history.push(decision);
+      await this.store.write(file, ledger);
+      return decision;
+    });
+  }
+
   async command(input: unknown): Promise<ReviewResult> {
     if (!Value.Check(schema, input)) throw invalid();
     const task = async (): Promise<ReviewResult> => {
@@ -62,7 +89,7 @@ export class ReviewService {
       const key = ticket(target.id, input.previousId);
       const choices = input.choices as ReviewChoice[];
       const seen = new Set<string>();
-      const known = pair.history.filter(e => e.reportId === target.id);
+      const known = pair.history.filter(e => !e.triggerId && e.reportId === target.id);
       for (const item of choices) {
         const row = pair.rows.find(r => r.key === item.key && r.changed);
         if (!row || pair.superseded.includes(item.key) || seen.has(item.key) || known.some(e => e.key === item.key) ||
@@ -74,7 +101,7 @@ export class ReviewService {
         if (!confirmed.length) throw invalid();
         for (const item of confirmed) {
           if (item.choice === 'edit' && (!item.text?.trim() || !item.reason?.trim())) throw invalid();
-          const chain = pair.history.filter(e => e.key === item.key);
+          const chain = ledger.history.filter(e => e.symbol === target.symbol && e.key === item.key);
           const prior = chain.at(-1);
           // Historical decisions remain accessible, but cannot overwrite a later signed decision.
           if (prior && versions.findIndex(v => v.id === prior.reportId) < versions.indexOf(target)) throw stale();
@@ -151,13 +178,13 @@ export class ReviewService {
     const rows = compareJudgments(previous, current);
     const position = versions.findIndex(v => v.id === current.reportId);
     const reviewed = new Set(versions.slice(0, position+1).map(v => v.id));
-    const superseded = [...new Set(history.filter(e => reviewed.has(e.reportId) && e.reportId !== current.reportId)
+    const superseded = [...new Set(history.filter(e => !e.triggerId && reviewed.has(e.reportId) && e.reportId !== current.reportId)
       .map(e => e.key))];
     const pending = canonical && previous ? rows.filter(row => row.changed &&
-      !history.some(e => reviewed.has(e.reportId) && e.key === row.key)).length : 0;
+      !history.some(e => !e.triggerId && reviewed.has(e.reportId) && e.key === row.key)).length : 0;
     const draft = stored.filter(item => !superseded.includes(item.key));
     const revision = createHash('sha256').update(JSON.stringify([versions.map(v => v.id), current, previous, draft, history])).digest('hex');
-    return { current, previous, rows, history, pending, superseded, origin, draft, canonical, revision };
+    return { current, previous, rows, history: history.filter(e => !e.triggerId), pending, superseded, origin, draft, canonical, revision };
   }
 }
 type Resolved = { graph: JudgmentGraph; verification?: ResearchReport['verification'] };

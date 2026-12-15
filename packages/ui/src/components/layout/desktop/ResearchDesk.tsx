@@ -14,7 +14,7 @@ import { readPersisted } from '../../../lib/persistedPrefs';
 import { mergeRun } from '../../research/useRunFeed';
 import { DEFAULT_STRATEGY_ID, strategyNameKey } from '../../research/StrategyPicker';
 import { Sparkline } from './Sparkline';
-import { openReviewAtom } from '../../../atoms';
+import { openReviewAtom, openTrackingAtom } from '../../../atoms';
 import { formatNumber } from '@finagent/i18n';
 import { useQuote, type DesktopIndex, type useWatchlist } from './useDesktopData';
 
@@ -32,6 +32,10 @@ export function ResearchDesk({ index, watchlist, names, series }: DeskProps) {
   const [error, setError] = useState(false);
   const review = useSetAtom(openReviewAtom);
   const pending = index.archive?.find(v => v.pending);
+  const track = useSetAtom(openTrackingAtom);
+  const event = index.tracking?.events.find(e => e.next && !e.decision);
+  const openPending = () => event && event.symbol === pending?.symbol && event.reportId === pending.id ? track({ symbol: event.symbol, reportId: event.reportId, eventId: event.id })
+    : pending && review({ symbol: pending.symbol, reportId: pending.id });
   const report = index.reports?.[0];
   const symbol = report?.symbol ?? watchlist[0];
   const active = index.runs?.find(run => run.symbol === symbol && !(run.status in TERMINAL_RUN_STATUSES));
@@ -62,7 +66,7 @@ export function ResearchDesk({ index, watchlist, names, series }: DeskProps) {
       <div className="td-row">
         <h2><Sparkle className="td-gem" size={22} />{t('navigation.todayFocus')}</h2>
         <button className="td-link" data-testid="desk-reviews" onClick={() => pending
-          ? review({ symbol: pending.symbol, reportId: pending.id }) : index.firstReviewSymbol
+          ? openPending() : index.firstReviewSymbol
           ? select(index.firstReviewSymbol, 'thesis') : navigate('thesis')}>{t('navigation.reviewNeeded')}
           {index.reviews !== null && <b>{index.reviews}</b>}<ChevronRight size={15} />
         </button>
@@ -77,7 +81,7 @@ export function ResearchDesk({ index, watchlist, names, series }: DeskProps) {
           <p title={report?.summary}>{report?.summary || t('navigation.startHint')}</p>
           <div className="td-actions">
             {pending && pending.symbol === report?.symbol && <button className="td-primary" data-testid="desk-compare"
-              onClick={() => review({ symbol: pending.symbol, reportId: pending.id })}>{t('decisions.compare')} · {pending.pending}</button>}
+              onClick={openPending}>{t(event && event.reportId === pending.id ? 'tracking.notice' : 'decisions.compare')} · {pending.pending}</button>}
             {symbol && <button className={pending && pending.symbol === report?.symbol ? 'td-outline' : 'td-primary'} data-testid="desk-start" disabled={starting}
               onClick={() => void start()}>{t(starting ? 'research.starting' : active ? 'research.viewProgress' : 'research.deepResearch')}
               <ArrowUpRight size={15} />

@@ -50,6 +50,10 @@ export async function verifyReview({ session, prepare, save }) {
     await id('graph-review').filter({ hasText: '1' }).waitFor();
     assert.equal(await id('desktop-graph').getAttribute('data-report-id'), b);
     await shot('08-pending');
+    await id('graph-version').selectOption(a);
+    await page.locator('[data-testid="desktop-graph"][data-report-id="'+a+'"]').waitFor();
+    await id('graph-version').selectOption(b);
+    await page.locator('[data-testid="desktop-graph"][data-report-id="'+b+'"]').waitFor();
     await id('desktop-nav-desk').click();
     await id('desk-reviews').filter({ hasText: '1' }).waitFor();
     save('partial', { a, b, draft: first.draft, pending: saved.pending, history: saved.history });

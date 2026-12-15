@@ -18,6 +18,7 @@ export interface ReviewEntry extends ReviewChoice {
   parent?: string;
   at: number;
   origin: string;
+  triggerId?: string;
 }
 export interface ArchiveItem extends ResearchReportVersion {
   previousId?: string;

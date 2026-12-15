@@ -26,12 +26,18 @@ const original = (file: FilingSource, ref: FilingReference) => file.segments.fin
 
 // A literal, completed change in a dealer's obligation. Exclude prospective,
 // quoted, negated or ambiguous statements. Never infer volume from a clause.
-export function changedTerm(file: FilingSource, ref: FilingReference) {
+export function dealerAmendment(file: FilingSource, ref: FilingReference) {
   const row = original(file, ref);
-  if (row?.kind !== 'paragraph' || row.manual) return false;
+  if (row?.kind !== 'paragraph' || row.manual) return;
   const match = /^(?:本公司|公司)?经销商(预付比例|付款期限)已由(\d{1,3})([%％天])(?:调整|变更)为(\d{1,3})\3[。.]?$/.exec(row.text.replace(/\s+/g, ''));
-  return !!match && Number(match[2]) !== Number(match[4]) &&
-    (match[1] === '预付比例' ? match[3] !== '天' && Math.max(+match[2], +match[4]) <= 100 : match[3] === '天');
+  if (match && Number(match[2]) !== Number(match[4]) &&
+    (match[1] === '预付比例' ? match[3] !== '天' && Math.max(+match[2], +match[4]) <= 100 : match[3] === '天')) {
+    return { field: match[1] === '预付比例' ? 'advance' : 'deadline', from: Number(match[2]), to: Number(match[4]) };
+  }
+}
+
+export function changedTerm(file: FilingSource, ref: FilingReference) {
+  return !!dealerAmendment(file, ref);
 }
 
 export function useful(file: FilingSource, ref: FilingReference, target: ProbeBranch['target']) {

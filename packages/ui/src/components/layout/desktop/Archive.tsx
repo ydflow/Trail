@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowRight, Folder, Search, Sparkle } from 'lucide-react';
 import { useSetAtom } from 'jotai';
-import { openReviewAtom, selectDesktopSymbolAtom, workspaceRefreshAtom } from '../../../atoms';
+import { openTrackingAtom, openReviewAtom, selectDesktopSymbolAtom, workspaceRefreshAtom } from '../../../atoms';
 import { useFinagentClient } from '../../../client';
 import { ResearchList, type DeskProps } from './ResearchDesk';
 import { PairAssistant, usePair, useReviewText } from './ReviewWorkspace';
@@ -10,6 +10,7 @@ export function Archive({ index, names, aside, company }: Pick<DeskProps, 'index
   aside: HTMLDivElement | null; company: string;
 }) {
   const { tr, date, t } = useReviewText();
+  const track = useSetAtom(openTrackingAtom);
   const open = useSetAtom(openReviewAtom);
   const select = useSetAtom(selectDesktopSymbolAtom);
   const refresh = useSetAtom(workspaceRefreshAtom);
@@ -26,14 +27,17 @@ export function Archive({ index, names, aside, company }: Pick<DeskProps, 'index
   const stocks = [...new Set(archive.map(v => v.symbol))];
   const versions = archive.filter(v => {
     const report = index.reports?.find(r => r.symbol === v.symbol);
-    return (!group || v.group === group) && (tab === 'all' || v.pending) &&
+    const tracked = index.tracking?.rules.some(r => r.reportId === v.id && r.state === 'active');
+    return (!group || v.group === group) && (tab === 'all' || (tab === 'pending' ? v.pending : tracked)) &&
       [v.symbol, names[v.symbol], v.group, v.id, report?.summary].join(' ').toLowerCase().includes(query.trim().toLowerCase());
   });
   if (sort === 'company') versions.sort((a,b) => a.symbol.localeCompare(b.symbol));
   const item = versions.find(v => v.id === target) ?? versions.find(v => v.symbol === company) ?? versions[0];
   const series = archive.filter(v => v.symbol === item?.symbol).reverse();
   const { pair, failed: unavailable } = usePair(item?.id);
-  const effective = pair?.history.filter(h => series.findIndex(v => v.id === h.reportId) <= series.findIndex(v => v.id === item?.id)).at(-1);
+  const decisions = index.tracking?.events.flatMap(e => e.decision && e.symbol === item?.symbol ? [e.decision] : []) ?? [];
+  const effective = [...pair?.history ?? [], ...decisions].filter(h => series.some(v => v.id === h.reportId) &&
+    series.findIndex(v => v.id === h.reportId) <= series.findIndex(v => v.id === item?.id)).sort((a,b) => b.at-a.at)[0];
   const list = new Set(versions.map(v => v.id));
   async function apply() {
     if (!item || edit == null) return;
@@ -57,7 +61,7 @@ export function Archive({ index, names, aside, company }: Pick<DeskProps, 'index
       {item?.symbol}<input data-testid="archive-name" placeholder={tr('groupHint')} value={edit} maxLength={40} onChange={e => change(e.target.value)}/>
       <button className="td-primary" data-testid="archive-apply">{tr('apply')}</button>
       {failed && <span role="alert">{tr('unavailable')}</span>}</form>}
-    <nav>{['all','pending'].map(k => <button key={k} aria-pressed={tab === k} data-testid={'archive-'+k}
+    <nav>{['all','pending','tracked'].map(k => <button key={k} aria-pressed={tab === k} data-testid={'archive-'+k}
       onClick={() => { filter(k); change(undefined); }}>{tr(k)} {k === 'pending' && index.reviews}</button>)}
       <select aria-label={tr('sort')} value={sort} onChange={e => order(e.target.value)}>
         {['newest','company'].map(k => <option key={k} value={k}>{tr(k)}</option>)}
@@ -75,6 +79,11 @@ export function Archive({ index, names, aside, company }: Pick<DeskProps, 'index
       {effective && <p>{tr('currentDecision')} · v{effective.version} · {effective.text || tr(effective.choice)} · {effective.reason === effective.choice ? tr(effective.choice) : effective.reason}</p>}
       {unavailable && <p role="alert">{tr('unavailable')}</p>}
       <div className="rv-actions">
+        {index.tracking?.events.filter(e => e.reportId === item.id && !e.decision && e.next).map(e =>
+          <button className="td-primary" data-testid="archive-notice" key={e.id}
+            onClick={() => track({ symbol: item.symbol, reportId: item.id, eventId: e.id })}>{tr('disclosure')}</button>)}
+        {pair?.current.rows.some(r => r.topic || r.key === 'field:合同负债') && <button className="td-outline"
+          data-testid="archive-tracking" onClick={() => track({ symbol: item.symbol, reportId: item.id })}>{t('tracking.manage')}</button>}
         {item.previousId && <button className="td-primary" data-testid="archive-compare" onClick={() => open({ symbol: item.symbol, reportId: item.id })}>
           {tr('compare')} · v{series.findIndex(v => v.id === item.previousId)+1} → v{series.indexOf(item)+1}</button>}
         <button className="td-outline" data-testid="archive-graph" onClick={() => select(item.symbol, 'graph', item.id)}>{t('navigation.graph')}</button>

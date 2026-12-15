@@ -93,7 +93,9 @@ export function PairAssistant({ pair, row, aside, prompt }: {
 export function ReviewQueue({ index }: { index: DesktopIndex }) {
   const open = useSetAtom(openReviewAtom);
   const { tr } = useReviewText();
-  const todo = index.archive?.filter(item => item.pending || item.unavailable);
+  const todo = index.archive?.map(v => ({ ...v, pending: v.pending -
+    (index.tracking?.events.filter(e => e.reportId === v.id && e.next && !e.decision).length ?? 0) }))
+    .filter(item => item.pending || item.unavailable);
   return todo?.length ? <section className="rv-queue td-card"><h2>{tr('unreviewed')} · {index.reviews}</h2>
     {todo.map(v => <button key={v.id} data-testid="queue-review" onClick={() => open({ symbol: v.symbol, reportId: v.id })}>
       {v.symbol} · {v.id.slice(-6)}<span>{v.unavailable ? tr('unavailable') : tr('pending') + ' ' + v.pending}</span>

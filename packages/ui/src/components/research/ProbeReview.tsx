@@ -6,6 +6,8 @@ import { ArrowLeft, ArrowRight, ArrowUp, BookOpen, Check, ChevronLeft, ChevronRi
 import type { FilingReference, ResearchReport } from '@finagent/core';
 import { FilingViewer } from '../filings/FilingViewer';
 import type { useChecks } from './NumberReview';
+import { useSetAtom } from 'jotai';
+import { openTrackingAtom } from '../../atoms';
 import { RunSlots } from './RunProgress';
 
 const key = (ref: FilingReference) => ref.documentId + '/' + ref.segmentId;
@@ -29,6 +31,7 @@ export function ProbeReview({ report, audit, page, select, back, lookup }: {
   const [question, ask] = useState('');
   const [answer, respond] = useState('');
   const probe = report.retrieval!.probe!;
+  const track = useSetAtom(openTrackingAtom);
   const review = report.probeReview!;
   const plan = report.plan!;
   const compare = page === 'compare';
@@ -121,6 +124,8 @@ export function ProbeReview({ report, audit, page, select, back, lookup }: {
     <div className="tx-line">
       <button className="td-link" data-testid="probe-back" onClick={back}><ArrowLeft size={16} />{t('research.returnReport')}</button>
       <button className="td-link" onClick={lookup}>{t('lookup.method')}</button>
+      {topic && !blocked && <button className="td-link" data-testid="probe-track" onClick={() => track({
+        symbol: report.symbol, reportId: report.id, key: topic })}>{t('tracking.title')}</button>}
       {!!review.before.length && <button className="td-primary" data-testid="probe-switch" onClick={() => go(compare ? 'review' : 'compare')}>
         {t(compare ? 'lookup.pView' : 'lookup.pCompare')}<ArrowRight size={15} /></button>}
     </div>

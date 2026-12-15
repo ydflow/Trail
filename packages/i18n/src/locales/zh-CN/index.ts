@@ -4,6 +4,7 @@ import { filings } from './filings.ts';
 import { checks } from './checks.ts';
 import { judgment } from './judgment.ts';
 import { decisions } from './decisions.ts';
+import { tracking } from './tracking.ts';
 import { lookup } from './lookup.ts';
 import { announcements } from './announcements.ts';
 import { run } from './run.ts';
@@ -40,6 +41,7 @@ export const zhCnResources = {
   checks,
   judgment,
   decisions,
+  tracking,
   lookup,
   announcements,
   run,

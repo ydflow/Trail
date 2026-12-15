@@ -5,12 +5,16 @@ import { useTranslation } from 'react-i18next';
 import { ArrowUp, ArrowUpRight, ChevronLeft, ChevronRight, FileText, GitCompare, Maximize, Minus, Plus,
   Scan, Search, SlidersHorizontal, Sparkle, Store, TextQuote, Waypoints, X } from 'lucide-react';
 import { compareJudgments, judgmentGraph, type Judgment, type JudgmentGraph, type JudgmentLink, type ResearchReport } from '@finagent/core';
-import { openReviewAtom, agentPanelVisibleAtom, researchDetailAtom, selectDesktopSymbolAtom } from '../../../atoms';
+import { openTrackingAtom, openReviewAtom, agentPanelVisibleAtom, researchDetailAtom, selectDesktopSymbolAtom } from '../../../atoms';
 import { useFinagentClient } from '../../../client';
 import { Dialog } from '../../primitives/Dialog';
 import { FilingViewer } from '../../filings/FilingViewer';
 import { supplementAtom } from './NewResearch';
 import type { DesktopIndex } from './useDesktopData';
+
+export function rememberGraphNode(report: string, node: string) {
+  try { localStorage.setItem('trail.graph.selection', JSON.stringify({ report, node })); } catch { /* private profile */ }
+}
 
 type Props = { report?: ResearchReport; index: DesktopIndex; toolbar?: HTMLDivElement | null };
 export function ReportWorkspace({ report, index, toolbar }: Props) {
@@ -50,7 +54,7 @@ export function ReportWorkspace({ report, index, toolbar }: Props) {
     {error ? <div role="alert">{t('judgment.different')} <button className="td-link" onClick={() => refresh(n => n+1)}>{t('navigation.refreshData')}</button></div>
       : !report || !pair || pair.now.reportId !== report.id
         ? <p role="status">{t(index.loading || report ? 'navigation.pending' : index.incomplete ? 'navigation.loadFailed' : 'navigation.emptyArchive')}</p>
-        : <Canvas reviews={index.reviews} report={report} {...pair} toolbar={toolbar} versions={versions.map(v => v.id)} />}
+        : <Canvas event={index.tracking?.events.find(e => e.reportId === report.id && !e.decision && e.next)} reviews={index.reviews} report={report} {...pair} toolbar={toolbar} versions={versions.map(v => v.id)} />}
   </div>;
 }
 
@@ -64,8 +68,8 @@ export function judgmentText(row: Judgment, tr: Copy): string {
   return row.links.map(l => [l.period, l.value, l.unit].join(' ')).join(' · ');
 }
 
-function Canvas({ reviews, report, now, prior, versions, toolbar }: {
-  reviews: number | null; report: ResearchReport; now: JudgmentGraph; prior?: JudgmentGraph; versions: string[]; toolbar?: HTMLDivElement | null;
+function Canvas({ event, reviews, report, now, prior, versions, toolbar }: {
+  event?: import('@finagent/core').DisclosureEvent; reviews: number | null; report: ResearchReport; now: JudgmentGraph; prior?: JudgmentGraph; versions: string[]; toolbar?: HTMLDivElement | null;
 }) {
   const { t, i18n } = useTranslation();
   const tr = (k: string) => t('judgment.' + k);
@@ -82,6 +86,7 @@ function Canvas({ reviews, report, now, prior, versions, toolbar }: {
   const [question, ask] = useState('');
   const [answer, show] = useState('');
   const [summary, read] = useState(false);
+  const track = useSetAtom(openTrackingAtom);
   const review = useSetAtom(openReviewAtom);
   const select = useSetAtom(selectDesktopSymbolAtom);
   const setDetail = useSetAtom(researchDetailAtom);
@@ -114,7 +119,7 @@ function Canvas({ reviews, report, now, prior, versions, toolbar }: {
   const row = visible.find(r => r.key === selected || r.key + '/next' === selected || r.links.some(l => l.id === source?.id)) ?? visible[0];
   function choose(id: string) {
     pick(id); show(''); ask('');
-    try { localStorage.setItem('trail.graph.selection', JSON.stringify({ report: report.id, node: id })); } catch { /* private profile */ }
+    rememberGraphNode(report.id, id);
   }
   useEffect(() => {
     if (!selected) return;
@@ -184,10 +189,14 @@ function Canvas({ reviews, report, now, prior, versions, toolbar }: {
     </header>
     <div className="jg-meta">
       {report.symbol}<span>{new Date(report.generatedAt).toLocaleDateString(i18n.language)}</span>
-      <button onClick={() => read(true)}>{tr('summary')}</button>
+      <button data-testid="graph-summary" onClick={() => read(true)}>{tr('summary')}</button>
       <b>{t('judgment.changed', { count: affected.length })}</b>
       {prior && <button data-testid="graph-review" onClick={() => review({ symbol: report.symbol, reportId: report.id, key: row?.key })}>
         {t('navigation.reviews')} · {reviews}</button>}
+      {rows.some(r => r.topic || r.key === 'field:合同负债') && <button className="td-link" data-testid="graph-track"
+        onClick={() => track({ symbol: report.symbol, reportId: report.id, key: row?.key })}>{t('tracking.title')}</button>}
+      {event && <button data-testid="graph-notice" onClick={() => track({ symbol: report.symbol, reportId: report.id, eventId: event.id })}>
+        {t('tracking.notice')} · {reviews}</button>}
       {now.blocked && <span role="alert">{tr('unavailable')}</span>}
       <button style={{ marginLeft: 'auto' }} data-testid="graph-fit" onClick={() => scale(Math.min(1,width/1210))}><Scan size={16}/>{tr('fit')}</button>
     </div>
@@ -281,6 +290,6 @@ function Canvas({ reviews, report, now, prior, versions, toolbar }: {
       <FilingViewer {...file.ref} inspect symbol={report.symbol} cutoffMs={report.plan?.cutoffMs ?? report.generatedAt} close={() => inspect(undefined)} />
     </Dialog>}
     {summary && <Dialog open onClose={() => read(false)}><div className="td-content"><p>{report.summary}</p>
-      <button className="td-link" onClick={() => read(false)}>{tr('back')}</button></div></Dialog>}
+      <button data-testid="graph-close-summary" className="td-link" onClick={() => read(false)}>{tr('back')}</button></div></Dialog>}
   </section>;
 }

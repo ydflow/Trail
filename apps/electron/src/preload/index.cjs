@@ -136,6 +136,14 @@ var electronAPI = {
       };
     },
     review: (input) => import_electron.ipcRenderer.invoke("research:review", input),
+    onTracking: (callback) => {
+      const listener = (_event, id) => callback(id);
+      import_electron.ipcRenderer.on("research:tracking-changed", listener);
+      return () => {
+        import_electron.ipcRenderer.removeListener("research:tracking-changed", listener);
+      };
+    },
+    tracking: (input) => import_electron.ipcRenderer.invoke("research:tracking", input),
     checkReport: (input) => import_electron.ipcRenderer.invoke("research:checkReport", input),
     getReport: (input) => import_electron.ipcRenderer.invoke("research:getReport", input),
     getDiff: (input) => import_electron.ipcRenderer.invoke("research:getDiff", input)

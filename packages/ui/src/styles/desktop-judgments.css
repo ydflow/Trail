@@ -20,6 +20,7 @@
 .jg-switch button { padding:6px 16px; border-radius:8px; font-size:14px; color:var(--foreground-muted); }
 .jg-switch button[aria-pressed=true] { background:var(--surface); box-shadow:0 1px 4px #39255017; color:var(--accent); }
 .jg .jg-meta { margin-top:12px; gap:18px; font-size:14px; color:var(--foreground-muted); flex-wrap:wrap; }
+.jg-meta { flex-wrap:wrap; }
 .jg-meta b,.jg-meta button:hover,.jg-pager button:hover { color:var(--accent); }
 .jg-meta button { display:flex; gap:6px; align-items:center; }
 .jg-filter { margin:12px 8px 0; background:var(--surface); border:1px solid var(--border); }
