@@ -8,7 +8,7 @@ export interface VerificationRecord {
   blocked: boolean;
   sources: Array<{ documentId: string; version: string }>;
   parentId?: string;
-  action?: 'draft' | 'correct';
+  action?: 'draft' | 'correct' | 'withdraw' | 'discard';
   field?: string;
 }
 
@@ -61,5 +61,7 @@ export interface ReportChecks {
 }
 export type CheckCommand =
   | { action: 'read'; reportId: string }
+  | { action: 'discard'; reportId: string }
+  | { action: 'withdraw'; reportId: string; topic: import('./retrieval.ts').ReviewTopic }
   | { action: 'draft'; reportId: string; claimId: string; value: string }
   | { action: 'correct'; reportId: string; claimId: string };

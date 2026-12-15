@@ -61,11 +61,19 @@ export function eligible(request: FilingQuery, files: FilingSource[]) {
     a.document.hash.localeCompare(b.document.hash));
 }
 
-function* passages(file: FilingSource, cumulative: boolean) {
+export interface Bridge {
+  words: string[];
+  note?: { documentId: string; heading: string };
+}
+
+function* passages(file: FilingSource, cumulative: boolean, bridge?: Bridge) {
   const { segments } = file;
   const headers = new Map<number, string>();
   for (let i = 0; i < segments.length; i++) {
     const first = segments[i];
+    if (bridge?.note && (file.document.id !== bridge.note.documentId ||
+        !segments.slice(Math.max(0, i - 24), i + 1).reverse().find(s =>
+          s.kind === 'paragraph' && /^\s*\d{1,3}、/.test(s.text))?.text.replace(/\s/g, '').startsWith(bridge.note.heading))) continue;
     if (first.kind === 'paragraph') {
       if (/(合并|母公司)(资产负债表|利润表|现金流量表)$/.test(first.text.trim())) headers.clear();
       yield { cell: first, text: first.text };
@@ -78,21 +86,25 @@ function* passages(file: FilingSource, cumulative: boolean) {
       row.push(next);
       i++;
     }
-    if (first.row === 1 && row.some(s => /本报告期|期末余额|\d{4}年/.test(s.text))) {
+    if (first.row === 1 && row.some(s => /本报告期|期末余额|\d{4}\s*年/.test(s.text))) {
       headers.clear();
       for (const cell of row) if (cell.column) headers.set(cell.column, cell.text);
     }
     const column = cumulative && row.find(s => /年初至报告期末/.test(headers.get(s.column!) ?? ''));
-    const cell = column || row.find(s => s.column === 2 && /\d/.test(s.text)) || first;
+    // Some statements have a numbered note between the label and amount.
+    // Never return the note number as the amount.
+    const pointer = row.find(s => s.column === 2 && /^\d{1,3}$/.test(s.text.trim()) && headers.get(2)?.trim() === '附注');
+    const note = pointer && pointer.text.trim() + '、' + first.text.replace(/\s/g, '');
+    const cell = column || row.find(s => s.column === (pointer ? 3 : 2) && /\d/.test(s.text)) || first;
     const heading = cell === first ? undefined : headers.get(cell.column!);
     const excerpt = cell === first ? undefined : first.text + ' · ' + cell.text;
-    yield { cell, heading, excerpt, text: row.map(s => s.text).join(' · ') };
+    yield { cell, heading, excerpt, note, text: row.map(s => s.text).join(' · ') };
   }
 }
 
 type Ranked = Pick<KeywordSearch, 'terms' | 'expanded' | 'hits' | 'documents' | 'stop'>;
 
-export function rank(request: FilingQuery, sources: FilingSource[]): Ranked {
+export function rank(request: FilingQuery, sources: FilingSource[], bridge?: Bridge): Ranked {
   const files = eligible(request, sources);
   const { query } = request;
   const empty: Ranked = { terms: [], expanded: [], documents: files.length, hits: [], stop: 'insufficient' };
@@ -101,7 +113,8 @@ export function rank(request: FilingQuery, sources: FilingSource[]): Ranked {
     return { ...empty, stop: 'structured' };
   }
   if (!files.length) return empty;
-  const { terms, expanded } = analyze(request, files);
+  const { terms, expanded } = bridge
+    ? { terms: bridge.words, expanded: [] as string[] } : analyze(request, files);
   if (!terms.length) return empty;
   const tokens = [...terms, ...expanded];
   const rows: Omit<FilingHit, 'score'>[] = [];
@@ -117,18 +130,18 @@ export function rank(request: FilingQuery, sources: FilingSource[]): Ranked {
     const add = db.prepare('INSERT INTO docs(rowid, primaryTerms, relatedTerms, body) VALUES(?, ?, ?, ?)');
     for (const file of files) {
       const { document, version } = file;
-      for (const { cell, text, heading, excerpt } of passages(file, /累计|年初至/.test(query))) {
+      for (const { cell, text, heading, excerpt, note } of passages(file, /累计|年初至/.test(query), bridge)) {
         const normalized = normalize(text);
         if (!normalized || !/\p{L}/u.test(normalized)) continue;
         // Preserve a row's fiscal context, even when two balances are identical.
         const key = [cell.table && document.period, cell.unit, heading, text.normalize('NFKC').replace(/\s/g, '')].join('|');
         if (seen.has(key)) continue;
         seen.add(key);
-        const direct = terms.filter(t => normalized.includes(t));
+        const direct = terms.filter(t => normalized.includes(t) || (bridge?.note && !!cell.table && !!excerpt));
         const related = expanded.filter(t => normalized.includes(t));
         const { page, table, row, column, unit, manual } = cell;
         rows.push({ ref: { documentId: document.id, segmentId: cell.id }, period: document.period,
-          version, published: document.published, page, table, row, column, unit, manual,
+          version, published: document.published, page, table, row, column, unit, manual, note,
           heading: heading?.slice(0, 72), excerpt: (excerpt ?? text).slice(0, 260), related: !direct.length });
         add.run(rows.length, direct.join(' '), related.join(' '), words(text).join(' '));
       }

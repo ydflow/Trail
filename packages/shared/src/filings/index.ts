@@ -7,7 +7,7 @@ import type {
   EffectiveResearchPlan, FilingDocument, FilingJob, FilingMetadata, FilingParseResult, FilingResponse, FilingScope,
 } from '@finagent/core';
 import { parseFilingPdf } from './pdf.ts';
-import { search } from '../retrieval/index.ts';
+import { retrieve } from '../retrieval/path.ts';
 import { validateSearch } from './validation.ts';
 import { identifier, reject, safeCode, validateCommand, validateMetadata, visibleFrom } from './validation.ts';
 
@@ -264,7 +264,7 @@ export class FilingStore {
   /** Local, explicitly invoked tool. No transcript or model can request a path. */
   async search(input: unknown) {
     const request = validateSearch(input);
-    return this.exclusive(async () => search(request, await this.snapshots(request, request.documentIds)));
+    return this.exclusive(async () => retrieve(request, await this.snapshots(request, request.documentIds)));
   }
 
   private async snapshots(scope: FilingScope, ids: string[]) {

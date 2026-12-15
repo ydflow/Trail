@@ -19,6 +19,7 @@ for (const name of ['wasm', 'iccs']) cpSync(join(pdf, name), join(viewer, name),
 
 // PDF.js initializes a DOMMatrix even for text-only work. Use the pure JS
 // geometry shipped by its canvas dependency, without bundling native addons.
+copyFileSync(join(shared, 'src/retrieval/decisions.py'), join(parser, 'decisions.py'));
 copyFileSync(geometry, join(parser, 'geometry.cjs'));
 copyFileSync(join(dirname(geometry), 'LICENSE'), join(parser, 'geometry-LICENSE'));
 const built = await Bun.build({

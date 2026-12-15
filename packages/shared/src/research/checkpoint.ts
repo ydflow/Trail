@@ -32,6 +32,7 @@ export interface ResearchCheckpoint {
   identity: ResearchExecutionIdentity;
   plan: Array<PlannedCapability & { input: unknown }>;
   outcomes: RunOutcome[];
+  decisions?: import('@finagent/core').DecisionLedger;
   synthesis?: ResearchSynthesis;
   report?: ResearchReport;
   phase: 'fetching' | 'synthesizing' | 'publishing';
@@ -102,6 +103,15 @@ const schema = Type.Object({
     result: Type.Optional(Type.Object({ data: Type.Unknown(), provenance })),
   })),
   phase: Type.Union(['fetching', 'synthesizing', 'publishing'].map((s) => Type.Literal(s))),
+  decisions: Type.Optional(Type.Object({
+    snapshot: Type.String({ pattern: '^[a-f0-9]{64}$' }),
+    steps: Type.Array(Type.Object({
+      lane: Type.Union(['initial', 'A', 'B'].map(s => Type.Literal(s))), round: Type.Integer({ minimum: 1, maximum: 3 }),
+      state: Type.Union(['pending', 'judged', 'disabled', 'failed', 'empty', 'interrupted'].map(s => Type.Literal(s))),
+      called: Type.Boolean(), elapsedMs: number, candidates: Type.String({ pattern: '^[a-f0-9]{64}$' }),
+      scores: Type.Optional(Type.Array(Type.Number({ minimum: 0, maximum: 1 }), { minItems: 1, maxItems: 6 })),
+    }, { additionalProperties: false }), { minItems: 1, maxItems: 5 }),
+  }, { additionalProperties: false })),
   budget: Type.Object({ limits: Type.Record(Type.String(), number), usage }),
   retry: Type.Object({
     attempts: Type.Record(Type.String(), Type.Integer({ minimum: 0 })),
@@ -160,6 +170,19 @@ export function validateCheckpoint(value: unknown, runId: string): ResearchCheck
     throw checkpointError('Checkpoint identity, plan or evidence is inconsistent.');
   }
   const plan = cp.summary.plan;
+  const decisions = cp.decisions?.steps ?? [];
+  const mode = plan?.request.options?.decision;
+  const initial = decisions.filter(d => d.lane === 'initial').length;
+  const extra = decisions.length - initial;
+  if (initial > (mode === 'multi' ? 3 : mode ? 1 : 0) ||
+      (extra && (!initial || !plan?.request.options?.probe || extra > 2)) ||
+      decisions.length > Math.min(cp.budget.usage.searchIterations, cp.budget.limits.searchIterations ?? Infinity) ||
+      decisions.some((d, i) => d.lane !== (i < initial ? 'initial' : i === initial ? 'A' : 'B') ||
+        d.round !== (i < initial ? i + 1 : 1) || (d.state === 'judged') !== !!d.scores ||
+        d.called !== !['disabled', 'empty'].includes(d.state) ||
+        ((d.lane === 'initial' ? d.state !== 'judged' : d.state === 'pending') && i < decisions.length - 1))) {
+    throw checkpointError('Invalid local filing decision history.');
+  }
   const steps = cp.summary.steps ?? [];
   if ((cp.summary.status === 'waiting_approval') !== !!cp.summary.approval ||
       (cp.summary.approval?.kind === 'budget' && (!cp.summary.approval.extraToolCalls || cp.extraToolCalls)) ||
@@ -195,7 +218,7 @@ export function validateCheckpoint(value: unknown, runId: string): ResearchCheck
       cp.budget.limits.wallClockMs !== plan.request.options.maxMinutes * 60_000) ||
     cp.budget.usage.toolCalls > cp.budget.limits.toolCalls || cp.budget.usage.modelCalls > plan.request.budget.modelCalls ||
     cp.budget.usage.toolCalls !== Object.values(cp.retry.attempts).reduce((a, b) => a + b, 0) ||
-    cp.budget.usage.modelCalls !== cp.retry.synthesisAttempts
+    cp.budget.usage.modelCalls !== cp.retry.synthesisAttempts + decisions.filter(d => d.called).length
   )) throw checkpointError('Saved request, model, budget or tool input is inconsistent.');
   if (cp.report && JSON.stringify(cp.report.plan) !== JSON.stringify(plan)) {
     throw checkpointError('Report does not belong to the saved request.');

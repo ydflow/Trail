@@ -65,6 +65,9 @@ function accessNarrowed(current: EffectiveResearchPlan, next: ResearchRequestV1)
   const { request } = current;
   const tools = next.options?.tools;
   return (request.permissions.personalNotes && !next.permissions.personalNotes) ||
+    (request.options?.probe && !next.options?.probe) ||
+    (!!request.options?.decision && (request.options.decision !== next.options?.decision ||
+      request.filingRefs?.some(ref => !next.filingRefs?.some(nextRef => nextRef.documentId === ref.documentId)))) ||
     configuredRoles(request).some(role => next.options?.roles?.[role] !== 'configured') ||
     request.allowedSources.some(source => !next.allowedSources.includes(source)) ||
     (tools && current.capabilityIds.some(key => !tools.includes(key))) ||
@@ -157,7 +160,7 @@ export class ResearchService {
     const active = this.active.get(symbol);
     if (!active) this.grants.delete(symbol);
     const current = active && this.memory.get(active.runId)?.plan;
-    const revocable = active && !active.publishing && current && sensitive(current.request);
+    const revocable = active && !active.publishing && current && (sensitive(current.request) || current.request.options?.decision);
     let request: ResearchRequestV1;
     try {
       request = parseRequest(input);
@@ -305,7 +308,7 @@ export class ResearchService {
     }
     const legacyModel = !saved && cp.retry.synthesisAttempts > 0 &&
       (cp.events.some(e => e.agentRunId) || !['injected', 'local'].includes(cp.identity.provider));
-    const remote = saved?.request.permissions.externalModel && cp.budget.usage.modelCalls > (cp.version === 2 ? 0 : 1);
+    const remote = saved?.request.permissions.externalModel && cp.retry.synthesisAttempts > (cp.version === 2 ? 0 : 1);
     if (!cp.localOnly && !cp.synthesis && (legacyModel || remote)) {
       requestApproval(cp, { kind: 'uncertain', model: true }, now);
       await this.persist(cp);
@@ -549,6 +552,8 @@ export class ResearchService {
     this.memory.set(summary.id, structuredClone(summary));
     // Budget and execution metadata can change without any new UI progress.
     if ((!summary.plan || previous?.events?.length === summary.events?.length) && previous?.status === summary.status &&
+        previous.decisionProgress?.rounds === summary.decisionProgress?.rounds &&
+        previous.decisionProgress?.active === summary.decisionProgress?.active &&
         previous.completedCapabilities.length === summary.completedCapabilities.length &&
         previous.failedCapabilities.length === summary.failedCapabilities.length) return;
     notify(this.options.onProgress, summary);
