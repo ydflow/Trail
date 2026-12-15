@@ -5,6 +5,7 @@ import type { RunOutcome } from '../capabilities/executor.ts';
 import { locateFact, type FilingSource } from '../filings/facts.ts';
 import { cutoffMs, queryText, visibleFrom } from '../filings/validation.ts';
 import { planQuery, search } from '../retrieval/index.ts';
+import { retrieve } from '../retrieval/path.ts';
 import { isRecord } from '../guards.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { Type } from '@sinclair/typebox';
@@ -42,6 +43,7 @@ async function pinned(repository: ResearchReportRepository, id: string) {
   if (!cp?.report || cp.report.symbol !== report.symbol ||
       JSON.stringify(cp.report.plan) !== JSON.stringify(report.plan) ||
       JSON.stringify(cp.report.verification?.sources) !== JSON.stringify(record.sources) ||
+      JSON.stringify(cp.report.retrieval) !== JSON.stringify(report.retrieval) ||
       JSON.stringify(cp.report.materials) !== JSON.stringify(report.materials)) throw unavailable();
   return { report, plan: report.plan, cp, record, at: cp.report.generatedAt };
 }
@@ -50,13 +52,19 @@ const lookup = Type.Object({ reportId, query: queryText, cutoffMs }, strict);
 
 export async function searchStored(repository: ResearchReportRepository, read: ReadSources | undefined, input: unknown) {
   if (!Value.Check(lookup, input)) throw unavailable();
-  const { plan, record, at } = await pinned(repository, input.reportId);
+  const { plan, record, at, report } = await pinned(repository, input.reportId);
   const request = planQuery(plan, input.query, Math.min(input.cutoffMs ?? Infinity, at));
   // Narrow before reading files. Never return report claims from a later snapshot.
   const scoped = { ...plan, cutoffMs: request.cutoffMs };
   const files = await read?.(scoped) ?? [];
   const permitted = files.filter(f => record.sources.some(s => s.documentId === f.document.id && s.version === f.version));
-  const result = await search(request, permitted);
+  // Reopening the original query never re-authorizes the model. A new
+  // search or narrower date uses a fresh keyword-only snapshot.
+  const ledger = report.retrieval?.decisions;
+  const replay = ledger && input.cutoffMs === undefined && input.query === plan.request.question &&
+    permitted.length === record.sources.length && permitted.length === request.documentIds.length;
+  const result = replay ? await retrieve({ ...request, decision: plan.request.options?.decision }, permitted,
+    { replay: true, ledger, decide: null }) : await search(request, permitted);
   const current = await read?.(scoped) ?? [];
   if (permitted.some(f => !current.some(c => c.document.id === f.document.id && c.version === f.version))) throw unavailable();
   return result;

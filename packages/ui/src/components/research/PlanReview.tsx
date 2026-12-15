@@ -41,7 +41,8 @@ function PlanPath({ plan }: { plan: EffectiveResearchPlan }) {
           <li key={id} title={id}>{t(semanticCapabilityLabelKey(id))}</li>)}</ol>
       </article>)}
     </div>
-    <b><GitFork size={16} />{t(plan.request.options?.followUp ? 'plan.follow' : 'plan.finish')}
+    <b><GitFork size={16} />{plan.request.options?.decision && <>{t('lookup.' + plan.request.options.decision)}<ArrowRight size={15} /></>}
+      {t(plan.request.options?.followUp ? 'plan.follow' : 'plan.finish')}
       <ArrowRight size={15} /><FileCheck2 size={16} />{t('plan.receipt')}</b>
   </div>;
 }
@@ -114,7 +115,8 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
   }
   function update(next: ResearchRequestV1) {
     const models = Object.values(next.options?.roles ?? {}).filter(value => value === 'configured').length;
-    void review({ ...next, budget: { ...next.budget, modelCalls: 1 + models },
+    const decisions = next.options?.decision === 'multi' ? 3 : next.options?.decision ? 1 : 0;
+    void review({ ...next, budget: { ...next.budget, modelCalls: 1 + models + decisions },
       permissions: { ...next.permissions, externalModel: models > 0 } });
   }
   function toggleTool(id: string) {
@@ -129,7 +131,7 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
     const subset = next === 'quick' ? tools?.slice(0, 3) : tools;
     update({ ...request, mode: next, options: { ...options, tools: subset, roles: undefined } });
   }
-  const resetAccess = () => update({ ...request, options: { ...options, roles: undefined },
+  const resetAccess = () => update({ ...request, options: { ...options, roles: undefined, decision: undefined },
     permissions: { ...access, personalNotes: false } });
   const message = failure || error;
   function applyDate() {
@@ -171,6 +173,19 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
     {modes.map(key => <button key={key} aria-pressed={key === mode} disabled={locked}
       data-testid={'plan-mode-' + key} onClick={() => { if (mode !== key) changeMode(key); }}>{t('plan.' + key)}</button>)}
   </div>;
+  const searchMode = !!request.filingRefs?.length && <div className="tk-picker">
+    <label className="td-row">{t('lookup.mode')}
+      <select disabled={locked} data-testid="plan-decision" value={options?.decision ?? ''} onChange={e => {
+        const decision = e.target.value === 'multi' ? 'multi' : e.target.value === 'single' ? 'single' : undefined;
+        update({ ...request, options: { ...options, decision } });
+      }}>
+        <option value="">{t('lookup.keyword')}</option>
+        <option value="single">{t('lookup.single')}</option>
+        <option value="multi">{t('lookup.multi')}</option>
+      </select>
+    </label>
+    {options?.decision && <small>{t('lookup.local')} · {t('lookup.notice')}</small>}
+  </div>;
   const modelPanel = <>
     <div className="td-plan-reason">
       <GitFork size={21} />
@@ -181,6 +196,7 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
       </select>
     </div>
     <div className="td-row tp-title"><h3>{t('plan.roleTitle')}</h3><small>{t('plan.independent')}</small></div>
+    {searchMode}
     <div className="tp-models">
       <div><span>{t('plan.role')}</span><span>{t('plan.model')}</span><span>{t('plan.scope')}</span></div>
       {roles.map(role => <div key={role}>
@@ -297,6 +313,7 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
           </div>
         </Dialog>}
         <div className="td-row">{t('research.planStrategy')}<b>{t(strategyNameKey(request.strategyId))}</b></div>
+        {searchMode}
         <label className="td-row">{t('plan.budget')}
           <select data-testid="plan-budget" disabled={locked} value={budget.toolCalls} onChange={e =>
             update({ ...request, budget: { ...budget, toolCalls: Number(e.target.value) } })}>

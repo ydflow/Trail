@@ -250,7 +250,7 @@ export function ResearchProgress(props: Props) {
     <div data-testid={request ? 'request-context' : undefined}>
       <h1>{request?.question || [name || run.symbol, t('research.deepResearch')].join(' · ')}</h1>
       <div className="td-document-meta">
-        <b className="td-badge" data-status={status} role="status">{t('research.runStatus.' + status)}</b>
+        <b className="td-badge" data-status={status} role="status">{t(run.decisionProgress?.active && status === 'synthesizing' ? 'lookup.localWait' : 'research.runStatus.' + status)}</b>
         <span>{name && name !== run.symbol ? name : ''} {run.symbol}</span>
         {request && <span><CalendarDays size={15} />{request.cutoff?.replace('T', ' ') ?? t('research.planNow')} · {request.timeZone}</span>}
         <span><Files size={15} />{t('run.saved', { count: run.completedCapabilities.length })}</span>
@@ -301,7 +301,11 @@ export function ResearchProgress(props: Props) {
       {later.length > 0 && <li className={status === 'fetching' ? 'is-current' : ''}>
         <h2>{t('run.followUp')}</h2><StepList rows={later} onTrace={onTrace} />
       </li>}
-      {!onlySteps && <li className={status === 'synthesizing' ? 'is-current' : ''}>
+      {run.decisionProgress && <li className={run.decisionProgress.active ? 'is-current' : 'is-done'} data-testid="decision-progress">
+        <h2>{t(run.decisionProgress.active ? 'lookup.localWait' : 'lookup.method')}</h2>
+        <p>{t('lookup.measure', { ...run.decisionProgress })}</p>
+      </li>}
+      {!onlySteps && <li className={status === 'synthesizing' && !run.decisionProgress?.active ? 'is-current' : ''}>
         <h2>{t('research.stageFinish')}</h2>
         <p>{t(cancelled ? 'research.cancelledHint' : interrupted ? 'run.notFinished' : 'research.reportPending')}</p>
       </li>}

@@ -101,7 +101,7 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
           {audit.checks?.blocked && <b className="tv-bad">{t('checks.blocked')}</b>}</button>}
         {report.retrieval && <button data-testid="report-lookup" onClick={() => {
           showPanel(true); setDetail({ reportId: report.id, lookup: true });
-        }}>{t('lookup.title')}</button>}
+        }}>{t(report.retrieval.decisions ? 'lookup.method' : 'lookup.title')}</button>}
         {previous && <button data-testid="open-comparison" onClick={() => setDetail({ reportId: report.id, previousReportId: previous.id })}>
           <GitCompare size={16} />{t('research.compareVersions')}
         </button>}

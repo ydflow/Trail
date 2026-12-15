@@ -20,7 +20,7 @@ export function testProfile(locale = 'zh-CN') {
   return profile;
 }
 
-export async function launchOffline(profile, { notes = false } = {}) {
+export async function launchOffline(profile, { notes = false, decisions = false } = {}) {
   const home = dirname(profile);
   const envFile = join(home, 'fixture.env');
   writeFileSync(envFile, 'TRAIL_OFFLINE_PROBE=isolated\n');
@@ -33,6 +33,8 @@ export async function launchOffline(profile, { notes = false } = {}) {
     cwd: repoRoot,
     env: {
       ...Object.fromEntries(system.filter(k => process.env[k]).map(k => [k, process.env[k]])),
+      ...(decisions && { TRAIL_DECISION_PYTHON: process.env.TRAIL_DECISION_PYTHON,
+        TRAIL_DECISION_DIR: process.env.TRAIL_DECISION_DIR }),
       PATH: home, HOME: home, USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home,
       TMPDIR: home, TEMP: home, TMP: home, TEST_NODE: process.execPath,
       FINAGENT_AGENT_PROVIDER: 'local', FINAGENT_FORCE_PROD_LOAD: '1',

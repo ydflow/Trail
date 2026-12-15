@@ -1,7 +1,9 @@
 import type { FilingReference, FilingScope } from './filings.ts';
 
 /** The caller must select originals. An empty selection means no access. */
+export type FilingDecision = 'single' | 'multi';
 export interface FilingQuery extends FilingScope {
+  decision?: FilingDecision;
   query: string;
   documentIds: string[];
 }
@@ -21,9 +23,42 @@ export interface FilingHit {
   excerpt: string;
   score: number;
   related: boolean;
+  note?: string;
   manual?: boolean;
 }
+export interface DecisionStep {
+  lane: 'initial';
+  round: number;
+  state: 'pending' | 'judged' | 'disabled' | 'failed' | 'empty' | 'interrupted';
+  called: boolean;
+  elapsedMs: number;
+  // Only store the order fingerprint and scores. Re-open the same authorized
+  // originals before showing any excerpt, query expansion or source location.
+  candidates: string;
+  scores?: number[];
+}
+export interface DecisionLedger {
+  snapshot?: string;
+  steps: DecisionStep[];
+}
+export interface SearchRound {
+  query: string;
+  terms: string[];
+  expanded: string[];
+  bridge?: string;
+  source?: FilingReference;
+  elapsedMs: number;
+  choices: { hit: FilingHit; score?: number; reason: 'keep' | 'lower' | 'duplicate' | 'below' | 'keyword' }[];
+}
+export interface DecisionPath {
+  method: 'keyword' | FilingDecision;
+  model?: string;
+  stop: 'disabled' | 'failed' | 'empty' | 'noNew' | 'limit' | 'noBridge' | 'budget' | 'interrupted';
+  calls: number;
+  rounds: SearchRound[];
+}
 export interface KeywordSearch {
+  path?: DecisionPath;
   terms: string[];
   expanded: string[];
   documents: number;
@@ -33,7 +68,8 @@ export interface KeywordSearch {
   cutoffMs: number;
 }
 export interface RetrievalTrace {
-  method: 'fts5-bm25-v1';
+  method: 'fts5-bm25-v1' | 'decision-v1' | 'sag2-v1';
+  decisions?: DecisionLedger;
   elapsedMs: number;
   /** References only. Resolve their content and recheck access again before display. */
   matches: FilingReference[];

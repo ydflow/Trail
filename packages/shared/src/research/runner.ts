@@ -14,7 +14,8 @@ import {
 import { i18nCurrentLocale } from '@finagent/i18n';
 import { randomUUID } from 'node:crypto';
 import { bodyDigest, verifyReport, type ReadSources } from './verification.ts';
-import { planQuery, search } from '../retrieval/index.ts';
+import { planQuery } from '../retrieval/index.ts';
+import { runFilingSearch } from './filing-search.ts';
 import { limitToAsOf } from './as-of.ts';
 import { LocalResearchSynthesizer } from './synthesizer-local.ts';
 import { reviewPlan, type RoleAccess } from './roles.ts';
@@ -268,21 +269,20 @@ export class ResearchRunner {
       signal?.throwIfAborted();
       if (cp && effective?.request.filingRefs?.length) {
         originals = await this.options.readSources?.(effective) ?? [];
-        // Keep retrieval independent of outbound role prompts and the market data bundle.
-        const result = await search(planQuery(effective), originals, signal);
-        retrieval = { method: 'fts5-bm25-v1', elapsedMs: result.elapsedMs, matches: result.hits.map(h => h.ref) };
+        retrieval = await runFilingSearch(cp, planQuery(effective, effective.request.question, startedAt),
+          originals, checkpoint, async () => this.options.readSources?.(effective) ?? [], signal);
       }
       if (!cp?.synthesis) await request.beforeSynthesis?.();
       signal?.throwIfAborted();
       // A prior model dispatch without a durable result has unknown completion.
       // Do not repeat a potentially billable call on automatic recovery.
       if (cp && !cp.localOnly && !cp.synthesis && effective?.request.permissions.externalModel &&
-          cp.budget.usage.modelCalls > (cp.version === 2 ? 0 : 1)) {
+          cp.retry.synthesisAttempts > (cp.version === 2 ? 0 : 1)) {
         throw createCodeError('RESEARCH_MODEL_UNCERTAIN', 'Model call completion is uncertain. Review and restart.');
       }
       // A scoped local synthesis is deterministic. If its charge was committed
       // before a crash, reconstruct locally without charging a second time.
-      if (!cp?.synthesis && !((effective || cp?.localOnly) && cp?.budget.usage.modelCalls)) await charge('modelCalls');
+      if (!cp?.synthesis && !((effective || cp?.localOnly) && cp?.retry.synthesisAttempts)) await charge('modelCalls');
       signal?.throwIfAborted();
       const synthesizer = effective || cp?.localOnly ? new LocalResearchSynthesizer() : this.synthesizer;
       // Supplemental text affects the local evidence selection only. It was
@@ -362,6 +362,7 @@ export class ResearchRunner {
       cp.summary.retryable = !!effective && !cp.retriedFrom && completeHistory && outcomes.some(retryable);
       project(cp);
       if (effective) {
+        if (cp.summary.decisionProgress) report.decisionProgress = cp.summary.decisionProgress;
         report.steps = structuredClone(cp.summary.steps ?? []);
         report.events = structuredClone(cp.summary.events);
         report.limits = cp.summary.limits;

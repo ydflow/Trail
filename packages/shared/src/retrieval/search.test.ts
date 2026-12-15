@@ -65,3 +65,11 @@ test('a report only narrows its cut-off and document grant, and aborted searches
   controller.abort();
   await expect(search(request, [], controller.signal)).rejects.toThrow();
 });
+
+test('a numbered note preceding the balance is a bridge, never the displayed balance', () => {
+  const doc = pdf('a', '');
+  doc.segments = ['项目', '附注', '2026 年 3 月 31 日', '合同负债', '18', '125,000.00'].map((text, i) =>
+    ({ ...doc.segments[0], id: 's' + i, kind: 'cell', table: 1, row: i < 3 ? 1 : 2, column: i % 3 + 1, text }));
+  expect(rank(request, [doc]).hits[0]).toMatchObject({ note: '18、合同负债', column: 3,
+    ref: { segmentId: 's5' }, excerpt: '合同负债 · 125,000.00' });
+});

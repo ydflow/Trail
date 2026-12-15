@@ -29,6 +29,7 @@ const schema = Type.Object({
     tools: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }),
       { minItems: 1, maxItems: 16, uniqueItems: true })),
     followUp: Type.Optional(Type.Boolean()),
+    decision: Type.Optional(Type.Union([Type.Literal('single'), Type.Literal('multi')])),
     maxMinutes: Type.Optional(Type.Integer({ minimum: 1, maximum: 60 })),
     roles: Type.Optional(Type.Object({
       market: roleModel, company: roleModel, research: roleModel, report: roleModel,
@@ -38,7 +39,7 @@ const schema = Type.Object({
     personalNotes: Type.Boolean(), portfolio: Type.Literal(false), externalModel: Type.Boolean(),
   }, strict),
   budget: Type.Object({
-    toolCalls: Type.Integer({ minimum: 1, maximum: 16 }), modelCalls: Type.Integer({ minimum: 1, maximum: 5 }),
+    toolCalls: Type.Integer({ minimum: 1, maximum: 16 }), modelCalls: Type.Integer({ minimum: 1, maximum: 8 }),
   }, strict),
 }, strict);
 
@@ -91,8 +92,10 @@ export function parseRequest(input: unknown): ResearchRequestV1 {
   if (personalNotes && (!options || input.cutoff !== undefined)) denied();
   const configured = configuredRoles({ options });
   if (externalModel !== (configured.length > 0)) denied();
-  if (input.budget.modelCalls !== 1 + configured.length) {
-    throw createCodeError('RESEARCH_REQUEST_INVALID', 'Allow exactly one synthesis and one call per configured role.');
+  if (options?.decision && !filingRefs?.length) denied();
+  const decisions = options?.decision === 'multi' ? 3 : options?.decision ? 1 : 0;
+  if (input.budget.modelCalls !== 1 + configured.length + decisions) {
+    throw createCodeError('RESEARCH_REQUEST_INVALID', 'Review the synthesis, role and local decision budgets.');
   }
 
   // Rebuild in canonical field order. No references to renderer-owned objects survive.
@@ -103,6 +106,7 @@ export function parseRequest(input: unknown): ResearchRequestV1 {
     strategyId: input.strategyId, model: 'local',
     ...(options && { options: {
       ...(options.tools && { tools: [...options.tools] }),
+      ...(options.decision && { decision: options.decision }),
       ...(options.followUp !== undefined && { followUp: options.followUp }),
       ...(options.maxMinutes !== undefined && { maxMinutes: options.maxMinutes }),
       ...(options.roles && { roles: Object.fromEntries(roles.filter(role => options.roles![role] !== undefined)

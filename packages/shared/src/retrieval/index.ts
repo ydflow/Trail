@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { EffectiveResearchPlan, FilingQuery, KeywordSearch } from '@finagent/core';
 import type { FilingSource } from '../filings/facts.ts';
-import { eligible, type rank } from './search.ts';
+import { eligible, type rank, type Bridge } from './search.ts';
 import { createCodeError } from '../agent/errors.ts';
 
 function entry() {
@@ -20,14 +20,14 @@ export function planQuery(plan: EffectiveResearchPlan, query = plan.request.ques
 }
 
 /** No persistent corpus or model access. Each worker owns a single snapshot. */
-export async function search(request: FilingQuery, sources: FilingSource[], signal?: AbortSignal): Promise<KeywordSearch> {
+export async function search(request: FilingQuery, sources: FilingSource[], signal?: AbortSignal, bridge?: Bridge): Promise<KeywordSearch> {
   signal?.throwIfAborted();
   const start = performance.now();
   const cutoffMs = Math.min(request.cutoffMs ?? Date.now(), Date.now());
   const files = eligible({ ...request, cutoffMs }, sources);
   const failure = () => createCodeError('FILING_SEARCH', 'Unable to search the selected originals.');
   const worker = new Worker(entry(), {
-    workerData: { request: { ...request, cutoffMs }, files }, env: {}, stdout: true, stderr: true,
+    workerData: { request: { ...request, cutoffMs }, files, bridge }, env: {}, stdout: true, stderr: true,
     resourceLimits: { maxOldGenerationSizeMb: 256 },
   });
   worker.stdout?.resume();

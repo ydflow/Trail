@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, BookOpenText, CalendarDays, ChevronRight, FileTe
 import type { CheckedClaim, FilingDocument, FilingHit, KeywordSearch, ResearchReport } from '@finagent/core';
 import { useFinagentClient } from '../../client';
 import { RunSlots } from '../research/RunProgress';
+import { DecisionMap } from './DecisionMap';
 import { FilingViewer } from './FilingViewer';
 import { sameReference, send } from './filings';
 
@@ -44,6 +45,9 @@ export function DocumentSearch({ symbol: initial, report, claims, close, inspect
   const [docs, list] = useState<FilingDocument[]>();
   const [checked, choose] = useState<string[]>([]);
   const [result, show] = useState<KeywordSearch>();
+  const [mode, setMode] = useState<'single' | 'multi'>();
+  const [round, setRound] = useState(0);
+  const [one, setOne] = useState(false);
   const [target, select] = useState<string>();
   const [filter, narrow] = useState('');
   const [cited, onlyCited] = useState(false);
@@ -54,7 +58,7 @@ export function DocumentSearch({ symbol: initial, report, claims, close, inspect
   const cutoffMs = date ? Math.min(max, Date.parse(date + 'T23:59:59.999+08:00')) : undefined;
   const reset = () => {
     seq.current++;
-    show(undefined); select(undefined); narrow(''); onlyCited(false); wait(false); fail(false);
+    setRound(0); setOne(false); show(undefined); select(undefined); narrow(''); onlyCited(false); wait(false); fail(false);
   };
   const ready = !!query.trim() && (!!report || checked.length > 0);
   const submit = async () => {
@@ -64,7 +68,7 @@ export function DocumentSearch({ symbol: initial, report, claims, close, inspect
     wait(true);
     try {
       const response = await filings?.search?.(report ? { reportId: report.id, query, cutoffMs }
-        : { symbol, query, cutoffMs, documentIds: checked });
+        : { symbol, query, cutoffMs, documentIds: checked, ...(mode && { decision: mode }) });
       if (seq.current !== generation) return;
       if (!response?.ok) throw new Error();
       const value = response.data;
@@ -92,7 +96,11 @@ export function DocumentSearch({ symbol: initial, report, claims, close, inspect
 
   const citation = (hit: FilingHit) => claims?.find(c => c.cited && c.sources.length === 1 && c.sources.some(s =>
     s.ref && s.version === hit.version && sameReference(s.ref, hit.ref)));
-  const hits = result?.hits.filter(h => (!filter || h.ref.documentId === filter) && (!cited || citation(h))) ?? [];
+  const path = result?.path;
+  const selectedRound = path?.rounds[round];
+  const visible = selectedRound && one ? selectedRound.choices.filter(c =>
+    c.reason === 'keep' || (c.reason === 'keyword' && path?.method === 'keyword')).map(c => c.hit) : result?.hits;
+  const hits = visible?.filter(h => (!filter || h.ref.documentId === filter) && (!cited || citation(h))) ?? [];
   const current = hits.find(h => identity(h) === target);
   const sources = new Map(result?.hits.map(h => [h.ref.documentId, h.period ?? h.published]));
   const trace = report?.retrieval;
@@ -122,7 +130,7 @@ export function DocumentSearch({ symbol: initial, report, claims, close, inspect
     </> : <>
       <header className="td-row"><h2><BookOpenText size={18} />{t('lookup.assistant')}</h2>
         <button className="td-icon" aria-label={t('common.close')} onClick={close} data-testid="lookup-close"><X size={16} /></button></header>
-      <p>{t('lookup.hint')}</p>
+      <p>{t('lookup.entryHint')}</p>
     </>}
     {report && aside && !viewer && createPortal(<div className="tv-aside">
       <header className="td-row"><h2><BookOpenText size={18} />{t('lookup.title')}</h2></header>
@@ -150,13 +158,26 @@ export function DocumentSearch({ symbol: initial, report, claims, close, inspect
             reset(); choose(e.target.checked ? [...checked, d.id] : checked.filter(id => id !== d.id));
           }} /> <span>{d.name} · {d.published}</span></label>)}
       </fieldset>}
+      {!report && <>
+        <label>{t('lookup.mode')}<select data-testid="lookup-mode" value={mode ?? ''} onChange={e => {
+          reset(); setMode(e.target.value === 'multi' ? 'multi' : e.target.value === 'single' ? 'single' : undefined);
+        }}>
+          <option value="">{t('lookup.keyword')}</option><option value="single">{t('lookup.single')}</option>
+          <option value="multi">{t('lookup.multi')}</option>
+        </select></label>
+        {mode && <small>{t('lookup.local')} · {t('lookup.notice')}</small>}
+      </>}
       <button className="td-primary" data-testid="lookup-submit" disabled={!ready || busy || (!report && !docs)}>
-        <Search size={16} />{t('lookup.search')}</button>
+        <Search size={16} />{t(report?.retrieval?.decisions && (query !== original || date) ? 'lookup.recheck' : 'lookup.search')}</button>
     </form>
     {busy && <p role="status">{t('lookup.waiting')}</p>}
     {error && <p role="alert">{t('lookup.fail')}</p>}
     {result && <>
-      {report && <section className="tk-flow">
+      {path && <DecisionMap path={path} active={round} pick={i => {
+        const choice = path.rounds[i].choices.find(c => c.reason === 'keep' || c.reason === 'keyword');
+        setRound(i); narrow(''); onlyCited(false); select(choice ? identity(choice.hit) : undefined);
+      }} />}
+      {report && !path && <section className="tk-flow">
         <h2><Sparkles className="td-gem" size={20} />{t('lookup.first')}<small>{t('lookup.one')}</small></h2>
         <div>
           <div><small>{t('lookup.terms')}</small><strong>{result.terms.join(' · ') || t('lookup.none')}</strong></div>
@@ -166,8 +187,10 @@ export function DocumentSearch({ symbol: initial, report, claims, close, inspect
         </div>
         <p>{t('lookup.reportScope')}</p>
       </section>}
-      <header className="tk-tools"><h2>{t('lookup.hits')} · {hits.length}</h2>
-        <small>{result.elapsedMs} ms · {t('lookup.cost')}</small>
+      <header className="tk-tools"><h2>{t(path ? 'lookup.found' : 'lookup.hits')} · {hits.length}</h2>
+        {path && path.rounds.length > 1 && <label><input type="checkbox" data-testid="lookup-round-only"
+          checked={one} onChange={e => { setOne(e.target.checked); select(undefined); }} /> {t('lookup.selectRound')}</label>}
+        <small>{result.elapsedMs} ms · {path ? t('lookup.measure', { rounds: path.rounds.length, calls: path.calls }) : t('lookup.cost')}</small>
         {report && <label><input type="checkbox" data-testid="lookup-cited" checked={cited}
           onChange={e => { onlyCited(e.target.checked); select(undefined); }} /> {t('lookup.used')}</label>}
         {sources.size > 1 && <select aria-label={t('lookup.filter')} data-testid="lookup-filter" value={filter}
@@ -177,13 +200,17 @@ export function DocumentSearch({ symbol: initial, report, claims, close, inspect
         </select>}
       </header>
       {hits.map(hit => <button key={identity(hit)} className="tk-hit" data-testid="lookup-hit" data-ref={identity(hit)}
-        aria-pressed={current === hit} onClick={() => select(identity(hit))}>
+        aria-pressed={current === hit} onClick={() => {
+          if (path) setRound(Math.max(0, path.rounds.findIndex(r => r.choices.some(c =>
+            (c.reason === 'keep' || c.reason === 'keyword') && identity(c.hit) === identity(hit)))));
+          select(identity(hit));
+        }}>
         <span>{String(result.hits.indexOf(hit) + 1).padStart(2, '0')}</span>
         <strong>{hit.period ?? hit.published}</strong>
         <small>{['p.' + hit.page, hit.row && t('lookup.row', { table: hit.table, row: hit.row,
           column: hit.column }), hit.heading, hit.unit].filter(Boolean).join(' · ')}</small>
         <b data-cited={!!citation(hit)}>{t(citation(hit) ? 'lookup.used' : hit.manual ? 'lookup.manual' : hit.related ? 'lookup.similar' : 'lookup.lead')}</b>
-        <p><Highlight text={hit.excerpt} terms={[...result.terms, ...result.expanded]} /></p><ChevronRight size={17} />
+        <p><Highlight text={hit.excerpt} terms={path?.rounds.flatMap(row => [...row.terms, ...row.expanded]) ?? [...result.terms, ...result.expanded]} /></p><ChevronRight size={17} />
       </button>)}
       {!hits.length && <p>{t('lookup.empty')}</p>}
       {viewer && (aside ? createPortal(viewer, aside) : <div className="td-inline-evidence">{viewer}</div>)}
