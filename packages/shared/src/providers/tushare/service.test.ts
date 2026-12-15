@@ -201,3 +201,46 @@ test('clearing the market cache suppresses stale in-flight writes after a provid
   expect(await market.getQuote(symbol)).toEqual(fresh);
   expect(count).toBe(2);
 });
+
+test('announcements are scoped, fresh and independent of market result caching', async () => {
+  const { service, enable, context } = await setup();
+  const query = { symbol, from: '2026-04-24', through: '2026-04-24', page: 1 };
+  const request = (args = query) => service.announcements(args, new AbortController().signal);
+  await expect(request()).rejects.toMatchObject({ code: 'TUSHARE_DISABLED' });
+  await enable();
+  for (const patch of [{ symbol: '600519.SZ' }, { from: '2026-02-30' }, { through: '2025-01-01' }, { page: 2 }]) {
+    await expect(request({ ...query, ...patch })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  }
+  const params: unknown[] = [];
+  context.reply = async (api, input, fields) => {
+    expect(api).toBe('anns_d');
+    expect(fields).toEqual(['ts_code', 'ann_date', 'name', 'title', 'url', 'rec_time']);
+    params.push(input);
+    return [{ ts_code: symbol, title: '公告' }];
+  };
+  await request();
+  await request();
+  await request({ ...query, through: '2026-04-30' });
+  expect(params).toEqual([
+    { ts_code: symbol, ann_date: '20260424' },
+    { ts_code: symbol, ann_date: '20260424' },
+    { ts_code: symbol, start_date: '20260424', end_date: '20260430' },
+  ]);
+});
+
+test('revocation aborts a running announcements request and fences late replies', async () => {
+  const { service, enable, context } = await setup();
+  await enable();
+  const started = Promise.withResolvers<AbortSignal>();
+  const delayed = Promise.withResolvers<Record<string, unknown>[]>();
+  context.reply = async (_api, _params, _fields, _token, signal) => {
+    started.resolve(signal!);
+    return delayed.promise;
+  };
+  const active = service.announcements({ symbol, from: '2026-01-01', through: '2026-01-01', page: 1 }, new AbortController().signal);
+  const signal = await started.promise;
+  await service.setToken(null);
+  expect(signal.aborted).toBe(true);
+  delayed.resolve([{ title: 'late' }]);
+  await expect(active).rejects.toMatchObject({ code: 'ABORTED' });
+});

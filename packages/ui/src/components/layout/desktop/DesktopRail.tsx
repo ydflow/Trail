@@ -71,6 +71,7 @@ export function DesktopRail({ collapsed, onToggle, watchlist, names, series, ind
           <button className="td-route" data-testid={'desktop-nav-' + id} title={t('navigation.' + key)}
             aria-label={t('navigation.' + key)} onClick={() => {
               if (id === 'graph' && !active && index.reports?.[0]) select(index.reports[0].symbol, 'graph');
+              else if (id === 'thesis' && !active && watchlist[0]) select(watchlist[0], 'thesis');
               else navigate(id);
             }} aria-current={current(id)}>
             <Icon size={18} />
