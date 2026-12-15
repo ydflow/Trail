@@ -70,6 +70,8 @@ export interface ResearchPlanOptions {
   /** Absence restores the preset. An edited plan may only narrow its scope. */
   tools?: string[];
   followUp?: boolean;
+  probe?: boolean;
+  decision?: import('./retrieval.ts').FilingDecision;
   maxMinutes?: number;
   roles?: Partial<Record<ResearchRole, 'local' | 'configured'>>;
 }
@@ -140,6 +142,7 @@ export interface ResearchRunEvent {
 }
 
 export interface ResearchRunTrace {
+  decisionProgress?: { lane?: import('./retrieval.ts').DecisionStep['lane']; rounds: number; calls: number; active: boolean };
   steps?: ResearchRunStep[];
   events?: ResearchRunEvent[];
   limits?: { toolCalls?: number; modelCalls?: number; wallClockMs?: number };
@@ -147,6 +150,7 @@ export interface ResearchRunTrace {
 
 export interface ResearchReport extends ResearchRunTrace {
   verification?: import('./verification.ts').VerificationRecord;
+  probeReview?: import('./retrieval.ts').ProbeReview;
   retrieval?: import('./retrieval.ts').RetrievalTrace;
   activeMs?: number;
   plan?: EffectiveResearchPlan;

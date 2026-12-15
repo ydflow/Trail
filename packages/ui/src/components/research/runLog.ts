@@ -94,6 +94,11 @@ export function publicLog(trace: ReturnType<typeof projectTrace>) {
   const ordinal = new Map(trace.steps.map((step, i) => [step.id, i + 1]));
   return {
     version: 1, usage: trace.usage, limits: trace.limits,
+    decisions: trace.report?.retrieval?.decisions?.steps.map(step => ({
+      lane: step.lane === 'A' || step.lane === 'B' ? step.lane : 'initial',
+      round: number(step.round), durationMs: number(step.elapsedMs), called: step.called === true,
+      state: ['judged', 'empty', 'disabled', 'interrupted', 'failed'].includes(step.state) ? step.state : 'unknown',
+    })),
     steps: trace.steps.map((step, i) => ({
       id: i + 1, capabilityId: capability(step.capabilityId),
       branch: ['market', 'company', 'research', 'report'].includes(step.branch) ? step.branch : 'other',

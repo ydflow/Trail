@@ -24,6 +24,22 @@ function rejects(overrides: Record<string, unknown>, code: string) {
 }
 
 describe('resolveResearchPlan', () => {
+  it('requires a separate, fully funded grant for both filing branches', () => {
+    const filingRefs = [{ documentId: '00000000-0000-4000-8000-000000000001', segmentId: 'p1-s1' }];
+    const scope = { filingRefs, allowedSources: ['company'], strategyId: 'value' };
+    const options = { decision: 'multi', probe: true };
+    const budget = { toolCalls: 3, modelCalls: 6 };
+    const approved = plan({ ...scope, options, budget });
+    const refused = plan({ ...scope, options: { decision: 'multi', probe: false }, budget: { ...budget, modelCalls: 4 } });
+    expect(approved.request.options?.probe).toBe(true);
+    expect(refused.request.options?.probe).toBeUndefined();
+    expect(approved.id).not.toBe(refused.id);
+    rejects({ ...scope, options, budget: { ...budget, modelCalls: 5 } }, 'RESEARCH_REQUEST_INVALID');
+    rejects({ ...scope, options: { probe: true }, budget }, 'RESEARCH_PERMISSION_DENIED');
+    rejects({ ...scope, options, filingRefs: undefined, budget }, 'RESEARCH_PERMISSION_DENIED');
+    rejects({ ...scope, options, allowedSources: ['market'], budget }, 'RESEARCH_PERMISSION_DENIED');
+  });
+
   it('pins only opaque local references and requires company access', () => {
     const ref = { documentId: '00000000-0000-4000-8000-000000000001', segmentId: 'p1-s1' };
     const scope = { allowedSources: ['company'], strategyId: 'value' };

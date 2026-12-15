@@ -22,6 +22,7 @@ const strict = { additionalProperties: false };
 const scope = { symbol: stock, documentId: identifier, cutoffMs };
 export const queryText = Type.String({ minLength: 1, maxLength: 2000, pattern: '\\S' });
 const searchSchema = Type.Object({
+  decision: Type.Optional(Type.Union([Type.Literal('single'), Type.Literal('multi')])),
   symbol: stock, query: queryText, cutoffMs,
   documentIds: Type.Array(identifier, { minItems: 1, maxItems: 12, uniqueItems: true }),
 }, strict);
