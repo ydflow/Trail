@@ -1,6 +1,8 @@
 import { plan } from './plan.ts';
 import { entry } from './entry.ts';
 import { filings } from './filings.ts';
+import { checks } from './checks.ts';
+import { lookup } from './lookup.ts';
 import { announcements } from './announcements.ts';
 import { run } from './run.ts';
 import { runTrace } from './runTrace.ts';
@@ -33,6 +35,8 @@ export const zhCnResources = {
   plan,
   entry,
   filings,
+  checks,
+  lookup,
   announcements,
   run,
   runTrace,

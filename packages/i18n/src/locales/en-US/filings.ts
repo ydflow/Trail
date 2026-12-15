@@ -52,7 +52,7 @@ export const filings = {
   manual: 'Manual correction',
   return: 'Go to reference',
   attached: 'Local filings · {{count}} references',
-  boundary: 'For local review only. The source is kept out of model requests and generated conclusions.',
+  boundary: 'Selected files are searchable locally. Only referenced table data is checked. Originals stay out of model requests.',
   unavailable: 'Reference unavailable. The document may have been removed or excluded from this scope.',
   renderError: 'Cannot render this page. Check the PDF and try again.',
   onPage: 'On this page',

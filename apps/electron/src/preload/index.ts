@@ -78,6 +78,7 @@ export interface ElectronAPI {
     command: (input: import('@finagent/core').AnnouncementCommand) => Promise<unknown>;
   };
   filings?: {
+    search: (input: import('@finagent/core').DocumentQuery) => Promise<unknown>;
     command: (input: import('@finagent/core').FilingCommand) => Promise<unknown>;
     drop: (files: File[]) => Promise<unknown>;
   };
@@ -94,6 +95,7 @@ export interface ElectronAPI {
     listReports: (input: { symbol?: string }) => Promise<unknown>;
     listReportVersions: (input: { symbol?: string }) => Promise<unknown>;
     onProgress: (callback: (summary: unknown) => void) => () => void;
+    checkReport: (input: import('@finagent/core').CheckCommand) => Promise<unknown>;
     getReport: (input: { reportId: string }) => Promise<unknown>;
     getDiff: (input: ResearchDiffRequest) => Promise<unknown>;
   };
@@ -313,6 +315,7 @@ const electronAPI: ElectronAPI = {
     command: input => ipcRenderer.invoke('announcements:command', input),
   },
   filings: {
+    search: input => ipcRenderer.invoke('filings:search', input),
     command: input => ipcRenderer.invoke('filings:command', input),
     drop: files => ipcRenderer.invoke('filings:drop', files.map(file => webUtils.getPathForFile(file))),
   },
@@ -333,6 +336,7 @@ const electronAPI: ElectronAPI = {
       ipcRenderer.on('research:progress', listener);
       return () => { ipcRenderer.removeListener('research:progress', listener); };
     },
+    checkReport: (input: import('@finagent/core').CheckCommand) => ipcRenderer.invoke('research:checkReport', input),
     getReport: (input: { reportId: string }) => ipcRenderer.invoke('research:getReport', input),
     getDiff: (input: ResearchDiffRequest) => ipcRenderer.invoke('research:getDiff', input),
   },

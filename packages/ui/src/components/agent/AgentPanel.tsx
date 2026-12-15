@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowUp, ChevronRight, Maximize2, Minimize2, MessageSquare, PanelRightClose, Sparkle, Square, SquarePen } from 'lucide-react';
+import { DocumentSearch } from '../filings/DocumentSearch';
+import { ArrowUp, BookOpenText, ChevronRight, Maximize2, Minimize2, MessageSquare, PanelRightClose, Sparkle, Square, SquarePen } from 'lucide-react';
 import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai';
 import type { ApiError, TrailTrace, PortfolioSnapshot, Quote, ToolCall, WorkspaceContext } from '@finagent/core';
 import {
@@ -109,6 +110,7 @@ function sameContext(previous: WorkspaceContext, current: WorkspaceContext): boo
 
 export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode; evidence?: React.ReactNode }> = ({ desktopIntro, evidence }) => {
   const desktop = !!desktopIntro;
+  const [lookup, setLookup] = useState(false);
   const { t } = useTranslation();
   const client = useFinagentClient();
   const [messages] = useAtom(activeMessagesAtom);
@@ -341,6 +343,9 @@ export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode; evidence?: R
       </div>
   );
 
+  if (desktop && lookup && client.filings?.search) return <DocumentSearch
+    key={workspaceContext.activeSymbol} symbol={workspaceContext.activeSymbol ?? ''} close={() => setLookup(false)} />;
+
   return (
     <aside
       data-testid="agent-panel"
@@ -355,6 +360,9 @@ export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode; evidence?: R
             {!expanded && !desktop && <div className="trail-agent-wordmark">TRAIL</div>}
           </div>
           <div className="trail-assistant-layout-actions">
+            {desktop && client.filings?.search && <button type="button" className="trail-assistant-layout-button"
+              data-testid="agent-lookup" title={t('lookup.title')} aria-label={t('lookup.title')}
+              onClick={() => setLookup(true)}><BookOpenText size={16} /></button>}
             {desktop && <button type="button" className="trail-assistant-layout-button" disabled={creating || sessionLocked}
               title={t('navigation.newSession')} aria-label={t('navigation.newSession')} onClick={() => void newSession()}>
               <SquarePen size={16} />

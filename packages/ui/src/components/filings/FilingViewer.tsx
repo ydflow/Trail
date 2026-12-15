@@ -13,6 +13,7 @@ interface Props extends FilingScope {
   documentId: string;
   segmentId?: string;
   inspect?: boolean;
+  compact?: boolean;
   close: () => void;
   editing?: { refs: FilingReference[]; toggle?: (ref: FilingReference) => void };
 }
@@ -82,7 +83,7 @@ function Correction({ bounds, select, pending, save, cancel }: {
   </form>;
 }
 
-export function FilingViewer({ documentId, segmentId, symbol, cutoffMs, editing, inspect, close }: Props) {
+export function FilingViewer({ documentId, segmentId, symbol, cutoffMs, editing, inspect, compact, close }: Props) {
   const { t } = useTranslation();
   const { filings } = useFinagentClient();
   const [page, setPage] = useState<number>();
@@ -202,7 +203,7 @@ export function FilingViewer({ documentId, segmentId, symbol, cutoffMs, editing,
         {heading && <strong>{heading}</strong>}
         <p>{selected.text}</p>
       </div>}
-      {!editing && <p className="tf-hint">{t('filings.boundary')}</p>}
+      {!editing && !compact && <p className="tf-hint">{t('filings.boundary')}</p>}
       <details className="tf-integrity"><summary>{t('filings.source')}</summary>
         <p>{t('filings.' + doc.source)} · {t('filings.localOnly')}</p>
         <code>SHA-256 · {doc.hash}</code></details>

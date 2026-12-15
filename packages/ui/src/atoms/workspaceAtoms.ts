@@ -17,7 +17,10 @@ import { persistedAtom } from '../lib/persistedPrefs';
 
 // Clearing the assistant's context must not close the report being read.
 export const detachResearchAtom = atom(false);
-type ResearchDetail = { reportId: string; evidenceIndex?: number; filingIndex?: number; previousReportId?: string };
+type ResearchDetail = {
+  reportId: string; evidenceIndex?: number; filingIndex?: number; previousReportId?: string;
+  checkId?: string; verification?: boolean; lookup?: boolean;
+};
 const detail = atom<ResearchDetail | null>(null);
 export const researchDetailAtom = atom(
   get => get(detail),

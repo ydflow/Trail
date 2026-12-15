@@ -191,6 +191,7 @@ export interface FinagentClient {
     command: (input: import('@finagent/core').AnnouncementCommand) => Promise<ApiResult<import('@finagent/core').AnnouncementStatus>>;
   };
   filings?: {
+    search?: (input: import('@finagent/core').DocumentQuery) => Promise<ApiResult<import('@finagent/core').KeywordSearch>>;
     command: (input: import('@finagent/core').FilingCommand) => Promise<ApiResult<import('@finagent/core').FilingResponse>>;
     drop: (files: File[]) => Promise<ApiResult<import('@finagent/core').FilingResponse>>;
   };
@@ -277,6 +278,7 @@ export interface FinagentClient {
     listReports: (input: { symbol?: string }) => Promise<ApiResult<ResearchReport[]>>;
     listReportVersions?: (input: { symbol?: string }) => Promise<ApiResult<ResearchReportVersion[]>>;
     onProgress?: (callback: (summary: ResearchRunSummary) => void) => () => void;
+    checkReport?: (input: import('@finagent/core').CheckCommand) => Promise<ApiResult<import('@finagent/core').ReportChecks>>;
     getReport: (input: { reportId: string }) => Promise<ApiResult<ResearchReport | undefined>>;
     getDiff: (input: ResearchDiffRequest) => Promise<ApiResult<ResearchDiff | undefined>>;
   };

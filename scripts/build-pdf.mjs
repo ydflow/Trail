@@ -27,3 +27,9 @@ const built = await Bun.build({
   banner: "import geometry from './geometry.cjs'; globalThis.DOMMatrix ??= geometry.DOMMatrix;",
 });
 if (!built.success) throw new AggregateError(built.logs, 'Failed to build the PDF parser');
+
+const retrieval = await Bun.build({
+  entrypoints: [join(shared, 'src/retrieval/worker.ts')],
+  outdir: parser, naming: 'retrieval-worker.mjs', format: 'esm', target: 'node',
+});
+if (!retrieval.success) throw new AggregateError(retrieval.logs, 'Failed to build the filing search worker');

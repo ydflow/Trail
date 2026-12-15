@@ -15,9 +15,11 @@ import {
   appendSupplement, closeRunningSteps, invalidControl, markUnknown, parseControl, project, recordEvent, requestApproval, retryable,
 } from './session.ts';
 import { ResearchReportRepository } from './repository.ts';
+import { reviewStored, searchStored, type ReadSources } from './verification.ts';
 import { ResearchRunner, type ResearchRunResult } from './runner.ts';
 
 export interface ResearchServiceOptions {
+  readSources?: ReadSources;
   registry: CapabilityRegistry;
   assertFilings?: (plan: EffectiveResearchPlan) => Promise<void>;
   synthesizer: ResearchSynthesizer;
@@ -487,6 +489,24 @@ export class ResearchService {
     return structuredClone([...this.memory.values()].reverse().sort((a, b) => b.startedAt - a.startedAt));
   }
 
+  async searchReport(input: unknown) {
+    await this.ready;
+    return searchStored(this.options.repository, this.options.readSources, input);
+  }
+
+  checkReport(input: unknown) {
+    return this.command(() => reviewStored(this.options.repository, this.options.readSources, input, this.now));
+  }
+
+  async assertFinal(report: ResearchReport) {
+    if (!report.verification) return;
+    const checks = await this.checkReport({ action: 'read', reportId: report.id });
+    if (report.verification.blocked || checks.blocked) {
+      throw createCodeError('REPORT_BLOCKED', 'Recheck the evidence before using this report.');
+    }
+    return checks;
+  }
+
   async getReport(reportId: string): Promise<ResearchReport | undefined> {
     await this.ready;
     return this.options.repository.getReport(reportId);
@@ -648,7 +668,7 @@ export class ResearchService {
         // Once publication starts, the report must not be labelled cancelled.
         active.publishing = true;
         await this.options.repository.saveReport(result.report);
-        if (!cp.localOnly) await this.options.onReport?.(result.report);
+        if (!cp.localOnly && !result.report.verification?.blocked) await this.options.onReport?.(result.report);
         cp.summary = { ...cp.summary, status: result.report.runStatus,
           reportId: result.report.id, finishedAt: this.now(), recoverable: false };
         cp.events.push({ runId: cp.summary.id, parentRunId: cp.summary.id, spanId: randomUUID(), type: 'published', at: this.now() });

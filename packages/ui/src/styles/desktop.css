@@ -9,6 +9,8 @@
 @import "./desktop-assistant.css";
 @import "./desktop-research.css";
 @import "./desktop-filings.css";
+@import "./desktop-checks.css";
+@import "./desktop-lookup.css";
 @import "./desktop-announcements.css";
 
 .trail-opt-in {
