@@ -12,6 +12,8 @@ import { useFinagentClient } from '../../client';
 import { semanticCapabilityLabelKey } from '../../lib/agentPresentation';
 import { Dialog } from '../primitives/Dialog';
 import { PlanIdentity, RequestContext, sourceLabels } from './ResearchRequest';
+import { FilingReferences } from '../filings/FilingReferences';
+import { requestError } from '../filings/filings';
 import { strategyNameKey } from './StrategyPicker';
 
 const sources: ResearchSource[] = ['company', 'research', 'market'];
@@ -62,6 +64,7 @@ function Outbound({ plan, close }: { plan: EffectiveResearchPlan; close: () => v
             role === 'report' || id.startsWith(role + '.')).join(' · ')}</p>)}
       </> : <b>{t('plan.noSend')}</b>}
       <p>{t('plan.private')}</p>
+      {!!request.filingRefs?.length && <p>{t('filings.boundary')}</p>}
       <button className="td-primary" onClick={close} data-testid="permission-preview-close">{t('common.closeDialog')}</button>
     </div>
   </Dialog>;
@@ -102,7 +105,7 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
     try {
       const response = await client.research?.preview?.(next);
       if (response?.ok) onChange(response.data);
-      else fail(response ? t('research.' + response.error.code, response.error.message) : t('research.notAvailable'));
+      else fail(response ? t(requestError(response.error.code), response.error.message) : t('research.notAvailable'));
     } catch {
       fail(t('research.notAvailable'));
     } finally {
@@ -235,6 +238,10 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
         {tab === 'models' ? modelPanel : tab === 'tools' ? tools : <div className="tp-tools">{note}<p>{t('plan.notesScope')}</p></div>}
       </> : <>
         <RequestContext plan={plan} name={name} />
+        {!!request.filingRefs?.length && <>
+          <p className="tf-hint">{t('filings.boundary')}</p>
+          <FilingReferences context="plan" refs={request.filingRefs} symbol={request.symbol} cutoffMs={plan.cutoffMs} />
+        </>}
         <div className="td-plan-reason">
           <Sparkle size={21} />
           <div><b>{t('plan.recommend', { mode: t('plan.' + suggestion) })}</b>

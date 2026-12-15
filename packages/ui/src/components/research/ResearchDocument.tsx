@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import type { ResearchReport, ResearchReportVersion, ResearchRunSummary } from '@finagent/core';
 import { RequestContext } from './ResearchRequest';
+import { FilingPanel, FilingReferences } from '../filings/FilingReferences';
 import { agentPanelVisibleAtom, desktopPageAtom, researchDetailAtom } from '../../atoms';
 import { semanticCapabilityLabelKey } from '../../lib/agentPresentation';
 import { MarkdownContent } from '../chat/MarkdownContent';
@@ -35,6 +36,14 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
   const reviewing = !!previous && previous.id === focus?.previousReportId;
   const rows = report.sections.flatMap(section => section.evidence.map(ref => ({ ref, section })));
   const evidenceIndex = focus?.evidenceIndex;
+  const refs = report.plan?.request.symbol === report.symbol ? report.plan.request.filingRefs : undefined;
+  const openFiling = (index: number) => {
+    showPanel(true);
+    setDetail({ reportId: report.id, filingIndex: index });
+    if (inline) requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>('.td-inline-evidence [data-testid="filing-viewer"]')?.focus();
+    });
+  };
   const open = (index: number) => {
     showPanel(true);
     setDetail({ reportId: report.id, evidenceIndex: index });
@@ -85,6 +94,15 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
             <span>{t('research.confidence')} {Math.round(report.confidence * 100)}%</span></>}</h2>
           <MarkdownContent content={report.summary} />
         </section>
+        {!!refs?.length && <section className="tf-report-sources">
+          <h2><BookOpenCheck size={18} />{t('filings.attached', { count: refs.length })}</h2>
+          <p className="tf-hint">{t('filings.boundary')}</p>
+          <FilingReferences context="report" symbol={report.symbol} cutoffMs={report.plan?.cutoffMs}
+            refs={refs} open={openFiling} selected={focus?.filingIndex} />
+          {inline && focus?.filingIndex != null && <div className="td-inline-evidence">
+            <FilingPanel report={report} index={focus.filingIndex} close={() => setDetail(null)} />
+          </div>}
+        </section>}
         <h2>{t('research.basis')}</h2>
         <div className="td-claims" data-testid="report-evidence">
           {rows.map(({ ref, section }, index) => <button key={index} aria-pressed={index === evidenceIndex} onClick={() => open(index)}>

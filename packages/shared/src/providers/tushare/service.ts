@@ -4,6 +4,7 @@ import {
 import type { FinancialReport } from '@finagent/core/market-data';
 import { z } from 'zod';
 import { createCodeError } from '../../agent/errors.ts';
+import type { NoticeQuery } from '../../filings/sources.ts';
 import { isRecord } from '../../guards.ts';
 import type { JsonFileStore } from '../../storage/json-file-store.ts';
 import { withWriteLock } from '../../storage/write-lock.ts';
@@ -172,6 +173,31 @@ export class TushareService {
     if (!isMainlandStockSymbol(symbol)) throw invalid();
     await this.requireEnabled();
     return this.provider.moneyflow(symbol, this.lifetime.signal);
+  }
+
+  /** Only the separately authorized filing synchronizer calls this. A fresh
+   * announcement window must never reuse the quote cache or an earlier grant. */
+  async announcements(input: NoticeQuery, signal: AbortSignal): Promise<Rows> {
+    const { symbol, from, through, page } = input;
+    const day = z.string().date();
+    if (!isMainlandStockSymbol(symbol) || page !== 1 || !day.safeParse(from).success ||
+        !day.safeParse(through).success || from > through) throw invalid();
+    const active = AbortSignal.any([signal, this.lifetime.signal]);
+    if (active.aborted) throw cancelled();
+    await this.requireEnabled();
+    if (active.aborted) throw cancelled();
+    const token = await this.vault.getCredential('tushare').catch(storageError);
+    if (active.aborted) throw cancelled();
+    if (!token) throw createCodeError('CONFIG_MISSING', 'Configure Tushare Pro first');
+    const params: Record<string, string> = { ts_code: symbol };
+    if (from === through) params.ann_date = from.replaceAll('-', '');
+    else {
+      params.start_date = from.replaceAll('-', '');
+      params.end_date = through.replaceAll('-', '');
+    }
+    const rows = await this.request('anns_d', params, ['ts_code', 'ann_date', 'name', 'title', 'url', 'rec_time'], token, active);
+    if (active.aborted) throw cancelled();
+    return rows;
   }
 
   private async query(...[api, params, fields, token, signal]: Parameters<typeof requestTushare>): Promise<Rows> {

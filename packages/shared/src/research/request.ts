@@ -6,6 +6,7 @@ import type {
 } from '@finagent/core';
 import { createCodeError } from '../agent/errors.ts';
 import { isStrategyId, RESEARCH_STRATEGIES } from '../strategies/presets.ts';
+import { identifier, segmentId } from '../filings/validation.ts';
 import { planForStrategy } from './planner.ts';
 
 const strict = { additionalProperties: false };
@@ -20,6 +21,8 @@ const schema = Type.Object({
   mode: Type.Union([Type.Literal('quick'), Type.Literal('standard'), Type.Literal('debate')]),
   allowedSources: Type.Array(Type.Union([Type.Literal('market'), Type.Literal('company'), Type.Literal('research')]),
     { minItems: 1, maxItems: 3, uniqueItems: true }),
+  filingRefs: Type.Optional(Type.Array(Type.Object({ documentId: identifier, segmentId }, strict),
+    { minItems: 1, maxItems: 12, uniqueItems: true })),
   strategyId: Type.String({ maxLength: 32 }),
   model: Type.Literal('local'),
   options: Type.Optional(Type.Object({
@@ -78,7 +81,9 @@ export function parseRequest(input: unknown): ResearchRequestV1 {
   }
   const question = input.question.trim();
   if (!question) throw createCodeError('RESEARCH_REQUEST_INVALID', 'A research question is required.');
-  const { options } = input;
+  const { options, filingRefs } = input;
+  if (filingRefs && (!input.allowedSources.includes('company') || Object.keys(filingRefs).length !== filingRefs.length ||
+      !filingRefs.every(plainRecord))) denied();
   const { personalNotes, externalModel } = input.permissions;
   if ((options && !plainRecord(options)) || (options?.roles && !plainRecord(options.roles)) ||
       (options?.tools && Object.keys(options.tools).length !== options.tools.length)) denied();
@@ -94,6 +99,7 @@ export function parseRequest(input: unknown): ResearchRequestV1 {
   return {
     version: 1, symbol, question, ...(input.cutoff !== undefined ? { cutoff: input.cutoff } : {}),
     timeZone: input.timeZone, mode: input.mode, allowedSources: [...input.allowedSources].sort(),
+    ...(filingRefs && { filingRefs: filingRefs.map(({ documentId, segmentId }) => ({ documentId, segmentId })) }),
     strategyId: input.strategyId, model: 'local',
     ...(options && { options: {
       ...(options.tools && { tools: [...options.tools] }),
@@ -216,6 +222,7 @@ function publicScope(
   const strategyVersion = digest(RESEARCH_STRATEGIES[request.strategyId]);
   const snapshotId = digest({
     symbol: request.symbol, sources: request.allowedSources, config: model.config, cutoffMs,
+    ...(request.filingRefs && { filingRefs: request.filingRefs }),
     // The same source configuration remains comparable across questions and strategies.
     capabilities: registry.list()
       .filter(cap => inScope(cap.id) && cap.auth === 'public' && cap.riskLevel === 'read')

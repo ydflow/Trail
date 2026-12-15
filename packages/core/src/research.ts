@@ -76,6 +76,7 @@ export interface ResearchPlanOptions {
 
 /** User intent. A missing cutoff requests current data, not a historical reconstruction. */
 export interface ResearchRequestV1 {
+  filingRefs?: import('./filings.ts').FilingReference[];
   version: 1;
   symbol: string;
   question: string;

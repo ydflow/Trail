@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Search } from 'lucide-react';
+import { FileText, Mic, MicOff, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { TushareStock } from '@finagent/core';
 import { useFinagentClient } from '../../../client';
@@ -90,8 +90,8 @@ export async function readQuestionFile(file: File, room: number) {
   return text;
 }
 
-export function AttachmentPicker({ room, attach, close }: {
-  room: number; attach: (text: string) => void; close: () => void;
+export function AttachmentPicker({ room, attach, close, filings }: {
+  room: number; attach: (text: string) => void; close: () => void; filings?: () => void;
 }) {
   const { t } = useTranslation();
   const [text, setText] = useState('');
@@ -107,6 +107,9 @@ export function AttachmentPicker({ room, attach, close }: {
     finally { setReading(false); }
   }
   return <Dialog open title={t('entry.attach')} onClose={close}>
+    {filings && <button className="tf-launch" data-testid="entry-filings" type="button" onClick={filings}>
+      <FileText size={19} /><span><strong>{t('filings.library')}</strong><small>{t('filings.launch')}</small></span>
+    </button>}
     <p className="td-entry-help">{t('entry.fileConsent')}</p>
     <input data-testid="entry-file" aria-label={t('entry.attach')} type="file" accept=".txt,.md"
       className="td-question-file" disabled={reading} onChange={e => void read(e.target.files?.[0])} />

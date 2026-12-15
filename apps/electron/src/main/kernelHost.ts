@@ -1,3 +1,4 @@
+import { AnnouncementSync, discoverTushare, downloadOriginal, FilingStore } from '@finagent/shared/filings';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -270,6 +271,8 @@ export class AgentKernelHost {
   /** Full Trail V3 capability registry: agent tools + UI + product workflows. */
   private readonly registry: CapabilityRegistry;
   private readonly executor: CapabilityExecutor;
+  readonly filings: FilingStore;
+  readonly announcements: AnnouncementSync;
   private readonly researchService: ResearchService;
   private readonly outcomeRepository: OutcomeRepository;
   private readonly outcomeService: OutcomeService;
@@ -389,7 +392,35 @@ export class AgentKernelHost {
         ? researchModel({ ...model, api: custom.api, baseUrl: custom.baseUrl }, custom.apiKey)
         : researchModel(model, await this.credentials.getCredential(model.provider));
     };
+    this.filings = new FilingStore(join(userData, 'filings'));
+    this.announcements = new AnnouncementSync(join(userData, 'announcements'), this.filings, {
+      connections: async () => {
+        const state = await this.tushare.status();
+        return { tushare: state.enabled ? 'ready' : state.configured ? 'disabled' : 'missing' };
+      },
+      confirm: async ({ symbol, from, through, allowHostedPdf }) => {
+        const zh = (await this.effectiveRunLocale()) === 'zh-CN';
+        const originals = allowHostedPdf
+          ? (zh ? '另允许从 static.cninfo.com.cn 保存 Tushare 返回的公开 PDF，每轮最多 12 份，不转发凭据。请确认有自动下载及保存权限。'
+            : 'Also save up to 12 public PDFs linked by Tushare from static.cninfo.com.cn per check without forwarding credentials. Confirm your right to automate and retain copies.')
+          : (zh ? '只保存 Tushare 公告目录，不访问外站或下载 PDF。' : 'Only save the Tushare catalog. No external hosts or PDF downloads.');
+        if (!this.window || this.window.isDestroyed()) return false;
+        const { response } = await dialog.showMessageBox(this.window, {
+          type: 'question', defaultId: 0, cancelId: 0,
+          buttons: zh ? ['取消', '允许更新'] : ['Cancel', 'Allow updates'],
+          message: zh ? '允许定期查询 ' + symbol + ' 的公告？' : 'Allow scheduled announcement checks for ' + symbol + '?',
+          detail: 'Tushare anns_d (api.tushare.pro)\n' + from + ' – ' + (through ?? (zh ? '持续至今' : 'current date')) + '\n' +
+            (zh ? '向 Tushare 发送凭据、证券代码、日期和查询字段。立即查询，应用运行时每 6 小时查询一次，每轮最多一页。可能产生服务费用，请确认有自动查询权限。'
+              : 'Send credentials, ticker, dates and requested fields to Tushare now and every six hours while running, up to one page per check. Charges may apply. Confirm your right to automate queries.') +
+            '\n' + originals,
+        });
+        return response === 1;
+      },
+      discover: (_, input, signal) => discoverTushare(this.tushare, input, signal),
+      download: downloadOriginal,
+    });
     this.researchService = new ResearchService({
+      assertFilings: plan => this.filings.assertReferences(plan),
       getRoleModel: async () => (await roleAdapter())?.identity,
       runRole: async (role, identity, prompt, signal) => {
         const adapter = await roleAdapter();
@@ -2813,6 +2844,8 @@ export class AgentKernelHost {
   }
 
   async dispose() {
+    this.announcements.dispose();
+    this.filings.dispose();
     this.tushare.dispose();
     this.alertEngine.stop();
     this.unsubscribe?.();

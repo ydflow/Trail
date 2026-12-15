@@ -22,6 +22,9 @@ import { useFinagentClient } from '../../../client';
 import { Dialog } from '../../primitives/Dialog';
 import { TrailLogo } from '../../brand/TrailIdentity';
 import { AttachmentPicker, ListingPicker, VoiceInput } from './EntryTools';
+import { FilingManager } from '../../filings/FilingManager';
+import { FilingReferences } from '../../filings/FilingReferences';
+import { requestError, toggleReference, updateScope } from '../../filings/filings';
 import type { DeskProps } from './ResearchDesk';
 
 type Settings = Omit<ResearchRequestV1, 'symbol' | 'question'>;
@@ -72,7 +75,8 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
   const [draft, setDraft] = useAtom(entryDraft);
   const { question, attachment, settings, automatic } = draft;
   const [plan, setPlan] = useState<EffectiveResearchPlan>();
-  const [dialog, setDialog] = useState<'picker' | 'attachment' | ResearchReport>();
+  const [dialog, setDialog] = useState<'picker' | 'attachment' | 'filings' | ResearchReport>();
+  const [dropped, setDropped] = useState<File[]>();
   const [panel, setPanel] = useState('');
   const [error, setError] = useState('');
   const [creating, setCreating] = useState(false);
@@ -86,6 +90,8 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
   const symbol = ticker.trim().toUpperCase();
   const name = names[symbol] || draft.name;
   const prompt = [question.trim(), attachment].filter(Boolean).join('\n\n');
+  const refs = settings.filingRefs ?? [];
+  const local = !!attachment || refs.length > 0;
   const suggestion = suggestedMode(question || attachment);
   const mode = automatic ? suggestion : settings.mode;
   const room = attachment ? Math.max(0, 1000 - attachment.length - 2) : 1000;
@@ -95,7 +101,8 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
     setError('');
     const keepTools = !('question' in changes || 'symbol' in changes || 'attachment' in changes ||
       'mode' in patch || 'strategyId' in patch || 'allowedSources' in patch);
-    setDraft({ ...draft, symbol: ticker, ...changes, settings: resetAccess({ ...settings, ...patch }, keepTools) });
+    const next = updateScope({ ...settings, ...patch }, 'symbol' in changes);
+    setDraft({ ...draft, symbol: ticker, ...changes, settings: resetAccess(next, keepTools) });
   }
   function append(text: string) {
     const next = question + text;
@@ -115,13 +122,14 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
   }
 
   async function submit(assistant = false) {
-    if (creating || (assistant && (attachment || locked))) return;
+    if (creating || (assistant && (local || locked))) return;
     setError('');
     if (!/^(?:\d{6}\.(?:SH|SZ)|[A-Z0-9]{1,6}\.(?:US|HK|SG|HAS))$/.test(symbol)) {
       setError(t('navigation.invalidSymbol'));
       return;
     }
     if (!prompt) {
+      if (refs.length) { setError(t('filings.question')); return; }
       setDraft(empty);
       select(symbol, 'research');
       return;
@@ -132,7 +140,7 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
     try {
       if (!assistant) {
         const result = await client.research?.preview?.({ ...settings, mode, symbol, question: prompt });
-        if (!result?.ok) setError(result ? t('research.' + result.error.code, result.error.message) : t('research.notAvailable'));
+        if (!result?.ok) setError(result ? t(requestError(result.error.code), result.error.message) : t('research.notAvailable'));
         else setPlan(result.data);
         return;
       }
@@ -159,7 +167,7 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
       const result = await client.research?.start({ request: preview.request, planId: preview.id });
       if (!alive.current || !store.get(desktopEnabledAtom) || store.get(desktopPageAtom) !== 'entry') return;
       if (!result?.ok) {
-        setError(result ? t('research.' + result.error.code, result.error.message) : t('research.notAvailable'));
+        setError(result ? t(requestError(result.error.code), result.error.message) : t('research.notAvailable'));
         return;
       }
       const run = result.data;
@@ -190,7 +198,15 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
     ['date', CalendarDays, settings.cutoff?.replace('T', ' ') ?? t('entry.current')],
     ['sources', Files, allSources ? t('entry.public') : t('entry.sources', { count: settings.allowedSources.length })],
   ] as const;
-  return <div className="td-entry">
+  return <div className="td-entry" onDragOver={event => {
+    if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+  }} onDrop={event => {
+    if (!event.dataTransfer.files.length) return;
+    event.preventDefault();
+    if (!client.filings || creating || dialog) return;
+    setDropped(Array.from(event.dataTransfer.files));
+    setDialog('filings');
+  }}>
     <svg className="td-waves" viewBox="0 0 1314 380" preserveAspectRatio="none" aria-hidden="true">
       {Array.from({ length: 26 }, (_, i) =>
         <path key={i} d={`M-20 ${94 + i * 4} C190 ${10 + i * 6} 280 300 490 235 S790 ${32 + i * 6} 964 ${184 + i * 3} S1160 ${200 - i * 3} 1340 163`} />)}
@@ -198,7 +214,12 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
     {dialog === 'picker' && <ListingPicker watchlist={watchlist} names={names} close={() => setDialog(undefined)}
       onPick={stock => { edit({ symbol: stock.symbol, name: stock.name }); setDialog(undefined); }} />}
     {dialog === 'attachment' && <AttachmentPicker room={1000 - question.length - (question ? 2 : 0)}
+      filings={client.filings && (() => setDialog('filings'))}
       attach={text => { edit({ attachment: text }); setDialog(undefined); }} close={() => setDialog(undefined)} />}
+    {dialog === 'filings' && client.filings && <FilingManager api={client.filings} symbol={symbol}
+      company={settings.allowedSources.includes('company')} initialFiles={dropped} refs={refs}
+      change={filingRefs => edit({}, { filingRefs })}
+      close={() => { setDialog(undefined); setDropped(undefined); input.current?.focus(); }} />}
     {typeof dialog === 'object' && <Dialog open title={t('entry.replace')} onClose={() => setDialog(undefined)}>
       <p className="td-entry-help">{dialog.plan?.request.question}</p>
       <div className="td-row">
@@ -251,6 +272,8 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
           </div>
           <p data-testid="entry-attached-text">{attachment}</p>
         </div>}
+        {!!refs.length && dialog !== 'filings' && <FilingReferences context="entry" refs={refs} symbol={symbol}
+          remove={creating ? undefined : target => edit({}, { filingRefs: toggleReference(refs, target) })} />}
         <div className="td-entry-toolbar">
           <button type="button" className="td-icon" data-testid="entry-attachment" title={t('entry.attach')}
             aria-label={t('entry.attach')} disabled={creating} onClick={() => setDialog('attachment')}><CirclePlus size={21} /></button>
@@ -262,8 +285,8 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
             </button>)}
           <span className="td-flex" />
           {prompt && <button type="button" className="td-icon" data-testid="entry-assistant"
-            aria-label={t('navigation.draftAssistant')} title={t(attachment ? 'entry.noDraft' : 'navigation.draftAssistant')}
-            disabled={creating || locked || !!attachment} onClick={() => void submit(true)}><MessageSquarePlus size={18} /></button>}
+            aria-label={t('navigation.draftAssistant')} title={t(local ? 'entry.noDraft' : 'navigation.draftAssistant')}
+            disabled={creating || locked || local} onClick={() => void submit(true)}><MessageSquarePlus size={18} /></button>}
           <VoiceInput key={symbol + question} disabled={creating || !!dialog} append={append} focus={() => input.current?.focus()} />
           <button className="td-primary" type="submit" data-testid="entry-submit" disabled={creating}
             title={submitLabel} aria-label={submitLabel}><ArrowUp size={22} /></button>
