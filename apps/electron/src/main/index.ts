@@ -273,6 +273,46 @@ ipcMain.handle('memory:forget', (_event, symbol: unknown, id: unknown) =>
   toIpcResult(() => agentKernelHost.forgetMemory(symbol, id))
 );
 
+function filingOwner(event: Electron.IpcMainInvokeEvent) {
+  const owner = mainWindow;
+  const frame = event.senderFrame;
+  if (owner && !owner.isDestroyed() && owner.webContents === event.sender && frame === event.sender.mainFrame) {
+    const url = new URL(frame.url);
+    url.hash = '';
+    if (devRenderer ? url.origin === 'http://localhost:5173' : url.href === pathToFileURL(rendererFile).href) return owner;
+  }
+  throw Object.assign(new Error('Local filing access denied.'), { code: 'FILING_DENIED' });
+}
+
+ipcMain.handle('filings:command', (event, input: unknown) => toIpcResult(async () => {
+  const owner = filingOwner(event);
+  if (input && typeof input === 'object' && 'action' in input && input.action === 'pick') {
+    const result = await dialog.showOpenDialog(owner, {
+      properties: ['openFile', 'multiSelections'], filters: [{ name: 'PDF', extensions: ['pdf'] }],
+    });
+    filingOwner(event);
+    return { tickets: result.canceled ? [] : await agentKernelHost.filings.authorize(result.filePaths) };
+  }
+  return agentKernelHost.filings.command(input);
+}));
+
+ipcMain.handle('filings:drop', (event, paths: unknown) => toIpcResult(async () => {
+  const owner = filingOwner(event);
+  if (!Array.isArray(paths) || !paths.length || paths.length > 12 ||
+      paths.some(path => typeof path !== 'string' || !path || /[\r\n\0]/.test(path))) {
+    throw Object.assign(new Error('Invalid local PDF selection.'), { code: 'FILING_INVALID' });
+  }
+  const zh = app.getLocale().startsWith('zh');
+  const { response } = await dialog.showMessageBox(owner, {
+    type: 'question', defaultId: 0, cancelId: 0,
+    buttons: zh ? ['取消', '允许读取'] : ['Cancel', 'Allow access'],
+    message: zh ? '允许研迹在本机读取这些 PDF？' : 'Allow Trail to read these PDFs locally?',
+    detail: paths.join('\n'),
+  });
+  filingOwner(event);
+  return { tickets: response === 1 ? await agentKernelHost.filings.authorize(paths) : [] };
+}));
+
 ipcMain.handle('research:preview', async (_event, input: unknown) =>
   toIpcResult(() => agentKernelHost.researchPreview(input))
 );

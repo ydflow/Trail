@@ -1,3 +1,4 @@
+import { FilingStore } from '@finagent/shared/filings';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -270,6 +271,7 @@ export class AgentKernelHost {
   /** Full Trail V3 capability registry: agent tools + UI + product workflows. */
   private readonly registry: CapabilityRegistry;
   private readonly executor: CapabilityExecutor;
+  readonly filings: FilingStore;
   private readonly researchService: ResearchService;
   private readonly outcomeRepository: OutcomeRepository;
   private readonly outcomeService: OutcomeService;
@@ -389,7 +391,9 @@ export class AgentKernelHost {
         ? researchModel({ ...model, api: custom.api, baseUrl: custom.baseUrl }, custom.apiKey)
         : researchModel(model, await this.credentials.getCredential(model.provider));
     };
+    this.filings = new FilingStore(join(userData, 'filings'));
     this.researchService = new ResearchService({
+      assertFilings: plan => this.filings.assertReferences(plan),
       getRoleModel: async () => (await roleAdapter())?.identity,
       runRole: async (role, identity, prompt, signal) => {
         const adapter = await roleAdapter();
@@ -2813,6 +2817,7 @@ export class AgentKernelHost {
   }
 
   async dispose() {
+    this.filings.dispose();
     this.tushare.dispose();
     this.alertEngine.stop();
     this.unsubscribe?.();

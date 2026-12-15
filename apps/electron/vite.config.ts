@@ -1,4 +1,5 @@
-import { defineConfig } from 'vite';
+import { defineConfig, normalizePath } from 'vite';
+import { createRequire } from 'node:module';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { resolve, dirname } from 'path';
@@ -8,7 +9,21 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const rootPkg = resolve(__dirname, '../..');
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), {
+    // build-pdf.mjs copies these assets for file://. In development, let
+    // Vite serve only the corresponding files from the installed UI package.
+    name: 'trail-pdf-assets',
+    apply: 'serve',
+    configureServer(server) {
+      const ui = createRequire(resolve(rootPkg, 'packages/ui/package.json'));
+      const pdf = dirname(ui.resolve('pdfjs-dist/package.json'));
+      server.middlewares.use((req, _res, next) => {
+        const asset = /^\/pdfjs\/(cmaps|standard_fonts|wasm|iccs)\/([\w-]+\.(?:bcmap|pfb|ttf|wasm|icc|js))$/.exec(req.url ?? '');
+        if (asset) req.url = '/@fs/' + normalizePath(resolve(pdf, asset[1], asset[2]));
+        next();
+      });
+    },
+  }],
   root: resolve(__dirname, 'src/renderer'),
   base: './',
   build: {

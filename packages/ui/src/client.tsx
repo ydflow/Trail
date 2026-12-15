@@ -187,6 +187,10 @@ export interface OfflineDictationClient {
 }
 
 export interface FinagentClient {
+  filings?: {
+    command: (input: import('@finagent/core').FilingCommand) => Promise<ApiResult<import('@finagent/core').FilingResponse>>;
+    drop: (files: File[]) => Promise<ApiResult<import('@finagent/core').FilingResponse>>;
+  };
   dictation?: OfflineDictationClient;
   window?: WindowControlsClient;
   kernel: {

@@ -10,6 +10,7 @@ import { commandPaletteOpenAtom } from '../../../atoms/commandPaletteAtoms';
 import { useFinagentClient } from '../../../client';
 import { researchReportAtom, researchRunsAtom } from '../../../atoms/researchAtoms';
 import { EvidencePanel } from '../../research/ResearchDocument';
+import { FilingPanel } from '../../filings/FilingReferences';
 import { AgentPanel } from '../../agent/AgentPanel';
 import { ErrorBoundary } from '../../primitives/ErrorBoundary';
 import { FinanceWorkspace } from '../../workspace/FinanceWorkspace';
@@ -19,7 +20,7 @@ import { DesktopRail } from './DesktopRail';
 import { AssistantIntro, ResearchDesk, ResearchList } from './ResearchDesk';
 import { ExecutionRecord } from '../../research/RunTrace';
 import { RunSlots, canSupplement } from '../../research/RunProgress';
-import { selectDesktopSymbolAtom } from '../../../atoms/workspaceAtoms';
+import { researchDetailAtom, selectDesktopSymbolAtom } from '../../../atoms/workspaceAtoms';
 import { ResearchReplayView } from '../../evaluation/ResearchReplayView';
 import { NewResearch } from './NewResearch';
 import { ExpandedWorkspace } from './ExpandedWorkspace';
@@ -34,6 +35,7 @@ export function Desktop({ focused }: { focused: boolean }) {
   const paletteOpen = useAtomValue(commandPaletteOpenAtom);
   const visible = useAtomValue(agentPanelVisibleAtom);
   const focus = useAtomValue(researchContextAtom);
+  const [detail, setDetail] = useAtom(researchDetailAtom);
   const report = useAtomValue(researchReportAtom);
   const select = useSetAtom(selectDesktopSymbolAtom);
   const trace = useAtomValue(liveTraceAtom);
@@ -105,7 +107,11 @@ export function Desktop({ focused }: { focused: boolean }) {
         </>}
       </ErrorBoundary>
     </main>
-    {docked && !focused && (notes ? <div className="td-assistant td-run-aside" ref={setAside} /> : <div className="td-assistant">
+    {docked && !focused && (detail?.filingIndex != null && report && focus?.reportId === report.id && detail.reportId === report.id
+      ? <div className="td-assistant tf-aside"><ErrorBoundary>
+        <FilingPanel report={report} index={detail.filingIndex} close={() => setDetail(null)} />
+      </ErrorBoundary></div>
+      : notes ? <div className="td-assistant td-run-aside" ref={setAside} /> : <div className="td-assistant">
       <ErrorBoundary><AgentPanel desktopIntro={<AssistantIntro index={index} />}
         evidence={focus?.evidenceIndex != null && report && <EvidencePanel report={report} index={focus.evidenceIndex} />} /></ErrorBoundary>
     </div>)}

@@ -19,6 +19,7 @@ import { ResearchRunner, type ResearchRunResult } from './runner.ts';
 
 export interface ResearchServiceOptions {
   registry: CapabilityRegistry;
+  assertFilings?: (plan: EffectiveResearchPlan) => Promise<void>;
   synthesizer: ResearchSynthesizer;
   repository: ResearchReportRepository;
   now?: () => number;
@@ -127,6 +128,12 @@ export class ResearchService {
     return { provider: 'local', model: 'local-research-v1', config: await this.options.getSourceConfig?.() ?? 'v1' };
   }
 
+  private async verifyFilings(plan: EffectiveResearchPlan) {
+    if (!plan.request.filingRefs?.length) return;
+    if (!this.options.assertFilings) throw createCodeError('FILING_DENIED', 'Local filings unavailable.');
+    await this.options.assertFilings(plan);
+  }
+
   private async resolve(request: ResearchRequestV1) {
     let roleModel: ResearchExecutionIdentity | undefined;
     if (request.options && this.options.runRole) {
@@ -136,6 +143,7 @@ export class ResearchService {
     const plan = resolveResearchPlan(request, this.options.registry, await this.localIdentity(), this.now(),
       roleModel, !!this.options.readNotes);
     this.limits(plan);
+    if (request.filingRefs) await this.verifyFilings(plan);
     return { plan, roleModel };
   }
 
@@ -275,6 +283,7 @@ export class ResearchService {
     const now = this.now();
     if (saved) {
       verifyPublicScope(saved, this.options.registry, now);
+      if (saved.request.filingRefs) await this.verifyFilings(saved);
     } else {
       const { strategyId, symbol } = cp.summary;
       if (!/^[A-Z0-9]{1,6}\.(US|HK|SG|SH|SZ|HAS)$/.test(symbol) ||
@@ -565,6 +574,7 @@ export class ResearchService {
     try {
       checkTime();
       if (plan) verifyPublicScope(plan, this.options.registry, this.now());
+      if (plan?.request.filingRefs) await this.verifyFilings(plan);
       const verifyGrant = () => {
         checkTime();
         signal.throwIfAborted();

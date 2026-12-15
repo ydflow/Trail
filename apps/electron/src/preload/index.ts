@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { OfflineDictationClient } from '@finagent/ui';
 import type { ResearchDiffRequest, ResearchRequestV1, ResearchRunCommand, ResearchStartInput } from '@finagent/core';
 
@@ -73,6 +73,10 @@ export interface ElectronAPI {
   };
   capabilities: {
     list: () => Promise<unknown>;
+  };
+  filings?: {
+    command: (input: import('@finagent/core').FilingCommand) => Promise<unknown>;
+    drop: (files: File[]) => Promise<unknown>;
   };
   research: {
     control: (input: { runId: string; command: ResearchRunCommand }) => Promise<unknown>;
@@ -301,6 +305,10 @@ const electronAPI: ElectronAPI = {
   },
   capabilities: {
     list: () => ipcRenderer.invoke('capabilities:list'),
+  },
+  filings: {
+    command: input => ipcRenderer.invoke('filings:command', input),
+    drop: files => ipcRenderer.invoke('filings:drop', files.map(file => webUtils.getPathForFile(file))),
   },
   research: {
     control: input => ipcRenderer.invoke('research:control', input),

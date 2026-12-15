@@ -24,6 +24,18 @@ function rejects(overrides: Record<string, unknown>, code: string) {
 }
 
 describe('resolveResearchPlan', () => {
+  it('pins only opaque local references and requires company access', () => {
+    const ref = { documentId: '00000000-0000-4000-8000-000000000001', segmentId: 'p1-s1' };
+    const scope = { allowedSources: ['company'], strategyId: 'value' };
+    const first = plan({ ...scope, filingRefs: [ref] });
+    const next = plan({ ...scope, filingRefs: [{ ...ref, segmentId: 'p1-s2' }] });
+    expect(first.snapshotId).not.toBe(next.snapshotId);
+    expect(first.request.filingRefs![0]).not.toBe(ref);
+    rejects({ filingRefs: [ref] }, 'RESEARCH_PERMISSION_DENIED');
+    rejects({ ...scope, filingRefs: [{ ...ref, text: 'private' }] }, 'RESEARCH_REQUEST_INVALID');
+    rejects({ ...scope, filingRefs: [ref, ref] }, 'RESEARCH_REQUEST_INVALID');
+  });
+
   it('prioritizes the question in quick mode without expanding the strategy or sources', () => {
     const price = plan();
     expect(price.capabilityIds).toEqual(['market.quote', 'market.kline', 'market.intraday']);
