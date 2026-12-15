@@ -8,6 +8,7 @@ import { fallbackClient, FinagentClientProvider, type FinagentClient } from '../
 import { installHappyDom } from '../../test/setupHappyDom'
 import { makeTestI18n, I18nextProvider } from '../../test/i18nTest'
 import { TodayView } from './TodayView'
+import { watchlistAtom } from '../../atoms'
 import { PortfolioSection } from '../workspace/PortfolioSection'
 
 let restoreDom: (() => void) | undefined
@@ -156,6 +157,52 @@ describe('TodayView', () => {
       root.unmount()
     })
     container.remove()
+  })
+
+  it('puts META.US in the losers column when it is outside the absolute movers list', async () => {
+    // Five gainers have larger |change| than META.US (-0.5%), so the shared
+    // movers list drops it. Gainers/losers must still be chosen from all quotes.
+    const changes: Record<string, number> = {
+      'AAPL.US': 1.2, 'MSFT.US': 1.8, 'NVDA.US': 4.2, 'AMZN.US': 0.8, 'V.US': 0.6, 'META.US': -0.5,
+    }
+    const store = createStore()
+    store.set(watchlistAtom, Object.keys(changes))
+    const base = clientWithPortfolio()
+    const client: FinagentClient = {
+      ...base,
+      market: {
+        ...base.market,
+        getQuote: async (symbol: string) => ({ ok: true, data: makeQuote(symbol, changes[symbol] ?? 0) }),
+      },
+    }
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    try {
+      await act(async () => {
+        root.render(
+          <I18nextProvider i18n={makeTestI18n('en-US')}>
+            <Provider store={store}>
+              <FinagentClientProvider client={client}>
+                <TodayView />
+              </FinagentClientProvider>
+            </Provider>
+          </I18nextProvider>
+        )
+      })
+      await flushAsync()
+
+      const columns = container.querySelector('.trail-today-mover-columns')
+      const gainers = columns?.children[0]?.textContent ?? ''
+      const losers = columns?.querySelector('.border-l')?.textContent ?? ''
+      expect(losers).toContain('META.US')
+      expect(losers).not.toContain('NVDA.US')
+      expect(gainers).toContain('NVDA.US')
+      expect(gainers).not.toContain('META.US')
+    } finally {
+      await act(async () => root.unmount())
+      container.remove()
+    }
   })
 
   it('renders translated Simplified Chinese copy in zh-CN', async () => {
