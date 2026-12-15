@@ -312,3 +312,18 @@ test('missing URL gains a numeric id and a late intermediate revision repairs th
   expect(next.items[0].previousId).toBe(next.items[1].documentId);
   expect(next.items[1].previousId).toBe(next.items[2].documentId);
 });
+
+test('tracking only receives originals within a current, enabled grant', async () => {
+  const { store, create, advance } = await setup();
+  const sync = create();
+  const data = await sync.command(enable);
+  const ids = await sync.trackingIds(symbol);
+  expect([...ids]).toEqual([data.items[0]!.documentId!]);
+  expect(await store.trackingSources(symbol, Date.parse('2026-10-30T13:00Z'), ids)).toHaveLength(0);
+  expect(await store.trackingSources(symbol, Date.parse('2026-10-31T13:00Z'), ids)).toHaveLength(1);
+  advance();
+  await sync.command({ ...enable, allowHostedPdf: false });
+  expect((await sync.trackingIds(symbol)).size).toBe(0);
+  await sync.command({ action: 'revoke', symbol });
+  expect((await sync.trackingIds(symbol)).size).toBe(0);
+});

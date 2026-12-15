@@ -261,6 +261,16 @@ export class FilingStore {
     return this.exclusive(() => this.snapshots({ symbol, cutoffMs: plan.cutoffMs }, filingRefs.map(ref => ref.documentId)));
   }
 
+  /** Main process only. Re-open the signed index and raw bytes under the same scope on every scan. */
+  async trackingSources(symbol: string, cutoffMs: number, authorized: ReadonlySet<string>) {
+    return this.exclusive(async () => {
+      const scope = { symbol, cutoffMs };
+      const docs = (await this.documents()).documents.filter(d => visible(d, scope) &&
+        (d.source === 'local' || authorized.has(d.id)));
+      return this.snapshots(scope, docs.map(d => d.id));
+    });
+  }
+
   /** Local, explicitly invoked tool. No transcript or model can request a path. */
   async search(input: unknown) {
     const request = validateSearch(input);
