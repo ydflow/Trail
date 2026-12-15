@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { closeOffline, launchOffline, researchControls, testProfile } from './offline-harness.mjs';
 
+const lookup = process.argv.includes('--lookup');
 const profile = testProfile();
 const symbol = '600519.SH';
 const output = resolve(process.env.TRAIL_TEST_OUTPUT);
@@ -39,7 +40,7 @@ async function session(name, test) {
   async function shot(file) {
     await capture(file);
     const metrics = await page.evaluate(() => {
-      const nodes = [...document.querySelectorAll('.td-rail,.td-main,.td-assistant,.td-document,.tv-row,.tv-aside,.tv-card,.tv-impact,.tv-formula,.td-scroll')];
+      const nodes = [...document.querySelectorAll('.td-rail,.td-main,.td-assistant,.td-document,.tv-row,.tv-aside,.tv-card,.tv-impact,.tv-formula,.td-scroll,.tk-document,.tk-assistant,.tk-flow,.tk-hit,.tk-controls')];
       return { width: innerWidth, height: innerHeight, dark: document.documentElement.classList.contains('dark'),
         columns: nodes.filter(n => n.matches('.td-rail,.td-main,.td-assistant')).map(n => n.getBoundingClientRect().width),
         overflow: nodes.filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1).map(n => n.className) };
@@ -131,6 +132,10 @@ await session('run', async ({ application, page, filings, research, checks, row,
   assert.equal(audit.claims.filter(c => c.field === '营业收入' && c.sources[0].basis === 'quarter').length, 3);
   assert.equal(audit.claims.find(c => c.id === 'peTtm')?.expected, '25.00');
   await open(original);
+  if (lookup) {
+    const { verifyLookup } = await import('./verify-lookup.mjs');
+    return verifyLookup({ docs, report, research, call, filings, page, id, shot, resize, save });
+  }
   await row(delta.id).click();
   await id('filing-highlight').waitFor();
   await shot('07-source');
@@ -190,7 +195,11 @@ await session('run', async ({ application, page, filings, research, checks, row,
   await shot('02-rework');
 });
 
-await session('restart', async ({ id, open, checks, refused, shot, filings, row }) => {
+await session('restart', async ({ id, open, checks, refused, shot, filings, row, research, call }) => {
+  if (lookup) {
+    const { verifyRevocation } = await import('./verify-lookup.mjs');
+    return verifyRevocation({ docs, original, id, open, call, research, shot, filings, refused });
+  }
   await open(corrected);
   await row('delta-合同负债').click();
   await id('filing-highlight').waitFor();
@@ -207,4 +216,4 @@ await session('restart', async ({ id, open, checks, refused, shot, filings, row 
   await open(corrected);
   await shot('07-missing');
 });
-console.log('PASS', Object.keys(layout).length, 'desktop states and three linked versions');
+console.log('PASS', Object.keys(layout).length, lookup ? 'lookup states' : 'desktop states and three linked versions');

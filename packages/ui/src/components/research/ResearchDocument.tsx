@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import type { ResearchReport, ResearchReportVersion, ResearchRunSummary } from '@finagent/core';
 import { RequestContext } from './ResearchRequest';
+import { DocumentSearch } from '../filings/DocumentSearch';
 import { FilingPanel, FilingReferences } from '../filings/FilingReferences';
 import { agentPanelVisibleAtom, desktopPageAtom, researchDetailAtom } from '../../atoms';
 import { semanticCapabilityLabelKey } from '../../lib/agentPresentation';
@@ -63,6 +64,8 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
     });
   };
   const back = () => { setFull(false); setDetail(null); };
+  if (focus?.lookup && report.retrieval) return <DocumentSearch key={report.id} symbol={report.symbol}
+    report={report} claims={audit.checks?.claims} close={back} inspect={id => inspect(id)} />;
   if (focus?.verification && audit.checks) return <NumberReview report={report} picker={picker}
     audit={audit} selected={focus.checkId} back={back} select={id => inspect(id, true)} />;
   return <article className="td-document" data-testid="research-report" data-report-id={report.id}>
@@ -96,6 +99,9 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
         {report.verification && <button data-testid="open-checks" disabled={!audit.checks}
           onClick={() => inspect(undefined, true)}>{t('checks.title')}
           {audit.checks?.blocked && <b className="tv-bad">{t('checks.blocked')}</b>}</button>}
+        {report.retrieval && <button data-testid="report-lookup" onClick={() => {
+          showPanel(true); setDetail({ reportId: report.id, lookup: true });
+        }}>{t('lookup.title')}</button>}
         {previous && <button data-testid="open-comparison" onClick={() => setDetail({ reportId: report.id, previousReportId: previous.id })}>
           <GitCompare size={16} />{t('research.compareVersions')}
         </button>}

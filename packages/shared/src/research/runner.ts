@@ -14,6 +14,7 @@ import {
 import { i18nCurrentLocale } from '@finagent/i18n';
 import { randomUUID } from 'node:crypto';
 import { bodyDigest, verifyReport, type ReadSources } from './verification.ts';
+import { planQuery, search } from '../retrieval/index.ts';
 import { limitToAsOf } from './as-of.ts';
 import { LocalResearchSynthesizer } from './synthesizer-local.ts';
 import { reviewPlan, type RoleAccess } from './roles.ts';
@@ -260,9 +261,17 @@ export class ResearchRunner {
     const dataBundle = buildDataBundle(outcomes);
 
     let synthesis: ResearchSynthesis;
+    let retrieval: ResearchReport['retrieval'];
+    let originals: Awaited<ReturnType<ReadSources>> = [];
     try {
       if (cp) await checkpoint(() => { cp.phase = 'synthesizing'; });
       signal?.throwIfAborted();
+      if (cp && effective?.request.filingRefs?.length) {
+        originals = await this.options.readSources?.(effective) ?? [];
+        // Keep retrieval independent of outbound role prompts and the market data bundle.
+        const result = await search(planQuery(effective), originals, signal);
+        retrieval = { method: 'fts5-bm25-v1', elapsedMs: result.elapsedMs, matches: result.hits.map(h => h.ref) };
+      }
       if (!cp?.synthesis) await request.beforeSynthesis?.();
       signal?.throwIfAborted();
       // A prior model dispatch without a durable result has unknown completion.
@@ -337,7 +346,10 @@ export class ResearchRunner {
     if (cp && effective) {
       report.plan = effective;
       report.materials = cp.materials ?? [];
-      const files = await this.options.readSources?.(effective) ?? [];
+      if (retrieval) report.retrieval = retrieval;
+      // Revalidate after synthesis. A later edit must never stand in for an earlier hit.
+      const files = originals.length ? (await this.options.readSources?.(effective) ?? [])
+        .filter(f => originals.some(o => o.document.id === f.document.id && o.version === f.version)) : [];
       report.verification = { version: 1, runId, blocked: false, body: '',
         sources: files.map(f => ({ documentId: f.document.id, version: f.version })) };
       report.verification.blocked = verifyReport(report, outcomes, files).blocked;

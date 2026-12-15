@@ -303,6 +303,11 @@ ipcMain.handle('announcements:command', (event, input: unknown) => toIpcResult(a
   return agentKernelHost.announcements.command(input);
 }));
 
+ipcMain.handle('filings:search', (event, input: unknown) => toIpcResult(async () => {
+  filingOwner(event);
+  return agentKernelHost.searchFilings(input);
+}));
+
 ipcMain.handle('filings:command', (event, input: unknown) => toIpcResult(async () => {
   const owner = filingOwner(event);
   if (input && typeof input === 'object' && 'action' in input && input.action === 'pick') {

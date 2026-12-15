@@ -539,6 +539,7 @@ export class AgentKernelHost {
     });
 
     this.kernel = new AgentKernel({
+      searchFilings: input => this.filings.search(input),
       storageDir: join(userData, 'store'),
       piSessionDir: join(userData, 'pi-sessions'),
       provider,
@@ -948,6 +949,12 @@ export class AgentKernelHost {
     return this.researchService.listReportVersions(
       symbol === undefined ? undefined : requireString(symbol, 'symbol').toUpperCase()
     );
+  }
+
+  searchFilings(input: unknown) {
+    return input && typeof input === 'object' && 'reportId' in input
+      ? this.researchService.searchReport(input)
+      : this.kernel.searchFilings(input);
   }
 
   researchCheckReport(input: unknown) {

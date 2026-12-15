@@ -7,6 +7,8 @@ import type {
   EffectiveResearchPlan, FilingDocument, FilingJob, FilingMetadata, FilingParseResult, FilingResponse, FilingScope,
 } from '@finagent/core';
 import { parseFilingPdf } from './pdf.ts';
+import { search } from '../retrieval/index.ts';
+import { validateSearch } from './validation.ts';
 import { identifier, reject, safeCode, validateCommand, validateMetadata, visibleFrom } from './validation.ts';
 
 const digest = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
@@ -256,18 +258,26 @@ export class FilingStore {
   async readSources(plan: EffectiveResearchPlan) {
     const { symbol, filingRefs, allowedSources } = plan.request;
     if (!filingRefs?.length || !allowedSources.includes('company')) return [];
-    return this.exclusive(async () => {
-      const sources = [];
-      for (const id of new Set(filingRefs.map(ref => ref.documentId))) {
-        try {
-          const { document, index, indexHash } = await this.load(id, { symbol, cutoffMs: plan.cutoffMs });
-          sources.push({ document, segments: index.segments, version: digest(JSON.stringify([
-            document.hash, indexHash, document.symbol, document.period, document.published,
-          ])) });
-        } catch { /* A deleted or changed original must create a gap, not hide other sources. */ }
-      }
-      return sources;
-    });
+    return this.exclusive(() => this.snapshots({ symbol, cutoffMs: plan.cutoffMs }, filingRefs.map(ref => ref.documentId)));
+  }
+
+  /** Local, explicitly invoked tool. No transcript or model can request a path. */
+  async search(input: unknown) {
+    const request = validateSearch(input);
+    return this.exclusive(async () => search(request, await this.snapshots(request, request.documentIds)));
+  }
+
+  private async snapshots(scope: FilingScope, ids: string[]) {
+    const sources = [];
+    for (const id of new Set(ids)) {
+      try {
+        const { document, index, indexHash } = await this.load(id, scope);
+        sources.push({ document, segments: index.segments, version: digest(JSON.stringify([
+          document.hash, indexHash, document.symbol, document.period, document.published,
+        ])) });
+      } catch { /* Deleted, denied and unknown IDs are indistinguishable. */ }
+    }
+    return sources;
   }
 
   async assertReferences(plan: EffectiveResearchPlan) {

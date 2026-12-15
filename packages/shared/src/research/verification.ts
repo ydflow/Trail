@@ -3,7 +3,8 @@ import type {
 } from '@finagent/core';
 import type { RunOutcome } from '../capabilities/executor.ts';
 import { locateFact, type FilingSource } from '../filings/facts.ts';
-import { visibleFrom } from '../filings/validation.ts';
+import { cutoffMs, queryText, visibleFrom } from '../filings/validation.ts';
+import { planQuery, search } from '../retrieval/index.ts';
 import { isRecord } from '../guards.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { Type } from '@sinclair/typebox';
@@ -31,11 +32,10 @@ const command = Type.Union([
     value: Type.String({ pattern: '^[0-9]{1,12}([.][0-9]{1,8})?$' }) }, strict),
 ]);
 
-export async function reviewStored(repository: ResearchReportRepository, read: ReadSources | undefined,
-  input: unknown, now: () => number): Promise<ReportChecks> {
-  const unavailable = () => createCodeError('REPORT_BLOCKED', 'The report or evidence could not be verified.');
-  if (!Value.Check(command, input)) throw unavailable();
-  const report = await repository.getReport(input.reportId);
+const unavailable = () => createCodeError('REPORT_BLOCKED', 'The report or evidence could not be verified.');
+
+async function pinned(repository: ResearchReportRepository, id: string) {
+  const report = await repository.getReport(id);
   const record = report?.verification;
   if (!record || record.version !== 1 || !report?.plan || record.body !== bodyDigest(report)) throw unavailable();
   const cp = await repository.getCheckpoint(record.runId);
@@ -43,7 +43,30 @@ export async function reviewStored(repository: ResearchReportRepository, read: R
       JSON.stringify(cp.report.plan) !== JSON.stringify(report.plan) ||
       JSON.stringify(cp.report.verification?.sources) !== JSON.stringify(record.sources) ||
       JSON.stringify(cp.report.materials) !== JSON.stringify(report.materials)) throw unavailable();
-  const files = await read?.(report.plan) ?? [];
+  return { report, plan: report.plan, cp, record, at: cp.report.generatedAt };
+}
+
+const lookup = Type.Object({ reportId, query: queryText, cutoffMs }, strict);
+
+export async function searchStored(repository: ResearchReportRepository, read: ReadSources | undefined, input: unknown) {
+  if (!Value.Check(lookup, input)) throw unavailable();
+  const { plan, record, at } = await pinned(repository, input.reportId);
+  const request = planQuery(plan, input.query, Math.min(input.cutoffMs ?? Infinity, at));
+  // Narrow before reading files. Never return report claims from a later snapshot.
+  const scoped = { ...plan, cutoffMs: request.cutoffMs };
+  const files = await read?.(scoped) ?? [];
+  const permitted = files.filter(f => record.sources.some(s => s.documentId === f.document.id && s.version === f.version));
+  const result = await search(request, permitted);
+  const current = await read?.(scoped) ?? [];
+  if (permitted.some(f => !current.some(c => c.document.id === f.document.id && c.version === f.version))) throw unavailable();
+  return result;
+}
+
+export async function reviewStored(repository: ResearchReportRepository, read: ReadSources | undefined,
+  input: unknown, now: () => number): Promise<ReportChecks> {
+  if (!Value.Check(command, input)) throw unavailable();
+  const { report, cp, record, plan } = await pinned(repository, input.reportId);
+  const files = await read?.(plan) ?? [];
   const checks = verifyReport(report, cp.outcomes, files);
   if (input.action === 'read') return checks;
 

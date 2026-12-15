@@ -78,6 +78,7 @@ export interface ElectronAPI {
     command: (input: import('@finagent/core').AnnouncementCommand) => Promise<unknown>;
   };
   filings?: {
+    search: (input: import('@finagent/core').DocumentQuery) => Promise<unknown>;
     command: (input: import('@finagent/core').FilingCommand) => Promise<unknown>;
     drop: (files: File[]) => Promise<unknown>;
   };
@@ -314,6 +315,7 @@ const electronAPI: ElectronAPI = {
     command: input => ipcRenderer.invoke('announcements:command', input),
   },
   filings: {
+    search: input => ipcRenderer.invoke('filings:search', input),
     command: input => ipcRenderer.invoke('filings:command', input),
     drop: files => ipcRenderer.invoke('filings:drop', files.map(file => webUtils.getPathForFile(file))),
   },

@@ -51,7 +51,7 @@ export function Desktop({ focused }: { focused: boolean }) {
   const [chat, setChat] = useState<string>();
   const client = useFinagentClient();
   const notes = activeRun && client.research?.control && !detached && chat !== activeRun.id && canSupplement(activeRun);
-  const inspecting = !!detail?.checkId && detail.reportId === report?.id && focus?.reportId === report.id;
+  const inspecting = !!(detail?.checkId || detail?.lookup) && detail.reportId === report?.id && focus?.reportId === report.id;
   const wide = (page === 'research' && !!trace) || page === 'execution' || page === 'entry' || page === 'graph' || page === 'lab' || page === 'replay';
   const collapsed = compact ?? narrow;
   const docked = visible && !wide && !narrow;

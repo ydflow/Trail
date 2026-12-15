@@ -1,0 +1,67 @@
+import { expect, test } from 'bun:test';
+import type { FilingSource } from '../filings/facts.ts';
+import { rank } from './search.ts';
+import { planQuery, search } from './index.ts';
+import type { EffectiveResearchPlan } from '@finagent/core';
+
+const symbol = '600519.SH';
+const request = { query: '合同负债', symbol, documentIds: ['a', 'b'], cutoffMs: Date.parse('2026-05-01') };
+function pdf(id: string, text: string, published = '2026-04-25') {
+  return { document: { id, hash: id, symbol, access: 'local-only', published, period: '2026-03-31' },
+    segments: [{ id: 'p1-s1', page: 1, kind: 'paragraph', text }], version: id } as FilingSource;
+}
+test('hidden rows cannot affect matches, IDF, alias expansion or scores', () => {
+  const a = pdf('a', '合同负债变化');
+  const expected = rank(request, [a]);
+  expect(expected.hits).toHaveLength(1);
+  for (const hidden of [pdf('c', '合同负债未授权'), pdf('b', '合同负债', '2026-05-02'), pdf('b', '合同负债', '')]) {
+    expect(rank(request, [hidden, a])).toEqual(expected);
+  }
+});
+
+test('nearby accounting terms remain leads, syndicated text counts once and no causal claim is asserted', () => {
+  const docs = [pdf('a', '预收款项变动'), pdf('b', '预收款项 变动')];
+  const result = rank(request, docs);
+  expect(result.hits).toHaveLength(1);
+  expect(result.hits[0].related).toBe(true);
+  expect(rank({ ...request, query: '合同负债是否证明需求走弱' }, docs).stop).toBe('insufficient');
+  expect(rank({ ...request, query: '合同负债 OR "x" * )' }, docs).hits).toHaveLength(1);
+  expect(rank({ ...request, query: '上次判断中的合同负债' }, docs).stop).toBe('outside');
+  expect(rank({ ...request, query: '私人笔记' }, docs).stop).toBe('outside');
+  expect(rank({ ...request, query: '股价' }, docs).stop).toBe('structured');
+});
+
+test('the period, source and normalized row survive grouping and same-value periods remain distinct', () => {
+  const a = pdf('a', '');
+  a.segments = ['营业收入', '100', '40'].map((text, i) => ({ ...a.segments[0], id: 'row' + i, kind: 'cell',
+    unit: '万元', row: 2, table: 1, column: i + 1, text }));
+  const b = structuredClone(a);
+  b.document.id = 'b';
+  b.document.period = '2025-03-31';
+  const result = rank({ ...request, query: '营收' }, [a, b]);
+  expect(result.hits).toHaveLength(2);
+  expect(result.hits[0]).toMatchObject({ ref: { segmentId: 'row1' }, row: 2, column: 2, unit: '万元' });
+});
+
+test('a local company name, abbreviation and ticker also work without a financial keyword', () => {
+  const a = pdf('a', '贵州茅台酒股份有限公司2026年第一季度报告');
+  a.segments.push({ ...a.segments[0], id: 'p1-s2', text: '证券简称：贵州茅台' });
+  for (const query of ['贵州茅台', '贵州茅台酒股份有限公司', symbol, '600519']) {
+    const result = rank({ ...request, query }, [a]);
+    expect(result.hits[0]?.ref.segmentId).toBe('p1-s1');
+    expect(result.terms).toContain('贵州茅台酒股份有限公司');
+  }
+  expect(rank({ ...request, query: '贵州茅台合同负债' }, [a]).hits).toHaveLength(0);
+});
+
+test('a report only narrows its cut-off and document grant, and aborted searches stop before work', async () => {
+  const plan = { cutoffMs: request.cutoffMs, request: {
+    symbol, question: request.query, allowedSources: ['company'], filingRefs: [{ documentId: 'a', segmentId: 'p1-s1' }],
+  } } as unknown as EffectiveResearchPlan;
+  expect(planQuery(plan, '营收', Date.parse('2026-12-01'))).toMatchObject({ cutoffMs: request.cutoffMs, documentIds: ['a'] });
+  expect(planQuery(plan, '营收', 100).cutoffMs).toBe(100);
+  expect(planQuery({ ...plan, request: { ...plan.request, allowedSources: ['market'] } }).documentIds).toEqual([]);
+  const controller = new AbortController();
+  controller.abort();
+  await expect(search(request, [], controller.signal)).rejects.toThrow();
+});

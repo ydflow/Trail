@@ -15,11 +15,20 @@ export const identifier = Type.String({ pattern: '^[a-f0-9]{8}-(?:[a-f0-9]{4}-){
 export const segmentId = Type.String({ pattern: '^[a-zA-Z0-9_.:-]{1,96}$' });
 export const stock = Type.String({ pattern: '^[0-9]{6}[.](SH|SZ)$' });
 const page = Type.Integer({ minimum: 1, maximum: 99999 });
-const cutoffMs = Type.Optional(Type.Integer({ minimum: 0, maximum: 8640000000000000 }));
+export const cutoffMs = Type.Optional(Type.Integer({ minimum: 0, maximum: 8640000000000000 }));
 const text = (maxLength: number) => Type.String({ minLength: 1, maxLength });
 const fraction = Type.Number({ minimum: 0, maximum: 1 });
 const strict = { additionalProperties: false };
 const scope = { symbol: stock, documentId: identifier, cutoffMs };
+export const queryText = Type.String({ minLength: 1, maxLength: 2000, pattern: '\\S' });
+const searchSchema = Type.Object({
+  symbol: stock, query: queryText, cutoffMs,
+  documentIds: Type.Array(identifier, { minItems: 1, maxItems: 12, uniqueItems: true }),
+}, strict);
+export function validateSearch(input: unknown) {
+  if (!Value.Check(searchSchema, input)) reject();
+  return input;
+}
 const schema = Type.Union([
   Type.Object({ action: Type.Literal('release'), tickets: Type.Array(identifier, { maxItems: 48 }) }, strict),
   Type.Object({ action: Type.Literal('import'), ticket: identifier, symbol: stock,

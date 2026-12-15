@@ -15,7 +15,7 @@ import {
   appendSupplement, closeRunningSteps, invalidControl, markUnknown, parseControl, project, recordEvent, requestApproval, retryable,
 } from './session.ts';
 import { ResearchReportRepository } from './repository.ts';
-import { reviewStored, type ReadSources } from './verification.ts';
+import { reviewStored, searchStored, type ReadSources } from './verification.ts';
 import { ResearchRunner, type ResearchRunResult } from './runner.ts';
 
 export interface ResearchServiceOptions {
@@ -487,6 +487,11 @@ export class ResearchService {
   async listRuns(): Promise<ResearchRunSummary[]> {
     await this.ready;
     return structuredClone([...this.memory.values()].reverse().sort((a, b) => b.startedAt - a.startedAt));
+  }
+
+  async searchReport(input: unknown) {
+    await this.ready;
+    return searchStored(this.options.repository, this.options.readSources, input);
   }
 
   checkReport(input: unknown) {
