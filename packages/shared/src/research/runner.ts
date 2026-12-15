@@ -13,6 +13,7 @@ import {
 } from '@finagent/core';
 import { i18nCurrentLocale } from '@finagent/i18n';
 import { randomUUID } from 'node:crypto';
+import { bodyDigest, verifyReport, type ReadSources } from './verification.ts';
 import { limitToAsOf } from './as-of.ts';
 import { LocalResearchSynthesizer } from './synthesizer-local.ts';
 import { reviewPlan, type RoleAccess } from './roles.ts';
@@ -35,6 +36,7 @@ const CONCURRENCY = 4;
 const TIMEOUT_MS = 20000;
 
 export interface ResearchRunnerOptions {
+  readSources?: ReadSources;
   registry: CapabilityRegistry;
   synthesizer: ResearchSynthesizer;
   executor?: CapabilityExecutor;
@@ -81,7 +83,7 @@ export class ResearchRunner {
   private readonly executor: CapabilityExecutor;
   private readonly now: () => number;
 
-  constructor(options: ResearchRunnerOptions) {
+  constructor(private readonly options: ResearchRunnerOptions) {
     this.registry = options.registry;
     this.synthesizer = options.synthesizer;
     this.now = options.now ?? Date.now;
@@ -335,6 +337,10 @@ export class ResearchRunner {
     if (cp && effective) {
       report.plan = effective;
       report.materials = cp.materials ?? [];
+      const files = await this.options.readSources?.(effective) ?? [];
+      report.verification = { version: 1, runId, blocked: false, body: '',
+        sources: files.map(f => ({ documentId: f.document.id, version: f.version })) };
+      report.verification.blocked = verifyReport(report, outcomes, files).blocked;
       if (effective.request.options?.followUp && failedIds.length) report.followUpTools = failedIds;
       const { toolCalls, modelCalls } = cp.budget.usage;
       report.usage = { toolCalls, modelCalls };
@@ -350,6 +356,7 @@ export class ResearchRunner {
         report.activeMs = elapsed();
       }
       if (cp.localOnly && report.runStatus === 'completed') report.runStatus = 'partial';
+      if (report.verification) report.verification.body = bodyDigest(report);
       await checkpoint(() => {
         cp.report = report;
         cp.phase = 'publishing';

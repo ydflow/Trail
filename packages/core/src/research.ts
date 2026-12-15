@@ -146,6 +146,7 @@ export interface ResearchRunTrace {
 }
 
 export interface ResearchReport extends ResearchRunTrace {
+  verification?: import('./verification.ts').VerificationRecord;
   activeMs?: number;
   plan?: EffectiveResearchPlan;
   /** Missing tools eligible for a single, budgeted follow-up. */

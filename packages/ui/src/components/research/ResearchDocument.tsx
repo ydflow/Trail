@@ -12,10 +12,12 @@ import { agentPanelVisibleAtom, desktopPageAtom, researchDetailAtom } from '../.
 import { semanticCapabilityLabelKey } from '../../lib/agentPresentation';
 import { MarkdownContent } from '../chat/MarkdownContent';
 import { ExportMenu } from './ExportMenu';
+import { CheckSummary, NumberReview, useChecks } from './NumberReview';
 import { ResearchReportView } from './ResearchReportView';
 import { strategyNameKey } from './StrategyPicker';
 
-export function ResearchDocument({ report, previous, run, picker, comparison, save, onConfigure }: {
+export function ResearchDocument({ report, previous, run, picker, comparison, save, onConfigure, onRevision }: {
+  onRevision: (id: string) => void;
   report: ResearchReport; previous?: ResearchReportVersion; run?: ResearchRunSummary;
   picker: React.ReactNode; comparison: React.ReactNode; save: React.ReactNode; onConfigure: () => void;
 }) {
@@ -34,6 +36,15 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
   const showPanel = useSetAtom(agentPanelVisibleAtom);
   const focus = detail?.reportId === report.id ? detail : null;
   const reviewing = !!previous && previous.id === focus?.previousReportId;
+  const audit = useChecks(report, onRevision);
+  const blocked = report.verification && (report.verification.blocked || audit.checks?.blocked !== false);
+  const inspect = (checkId?: string, verification = false) => {
+    const first = audit.checks?.claims.find(c => c.status === 'contradicted') ??
+      audit.checks?.claims.find(c => c.expected) ?? audit.checks?.claims[0];
+    setFull(false);
+    showPanel(true);
+    setDetail({ reportId: report.id, verification, checkId: checkId ?? first?.id });
+  };
   const rows = report.sections.flatMap(section => section.evidence.map(ref => ({ ref, section })));
   const evidenceIndex = focus?.evidenceIndex;
   const refs = report.plan?.request.symbol === report.symbol ? report.plan.request.filingRefs : undefined;
@@ -52,11 +63,13 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
     });
   };
   const back = () => { setFull(false); setDetail(null); };
+  if (focus?.verification && audit.checks) return <NumberReview report={report} picker={picker}
+    audit={audit} selected={focus.checkId} back={back} select={id => inspect(id, true)} />;
   return <article className="td-document" data-testid="research-report" data-report-id={report.id}>
     <div className="td-title">
       <h1>{report.symbol} · {t(reviewing ? 'navigation.reviews' : 'navigation.reports')}</h1>
       {picker}
-      {!full && !reviewing && <ExportMenu report={report} />}
+      {!full && !reviewing && !blocked && <ExportMenu report={report} />}
     </div>
     <div className="td-document-meta">
       <span>{t(strategyNameKey(report.strategyId ?? run?.strategyId))}</span>
@@ -80,6 +93,9 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
       <div className="td-doc-tabs">
         <button aria-pressed={!full} onClick={back}>{t('research.conclusion')}</button>
         <button aria-pressed={full} onClick={() => { setFull(true); setDetail(null); }}>{t('research.fullReport')}</button>
+        {report.verification && <button data-testid="open-checks" disabled={!audit.checks}
+          onClick={() => inspect(undefined, true)}>{t('checks.title')}
+          {audit.checks?.blocked && <b className="tv-bad">{t('checks.blocked')}</b>}</button>}
         {previous && <button data-testid="open-comparison" onClick={() => setDetail({ reportId: report.id, previousReportId: previous.id })}>
           <GitCompare size={16} />{t('research.compareVersions')}
         </button>}
@@ -94,6 +110,8 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
             <span>{t('research.confidence')} {Math.round(report.confidence * 100)}%</span></>}</h2>
           <MarkdownContent content={report.summary} />
         </section>
+        {report.verification && <CheckSummary report={report} audit={audit} selected={focus?.checkId}
+          select={inspect} close={back} />}
         {!!refs?.length && <section className="tf-report-sources">
           <h2><BookOpenCheck size={18} />{t('filings.attached', { count: refs.length })}</h2>
           <p className="tf-hint">{t('filings.boundary')}</p>
@@ -121,7 +139,7 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
           </p>)}
         </details>
       </>}
-      {save}
+      {!blocked && save}
       <button className="td-link" onClick={onConfigure}>{t('research.configure')}<ArrowUpRight size={15} /></button>
     </>}
   </article>;

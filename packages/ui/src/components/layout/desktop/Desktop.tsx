@@ -51,6 +51,7 @@ export function Desktop({ focused }: { focused: boolean }) {
   const [chat, setChat] = useState<string>();
   const client = useFinagentClient();
   const notes = activeRun && client.research?.control && !detached && chat !== activeRun.id && canSupplement(activeRun);
+  const inspecting = !!detail?.checkId && detail.reportId === report?.id && focus?.reportId === report.id;
   const wide = (page === 'research' && !!trace) || page === 'execution' || page === 'entry' || page === 'graph' || page === 'lab' || page === 'replay';
   const collapsed = compact ?? narrow;
   const docked = visible && !wide && !narrow;
@@ -117,7 +118,7 @@ export function Desktop({ focused }: { focused: boolean }) {
         </> : <>
           {page === 'research' ? <DesktopBar docked={docked} focusAssistant={narrow || wide} toolbar={setToolbar} /> : <WorkspaceTopbar focusAssistant={narrow} />}
           <div className="min-h-0 flex-1">
-            <RunSlots.Provider value={{ toolbar, aside: notes ? aside : null,
+            <RunSlots.Provider value={{ toolbar, aside: notes || inspecting ? aside : null,
               name: activeRun ? watch.names[activeRun.symbol] : undefined,
               showConversation: () => setChat(activeRun?.id),
             }}>
@@ -132,7 +133,7 @@ export function Desktop({ focused }: { focused: boolean }) {
       ? <div className="td-assistant tf-aside"><ErrorBoundary>
         <FilingPanel report={report} index={detail.filingIndex} close={() => setDetail(null)} />
       </ErrorBoundary></div>
-      : notes ? <div className="td-assistant td-run-aside" ref={setAside} /> : <div className="td-assistant">
+      : notes || inspecting ? <div className="td-assistant td-run-aside" ref={setAside} /> : <div className="td-assistant">
       <ErrorBoundary><AgentPanel desktopIntro={<AssistantIntro index={index} />}
         evidence={focus?.evidenceIndex != null && report && <EvidencePanel report={report} index={focus.evidenceIndex} />} /></ErrorBoundary>
     </div>)}

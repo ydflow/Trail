@@ -373,6 +373,10 @@ ipcMain.handle('research:listReportVersions', async (_event, input: unknown) =>
   toIpcResult(() => agentKernelHost.researchListReportVersions(input))
 );
 
+ipcMain.handle('research:checkReport', async (_event, input: unknown) =>
+  toIpcResult(() => agentKernelHost.researchCheckReport(input))
+);
+
 ipcMain.handle('research:getReport', async (_event, input: unknown) =>
   toIpcResult(() => agentKernelHost.researchGetReport(input))
 );

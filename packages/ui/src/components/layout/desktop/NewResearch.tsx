@@ -47,6 +47,15 @@ interface Draft {
 const empty: Draft = { question: '', attachment: '', automatic: true, settings: defaults };
 const entryDraft = atom(empty);
 
+export const returnForEvidence = atom(null, (get, set, request: ResearchRequestV1) => {
+  const { symbol, question, ...settings } = request;
+  const current = get(entryDraft);
+  if (current.question || current.attachment || current.settings.filingRefs?.length) return false;
+  delete settings.filingRefs;
+  set(entryDraft, { ...empty, symbol, question, settings: resetAccess(settings), automatic: false });
+  return true;
+});
+
 export function suggestedMode(question: string): Settings['mode'] {
   if (/说明|意味着|能否|是否意味着|为什么|为何|归因|争议|矛盾|反证|导致|证明|原因|因果|反驳|\b(why|explain|cause|imply|prove|debate|contradict)\b/i.test(question)) return 'debate';
   const simpleQuote = /股价|报价|现价|行情|涨跌|\b(price|quote)\b/i.test(question);

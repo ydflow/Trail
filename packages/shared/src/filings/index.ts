@@ -252,6 +252,24 @@ export class FilingStore {
     });
   }
 
+  /** The caller supplies a main-process plan. Do not expose this snapshot over IPC. */
+  async readSources(plan: EffectiveResearchPlan) {
+    const { symbol, filingRefs, allowedSources } = plan.request;
+    if (!filingRefs?.length || !allowedSources.includes('company')) return [];
+    return this.exclusive(async () => {
+      const sources = [];
+      for (const id of new Set(filingRefs.map(ref => ref.documentId))) {
+        try {
+          const { document, index, indexHash } = await this.load(id, { symbol, cutoffMs: plan.cutoffMs });
+          sources.push({ document, segments: index.segments, version: digest(JSON.stringify([
+            document.hash, indexHash, document.symbol, document.period, document.published,
+          ])) });
+        } catch { /* A deleted or changed original must create a gap, not hide other sources. */ }
+      }
+      return sources;
+    });
+  }
+
   async assertReferences(plan: EffectiveResearchPlan) {
     const { symbol, filingRefs, allowedSources } = plan.request;
     if (!filingRefs?.length) return;
@@ -305,7 +323,7 @@ export class FilingStore {
     const bytes = await readFile(raw);
     const json = await readFile(file, 'utf8');
     if (digest(bytes) !== document.hash || digest(json) !== indexHash) reject('FILING_CONFLICT');
-    return { document, bytes, index: JSON.parse(json) as FilingParseResult };
+    return { document, bytes, indexHash, index: JSON.parse(json) as FilingParseResult };
   }
 
   private async saveIndex(dir: string, document: FilingDocument, index: FilingParseResult) {

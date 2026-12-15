@@ -26,7 +26,9 @@ const timestamp = 1793607300;
 if (!['portfolio', '--version'].includes(method) && !Object.hasOwn(names, symbol)) {
   throw new Error('No offline fixture for ' + symbol);
 }
-const last = symbol === '300750.SZ' ? 99 : 100 + (symbol.charCodeAt(0) % 13);
+const verification = process.env.TRAIL_OFFLINE_PROBE === 'isolated' &&
+  existsSync(join(process.env.FINAGENT_USER_DATA_DIR, 'verify-ttm'));
+const last = verification ? 128.50 : symbol === '300750.SZ' ? 99 : 100 + (symbol.charCodeAt(0) % 13);
 // Exercise both price directions on the same four-card watchlist.
 const falling = symbol === '300750.SZ' || symbol === '688981.SH';
 const prev = last + (falling ? 1 : -2);
@@ -35,7 +37,7 @@ function response() {
   switch (method) {
     case '--version': return 'offline-fixture';
     case 'quote': return { symbol, last_price: last, prev_close: prev, volume: 10000, timestamp };
-    case 'static': return { symbol, name: names[symbol], currency, lot_size: 100 };
+    case 'static': return { symbol, name: names[symbol], currency, lot_size: 100, ...(verification && { eps_ttm: 5.14 }) };
     case 'calc-index': return { symbol, pe, pb: 2, dps_rate: 0.03, turnover_rate: 0.02, total_market_value: 1000000 };
     case 'financial-report': return { list: { IS: { indicators: [{ title: 'Synthetic',
       accounts: [{ field: 'Revenue', name: '收入', values: [

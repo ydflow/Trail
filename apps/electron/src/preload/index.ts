@@ -94,6 +94,7 @@ export interface ElectronAPI {
     listReports: (input: { symbol?: string }) => Promise<unknown>;
     listReportVersions: (input: { symbol?: string }) => Promise<unknown>;
     onProgress: (callback: (summary: unknown) => void) => () => void;
+    checkReport: (input: import('@finagent/core').CheckCommand) => Promise<unknown>;
     getReport: (input: { reportId: string }) => Promise<unknown>;
     getDiff: (input: ResearchDiffRequest) => Promise<unknown>;
   };
@@ -333,6 +334,7 @@ const electronAPI: ElectronAPI = {
       ipcRenderer.on('research:progress', listener);
       return () => { ipcRenderer.removeListener('research:progress', listener); };
     },
+    checkReport: (input: import('@finagent/core').CheckCommand) => ipcRenderer.invoke('research:checkReport', input),
     getReport: (input: { reportId: string }) => ipcRenderer.invoke('research:getReport', input),
     getDiff: (input: ResearchDiffRequest) => ipcRenderer.invoke('research:getDiff', input),
   },
