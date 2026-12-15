@@ -426,3 +426,32 @@ describe('thesisImpactFromDiff', () => {
     expect(buildDiff(previous, current).thesisImpact).toBeUndefined()
   })
 })
+
+describe('buildDiff price from K-line summary', () => {
+  it('reads the latest close from a multi-line K-line summary', () => {
+    const klineSummary = (closes: string[]) =>
+      [
+        'NVDA.US K-Line (1d)',
+        '-----------------',
+        ...closes.map((close, index) => `day${index + 1}: O$220.00 H$230.00 L$218.00 C$${close} V1000`),
+      ].join('\n')
+    const klineSection = (id: string, closes: string[]) =>
+      section('technical', 'neutral', 'Technical', 'Range', [
+        evidence('market.kline', id, klineSummary(closes)),
+      ])
+    const previous = report('report-kline-prev', {
+      sections: [klineSection('run-kline-prev', ['226.32', '220.10', '217.23'])],
+      capabilityRuns: [{ runId: 'run-kline-prev', capabilityId: 'market.kline', status: 'success', fetchedAt: 1_700_000_000_000 }],
+    })
+    const current = report('report-kline-cur', {
+      sections: [klineSection('run-kline-cur', ['226.32', '220.10', '217.23', '214.13'])],
+      capabilityRuns: [{ runId: 'run-kline-cur', capabilityId: 'market.kline', status: 'success', fetchedAt: 1_700_086_400_000 }],
+    })
+
+    const diff = buildDiff(previous, current)
+    const price = findChange(diff, (c) => c.category === 'technical' && c.label === 'Price')
+    expect(price.before).toBe(217.23)
+    expect(price.after).toBe(214.13)
+    expect(price.evidence).toEqual(['capability:market.kline run:run-kline-cur fetchedAt:1700000000000'])
+  })
+})
