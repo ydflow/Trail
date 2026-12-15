@@ -52,7 +52,8 @@ export const ExperimentDetail: React.FC<{
   onBack: () => void;
   onOpenCase: (caseRef: CaseRef) => void;
 }> = ({ experimentId, detail, onLoadDetail, onBack, onOpenCase }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage ?? i18n.language;
   const client = useFinagentClient();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -111,8 +112,8 @@ export const ExperimentDetail: React.FC<{
     { label: t('evaluation.model'), value: `${experiment.config.provider ?? '—'} / ${experiment.config.model ?? '—'}` },
     { label: t('evaluation.judgeLabel'), value: `${experiment.config.judgeProvider ?? '—'} / ${experiment.config.judgeModel ?? '—'}` },
     { label: t('evaluation.thinkingLevel'), value: experiment.config.thinkingLevel ?? '—' },
-    { label: t('evaluation.started'), value: formatDate(experiment.startedAt) },
-    { label: t('evaluation.completed'), value: formatDate(experiment.completedAt) },
+    { label: t('evaluation.started'), value: formatDate(experiment.startedAt, locale) },
+    { label: t('evaluation.completed'), value: formatDate(experiment.completedAt, locale) },
     { label: t('evaluation.gitSha'), value: shortSha(experiment.metadata.gitSha) },
     {
       label: t('evaluation.runsMeta'),
@@ -132,7 +133,7 @@ export const ExperimentDetail: React.FC<{
           <div>
             <h2 className="text-[15px] font-semibold text-foreground">{experiment.name}</h2>
             <p className="mt-0.5 text-[11px] text-foreground/48">
-              {experiment.datasetId} v{experiment.datasetVersion} · {formatDate(experiment.startedAt)}
+              {experiment.datasetId} v{experiment.datasetVersion} · {formatDate(experiment.startedAt, locale)}
             </p>
           </div>
         </div>
