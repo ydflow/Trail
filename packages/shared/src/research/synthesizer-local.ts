@@ -45,7 +45,7 @@ export class LocalResearchSynthesizer implements ResearchSynthesizer {
     }));
 
     return {
-      summary: summaryText(input.symbol, verdicts),
+      summary: (input.question ? input.question + '\n' : '') + summaryText(input.symbol, verdicts),
       stance,
       confidence,
       sections,

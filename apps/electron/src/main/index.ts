@@ -411,6 +411,10 @@ ipcMain.handle('evaluation:testLangfuseConnection', async () =>
   toIpcResult(() => agentKernelHost.testLangfuseConnection())
 );
 
+ipcMain.handle('evaluation:runResearchReplay', async () =>
+  toIpcResult(() => agentKernelHost.runResearchReplay())
+);
+
 ipcMain.handle('evaluation:listExperiments', async () =>
   toIpcResult(() => agentKernelHost.listEvaluationExperiments())
 );

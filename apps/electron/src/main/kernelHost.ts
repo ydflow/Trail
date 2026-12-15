@@ -95,6 +95,7 @@ import {
   InstrumentCatalogStore,
   defaultPortfolioRiskSynthesizer,
   FinanceToolRegistry,
+  ExperimentService,
   JsonFileStore,
   LocalResearchSynthesizer,
   MarketDataService,
@@ -1302,6 +1303,11 @@ export class AgentKernelHost {
       error: status.available ? undefined : status.message,
       message: status.message,
     };
+  }
+
+  // Renderer cannot supply a provider, credentials, a dataset or an execution callback.
+  runResearchReplay() {
+    return ExperimentService.runResearchReplay();
   }
 
   async listEvaluationExperiments(): Promise<EvaluationExperiment[]> {

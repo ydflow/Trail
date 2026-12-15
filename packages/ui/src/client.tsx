@@ -165,6 +165,7 @@ export interface EvaluationChannel {
   setLangfuseCredential: (publicKey: string, secretKey: string) => Promise<ApiResult<void>>;
   removeLangfuseCredential: () => Promise<ApiResult<void>>;
   testLangfuseConnection: () => Promise<ApiResult<LangfuseConnectionStatus>>;
+  runResearchReplay?: () => Promise<ApiResult<import('@finagent/core').ResearchReplay>>;
   listExperiments: () => Promise<ApiResult<EvaluationExperiment[]>>;
   getExperiment: (id: string) => Promise<ApiResult<EvaluationExperimentDetail | undefined>>;
   /** Benchmark case definition (prompt/expectations) for the detail view (spec §69). */

@@ -198,6 +198,7 @@ export interface ElectronAPI {
     setLangfuseCredential: (input: { publicKey: string; secretKey: string }) => Promise<unknown>;
     removeLangfuseCredential: () => Promise<unknown>;
     testLangfuseConnection: () => Promise<unknown>;
+    runResearchReplay: () => Promise<unknown>;
     listExperiments: () => Promise<unknown>;
     getExperiment: (input: { id: string }) => Promise<unknown>;
     getCase: (input: { id: string }) => Promise<unknown>;
@@ -444,6 +445,7 @@ const electronAPI: ElectronAPI = {
     setLangfuseCredential: (input) => ipcRenderer.invoke('evaluation:setLangfuseCredential', input),
     removeLangfuseCredential: () => ipcRenderer.invoke('evaluation:removeLangfuseCredential'),
     testLangfuseConnection: () => ipcRenderer.invoke('evaluation:testLangfuseConnection'),
+    runResearchReplay: () => ipcRenderer.invoke('evaluation:runResearchReplay'),
     listExperiments: () => ipcRenderer.invoke('evaluation:listExperiments'),
     getExperiment: (input) => ipcRenderer.invoke('evaluation:getExperiment', input),
     getCase: (input) => ipcRenderer.invoke('evaluation:getCase', input),

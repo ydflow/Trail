@@ -126,6 +126,7 @@ export interface ResearchExecutionIdentity {
  * not prose) plus the per-capability run outcomes.
  */
 export interface ResearchSynthesisInput {
+  question?: string;
   /** Links new synthesis spans to the original durable research run. */
   recovery?: {
     runId: string;

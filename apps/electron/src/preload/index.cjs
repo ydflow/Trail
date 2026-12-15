@@ -254,6 +254,7 @@ var electronAPI = {
     setLangfuseCredential: (input) => import_electron.ipcRenderer.invoke("evaluation:setLangfuseCredential", input),
     removeLangfuseCredential: () => import_electron.ipcRenderer.invoke("evaluation:removeLangfuseCredential"),
     testLangfuseConnection: () => import_electron.ipcRenderer.invoke("evaluation:testLangfuseConnection"),
+    runResearchReplay: () => import_electron.ipcRenderer.invoke("evaluation:runResearchReplay"),
     listExperiments: () => import_electron.ipcRenderer.invoke("evaluation:listExperiments"),
     getExperiment: (input) => import_electron.ipcRenderer.invoke("evaluation:getExperiment", input),
     getCase: (input) => import_electron.ipcRenderer.invoke("evaluation:getCase", input),

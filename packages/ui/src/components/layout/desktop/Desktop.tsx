@@ -17,6 +17,7 @@ import { useTheme } from '../ThemeProvider';
 import { WorkspaceTopbar } from '../WorkspaceTopbar';
 import { DesktopRail } from './DesktopRail';
 import { AssistantIntro, ResearchDesk, ResearchList } from './ResearchDesk';
+import { ResearchReplayView } from '../../evaluation/ResearchReplayView';
 import { NewResearch } from './NewResearch';
 import { ExpandedWorkspace } from './ExpandedWorkspace';
 import { useResearchIndex, useWatchlist } from './useDesktopData';
@@ -31,7 +32,7 @@ export function Desktop({ focused }: { focused: boolean }) {
   const visible = useAtomValue(agentPanelVisibleAtom);
   const focus = useAtomValue(researchContextAtom);
   const report = useAtomValue(researchReportAtom);
-  const wide = page === 'entry' || page === 'graph' || page === 'lab';
+  const wide = page === 'entry' || page === 'graph' || page === 'lab' || page === 'replay';
   const collapsed = compact ?? narrow;
   const docked = visible && !wide && !narrow;
   const index = useResearchIndex();
@@ -58,6 +59,7 @@ export function Desktop({ focused }: { focused: boolean }) {
   function workspace() {
     switch (page) {
       case 'desk': return <ResearchDesk index={index} {...watch} />;
+      case 'replay': return <ResearchReplayView />;
       case 'entry': return <NewResearch index={index} {...watch} />;
       case 'archive':
       case 'tasks': return <div className="td-content"><ResearchList page={page} index={index} names={watch.names} /></div>;
@@ -99,7 +101,7 @@ function DesktopBar({ docked, focusAssistant }: { docked: boolean; focusAssistan
   const openAssistant = useSetAtom(openAssistantAtom);
   const setVisible = useSetAtom(agentPanelVisibleAtom);
   return <header className="td-bar">
-    {page === 'lab' && <><button onClick={() => navigate('evaluation')}>{t('navigation.evaluationCenter')}</button><ChevronRight size={14} /></>}
+    {(page === 'lab' || page === 'replay') && <><button onClick={() => navigate('evaluation')}>{t('navigation.evaluationCenter')}</button><ChevronRight size={14} /></>}
     {page === 'research' && focus ? <>
       <button onClick={() => navigate(route === 'reviews' ? 'thesis' : route)}>{t('navigation.' + route)}</button>
       <ChevronRight size={15} /><h1>{focus.runId ? t('research.deepResearch') : symbol}</h1>

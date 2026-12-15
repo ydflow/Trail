@@ -60,6 +60,7 @@ export const navigation = {
   agentOptions: 'Model and research memory',
   noSession: 'Create a conversation to ask Trail a question.',
   pending: 'Loading…',
+  replay: 'Strategy replay',
   labHistory: 'Local evaluation history',
   labFixture: 'Fixture experiments',
   labLive: 'Live experiments',

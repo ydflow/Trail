@@ -27,6 +27,13 @@ import {
 import { normalizeModelSelection } from '../../packages/shared/src/evaluation/model-selection.ts';
 import { parseFlags } from './run.ts';
 
+it('keeps research replay isolated from ordinary assistant and live experiment flags', () => {
+  expect(parseFlags(['--research-replay', '--out=local.json'])).toMatchObject({ researchReplay: true, out: 'local.json' });
+  expect(() => parseFlags(['--mode', 'live', '--research-replay'])).toThrow('freezes');
+  expect(() => parseFlags(['--research-replay', '--strategy=value'])).toThrow('freezes');
+  expect(() => parseFlags(['--research-replay=false'])).toThrow('does not accept');
+});
+
 /** Order-sensitive log of every control call and run start. */
 class ChainKernel implements ExperimentKernel {
   readonly events: string[] = [];

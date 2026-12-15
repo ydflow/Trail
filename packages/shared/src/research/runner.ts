@@ -36,6 +36,7 @@ export interface ResearchRunnerOptions {
 }
 
 export interface ResearchRunRequest {
+  question?: string;
   checkpoint?: ResearchCheckpoint;
   onCheckpoint?: (checkpoint: ResearchCheckpoint) => Promise<void>;
   beforeSynthesis?: () => Promise<void>;
@@ -87,6 +88,7 @@ export class ResearchRunner {
     const base = {
       id: runId,
       symbol,
+      ...(request.strategyId ? { strategyId: request.strategyId } : {}),
       startedAt,
       plannedCapabilities: plannedIds,
       completedCapabilities: [] as string[],
@@ -196,6 +198,7 @@ export class ResearchRunner {
       signal?.throwIfAborted();
       synthesis = cp?.synthesis ?? await this.synthesizer.synthesize(
         { symbol, plannedCapabilities: plannedIds, runs, dataBundle,
+          ...(request.question ? { question: request.question } : {}),
           ...(cp ? { recovery: {
             runId, attempt: cp.retry.synthesisAttempts,
             onAgentRun: (agentRunId: string, sessionId: string) => checkpoint(() => {

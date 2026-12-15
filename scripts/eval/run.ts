@@ -70,6 +70,7 @@ const EXIT_CANCELLED = 3;
 // ── CLI flags ──────────────────────────────────────────────────────────────
 
 interface CliOptions {
+  researchReplay?: boolean;
   smoke: boolean;
   dataset: string;
   mode: 'fixture' | 'live';
@@ -96,6 +97,7 @@ interface CliOptions {
 const USAGE = `Usage:
   bun run eval:smoke [flags]   # regression+golden subset (~15 cases)
   bun run eval:full  [flags]   # entire benchmark dataset
+  bun scripts/eval/run.ts --research-replay [--out <path>]  # offline value vs growth
 
 Flags:
   --dataset <id>          Embedded dataset id (default: trail-agent-v1)
@@ -104,7 +106,7 @@ Flags:
                           a provider prefix is split off and applied via setModel)
   --provider <id>         Agent provider override
   --thinking <level>      Thinking level to apply to the runtime (live mode)
-  --strategy <id>         Strategy/skill id to load into the runtime
+  --strategy <id>         Requested strategy (unapplied in ordinary assistant mode)
   --judge-provider <id>   Judge provider (anthropic | openai-compatible)
   --judge-model <id>      Judge model (separate from the agent under test)
   --judge-api-key <key>   Judge API key (or FINAGENT_JUDGE_API_KEY)
@@ -152,6 +154,9 @@ export function parseFlags(argv: string[]): CliOptions {
     const flag = argv[index];
     const equalsAt = flag.startsWith('--') ? flag.indexOf('=') : -1;
     const name = equalsAt < 0 ? flag : flag.slice(0, equalsAt);
+    if (argv.includes('--research-replay') && !['--research-replay', '--out', '--help'].includes(name)) {
+      throw new Error('--research-replay freezes both strategies and all inputs. Only --out is supported.');
+    }
     const inlineValue = equalsAt < 0 ? undefined : flag.slice(equalsAt + 1);
     const value = (positional: string, next: number): string | undefined =>
       inlineValue ?? (positional === name ? take(name, next) : undefined);
@@ -159,6 +164,10 @@ export function parseFlags(argv: string[]): CliOptions {
       if (inlineValue === undefined) index += 1;
     };
     switch (name) {
+      case '--research-replay':
+        if (inlineValue !== undefined) throw new Error('--research-replay does not accept a value.');
+        options.researchReplay = true;
+        break;
       case '--help':
         options.help = true;
         break;
@@ -769,6 +778,18 @@ async function main(): Promise<number> {
   if (options.help) {
     console.log(USAGE);
     return 0;
+  }
+
+  if (options.researchReplay) {
+    const replay = await ExperimentService.runResearchReplay();
+    await writeArtifact(options.out, replay);
+    console.log(JSON.stringify(options.out ? {
+      id: replay.id, valid: replay.valid, ranking: replay.ranking,
+      runs: replay.runs.map(({ runId, requested, effective, calls, report, reasons }) => ({
+        runId, requested, effective, calls: calls.map(call => call.capabilityId), reportId: report?.id, reasons,
+      })),
+    } : replay, null, 2));
+    return replay.valid ? EXIT_OK : EXIT_INVALID;
   }
 
   const datasetEntry = embeddedDatasets.find((entry) => entry.id === options.dataset);
