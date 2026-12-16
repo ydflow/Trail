@@ -98,7 +98,7 @@ export function MethodLibrary({ aside, toolbar }: { aside: HTMLElement | null; t
   const active = !row || row.state === 'draft' || row.state === 'approved';
   const origin = row?.origin;
   const visible = rows.filter(r => (!history || r.family === row?.family) && (!filter || r.state === filter) &&
-    [t('learning.' + r.recipe.trigger), t('learning.' + (r.origin?.kind ?? 'manual')), r.origin?.symbol,
+    [t('learning.' + (r.recipe.target === 'revenue' ? 'revenueTitle' : r.recipe.trigger)), t('learning.' + (r.origin?.kind ?? 'manual')), r.origin?.symbol,
       t('learning.target_' + r.recipe.target), 'v' + r.version].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   async function run(cmd: MethodCommand) {
     const n = ++seq.current;
@@ -145,7 +145,7 @@ export function MethodLibrary({ aside, toolbar }: { aside: HTMLElement | null; t
     {tab !== 'methods' && <p className="lm-hint">{t(tab === 'routing' ? 'learning.routeHelp' : 'learning.strategyHelp')}</p>}
     {error && <p role="alert">{t('learning.error')}</p>}
     {rule && <section className="lm-box lm-rule" data-testid="method-card">
-      <header><Sparkles size={20} className="td-gem"/><h2>{t('learning.' + rule.trigger)}</h2>
+      <header><Sparkles size={20} className="td-gem"/><h2>{t('learning.' + (rule.target === 'revenue' ? 'revenueTitle' : rule.trigger))}</h2>
         <span className="lm-status" data-testid="method-state">{t('learning.' + (editing ? 'draft' : row?.state))}</span>
         <div className="td-flex"/>
         {!editing && active && <button aria-label={t('learning.edit')} className="td-icon" data-testid="method-edit"
@@ -176,7 +176,7 @@ export function MethodLibrary({ aside, toolbar }: { aside: HTMLElement | null; t
           <button className="td-primary" data-testid="method-save" disabled={busy} onClick={() =>
             void run({ action: 'save', recipe: editing, ...(row && { parent: row.id }) })}>{t('learning.save')}</button>
         </> : <button className="td-primary" disabled={!active || busy} data-testid="method-trial"
-          onClick={() => go('evaluation')}>{t('learning.review')}<ArrowRight size={15}/></button>}
+          onClick={() => go('methodTrial')}>{t('navigation.methodTrial')}<ArrowRight size={15}/></button>}
       </footer>
     </section>}
     <section className="lm-box lm-list" ref={list}>
@@ -193,7 +193,7 @@ export function MethodLibrary({ aside, toolbar }: { aside: HTMLElement | null; t
       {!visible.length && !busy && !error && <p>{t('learning.empty')}</p>}
       {visible.map(r => <button className="lm-row" key={r.id} data-testid="method-row" disabled={busy}
         aria-pressed={r.id === selected} onClick={() => choose(r.id)}>
-        <BookOpenCheck size={32}/><b>{t('learning.' + r.recipe.trigger)}</b>
+        <BookOpenCheck size={32}/><b>{t('learning.' + (r.recipe.target === 'revenue' ? 'revenueTitle' : r.recipe.trigger))}</b>
         <span>{r.origin?.symbol ?? t('learning.manual')}</span><small>v{r.version}</small>
         <span>{t('learning.' + r.state)}</span><ChevronRight size={15}/>
       </button>)}

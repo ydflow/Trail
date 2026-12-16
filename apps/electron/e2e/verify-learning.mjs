@@ -53,6 +53,23 @@ export async function verifyLearning({ session, prepare, save, files }) {
     await shot('18-narrow-preview');
     await id('workspace-theme-toggle').click();
     await resize(1536, 960);
+    await id('method-trial').click();
+    await page.locator('[data-testid=method-trial][data-state=ready]').waitFor();
+    await id('trial-regression').click();
+    await page.locator('[data-testid=method-trial][data-state=ready]').waitFor();
+    await id('trial-run').click();
+    await id('trial-report').waitFor({ timeout: 60000 });
+    const trial = await page.evaluate(methodId => window.electronAPI.evaluation.methodTrial({
+      action: 'latest', set: 'regression', methodId,
+    }), child.id);
+    assert.equal(trial.ok, true);
+    assert.equal(trial.data.version, 2);
+    assert.equal(trial.data.eligible, false);
+    assert.deepEqual(trial.data.errors, {});
+    assert.equal(JSON.stringify(trial.data).includes(report.id), false);
+    save('linked-regression', trial.data);
+    await shot('19-from-verdict');
+    await id('trial-library').click();
     await id('method-source').click();
     await id('open-verdict').click();
     await id('probe-revise').click();

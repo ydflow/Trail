@@ -308,6 +308,7 @@ export class AgentKernelHost {
   private window: BrowserWindow | null = null;
 
   // V7 evaluation & observability (spec §15, §52-55, §62-63).
+  private readonly trialStore: JsonFileStore;
   private readonly evaluationStore: EvaluationStore;
 
   /** V8: main-owned locale preference (independent of any single store). */
@@ -588,6 +589,7 @@ export class AgentKernelHost {
     // V7 evaluation & observability: settings load synchronously so the Pi
     // extension list is correct before the first runtime spawn; tracing is
     // off by default (spec §11, §58).
+    this.trialStore = new JsonFileStore(join(userData, 'store'));
     this.evaluationStore = new EvaluationStore(new JsonFileStore(userData));
     this.evaluationSettings = this.evaluationStore.getSettingsSync();
     this.evaluationBackend = resolveBackend(this.evaluationSettings, undefined);
@@ -1487,6 +1489,10 @@ export class AgentKernelHost {
   }
 
   // Renderer cannot supply a provider, credentials, a dataset or an execution callback.
+  runMethodTrial(input: unknown) {
+    return ExperimentService.runMethodTrial(this.trialStore, this.methods, input);
+  }
+
   runResearchReplay() {
     return ExperimentService.runResearchReplay();
   }

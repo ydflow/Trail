@@ -155,6 +155,11 @@ export const EvaluationCenter: React.FC = () => {
           <h2 className="text-[15px] font-semibold text-foreground">{t('evaluation.center')}</h2>
           <p className="mt-0.5 text-[11.5px] text-text-muted">{t('evaluation.centerDescription')}</p>
         </div>
+        {desktop && client.evaluation?.methodTrial && (
+          <Button size="sm" className="ml-auto mr-2" data-testid="open-method-trial" onClick={() => navigate('methodTrial')}>
+            {t('navigation.methodTrial')}
+          </Button>
+        )}
         {desktop && client.evaluation?.runResearchReplay && (
           <Button size="sm" className="ml-auto mr-2" data-testid="open-replay" onClick={() => navigate('replay')}>
             {t('navigation.replay')}

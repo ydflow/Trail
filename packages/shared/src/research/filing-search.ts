@@ -5,9 +5,17 @@ import { compareProbes } from './probe.ts';
 import { retrieve, type RetrievalOptions } from '../retrieval/path.ts';
 import type { ResearchCheckpoint } from './checkpoint.ts';
 
+/** Only the in-process replay runner injects a frozen ranker and an ablation. */
+export interface ReplaySearch {
+  rankerId: string;
+  decide: NonNullable<RetrievalOptions['decide']>;
+  omitProbes: boolean;
+}
+
 export async function runFilingSearch(cp: ResearchCheckpoint, query: FilingQuery, files: FilingSource[],
   checkpoint: (mutate: () => void) => Promise<void>, read: () => Promise<FilingSource[]>,
-  signal?: AbortSignal, authorize?: () => Promise<import('@finagent/core').MethodRecipe['target']>): Promise<RetrievalTrace> {
+  signal?: AbortSignal, authorize?: () => Promise<import('@finagent/core').MethodRecipe['target']>,
+  replay?: ReplaySearch): Promise<RetrievalTrace> {
   const pinned = cp.summary.plan?.methodPin;
   if (pinned && !authorize) throw createCodeError('RESEARCH_PLAN_CHANGED', 'Method access required.');
   // A retry of individual failed tools must not initiate another adjustment.
@@ -27,6 +35,7 @@ export async function runFilingSearch(cp: ResearchCheckpoint, query: FilingQuery
   if (decision && limit < 1) throw createCodeError('RESEARCH_BUDGET_EXHAUSTED', 'No filing search budget.');
   const options: RetrievalOptions = {
     signal, validate,
+    ...(replay && { decide: replay.decide, rankerId: replay.rankerId }),
     persist: (step, starting) => checkpoint(() => {
       if (starting) {
         if (step.called && cp.budget.usage.modelCalls >= (limits.modelCalls ?? Infinity) - 1) {
@@ -43,7 +52,7 @@ export async function runFilingSearch(cp: ResearchCheckpoint, query: FilingQuery
   const result = await retrieve({ ...query, decision }, files, { ...options, ledger, limit });
   const request = cp.summary.plan?.request;
   // The preview reserves the two additional calls and all configured roles.
-  const probe = decision && request?.options?.probe ? await compareProbes(query, files, result, request.filingRefs ?? [],
+  const probe = !replay?.omitProbes && decision && request?.options?.probe ? await compareProbes(query, files, result, request.filingRefs ?? [],
     { ...options, ledger, limit: Math.min(available, limit + 2), target: pinned ? await authorize!() : undefined }) : undefined;
   const method = result.path?.method === 'multi' ? 'sag2-v1'
     : result.path?.method === 'single' ? 'decision-v1' : 'fts5-bm25-v1';

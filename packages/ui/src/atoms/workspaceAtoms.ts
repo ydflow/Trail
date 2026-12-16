@@ -98,7 +98,7 @@ export const desktopEnabledAtom = atom(
 
 const desktopSections = {
   desk: 'today', entry: 'research', archive: 'research', tasks: 'research',
-  graph: 'thesis', methods: 'skills', lab: 'evaluation', replay: 'evaluation', execution: 'research',
+  graph: 'thesis', methods: 'skills', lab: 'evaluation', methodTrial: 'evaluation', replay: 'evaluation', execution: 'research',
 } as const satisfies Record<string, NavSection>;
 export type DesktopPage = NavSection | keyof typeof desktopSections;
 export interface ReviewRoute { symbol: string; reportId: string; previousId?: string; key?: string }

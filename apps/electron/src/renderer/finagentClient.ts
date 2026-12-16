@@ -237,6 +237,7 @@ function createElectronClient(): FinagentClient {
         ipcResult(window.electronAPI.evaluation.setLangfuseCredential({ publicKey, secretKey })),
       removeLangfuseCredential: () => ipcResult(window.electronAPI.evaluation.removeLangfuseCredential()),
       testLangfuseConnection: () => ipcResult(window.electronAPI.evaluation.testLangfuseConnection()),
+      methodTrial: (input) => ipcResult(window.electronAPI.evaluation.methodTrial(input)),
       runResearchReplay: () => ipcResult(window.electronAPI.evaluation.runResearchReplay()),
       listExperiments: () => ipcResult(window.electronAPI.evaluation.listExperiments()),
       getExperiment: (id) => ipcResult(window.electronAPI.evaluation.getExperiment({ id })),

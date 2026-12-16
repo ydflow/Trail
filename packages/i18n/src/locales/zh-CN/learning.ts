@@ -7,6 +7,7 @@ export const learning = {
   strategy: "检索策略",
   privacy: "个人笔记隔离",
   demand: "判断需求前，先核对销售收现",
+  revenueTitle: "核对销售收现与营业收入",
   channel: "合同负债下降时，先核对打款方式",
   terms: "判断结算变更，先查经销商条款",
   trigger: "何时使用",

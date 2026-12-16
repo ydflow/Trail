@@ -250,10 +250,7 @@ async function checkRestart({ id, open, assistant, shot, filing, research, invok
   assert.ok(!remaining.hits.some(h => h.ref.documentId === files[0].id));
 }
 
-if (process.argv.includes('--learning')) {
-  const { verifyLearning } = await import('./verify-learning.mjs');
-  await verifyLearning({ session, prepare, save, files });
-} else if (process.argv.includes('--tracking')) {
+if (process.argv.includes('--tracking')) {
   const { verifyTracking } = await import('./verify-tracking.mjs');
   await verifyTracking({ session, prepare, importFiles, save, files });
 } else if (process.argv.includes('--review')) {
@@ -262,6 +259,9 @@ if (process.argv.includes('--learning')) {
 } else if (process.argv.includes('--graph')) {
   const { verifyGraph } = await import('./verify-graph.mjs');
   await verifyGraph({ session, prepare, save, files });
+} else if (process.argv.includes('--learning')) {
+  const { verifyLearning } = await import('./verify-learning.mjs');
+  await verifyLearning({ session, prepare, save, files });
 } else if (process.argv.includes('--probe')) {
   const { verifyProbe } = await import('./verify-probe.mjs');
   await verifyProbe({ session, prepare, save, files });
