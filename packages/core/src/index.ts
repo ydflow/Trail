@@ -50,6 +50,8 @@ export interface Kline extends MarketTimestamp {
   source?: 'tushare';
   /** Only present when the source explicitly identifies a raw, unadjusted bar. */
   adjustment?: 'none';
+  /** Positive, same-series corporate action factor when supplied. */
+  adjFactor?: number;
   symbol: string;
   open: number;
   high: number;
@@ -68,6 +70,7 @@ export interface IntradayData extends MarketTimestamp {
 // alert-rules.ts replaces it.)
 
 export interface NewsItem {
+  timestampUnverified?: true;
   id: string;
   title: string;
   summary: string;
@@ -650,6 +653,8 @@ export * from './judgments.ts';
 export * from './review.ts';
 export * from './announcements.ts';
 export * from './filings.ts';
+export * from './statement-study.ts';
+export * from './interval.ts';
 export * from './retrieval.ts';
 export * from './thesis.ts';
 export * from './alert-rules.ts';

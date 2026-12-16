@@ -79,6 +79,7 @@ var electronAPI = {
     test: () => import_electron.ipcRenderer.invoke("tushare:test"),
     stocks: (refresh) => import_electron.ipcRenderer.invoke("tushare:stocks", refresh),
     financials: (symbol, kind) => import_electron.ipcRenderer.invoke("tushare:financials", symbol, kind),
+    reference: (symbol) => import_electron.ipcRenderer.invoke("tushare:reference", symbol),
     moneyflow: (symbol) => import_electron.ipcRenderer.invoke("tushare:moneyflow", symbol)
   },
   market: {
@@ -112,6 +113,8 @@ var electronAPI = {
     command: (input) => import_electron.ipcRenderer.invoke("announcements:command", input)
   },
   filings: {
+    disclosures: (symbol) => import_electron.ipcRenderer.invoke("filings:disclosures", symbol),
+    study: (input) => import_electron.ipcRenderer.invoke("filings:study", input),
     search: (input) => import_electron.ipcRenderer.invoke("filings:search", input),
     command: (input) => import_electron.ipcRenderer.invoke("filings:command", input),
     drop: (files) => import_electron.ipcRenderer.invoke("filings:drop", files.map((file) => import_electron.webUtils.getPathForFile(file)))

@@ -7,7 +7,7 @@ function stream(data, attributes = '') {
   return '<< ' + attributes + ' /Length ' + data.length + ' >>\nstream\n' + data + '\nendstream';
 }
 
-function pdf(pages, jpeg) {
+export function pdf(pages, jpeg) {
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Count ' + pages.length + ' /Kids [' + pages.map((_, i) => (5 + 2 * i) + ' 0 R').join(' ') + '] >>',
@@ -34,7 +34,7 @@ function pdf(pages, jpeg) {
   return Buffer.from(data, 'latin1');
 }
 
-function at(x, y, text, size = 14) {
+export function at(x, y, text, size = 14) {
   return 'BT /F1 ' + size + ' Tf ' + x + ' ' + y + ' Td <'
     + Buffer.from(text, 'utf16le').swap16().toString('hex') + '> Tj ET\n';
 }

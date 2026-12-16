@@ -55,6 +55,22 @@ async function setup() {
   return { service, context, enable, router, fetchers, keys, vault, store, create };
 }
 
+test('reference prices and factors require an enabled connection and a matching symbol', async () => {
+  const {service,enable,context} = await setup();
+  await expect(service.reference(symbol)).rejects.toMatchObject({code:'TUSHARE_DISABLED'});
+  await enable();
+  context.reply = async (api,params) => [{ts_code:params.ts_code,trade_date:'20261211',
+    [api==='index_daily'?'close':'adj_factor']: 1.23}];
+  expect(await service.reference(symbol)).toEqual({'2026-12-11':1.23});
+  expect(await service.reference('000300.SH')).toEqual({'2026-12-11':1.23});
+  expect(context.calls).toEqual(['adj_factor','index_daily']);
+  await expect(service.reference('X.US')).rejects.toMatchObject({code:'INVALID_INPUT'});
+  context.reply = async () => [{ts_code:symbol,trade_date:'20261211',adj_factor:1}];
+  await expect(service.reference('300750.SZ')).rejects.toMatchObject({code:'INVALID_INPUT'});
+  await service.setEnabled(false);
+  await expect(service.reference(symbol)).rejects.toMatchObject({code:'TUSHARE_DISABLED'});
+});
+
 test('consent and credentials are separate, and changing keys disables the connection', async () => {
   const { service, store, context, keys, create } = await setup();
   expect(await service.status()).toEqual({ configured: false, enabled: false });
