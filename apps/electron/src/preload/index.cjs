@@ -85,6 +85,7 @@ var electronAPI = {
   market: {
     getQuote: (symbol) => import_electron.ipcRenderer.invoke("market:getQuote", symbol),
     getKline: (request) => import_electron.ipcRenderer.invoke("market:getKline", request),
+    holdings: (input) => import_electron.ipcRenderer.invoke("market:holdings", input),
     getPortfolio: () => import_electron.ipcRenderer.invoke("market:getPortfolio"),
     getStaticInfo: (symbol) => import_electron.ipcRenderer.invoke("market:getStaticInfo", symbol),
     getCalcIndex: (symbol) => import_electron.ipcRenderer.invoke("market:getCalcIndex", symbol),

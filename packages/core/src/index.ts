@@ -655,6 +655,7 @@ export * from './announcements.ts';
 export * from './filings.ts';
 export * from './statement-study.ts';
 export * from './interval.ts';
+export * from './holdings.ts';
 export * from './retrieval.ts';
 export * from './thesis.ts';
 export * from './alert-rules.ts';

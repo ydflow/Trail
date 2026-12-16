@@ -75,6 +75,7 @@ function createElectronClient(): FinagentClient {
     market: {
       getQuote: (symbol) => ipcResult(window.electronAPI.market.getQuote(symbol)),
       getKline: (request) => ipcResult(window.electronAPI.market.getKline(request)),
+      holdings: input => ipcResult(window.electronAPI.market.holdings(input)),
       getPortfolio: () => ipcResult(window.electronAPI.market.getPortfolio()),
       getStaticInfo: (symbol) => ipcResult(window.electronAPI.market.getStaticInfo(symbol)),
       getCalcIndex: (symbol) => ipcResult(window.electronAPI.market.getCalcIndex(symbol)),

@@ -22,6 +22,7 @@ import { FinanceWorkspace } from '../../workspace/FinanceWorkspace';
 import { useTheme } from '../ThemeProvider';
 import { WorkspaceTopbar } from '../WorkspaceTopbar';
 import { DesktopRail } from './DesktopRail';
+import { HoldingsDesk } from '../../markets/HoldingsDesk';
 import { SecurityStudy } from '../../markets/SecurityStudy';
 import { RangeArchive } from '../../markets/intervalState';
 import { StatementStudy } from '../../markets/StatementStudy';
@@ -82,7 +83,7 @@ export function Desktop({ focused }: { focused: boolean }) {
   const review = useAtomValue(reviewRouteAtom);
   const reviewing = page === 'thesis' && review && review.symbol === company;
   const security = page === 'watchlist' && !!active && isMainlandStockSymbol(active);
-  const market = security || page === 'discover' || page === 'compare';
+  const market = page === 'portfolio' || security || page === 'discover' || page === 'compare';
   const marketProps = { ...watch, index, aside: docked && !focused ? aside : null, toolbar };
   const comparison = market || managing || reviewing || (page === 'archive' && !!index.archive?.length);
   const announcementsPage = page === 'thesis' || page === 'archive';
@@ -111,6 +112,7 @@ export function Desktop({ focused }: { focused: boolean }) {
 
   function workspace() {
     switch (page) {
+      case 'portfolio': return <HoldingsDesk {...marketProps}/>;
       case 'watchlist': return security && active ? <SecurityStudy key={active} symbol={active} {...marketProps}/> : null;
       case 'discover': return <StatementStudy {...marketProps}/>;
       case 'compare': return <StudyComparison {...marketProps}/>;
