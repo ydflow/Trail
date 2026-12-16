@@ -34,6 +34,8 @@ export const SUPPORTED_NAMESPACES: readonly string[] = [
   'judgment',
   'decisions',
   'tracking',
+  'learning',
+  'trial',
   'lookup',
   'announcements',
   'plan',

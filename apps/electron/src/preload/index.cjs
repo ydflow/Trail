@@ -147,6 +147,7 @@ var electronAPI = {
       };
     },
     tracking: (input) => import_electron.ipcRenderer.invoke("research:tracking", input),
+    methods: (input) => import_electron.ipcRenderer.invoke("research:methods", input),
     checkReport: (input) => import_electron.ipcRenderer.invoke("research:checkReport", input),
     getReport: (input) => import_electron.ipcRenderer.invoke("research:getReport", input),
     getDiff: (input) => import_electron.ipcRenderer.invoke("research:getDiff", input)
@@ -281,6 +282,7 @@ var electronAPI = {
     setLangfuseCredential: (input) => import_electron.ipcRenderer.invoke("evaluation:setLangfuseCredential", input),
     removeLangfuseCredential: () => import_electron.ipcRenderer.invoke("evaluation:removeLangfuseCredential"),
     testLangfuseConnection: () => import_electron.ipcRenderer.invoke("evaluation:testLangfuseConnection"),
+    methodTrial: (input) => import_electron.ipcRenderer.invoke("evaluation:methodTrial", input),
     runResearchReplay: () => import_electron.ipcRenderer.invoke("evaluation:runResearchReplay"),
     listExperiments: () => import_electron.ipcRenderer.invoke("evaluation:listExperiments"),
     getExperiment: (input) => import_electron.ipcRenderer.invoke("evaluation:getExperiment", input),

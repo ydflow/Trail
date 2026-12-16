@@ -7,7 +7,7 @@ import type { CapabilityFetchers } from '../fetchers.ts';
 import { defaultCapabilityFetchers } from '../fetchers.ts';
 
 export function createCompanyProfileCapability(
-  fetchers: CapabilityFetchers = defaultCapabilityFetchers
+  fetchers: Pick<CapabilityFetchers, 'getStaticInfo' | 'getStaticInfoResult'> = defaultCapabilityFetchers
 ): FinanceCapability<{ symbol: string }, StaticInfo> {
   return defineCapability<{ symbol: string }, StaticInfo>({
     id: 'company.profile',

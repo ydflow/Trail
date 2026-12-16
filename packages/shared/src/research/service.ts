@@ -19,6 +19,7 @@ import { reviewStored, searchStored, type ReadSources } from './verification.ts'
 import { ResearchRunner, type ResearchRunResult } from './runner.ts';
 
 export interface ResearchServiceOptions {
+  methods?: Pick<import('./methods.ts').MethodLibrary, 'resolve'>;
   readSources?: ReadSources;
   registry: CapabilityRegistry;
   assertFilings?: (plan: EffectiveResearchPlan) => Promise<void>;
@@ -139,14 +140,23 @@ export class ResearchService {
     await this.options.assertFilings(plan);
   }
 
+  private async authorizeMethod(plan: EffectiveResearchPlan) {
+    const current = await this.options.methods?.resolve(plan.request);
+    if (!current || current.pin !== plan.methodPin) {
+      throw createCodeError('RESEARCH_PLAN_CHANGED', 'Review method access and start a new plan.');
+    }
+    return current.target;
+  }
+
   private async resolve(request: ResearchRequestV1) {
     let roleModel: ResearchExecutionIdentity | undefined;
     if (request.options && this.options.runRole) {
       try { roleModel = await this.options.getRoleModel?.(); }
       catch { /* The local plan is still usable. Explicit configured roles fail below. */ }
     }
+    const method = await this.options.methods?.resolve(request);
     const plan = resolveResearchPlan(request, this.options.registry, await this.localIdentity(), this.now(),
-      roleModel, !!this.options.readNotes);
+      roleModel, !!this.options.readNotes, method?.pin);
     this.limits(plan);
     if (request.filingRefs) await this.verifyFilings(plan);
     return { plan, roleModel };
@@ -288,6 +298,7 @@ export class ResearchService {
     const now = this.now();
     if (saved) {
       verifyPublicScope(saved, this.options.registry, now);
+      if (saved.methodPin) await this.authorizeMethod(saved);
       if (saved.request.filingRefs) await this.verifyFilings(saved);
     } else {
       const { strategyId, symbol } = cp.summary;
@@ -497,6 +508,16 @@ export class ResearchService {
     return searchStored(this.options.repository, this.options.readSources, input);
   }
 
+  // Also called inside plan resolution. A queued checkReport here would wait on itself.
+  async methodSource(reportId: string) {
+    const report = await this.options.repository.getReport(reportId);
+    if (!report?.plan || !report.verification || report.verification.blocked) return;
+    await this.verifyFilings(report.plan);
+    const checks = await reviewStored(this.options.repository, this.options.readSources,
+      { action: 'read', reportId }, this.now);
+    return checks.blocked ? undefined : report;
+  }
+
   checkReport(input: unknown) {
     return this.command(() => reviewStored(this.options.repository, this.options.readSources, input, this.now));
   }
@@ -599,6 +620,7 @@ export class ResearchService {
     try {
       checkTime();
       if (plan) verifyPublicScope(plan, this.options.registry, this.now());
+      if (plan?.methodPin) await this.authorizeMethod(plan);
       if (plan?.request.filingRefs) await this.verifyFilings(plan);
       const verifyGrant = () => {
         checkTime();
@@ -664,9 +686,11 @@ export class ResearchService {
           checkTime();
           if (!signal.aborted) await this.persist(snapshot);
         },
+        authorizeMethod: plan?.methodPin ? () => this.authorizeMethod(plan) : undefined,
         beforeSynthesis: verifyIdentity,
         verifySource: verifyIdentity,
       });
+      if (result.report && plan?.methodPin) await this.authorizeMethod(plan);
       checkTime();
       clearTimeout(timer);
       if (result.report && !active.controller.signal.aborted) {

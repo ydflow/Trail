@@ -39,6 +39,7 @@ const CONCURRENCY = 4;
 const TIMEOUT_MS = 20000;
 
 export interface ResearchRunnerOptions {
+  replaySearch?: import('./filing-search.ts').ReplaySearch;
   readSources?: ReadSources;
   registry: CapabilityRegistry;
   synthesizer: ResearchSynthesizer;
@@ -53,6 +54,7 @@ export interface ResearchRunRequest {
   registerPause?: (pause?: (supplement?: string) => Promise<void>) => void;
   checkpoint?: ResearchCheckpoint;
   onCheckpoint?: (checkpoint: ResearchCheckpoint) => Promise<void>;
+  authorizeMethod?: () => Promise<import('@finagent/core').MethodRecipe['target']>;
   beforeSynthesis?: () => Promise<void>;
   verifySource?: () => Promise<void>;
   symbol: string;
@@ -271,7 +273,8 @@ export class ResearchRunner {
       if (cp && effective?.request.filingRefs?.length) {
         originals = await this.options.readSources?.(effective) ?? [];
         retrieval = await runFilingSearch(cp, planQuery(effective, effective.request.question, startedAt),
-          originals, checkpoint, async () => this.options.readSources?.(effective) ?? [], signal);
+          originals, checkpoint, async () => this.options.readSources?.(effective) ?? [], signal, request.authorizeMethod,
+          this.options.replaySearch);
       }
       if (!cp?.synthesis) await request.beforeSynthesis?.();
       signal?.throwIfAborted();

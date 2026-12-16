@@ -7,7 +7,9 @@ import type { FilingReference, ResearchReport } from '@finagent/core';
 import { FilingViewer } from '../filings/FilingViewer';
 import type { useChecks } from './NumberReview';
 import { useSetAtom } from 'jotai';
+import { selectDesktopSymbolAtom } from '../../atoms/workspaceAtoms';
 import { openTrackingAtom } from '../../atoms';
+import { ExtractMethod } from '../learning/MethodLibrary';
 import { RunSlots } from './RunProgress';
 
 const key = (ref: FilingReference) => ref.documentId + '/' + ref.segmentId;
@@ -32,6 +34,7 @@ export function ProbeReview({ report, audit, page, select, back, lookup }: {
   const [answer, respond] = useState('');
   const probe = report.retrieval!.probe!;
   const track = useSetAtom(openTrackingAtom);
+  const navigate = useSetAtom(selectDesktopSymbolAtom);
   const review = report.probeReview!;
   const plan = report.plan!;
   const compare = page === 'compare';
@@ -197,12 +200,16 @@ export function ProbeReview({ report, audit, page, select, back, lookup }: {
         {' '}<span className={confirmed ? '' : 'tx-unproven'}>{t(demand ? 'lookup.pDemand' : 'lookup.pTerms')}</span></p>}
       <p>{summary}</p>
       {!!labels.length && <p className="tx-open">{t('lookup.pRecheck')}　{labels.join(' · ')}</p>}
-      {(compare ? review.added > 0 : !withdrawn && !confirmed) && <div className="tx-line">
+      <div className="tx-line">
+        {topic && <ExtractMethod reportId={report.id} compare={compare}/>}
+        {compare && <button className="td-link" data-testid="probe-graph"
+          onClick={() => navigate(report.symbol, 'graph', report.id)}><GitFork size={15}/>{t('navigation.graph')}</button>}
+        {(compare ? review.added > 0 : !withdrawn && !confirmed) && <>
         <button className="td-link" disabled={audit.busy} data-testid="probe-revise"
           onClick={() => void audit.run(compare ? { action: 'discard', reportId: report.id }
             : { action: 'withdraw', reportId: report.id, topic })}>{t(compare ? 'lookup.pDiscard' : 'lookup.pWithdraw')}</button>
-        <small>{t('lookup.pAction')}</small>
-      </div>}
+        <small>{t('lookup.pAction')}</small></>}
+      </div>
     </section>}
     {aside ? createPortal(panel, aside) : panel}
   </article>;

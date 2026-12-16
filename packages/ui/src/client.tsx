@@ -165,6 +165,7 @@ export interface EvaluationChannel {
   setLangfuseCredential: (publicKey: string, secretKey: string) => Promise<ApiResult<void>>;
   removeLangfuseCredential: () => Promise<ApiResult<void>>;
   testLangfuseConnection: () => Promise<ApiResult<LangfuseConnectionStatus>>;
+  methodTrial?: (input: import('@finagent/core').TrialInput) => Promise<ApiResult<import('@finagent/core').MethodReplay | null>>;
   runResearchReplay?: () => Promise<ApiResult<import('@finagent/core').ResearchReplay>>;
   listExperiments: () => Promise<ApiResult<EvaluationExperiment[]>>;
   getExperiment: (id: string) => Promise<ApiResult<EvaluationExperimentDetail | undefined>>;
@@ -284,6 +285,7 @@ export interface FinagentClient {
     review?: (input: import('@finagent/core').ReviewCommand) => Promise<ApiResult<import('@finagent/core').ReviewResult>>;
     onTracking?: (callback: (id?: string) => void) => () => void;
     tracking?: (input: import('@finagent/core').TrackingCommand) => Promise<ApiResult<import('@finagent/core').TrackingResult>>;
+    methods?: (input: import('@finagent/core').MethodCommand) => Promise<ApiResult<import('@finagent/core').MethodVersion[]>>;
     checkReport?: (input: import('@finagent/core').CheckCommand) => Promise<ApiResult<import('@finagent/core').ReportChecks>>;
     getReport: (input: { reportId: string }) => Promise<ApiResult<ResearchReport | undefined>>;
     getDiff: (input: ResearchDiffRequest) => Promise<ApiResult<ResearchDiff | undefined>>;

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import {
-  Blocks, BookOpenText, ChartNoAxesCombined, ChevronRight, CircleCheck, Database,
+  Blocks, ChartNoAxesCombined, CircleCheck, Database,
   FlaskConical, Globe2, LayoutGrid, RefreshCw, ShieldCheck,
 } from 'lucide-react';
 import { ReportWorkspace } from './ReportWorkspace';
@@ -12,32 +12,20 @@ import { useFinagentClient } from '../../../client';
 import type { DesktopIndex } from './useDesktopData';
 
 interface ExpandedProps {
-  page: 'graph' | 'lab' | 'methods';
+  page: 'graph' | 'lab';
   index: DesktopIndex;
   toolbar?: HTMLDivElement | null;
 }
 
 export function ExpandedWorkspace({ page, index, toolbar }: ExpandedProps) {
-  const { t } = useTranslation();
-  const navigate = useSetAtom(desktopPageAtom);
   const active = useAtomValue(activeSymbolAtom);
   const pinned = useAtomValue(selectedReportAtom);
   const report = pinned
     ? (index.graphReport?.id === pinned.reportId && index.graphReport.symbol === active ? index.graphReport : undefined)
     : index.reports?.find(item => !active || active === item.symbol);
   if (page === 'graph') return <ReportWorkspace key={report?.id} report={report} index={index} toolbar={toolbar} />;
-  if (page === 'lab') return <LabWorkspace />;
-  return <div className="td-expanded" data-testid="desktop-methods">
-    <h2><BookOpenText size={26} />{t('navigation.methods')}<span className="td-badge">{t('navigation.unavailable')}</span></h2>
-    <p>{t('navigation.methodsMissing')}</p>
-    <div className="td-actions">
-      <button className="td-primary" onClick={() => navigate('evaluation')}><ChartNoAxesCombined size={16} />{t('navigation.openEvaluation')}</button>
-      <button className="td-outline" onClick={() => navigate('skills')}>{t('navigation.viewSkills')}<ChevronRight size={16} /></button>
-    </div>
-  </div>;
+  return <LabWorkspace />;
 }
-
-
 
 // This is the saved Evaluation Center inventory, not an evolution run.
 function LabWorkspace() {

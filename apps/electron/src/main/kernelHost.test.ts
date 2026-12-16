@@ -124,6 +124,7 @@ const noopStore = class {
 mock.module('@finagent/shared', () => ({
   AgentKernel: FakeAgentKernel,
   ExperimentService: class {
+    static runMethodTrial() { throw new Error('Unexpected method trial during host test'); }
     static runResearchReplay() { throw new Error('Unexpected replay during host test'); }
   },
   MarketDataService: class extends FakeMarketDataService {
@@ -145,6 +146,10 @@ mock.module('@finagent/shared', () => ({
   TushareService: class { dispose() {} },
   TrackingService: class {
     async scan() { return { events: [], rules: [] }; }
+  },
+  MethodLibrary: class {
+    command() { throw new Error('Unexpected method access during host test'); }
+    resolve() { throw new Error('Unexpected method resolution during host test'); }
   },
   ReviewService: class {
     command() { throw new Error('Unexpected decision write during host test'); }
