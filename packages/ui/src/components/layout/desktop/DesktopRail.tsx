@@ -46,7 +46,7 @@ export function DesktopRail({ collapsed, onToggle, watchlist, names, series, ind
   const close = () => setDialog(null);
   const toggle = t(collapsed ? 'navigation.expandNav' : 'navigation.collapseNav');
   const focus = useAtomValue(researchContextAtom);
-  const section = focus?.previousReportId ? 'thesis' : focus?.reportId ? 'archive' : focus?.runId ? 'tasks' : page === 'replay' ? 'evaluation' : page === 'execution' ? 'tasks' : page;
+  const section = focus?.previousReportId ? 'thesis' : focus?.reportId ? 'archive' : focus?.runId ? 'tasks' : page === 'replay' ? 'evaluation' : page === 'execution' ? 'tasks' : page === 'compare' ? 'discover' : page;
   const current = (id: DesktopPage) => section === id ? 'page' as const : undefined;
   const lab = <button className="td-icon td-lab-link" title={t('navigation.lab')} aria-label={t('navigation.lab')}
     data-testid="desktop-nav-lab" onClick={() => navigate('lab')} aria-current={current('lab')}>

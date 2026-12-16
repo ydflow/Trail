@@ -310,6 +310,11 @@ ipcMain.handle('announcements:command', (event, input: unknown) => toIpcResult(a
   return result;
 }));
 
+ipcMain.handle('filings:study', (event, input: unknown) => toIpcResult(async () => {
+  filingOwner(event);
+  return agentKernelHost.studyStatements(input);
+}));
+
 ipcMain.handle('filings:search', (event, input: unknown) => toIpcResult(async () => {
   filingOwner(event);
   return agentKernelHost.searchFilings(input);

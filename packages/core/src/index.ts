@@ -650,6 +650,7 @@ export * from './judgments.ts';
 export * from './review.ts';
 export * from './announcements.ts';
 export * from './filings.ts';
+export * from './statement-study.ts';
 export * from './retrieval.ts';
 export * from './thesis.ts';
 export * from './alert-rules.ts';

@@ -22,6 +22,8 @@ import { FinanceWorkspace } from '../../workspace/FinanceWorkspace';
 import { useTheme } from '../ThemeProvider';
 import { WorkspaceTopbar } from '../WorkspaceTopbar';
 import { DesktopRail } from './DesktopRail';
+import { StatementStudy } from '../../markets/StatementStudy';
+import { StudyComparison, ComparisonArchive } from '../../markets/StudyComparison';
 import { Archive } from './Archive';
 import { ReviewQueue, ReviewWorkspace } from './ReviewWorkspace';
 import { TrackingInbox, TrackingWorkspace } from './TrackingWorkspace';
@@ -77,7 +79,9 @@ export function Desktop({ focused }: { focused: boolean }) {
   const managing = page === 'thesis' && tracking && tracking.symbol === company;
   const review = useAtomValue(reviewRouteAtom);
   const reviewing = page === 'thesis' && review && review.symbol === company;
-  const comparison = managing || reviewing || (page === 'archive' && !!index.archive?.length);
+  const market = page === 'discover' || page === 'compare';
+  const marketProps = { ...watch, index, aside: docked && !focused ? aside : null, toolbar };
+  const comparison = market || managing || reviewing || (page === 'archive' && !!index.archive?.length);
   const announcementsPage = page === 'thesis' || page === 'archive';
   useEffect(() => setOriginal(undefined), [page, company]);
   const closeOriginal = () => setOriginal(undefined);
@@ -104,6 +108,8 @@ export function Desktop({ focused }: { focused: boolean }) {
 
   function workspace() {
     switch (page) {
+      case 'discover': return <StatementStudy {...marketProps}/>;
+      case 'compare': return <StudyComparison {...marketProps}/>;
       case 'desk': return <ResearchDesk index={index} {...watch} />;
       case 'execution': return report?.plan
         ? <ExecutionRecord report={report} onBack={() => select(report.symbol, 'research', report.id)} />
@@ -117,6 +123,7 @@ export function Desktop({ focused }: { focused: boolean }) {
         if (reviewing && review) return <ReviewWorkspace key={JSON.stringify(review)} index={index}
           name={watch.names[company]} route={review} aside={docked ? aside : null}/>;
         return <div className="td-content ta-workspace">
+          {page === 'archive' && <ComparisonArchive/>}
           {page === 'archive' ? <Archive index={index} names={watch.names} company={company} aside={docked ? aside : null}/> : <><TrackingInbox index={index}/><ReviewQueue index={index}/></>}
           <Announcements symbol={company} names={watch.names} compact={page === 'archive'}
             choose={symbol => select(symbol, page)} open={documentId => setOriginal({ page, symbol: company, documentId })} />
@@ -136,7 +143,7 @@ export function Desktop({ focused }: { focused: boolean }) {
     <main className={'td-main' + (content ? ' td-page' : ' trail-workspace-center')}>
       <ErrorBoundary key={page}>
         {content ? <>
-          <DesktopBar docked={docked} focusAssistant={wide || narrow} toolbar={page === 'graph' ? setToolbar : undefined} />
+          <DesktopBar docked={docked} focusAssistant={wide || narrow} toolbar={page === 'graph' || market ? setToolbar : undefined} />
           <div className="td-scroll" key={page}>{content}</div>
         </> : <>
           {page === 'research' ? <DesktopBar docked={docked} focusAssistant={narrow || wide} toolbar={setToolbar} /> : <WorkspaceTopbar focusAssistant={narrow} />}

@@ -112,6 +112,7 @@ var electronAPI = {
     command: (input) => import_electron.ipcRenderer.invoke("announcements:command", input)
   },
   filings: {
+    study: (input) => import_electron.ipcRenderer.invoke("filings:study", input),
     search: (input) => import_electron.ipcRenderer.invoke("filings:search", input),
     command: (input) => import_electron.ipcRenderer.invoke("filings:command", input),
     drop: (files) => import_electron.ipcRenderer.invoke("filings:drop", files.map((file) => import_electron.webUtils.getPathForFile(file)))
