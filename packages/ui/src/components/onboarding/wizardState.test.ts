@@ -46,6 +46,14 @@ describe('onboarding wizard state machine', () => {
     expect(nextStep(steps, 'environment')).toBe('environment');
   });
 
+  it('advances to the following step when the current one drops out of the sequence', () => {
+    // Choosing a model on Connect AI removes that step from the sequence.
+    const steps = buildWizardSteps({ llmConfigured: true });
+    expect(nextStep(steps, 'connect-ai')).toBe('connect-data');
+    expect(nextStep(steps, 'welcome')).toBe('connect-data');
+    expect(nextStep(steps, 'broker')).toBe('environment');
+  });
+
   it('moves backward and clamps at the first step', () => {
     const steps = buildWizardSteps({ llmConfigured: false });
     expect(prevStep(steps, 'connect-data')).toBe('connect-ai');

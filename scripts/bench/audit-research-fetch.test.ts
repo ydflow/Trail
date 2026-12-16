@@ -1,9 +1,37 @@
 import { describe, expect, it } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { median, observedConcurrency, strictPayload } from './audit-research-fetch.ts';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { audit, median, observedConcurrency, strictPayload } from './audit-research-fetch.ts';
+// One serial/parallel pair: 200 ms -> 50 ms, a 75% reduction. A non-completed status leaves no eligible pair.
+function auditFixture(status:string,summary:{eligiblePairs:number;serialMs:number|null;parallelMs:number|null;reductionOfMediansPct:number|null}){
+  const dir=mkdtempSync(join(tmpdir(),'research-audit-'));
+  try {
+    const row=(mode:string,fetchMs:number)=>JSON.stringify({trialId:mode,caseId:'a',round:1,warmup:false,mode,fetchMs,status,
+      semanticPayloadsValid:true,sourceAttributionValid:true,evidenceCount:0,planned:[],traces:[],maxActive:0});
+    writeFileSync(join(dir,'manifest.json'),JSON.stringify({sourceHashes:{},protocol:{repeats:1,warmupPairsPerCase:0,cases:[{id:'a'}]}}));
+    writeFileSync(join(dir,'trials.jsonl'),[row('serial',200),row('parallel',50)].join('\n'));
+    writeFileSync(join(dir,'summary.json'),JSON.stringify({eligiblePairs:summary.eligiblePairs,serial:{medianMs:summary.serialMs},
+      parallel:{medianMs:summary.parallelMs},reductionOfMediansPct:summary.reductionOfMediansPct}));
+    return audit(dir);
+  } finally { rmSync(dir,{recursive:true,force:true}); }
+}
 describe('benchmark evidence validation',()=>{
+  it('accepts a summary whose reduction matches the raw records',()=>{
+    const result=auditFixture('completed',{eligiblePairs:1,serialMs:200,parallelMs:50,reductionOfMediansPct:75});
+    expect(result.errors).toEqual([]); expect(result.reductionOfMediansPct).toBe(75);
+  });
+  it('names reductionOfMediansPct when the summary disagrees with the raw records',()=>{
+    const result=auditFixture('completed',{eligiblePairs:1,serialMs:200,parallelMs:50,reductionOfMediansPct:99});
+    expect(result.errors).toEqual(['summary does not match raw JSONL: reductionOfMediansPct']);
+  });
+  it('accepts a null reduction only when no pair is eligible',()=>{
+    const empty={eligiblePairs:0,serialMs:null,parallelMs:null};
+    const result=auditFixture('failed',{...empty,reductionOfMediansPct:null});
+    expect(result.errors).toEqual([]); expect(result.reductionOfMediansPct).toBeNull();
+    expect(auditFixture('failed',{...empty,reductionOfMediansPct:99}).errors).toEqual(['summary does not match raw JSONL: reductionOfMediansPct']);
+  });
   it('calculates odd/even medians without reordering raw input',()=>{
     const xs=[9,1,4]; expect(median(xs)).toBe(4); expect(xs).toEqual([9,1,4]); expect(median([2,8])).toBe(5); expect(median([])).toBeNull();
   });

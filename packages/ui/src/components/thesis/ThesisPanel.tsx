@@ -1,18 +1,18 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
-import type { InvestmentThesis, ThesisStance } from '@finagent/core';
-import { activeSymbolAtom, navSectionAtom } from '../../atoms';
+import type { InvestmentThesis, ResearchReport, ThesisStance } from '@finagent/core';
+import { activeSymbolAtom, navSectionAtom, selectedReportAtom } from '../../atoms';
+import { loadResearchReport as loadReportById } from '../../atoms/researchAtoms';
 import {
   getImpactsForSymbol,
   getThesesForSymbol,
-  researchReportAtomFamily,
   thesisImpactsAtom,
   thesesAtom,
 } from '../../atoms/thesisAtoms';
 import {
   loadImpacts,
-  loadResearchReport,
+  loadResearchReport as loadLatestReport,
   loadTheses,
   reEvaluateThesis,
   saveThesisFromReport,
@@ -30,12 +30,15 @@ const STANCE_BADGE: Record<ThesisStance, { color: string }> = {
 
 interface ThesisCardProps {
   thesis: InvestmentThesis;
-  onReEvaluate: () => void;
+  onReEvaluate?: () => void;
   onEdit: () => void;
 }
 
 const ThesisCard: React.FC<ThesisCardProps> = ({ thesis, onReEvaluate, onEdit }) => {
   const { t } = useTranslation();
+  const navigate = useSetAtom(navSectionAtom);
+  const select = useSetAtom(selectedReportAtom);
+  const { symbol, sourceReportId } = thesis;
   const badge = STANCE_BADGE[thesis.stance];
   return (
     <div
@@ -58,14 +61,14 @@ const ThesisCard: React.FC<ThesisCardProps> = ({ thesis, onReEvaluate, onEdit })
           >
             {t('common.edit')}
           </Button>
-          <Button
+          {onReEvaluate && <Button
             variant="outline"
             size="sm"
             onClick={onReEvaluate}
             className="border-[#d8e0eb] text-[11px] text-foreground/75 hover:border-[#a9bce1] hover:bg-[#f4f7fc]"
           >
             {t('thesis.reEvaluate')}
-          </Button>
+          </Button>}
         </div>
       </div>
 
@@ -78,8 +81,17 @@ const ThesisCard: React.FC<ThesisCardProps> = ({ thesis, onReEvaluate, onEdit })
         <PointList title={t('thesis.risks')} points={thesis.risks} tone="#f59e0b" />
       </div>
 
-      <div className="mt-4 border-t border-[#edf0f4] pt-2.5 text-[10px] tabular-nums text-[#8792a3]">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#edf0f4] pt-2.5 text-[10px] tabular-nums text-[#8792a3]">
         {t('thesis.lastReviewed', { date: new Date(thesis.lastReviewedAt).toLocaleDateString() })}
+        {sourceReportId && (
+          <Button variant="link" size="sm" data-testid="thesis-open-report" title={sourceReportId}
+            onClick={() => {
+              navigate('research');
+              select({ symbol, reportId: sourceReportId });
+            }}>
+            {t('navigation.openResearch')}
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -106,35 +118,45 @@ const PointList: React.FC<{ title: string; points: string[]; tone: string }> = (
 
 /** Thesis cards for the active symbol + "Save as Thesis" when a report exists. */
 export const ThesisPanel: React.FC = () => {
-  const { t } = useTranslation();
   const symbol = useAtomValue(activeSymbolAtom);
+  const selected = useAtomValue(selectedReportAtom);
+  const reportId = selected?.symbol === symbol ? selected.reportId : undefined;
+  return <ThesisWorkspace key={JSON.stringify([symbol, reportId])} symbol={symbol} reportId={reportId} />;
+};
+
+function ThesisWorkspace({ symbol, reportId }: { symbol: string | null; reportId?: string }) {
+  const { t, i18n } = useTranslation();
   const setNavSection = useSetAtom(navSectionAtom);
   const [theses, setTheses] = useAtom(thesesAtom);
   const [impacts, setImpacts] = useAtom(thesisImpactsAtom);
-  const [report, setReport] = useAtom(researchReportAtomFamily(symbol ?? ''));
-  const [loading, setLoading] = useState(false);
+  const [report, setReport] = useState<ResearchReport | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [lastImpact, setLastImpact] = useState<string | null>(null);
-  const [justSaved, setJustSaved] = useState(false);
-
-  const refresh = useCallback(async () => {
-    if (!symbol) return;
-    setLoading(true);
-    const [loadedTheses, loadedImpacts, loadedReport] = await Promise.all([
-      loadTheses(symbol),
-      loadImpacts(symbol),
-      loadResearchReport(symbol),
-    ]);
-    setTheses(loadedTheses);
-    setImpacts((current) => ({ ...current, [symbol]: loadedImpacts }));
-    setReport(loadedReport);
-    setLoading(false);
-  }, [symbol, setTheses, setImpacts, setReport]);
+  const [evaluationFailed, setEvaluationFailed] = useState(false);
+  const [savedReportId, setSavedReportId] = useState<string | null>(null);
 
   useEffect(() => {
-    refresh();
-    setJustSaved(false);
-  }, [refresh]);
+    if (!symbol) return;
+    let active = true;
+    void Promise.all([
+      loadTheses(symbol),
+      loadImpacts(symbol),
+      reportId === undefined ? loadLatestReport(symbol) : loadReportById(reportId),
+    ]).then(([loadedTheses, loadedImpacts, loadedReport]) => {
+      if (!active) return;
+      setTheses(loadedTheses);
+      setImpacts((current) => ({ ...current, [symbol]: loadedImpacts }));
+      if (loadedReport?.symbol === symbol && (reportId === undefined || loadedReport.id === reportId)) {
+        setReport(loadedReport);
+      }
+      setLoading(false);
+    });
+    return () => { active = false; };
+  }, [symbol, reportId, setTheses, setImpacts, attempt]);
 
   if (!symbol) {
     return (
@@ -153,20 +175,33 @@ export const ThesisPanel: React.FC = () => {
       </div>
     );
   }
-  const symbolTheses = getThesesForSymbol(theses, symbol);
+  // The existing symbol-only evaluator always targets the most recently updated thesis.
+  const symbolTheses = getThesesForSymbol(theses, symbol).sort((a, b) => b.updatedAt - a.updatedAt);
   const symbolImpacts = getImpactsForSymbol(impacts, symbol);
 
   const handleSaveFromReport = async () => {
-    const created = await saveThesisFromReport(symbol);
-    if (created) {
+    if (!report || saving) return;
+    setSaving(true);
+    setSaveFailed(false);
+    const created = await saveThesisFromReport(report);
+    setSaving(false);
+    if (created && created.symbol === symbol && (!created.sourceReportId || created.sourceReportId === report.id)) {
       setTheses((current) => [created, ...current.filter((t) => t.id !== created.id)]);
-      setJustSaved(true);
+      setSavedReportId(report.id);
+    } else {
+      setSaveFailed(true);
     }
   };
 
   const handleReEvaluate = async (thesis: InvestmentThesis) => {
+    setLastImpact(null);
+    setEvaluationFailed(false);
     const impact = await reEvaluateThesis(symbol);
-    if (!impact) return;
+    if (!impact || impact.symbol !== symbol || impact.thesisId !== thesis.id ||
+        impact.thesis.id !== thesis.id || impact.thesis.symbol !== symbol) {
+      setEvaluationFailed(true);
+      return;
+    }
     setImpacts((current) => ({
       ...current,
       [symbol]: [impact, ...(current[symbol] ?? [])],
@@ -181,25 +216,31 @@ export const ThesisPanel: React.FC = () => {
         <div>
           <p className="trail-eyebrow">{t('thesis.thesis')}</p>
           <h2 className="trail-thesis-title">{symbol}</h2>
-          <p className="trail-thesis-subtitle">{t('thesis.noReportFor', { symbol })}</p>
+          {report && <p className="trail-thesis-subtitle" title={report.id}>
+            {t('research.reportFor', { symbol })} · {new Date(report.generatedAt).toLocaleString(i18n.language)}
+          </p>}
+          {!loading && !report && (reportId !== undefined
+            ? <p role="alert" className="text-sm text-destructive">
+              {t('research.selectedUnavailable')}
+              <Button variant="link" size="sm" onClick={() => {
+                setLoading(true);
+                setAttempt(value => value + 1);
+              }}>{t('common.retry')}</Button>
+            </p>
+            : <p className="trail-thesis-subtitle">{t('thesis.noReportFor', { symbol })}</p>)}
+          {saveFailed && <p role="alert" className="text-sm text-destructive">{t('research.saveThesisFailed')}</p>}
         </div>
         {report && (
           <Button
             size="sm"
             onClick={handleSaveFromReport}
-            disabled={loading}
+            disabled={saving}
             className="bg-[#0052ff] text-white hover:bg-[#0045d8]"
           >
-            {t('thesis.saveAsThesis')}
+            {t(saving ? 'thesis.editor.saving' : 'thesis.saveAsThesis')}
           </Button>
         )}
       </div>
-
-      {!report && (
-        <div className="mb-3 rounded-[9px] border border-dashed border-[#cbd5e1] bg-white px-3 py-2.5 text-[12px] leading-5 text-foreground/54">
-          {t('thesis.noReportFor', { symbol })}
-        </div>
-      )}
 
       {loading && symbolTheses.length === 0 ? (
         <div className="h-24 animate-pulse rounded-[10px] border border-[#dfe5ed] bg-white" />
@@ -224,7 +265,7 @@ export const ThesisPanel: React.FC = () => {
               <ThesisCard
                 key={thesis.id}
                 thesis={thesis}
-                onReEvaluate={() => handleReEvaluate(thesis)}
+                onReEvaluate={!loading && thesis === symbolTheses[0] ? () => handleReEvaluate(thesis) : undefined}
                 onEdit={() => setEditingId(thesis.id)}
               />
             )
@@ -232,13 +273,17 @@ export const ThesisPanel: React.FC = () => {
         </div>
       )}
 
+      {evaluationFailed && <p role="alert" className="mt-3 text-sm text-destructive">
+        {t('thesis.reEvaluate')} · {t('common.failed')}
+      </p>}
+
       {lastImpact && (
         <div className="mt-3 rounded-[9px] border border-[#cfe0ff] bg-[#eef4ff] px-3 py-2.5 text-[12px] leading-5 text-foreground/75">
           {t('thesis.reEvaluateComplete')}
         </div>
       )}
 
-      {justSaved && (
+      {report && report.id === savedReportId && (
         <div className="mt-3">
           <NextAction
             testId="thesis-next-action"
@@ -257,4 +302,4 @@ export const ThesisPanel: React.FC = () => {
       </div>
     </div>
   );
-};
+}

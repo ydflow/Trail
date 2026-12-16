@@ -80,6 +80,43 @@ describe('routeFinanceIntent', () => {
     });
   });
 
+  it('keeps the class-share dot in BRK.B.US for quote and kline routes', () => {
+    expect(routeFinanceIntent('BRK.B.US 行情')).toMatchObject({
+      intent: 'quote',
+      symbol: 'BRK.B.US',
+    });
+    expect(routeFinanceIntent('BRK.B.US K线')).toMatchObject({
+      intent: 'kline',
+      symbol: 'BRK.B.US',
+    });
+  });
+
+  it('extracts ordinary symbols followed by punctuation and normalizes case', () => {
+    expect(routeFinanceIntent('AAPL.US 行情。')).toMatchObject({
+      intent: 'quote',
+      symbol: 'AAPL.US',
+    });
+    expect(routeFinanceIntent('0700.HK K线?')).toMatchObject({
+      intent: 'kline',
+      symbol: '0700.HK',
+    });
+    expect(routeFinanceIntent('brk.b.us quote, please')).toMatchObject({
+      intent: 'quote',
+      symbol: 'BRK.B.US',
+    });
+  });
+
+  it('prefers an explicit full symbol over recent session symbols', () => {
+    expect(routeFinanceIntent('BRK.B.US 行情', {
+      id: 's1',
+      recentSymbols: ['TSLA.US'],
+      toolCalls: [],
+    })).toMatchObject({
+      intent: 'quote',
+      symbol: 'BRK.B.US',
+    });
+  });
+
   it('routes unsupported input to a friendly boundary', () => {
     expect(routeFinanceIntent('hello')).toMatchObject({
       intent: 'unsupported',
@@ -182,6 +219,8 @@ describe('LocalFinanceAgentBackend', () => {
     if (!result.ok) throw new Error(result.error.message);
     const response = result.data;
     expect(response.content).toContain('当前 MVP 支持');
+    expect(response.content).toContain('600519.SH');
+    expect(response.content).toContain('300750.SZ');
     expect(response.toolName).toBeUndefined();
   });
 
@@ -193,6 +232,7 @@ describe('LocalFinanceAgentBackend', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error(result.error.message);
     expect(result.data.answer).toContain('Portfolio Risk Summary');
+    expect(result.data.answer).toContain('Total value: $10000.00 | Invested: $8500.00');
     expect(result.data.toolCalls?.map((toolCall) => toolCall.toolName)).toEqual([
       'get_portfolio',
       'get_quote',
@@ -200,6 +240,39 @@ describe('LocalFinanceAgentBackend', () => {
     ]);
     expect(result.data.sessionSnapshot.recentSymbols).toEqual(['AAPL.US']);
     expect(result.data.trace).toHaveLength(3);
+  });
+
+  it('uses a confirmed CNY base currency for risk totals independently of the holding currency', async () => {
+    const backend = new LocalFinanceAgentBackend({
+      marketData: new MarketDataService({
+        fetchers: {
+          getPortfolio: async () => ({ ...portfolio, baseCurrency: 'CNY' }),
+          getQuote: async () => quote,
+          getKline: async () => [kline, klineDown, klineUp],
+        },
+      }),
+    });
+    const result = await backend.send({ sessionId: 'risk-cny', content: '分析我的组合风险' });
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.data.answer).toContain('Total value: ¥10000.00 | Invested: ¥8500.00');
+  });
+
+  it('routes 股价 and 报价 phrases to get_quote while keeping 股价走势 as get_kline', async () => {
+    const backend = createBackend();
+    const q1 = await backend.send({ sessionId: 'zh-q1', content: 'AAPL.US 现在股价是多少？' });
+    expect(q1.ok).toBe(true);
+    if (!q1.ok) throw new Error(q1.error.message);
+    expect(q1.data.toolName).toBe('get_quote');
+
+    const q2 = await backend.send({ sessionId: 'zh-q2', content: '查一下 AAPL.US 报价' });
+    expect(q2.ok).toBe(true);
+    if (!q2.ok) throw new Error(q2.error.message);
+    expect(q2.data.toolName).toBe('get_quote');
+
+    const k1 = await backend.send({ sessionId: 'zh-k1', content: 'AAPL.US 股价走势' });
+    expect(k1.ok).toBe(true);
+    if (!k1.ok) throw new Error(k1.error.message);
+    expect(k1.data.toolName).toBe('get_kline');
   });
 });
 

@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useAtomValue, useSetAtom } from 'jotai';
+import { desktopEnabledAtom, desktopPageAtom } from '../../atoms/workspaceAtoms';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, ExternalLink, RefreshCw } from 'lucide-react';
 import type {
@@ -56,6 +58,8 @@ const Spinner: React.FC = () => (
 export const EvaluationCenter: React.FC = () => {
   const { t } = useTranslation();
   const client = useFinagentClient();
+  const desktop = useAtomValue(desktopEnabledAtom);
+  const navigate = useSetAtom(desktopPageAtom);
   const [experiments, setExperiments] = useState<EvaluationExperiment[]>([]);
   const [baselines, setBaselines] = useState<EvaluationBaseline[]>([]);
   const [details, setDetails] = useState<Record<string, EvaluationExperimentDetail>>({});
@@ -151,6 +155,11 @@ export const EvaluationCenter: React.FC = () => {
           <h2 className="text-[15px] font-semibold text-foreground">{t('evaluation.center')}</h2>
           <p className="mt-0.5 text-[11.5px] text-text-muted">{t('evaluation.centerDescription')}</p>
         </div>
+        {desktop && client.evaluation?.runResearchReplay && (
+          <Button size="sm" className="ml-auto mr-2" data-testid="open-replay" onClick={() => navigate('replay')}>
+            {t('navigation.replay')}
+          </Button>
+        )}
         <Button variant="secondary" size="sm" disabled={loading} onClick={() => void refresh()}>
           {loading ? <Spinner /> : <RefreshCw className="h-3.5 w-3.5" />}
           {t('evaluation.refresh')}

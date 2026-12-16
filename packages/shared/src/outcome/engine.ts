@@ -33,7 +33,13 @@ export const HORIZON_MS: Record<OpinionHorizon, number> = {
 /** Neutral opinions count as correct when the move stays within ±2.0%. */
 export const NEUTRAL_BOUND_PCT = 2.0
 
-export type OutcomeUnableReason = 'no-price-data' | 'delisted' | 'entry-unknown'
+/**
+ * 中性边界的容差以百分点计。两个价格的浮点舍入经除法与百分比转换后，
+ * 在 2% 附近可能产生约 100 倍机器精度的误差。
+ */
+const NEUTRAL_BOUND_EPSILON_PCT = 128 * Number.EPSILON
+
+export type OutcomeUnableReason = 'no-price-data' | 'delisted' | 'entry-unknown' | 'no-window-data'
 
 export interface EvaluateOptions {
   /** Evaluation timestamp (ms). Defaults to Date.now(). */
@@ -83,7 +89,9 @@ export function directionCorrectFor(
     case 'bearish':
       return expectation.negativeReturn ? returnPercent < 0 : returnPercent > 0
     case 'neutral':
-      return expectation.bounded ? Math.abs(returnPercent) <= NEUTRAL_BOUND_PCT : undefined
+      return expectation.bounded
+        ? Math.abs(returnPercent) <= NEUTRAL_BOUND_PCT + NEUTRAL_BOUND_EPSILON_PCT
+        : undefined
   }
 }
 
@@ -128,13 +136,25 @@ function unable(
 /**
  * Evaluates one opinion against post-creation price history.
  *
- * Entry resolution (documented): `opinion.entryPrice` when snapshotted at
- * creation; otherwise the FIRST history close anchors the entry — never a
- * backfilled quote. Exit is the close of the last bar at-or-before the
- * horizon end; when the series is shorter than the horizon, the last
- * available close stands in (an honest measurement of the observable window).
- * When no bar reaches the horizon end at all, the series does not overlap the
- * committed window and the outcome is `unable`/`delisted`.
+ * Measured window: `[createdAt, horizonEnd]`. Only bars inside it participate —
+ * prices from before the opinion existed never set the entry and never count
+ * toward drawdown, because the author could not have acted on them.
+ *
+ * Price validity: a bar counts only when its close is finite and greater than
+ * zero. A halted session or provider placeholder is not a traded price, so it is
+ * skipped rather than allowed to anchor the entry, set the exit, or enter the
+ * drawdown series. Skipping keeps one bad print from discarding an otherwise
+ * measurable opinion; when nothing valid remains the outcome is `unable`.
+ *
+ * Entry resolution: `opinion.entryPrice` when snapshotted at creation;
+ * otherwise the FIRST valid close inside the window (never a backfilled quote).
+ * Exit is the last valid close inside the window; when the series is shorter
+ * than the horizon, that last observable close stands in (an honest measurement
+ * of the observable window).
+ *
+ * When no valid bar falls inside the window — the opinion is too new, the symbol
+ * stopped trading, or every close in range was invalid — the outcome is
+ * `unable`/`no-window-data` rather than a figure derived from unrelated history.
  */
 export class OutcomeEngine {
   evaluate(
@@ -158,27 +178,46 @@ export class OutcomeEngine {
 
     const bars = [...history].sort((a, b) => barMs(a) - barMs(b))
 
-    // Entry: opinion snapshot first, else the first available close.
-    const entry = opinion.entryPrice ?? bars[0].close
+    const end = horizonEndMs(opinion)
+
+    // The measured window is [createdAt, horizonEnd]. Bars from before the
+    // opinion existed are not part of its outcome: using them would let history
+    // the author never saw set the entry price and inflate drawdown.
+    //
+    // Closes are also validated here rather than at each read: a bar whose close
+    // is non-finite or non-positive is not a traded price (a halted session, a
+    // provider placeholder), so it must not anchor the entry, set the exit, or
+    // enter the drawdown series. Dropping them in one place keeps entry, exit and
+    // drawdown reading the same clean series, and lets a single bad print be
+    // skipped instead of discarding an otherwise measurable opinion.
+    const windowBars = bars.filter((bar) => {
+      const ms = barMs(bar)
+      return (
+        ms >= opinion.createdAt &&
+        ms <= end &&
+        Number.isFinite(bar.close) &&
+        bar.close > 0
+      )
+    })
+    if (windowBars.length === 0) {
+      // Nothing observable inside the window: no price reached it yet, the
+      // symbol stopped trading, or every close in range was invalid. Never
+      // fabricate a figure from unrelated history.
+      return unable(opinion, 'no-window-data', opinion.entryPrice, evaluatedAt, version)
+    }
+
+    // Entry: opinion snapshot first, else the first VALID close inside the window.
+    const entry = opinion.entryPrice ?? windowBars[0].close
     if (typeof entry !== 'number' || !Number.isFinite(entry) || entry <= 0) {
+      // Reachable only for a bad snapshot: windowBars[0].close is already valid.
       return unable(opinion, 'entry-unknown', entry, evaluatedAt, version)
     }
 
-    const end = horizonEndMs(opinion)
-
-    // Exit: last bar at-or-before the horizon end. If no bar reaches the
-    // horizon end, the data does not overlap the committed window — there is
-    // no honest exit price (spec §31 never fabricates).
-    let exitIndex = -1
-    for (let i = 0; i < bars.length; i += 1) {
-      if (barMs(bars[i]) <= end) exitIndex = i
-    }
-    if (exitIndex === -1) {
-      return unable(opinion, 'delisted', entry, evaluatedAt, version)
-    }
-
-    const exit = bars[exitIndex].close
-    const windowCloses = bars.slice(0, exitIndex + 1).map((bar) => bar.close)
+    // Exit: close of the last VALID bar inside the window. When the series is
+    // shorter than the horizon this is the last observable close (honest
+    // measurement of the observable window).
+    const exit = windowBars[windowBars.length - 1].close
+    const windowCloses = windowBars.map((bar) => bar.close)
     const returnPercent = ((exit - entry) / entry) * 100
 
     const outcome: ResearchOutcome = {

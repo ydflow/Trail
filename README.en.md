@@ -238,6 +238,8 @@ Optionally set `FINAGENT_DEMO_DATA=1` for capability-level sample fallback when 
 | `bun run release:check` | Release gates |
 | `bun run release:package` | Current macOS arm64 packaging workflow |
 
+Use `bun run typecheck` and `bun run i18n:check` for static verification before opening a PR (there is no root `lint` script).
+
 ## Engineering and current boundaries
 
 - **Local-first:** sessions, messages, reports and checkpoints live on the device. Configured models, market providers and enabled tracing still receive their respective requests; local-first does not mean all processing is offline.
@@ -258,7 +260,14 @@ Optionally set `FINAGENT_DEMO_DATA=1` for capability-level sample fallback when 
 | [Evaluation](docs/EVALUATION.md) · [Benchmark](docs/EVALUATION-BENCHMARK.md) | Datasets, evaluators and experiments |
 | [Langfuse tracing](docs/langfuse-tracing.md) | Optional tracing and privacy boundaries |
 | [Release gates](docs/release-gates.md) · [Provider coverage](docs/provider-b-decision.md) | Delivery checks and known limits |
+| [First PR guide](docs/first-pr-guide.md) | Choosing and claiming an issue, offline test report, screenshots and opening a PR |
 | [Contributing](CONTRIBUTING.md) | Commit conventions, test evidence and screenshots |
+
+### Starter tasks
+
+Browse [open good first issues with no assignee and no linked PR](https://github.com/ydflow/Trail/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+-linked%3Apr).
+
+Pick a small scoped issue, confirm no one else is already working on it, then comment `/claim` before you start. Full rules: [Contributing](CONTRIBUTING.md).
 
 Issues and focused contributions are welcome around provider adapters, research quality, evidence inspection, desktop interaction and reproducible regressions. Priorities include broader provider coverage, report reading/comparison, more reliable model output contracts and cross-platform distribution.
 

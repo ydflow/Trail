@@ -252,6 +252,8 @@ start-trail.cmd
 | `bun run release:check` | 发布门槛检查 |
 | `bun run release:package` | 当前 macOS arm64 打包流程 |
 
+提交 PR 前请使用 `bun run typecheck` 和 `bun run i18n:check` 进行静态检查（根目录没有 `lint` 脚本）。
+
 ## 工程落地与当前边界
 
 - **本地优先：** 会话、消息、报告与 checkpoint 保存在本机。使用外部模型、行情或启用追踪后，相应请求仍会发往配置的服务；本地优先不等于所有处理离线。
@@ -274,6 +276,12 @@ start-trail.cmd
 | [发布门槛](docs/release-gates.zh-CN.md) · [提供商覆盖](docs/provider-b-decision.zh-CN.md) | 发布检查与已知限制 |
 | [贡献指南](CONTRIBUTING.md) | 提交规范、测试报告与截图要求 |
 | [Personal Agent 路线图](docs/ROADMAP.zh-CN.md) | 持久执行、Checkpoint × Memory、个人工作流与 Harness² × RSI 研究 |
+
+### 入门任务
+
+直接打开可认领的入门任务列表：[开放、无负责人、无关联 PR 的 good first issue](https://github.com/ydflow/Trail/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+-linked%3Apr)。
+
+先核对 Issue 范围，确认无人进行中，再评论 `/claim` 认领。完整规则见 [贡献指南](CONTRIBUTING.md)。
 
 欢迎围绕提供商适配、研究质量、来源核验、桌面体验和可复现回归用例提交 Issue 或 PR。长期方向是从投研工作台走向 Personal Agent，阶段目标与验收任务见 [Roadmap](https://github.com/ydflow/Trail/issues/8)。
 

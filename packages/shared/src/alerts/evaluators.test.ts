@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import type { AlertRule, AlertRuleBase, Quote } from '@finagent/core';
+import { parseDividendResponse } from '@finagent/longbridge-tools';
 import { evaluateRule } from './evaluators.ts';
 import { base, makeRegistry, makeSnapshotContext } from './testing.ts';
 
@@ -12,9 +13,9 @@ function now() {
   return NOW_MS;
 }
 
-function makeQuote(lastPrice: number): Quote {
+function makeQuote(lastPrice: number, symbol = 'NVDA.US'): Quote {
   return {
-    symbol: 'NVDA.US',
+    symbol,
     lastPrice,
     change: 0,
     changePercent: 0,
@@ -37,7 +38,19 @@ describe('price_above', () => {
     const r = rule({}, { symbol: 'NVDA.US', type: 'price_above', targetPrice: 100 });
     const event = await evaluateRule(r, registry, { now });
     expect(event).not.toBeNull();
+    expect(event?.title).toBe('NVDA.US crossed above $100.00');
+    expect(event?.message).toBe('Last price $150.00 crossed above target $100.00.');
     expect(event?.payload).toEqual({ price: 150, targetPrice: 100 });
+  });
+
+  it('formats Shanghai stock alerts in CNY while preserving numeric payload', async () => {
+    const registry = makeRegistry({ 'market.quote': makeQuote(110, '600519.SH') });
+    const r = rule({}, { symbol: '600519.SH', type: 'price_above', targetPrice: 100 });
+    const event = await evaluateRule(r, registry, { now });
+    expect(event).not.toBeNull();
+    expect(event?.title).toBe('600519.SH crossed above ¥100.00');
+    expect(event?.message).toBe('Last price ¥110.00 crossed above target ¥100.00.');
+    expect(event?.payload).toEqual({ price: 110, targetPrice: 100 });
   });
 
   it('does not trigger below target', async () => {
@@ -58,7 +71,19 @@ describe('price_below', () => {
     const registry = makeRegistry({ 'market.quote': makeQuote(80) });
     const r = rule({}, { symbol: 'NVDA.US', type: 'price_below', targetPrice: 100 });
     const event = await evaluateRule(r, registry, { now });
+    expect(event?.title).toBe('NVDA.US crossed below $100.00');
+    expect(event?.message).toBe('Last price $80.00 crossed below target $100.00.');
     expect(event?.payload).toEqual({ price: 80, targetPrice: 100 });
+  });
+
+  it('formats Shenzhen stock alerts in CNY while preserving numeric payload', async () => {
+    const registry = makeRegistry({ 'market.quote': makeQuote(12.5, '000001.SZ') });
+    const r = rule({}, { symbol: '000001.SZ', type: 'price_below', targetPrice: 15 });
+    const event = await evaluateRule(r, registry, { now });
+    expect(event).not.toBeNull();
+    expect(event?.title).toBe('000001.SZ crossed below ¥15.00');
+    expect(event?.message).toBe('Last price ¥12.50 crossed below target ¥15.00.');
+    expect(event?.payload).toEqual({ price: 12.5, targetPrice: 15 });
   });
 
   it('does not trigger above target', async () => {
@@ -282,6 +307,50 @@ describe('dividend', () => {
       // the host sits west of UTC. Comparing the non-digit skeleton keeps this
       // assertion independent of the host locale.
       expect(pinned.replace(/\d/g, '#')).toBe(unpinned.replace(/\d/g, '#'));
+    });
+  });
+
+  /**
+   * Regression: a date-only ex-date stays a candidate for its whole UTC day.
+   *
+   * The parser stores `ex_date: "2026.06.04"` as UTC midnight, the same UTC
+   * calendar the message formats with. The window compares UTC calendar days,
+   * so the record no longer drops out once the clock passes midnight.
+   */
+  describe('date-only ex-date window', () => {
+    const records = parseDividendResponse(
+      JSON.stringify({ list: [{ id: 'd1', desc: 'cash dividend', ex_date: '2026.06.04' }] })
+    );
+    const r = rule({}, { symbol: 'NVDA.US', type: 'dividend' });
+
+    async function evaluateAt(fixedNowMs: number) {
+      const registry = makeRegistry({ 'company.dividends': records });
+      return evaluateRule(r, registry, { now: () => fixedNowMs });
+    }
+
+    it('triggers on the day before the ex-date', async () => {
+      expect(await evaluateAt(Date.UTC(2026, 5, 3, 12))).not.toBeNull();
+    });
+
+    it('triggers at midnight and at noon of the ex-date', async () => {
+      expect(await evaluateAt(Date.UTC(2026, 5, 4, 0))).not.toBeNull();
+      const event = await evaluateAt(Date.UTC(2026, 5, 4, 12));
+      expect(event).not.toBeNull();
+      expect(event?.payload?.exDate).toBe(Date.UTC(2026, 5, 4));
+    });
+
+    it('triggers until the last second of the ex-date', async () => {
+      expect(await evaluateAt(Date.UTC(2026, 5, 4, 23, 59, 59))).not.toBeNull();
+    });
+
+    it('does not trigger one day after the ex-date', async () => {
+      expect(await evaluateAt(Date.UTC(2026, 5, 5, 0))).toBeNull();
+      expect(await evaluateAt(Date.UTC(2026, 5, 5, 12))).toBeNull();
+    });
+
+    it('includes an ex-date exactly 7 calendar days ahead, not 8', async () => {
+      expect(await evaluateAt(Date.UTC(2026, 4, 28, 12))).not.toBeNull();
+      expect(await evaluateAt(Date.UTC(2026, 4, 27, 12))).toBeNull();
     });
   });
 });

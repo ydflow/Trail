@@ -1,0 +1,159 @@
+import { createRequire } from 'node:module';
+import type { FilingHit, FilingQuery, FilingSegment, KeywordSearch } from '@finagent/core';
+import type { FilingSource } from '../filings/facts.ts';
+import { validateMetadata, visibleFrom } from '../filings/validation.ts';
+
+// Query expansion is only for discovery. No alias is sent to the calculator.
+const vocabulary = [
+  ['营业收入', '营收'], ['合同负债', '预收款项', '预收款'], ['营业成本'], ['销售费用'],
+  ['存货', '库存'], ['应收账款'], ['应付账款'], ['货币资金'], ['合同资产'], ['研发费用'],
+  ['归属于上市公司股东的净利润', '归母净利润', '归属于母公司股东的净利润'],
+  ['销售商品提供劳务收到的现金', '销售收现'], ['经营活动产生的现金流量净额', '经营现金流'],
+  ['净利润'], ['数字营销平台', '营销平台'], ['付款条件'], ['资产负债率'], ['毛利率'],
+];
+const segmenter = new Intl.Segmenter('zh-CN', { granularity: 'word' });
+const normalize = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+const words = (text: string) => [...segmenter.segment(text)].filter(x => x.isWordLike)
+  .map(x => normalize(x.segment)).filter(w => w.length > 1 && w.length <= 48 && /\p{L}/u.test(w));
+const unique = (list: string[]) => [...new Set(list)];
+const ignore = /^(?:报告|公司|季度|两期|多少|分别|情况|变化|核对|怎么|什么|查询|是否|财报|最新|有何|请问|对比|请查|有关|说明|主要|本期|累计|单季|期末|条款|披露)$/;
+
+function analyze(request: FilingQuery, files: FilingSource[]) {
+  let text = normalize(request.query).replaceAll(normalize(request.symbol), '').replaceAll(request.symbol.slice(0, 6), '');
+  const aliases = new Set<string>();
+  const companies = new Set<string>();
+  for (const file of files) {
+    const name = /^([\p{Script=Han}]{2,24}?)股份有限公司/u.exec(normalize(file.segments[0]?.text ?? ''))?.[1];
+    if (name) {
+      companies.add(name + '股份有限公司');
+      aliases.add(name + '股份有限公司');
+      aliases.add(name);
+      if (name.endsWith('酒')) aliases.add(name.slice(0, -1));
+      const shortName = file.segments.slice(0, 20).find(s => /(?:证券|股票)简称/.test(s.text));
+      const ticker = shortName?.text.split(/(?:证券|股票)简称[：:\s]*/).at(-1)?.trim().split(/\s/)[0];
+      if (ticker && ticker.length >= 2 && ticker.length <= 12) aliases.add(normalize(ticker));
+    }
+  }
+  for (const a of [...aliases].sort((a, b) => b.length - a.length)) text = text.replaceAll(a, '');
+  if (!text && normalize(request.query)) return { terms: [...companies], expanded: [] };
+  const terms: string[] = [], expanded: string[] = [];
+  for (const group of vocabulary) {
+    const matched = group.filter(term => text.includes(term) &&
+      !group.some(longer => longer !== term && longer.includes(term) && text.includes(longer)));
+    if (!matched.length) continue;
+    for (const term of matched) text = text.replaceAll(term, '');
+    terms.push(...matched);
+    expanded.push(...group.filter(term => !matched.includes(term)));
+  }
+  if (!terms.length) terms.push(...words(text).filter(t => !ignore.test(t)));
+  return { terms: unique(terms).slice(0, 12), expanded: unique(expanded).slice(0, 12) };
+}
+
+/** Apply the scope before aliases, duplicate suppression, tokenization and IDF. */
+export function eligible(request: FilingQuery, files: FilingSource[]) {
+  const ids = new Set(request.documentIds);
+  const cutoff = Math.min(request.cutoffMs ?? Date.now(), Date.now());
+  return files.filter(({ document: doc }) => {
+    if (!ids.has(doc.id) || doc.access !== 'local-only' || doc.symbol !== request.symbol) return false;
+    try { validateMetadata(doc); } catch { return false; }
+    return visibleFrom(doc.published) <= cutoff;
+  }).sort((a, b) => b.document.published.localeCompare(a.document.published) ||
+    a.document.hash.localeCompare(b.document.hash));
+}
+
+export interface Bridge {
+  words: string[];
+  note?: { documentId: string; heading: string };
+}
+
+function* passages(file: FilingSource, cumulative: boolean, bridge?: Bridge) {
+  const { segments } = file;
+  const headers = new Map<number, string>();
+  for (let i = 0; i < segments.length; i++) {
+    const first = segments[i];
+    if (bridge?.note && (file.document.id !== bridge.note.documentId ||
+        !segments.slice(Math.max(0, i - 24), i + 1).reverse().find(s =>
+          s.kind === 'paragraph' && /^\s*\d{1,3}、/.test(s.text))?.text.replace(/\s/g, '').startsWith(bridge.note.heading))) continue;
+    if (first.kind === 'paragraph') {
+      if (/(合并|母公司)(资产负债表|利润表|现金流量表)$/.test(first.text.trim())) headers.clear();
+      yield { cell: first, text: first.text };
+      continue;
+    }
+    const row: FilingSegment[] = [first];
+    while (i + 1 < segments.length) {
+      const next = segments[i + 1];
+      if (next.kind !== 'cell' || next.page !== first.page || next.table !== first.table || next.row !== first.row) break;
+      row.push(next);
+      i++;
+    }
+    if (first.row === 1 && row.some(s => /本报告期|期末余额|\d{4}\s*年/.test(s.text))) {
+      headers.clear();
+      for (const cell of row) if (cell.column) headers.set(cell.column, cell.text);
+    }
+    const column = cumulative && row.find(s => /年初至报告期末/.test(headers.get(s.column!) ?? ''));
+    // Some statements have a numbered note between the label and amount.
+    // Never return the note number as the amount.
+    const pointer = row.find(s => s.column === 2 && /^\d{1,3}$/.test(s.text.trim()) && headers.get(2)?.trim() === '附注');
+    const note = pointer && pointer.text.trim() + '、' + first.text.replace(/\s/g, '');
+    const cell = column || row.find(s => s.column === (pointer ? 3 : 2) && /\d/.test(s.text)) || first;
+    const heading = cell === first ? undefined : headers.get(cell.column!);
+    const excerpt = cell === first ? undefined : first.text + ' · ' + cell.text;
+    yield { cell, heading, excerpt, note, text: row.map(s => s.text).join(' · ') };
+  }
+}
+
+type Ranked = Pick<KeywordSearch, 'terms' | 'expanded' | 'hits' | 'documents' | 'stop'>;
+
+export function rank(request: FilingQuery, sources: FilingSource[], bridge?: Bridge): Ranked {
+  const files = eligible(request, sources);
+  const { query } = request;
+  const empty: Ranked = { terms: [], expanded: [], documents: files.length, hits: [], stop: 'insufficient' };
+  if (/私人笔记|个人笔记|历史判断|上次判断|历史研报|我的持仓/.test(query)) return { ...empty, stop: 'outside' };
+  if (/股价|市盈率|[Kk]线|行情|实时价格/.test(query) && !/财报|平台|收入|负债|现金|存货|利润|公告/.test(query)) {
+    return { ...empty, stop: 'structured' };
+  }
+  if (!files.length) return empty;
+  const { terms, expanded } = bridge
+    ? { terms: bridge.words, expanded: [] as string[] } : analyze(request, files);
+  if (!terms.length) return empty;
+  const tokens = [...terms, ...expanded];
+  const rows: Omit<FilingHit, 'score'>[] = [];
+  const seen = new Set<string>();
+  // Both hosts use their built-in SQLite. A fresh in-memory database means
+  // unselected documents cannot change document frequencies or leave cached excerpts.
+  const load = createRequire(import.meta.url);
+  const Database: typeof import('node:sqlite').DatabaseSync = process.versions.bun
+    ? load('bun:sqlite').Database : load('node:sqlite').DatabaseSync;
+  const db = new Database(':memory:');
+  try {
+    db.exec('CREATE VIRTUAL TABLE docs USING fts5(primaryTerms, relatedTerms, body); BEGIN');
+    const add = db.prepare('INSERT INTO docs(rowid, primaryTerms, relatedTerms, body) VALUES(?, ?, ?, ?)');
+    for (const file of files) {
+      const { document, version } = file;
+      for (const { cell, text, heading, excerpt, note } of passages(file, /累计|年初至/.test(query), bridge)) {
+        const normalized = normalize(text);
+        if (!normalized || !/\p{L}/u.test(normalized)) continue;
+        // Preserve a row's fiscal context, even when two balances are identical.
+        const key = [cell.table && document.period, cell.unit, heading, text.normalize('NFKC').replace(/\s/g, '')].join('|');
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const direct = terms.filter(t => normalized.includes(t) || (bridge?.note && !!cell.table && !!excerpt));
+        const related = expanded.filter(t => normalized.includes(t));
+        const { page, table, row, column, unit, manual } = cell;
+        rows.push({ ref: { documentId: document.id, segmentId: cell.id }, period: document.period,
+          version, published: document.published, page, table, row, column, unit, manual, note,
+          heading: heading?.slice(0, 72), excerpt: (excerpt ?? text).slice(0, 260), related: !direct.length });
+        add.run(rows.length, direct.join(' '), related.join(' '), words(text).join(' '));
+      }
+    }
+    db.exec('COMMIT');
+    // Rare related terms can have a larger IDF than the requested subject.
+    // Prefer the exact subject and let BM25 order each band independently.
+    const sql = "SELECT rowid, bm25(docs, 10, 4, 1) AS score FROM docs WHERE docs MATCH ? " +
+      "ORDER BY primaryTerms = '', score, rowid LIMIT 6";
+    const matches = db.prepare(sql).all(tokens.map(w => '"' + w + '"').join(' OR '));
+    const hits = matches.map(m => ({ ...rows[Number(m.rowid) - 1], score: -Number(m.score) }));
+    const interpret = /归因|导致|证明|等同|等价|原因|为何|为什么|是否|说明了|意味着|能否|推断|变更|引起|why|cause/i.test(query);
+    return { terms, expanded, documents: files.length, hits, stop: hits.length && !interpret ? 'located' : 'insufficient' };
+  } finally { db.close(); }
+}

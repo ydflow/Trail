@@ -1,3 +1,14 @@
+import { plan } from './plan.ts';
+import { entry } from './entry.ts';
+import { filings } from './filings.ts';
+import { checks } from './checks.ts';
+import { judgment } from './judgment.ts';
+import { decisions } from './decisions.ts';
+import { tracking } from './tracking.ts';
+import { lookup } from './lookup.ts';
+import { announcements } from './announcements.ts';
+import { run } from './run.ts';
+import { runTrace } from './runTrace.ts';
 import { common } from './common.ts';
 import { navigation } from './navigation.ts';
 import { settings } from './settings.ts';
@@ -24,6 +35,17 @@ import { demo } from './demo.ts';
 
 /** zh-CN resource bundle — every namespace mirrors en-US key-for-key. */
 export const zhCnResources = {
+  plan,
+  entry,
+  filings,
+  checks,
+  judgment,
+  decisions,
+  tracking,
+  lookup,
+  announcements,
+  run,
+  runTrace,
   common,
   demo,
   navigation,

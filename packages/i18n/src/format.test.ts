@@ -4,6 +4,7 @@ import {
   formatCurrency,
   formatDate,
   formatDateTime,
+  formatMarketTime,
   formatNumber,
   formatPercent,
   formatPercentRatio,
@@ -55,6 +56,18 @@ describe('formatters (spec §52–59)', () => {
     expect(formatDate(new Date('2026-08-18T00:00:00Z').getTime(), 'zh-CN')).toContain('2026');
     expect(formatDate(new Date('2026-08-18T00:00:00Z').getTime(), 'zh-CN')).toContain('月');
     expect(formatDateTime(new Date('2026-08-18T08:30:00Z').getTime(), 'en-US')).toContain('2026');
+  });
+
+  describe.each([formatDate, formatDateTime, formatMarketTime])('%p', (formatTimestamp) => {
+    it('returns an em dash for invalid timestamps', () => {
+      for (const timestamp of [undefined, NaN, Infinity, 0, -1, 8_640_000_000_000_001]) {
+        expect(formatTimestamp(timestamp, 'en-US')).toBe('—');
+      }
+    });
+
+    it('formats the largest valid timestamp', () => {
+      expect(formatTimestamp(8_640_000_000_000_000, 'en-US')).not.toBe('—');
+    });
   });
 
   it('relative time: seconds/minutes/hours/day per locale', () => {

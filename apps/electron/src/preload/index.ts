@@ -1,4 +1,6 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import type { OfflineDictationClient } from '@finagent/ui';
+import type { ResearchDiffRequest, ResearchRequestV1, ResearchRunCommand, ResearchStartInput } from '@finagent/core';
 
 interface ProviderSettingsInput {
   apiKey?: string;
@@ -9,6 +11,7 @@ interface ProviderSettingsInput {
 }
 
 export interface ElectronAPI {
+  dictation?: OfflineDictationClient;
   window: {
     minimize: () => Promise<void>;
     maximize: () => Promise<void>;
@@ -41,6 +44,15 @@ export interface ElectronAPI {
     remember: (symbol: string, text: string) => Promise<unknown>;
     forget: (symbol: string, id: string) => Promise<unknown>;
   };
+  tushare: {
+    status: () => Promise<unknown>;
+    setEnabled: (enabled: boolean) => Promise<unknown>;
+    setToken: (token: string | null) => Promise<unknown>;
+    test: () => Promise<unknown>;
+    stocks: (refresh: boolean) => Promise<unknown>;
+    financials: (symbol: string, kind: 'IS' | 'BS' | 'CF') => Promise<unknown>;
+    moneyflow: (symbol: string) => Promise<unknown>;
+  };
   market: {
     getQuote: (symbol: string) => Promise<unknown>;
     getKline: (request: { symbol: string; period?: string; limit?: number }) => Promise<unknown>;
@@ -62,22 +74,38 @@ export interface ElectronAPI {
   capabilities: {
     list: () => Promise<unknown>;
   };
+  announcements?: {
+    command: (input: import('@finagent/core').AnnouncementCommand) => Promise<unknown>;
+  };
+  filings?: {
+    search: (input: import('@finagent/core').DocumentQuery) => Promise<unknown>;
+    command: (input: import('@finagent/core').FilingCommand) => Promise<unknown>;
+    drop: (files: File[]) => Promise<unknown>;
+  };
   research: {
+    control: (input: { runId: string; command: ResearchRunCommand }) => Promise<unknown>;
     resume: (input: { runId: string }) => Promise<unknown>;
     restart: (input: { runId: string }) => Promise<unknown>;
     discard: (input: { runId: string }) => Promise<unknown>;
-    start: (input: { symbol: string; strategyId?: string }) => Promise<unknown>;
+    preview: (input: ResearchRequestV1) => Promise<unknown>;
+    start: (input: ResearchStartInput) => Promise<unknown>;
     cancel: (input: { runId: string }) => Promise<unknown>;
     listRuns: () => Promise<unknown>;
     getRun: (input: { runId: string }) => Promise<unknown>;
     listReports: (input: { symbol?: string }) => Promise<unknown>;
+    listReportVersions: (input: { symbol?: string }) => Promise<unknown>;
+    onProgress: (callback: (summary: unknown) => void) => () => void;
+    review: (input: import('@finagent/core').ReviewCommand) => Promise<unknown>;
+    onTracking: (callback: (id?: string) => void) => () => void;
+    tracking: (input: import('@finagent/core').TrackingCommand) => Promise<unknown>;
+    checkReport: (input: import('@finagent/core').CheckCommand) => Promise<unknown>;
     getReport: (input: { reportId: string }) => Promise<unknown>;
-    getDiff: (input: { symbol: string }) => Promise<unknown>;
+    getDiff: (input: ResearchDiffRequest) => Promise<unknown>;
   };
   thesis: {
     list: (symbol?: string) => Promise<unknown>;
     getReport: (symbol: string) => Promise<unknown>;
-    saveFromReport: (symbol: string) => Promise<unknown>;
+    saveFromReport: (source: string | { symbol: string; reportId: string }) => Promise<unknown>;
     reEvaluate: (symbol: string) => Promise<unknown>;
     update: (thesis: unknown) => Promise<unknown>;
     listImpacts: (symbol: string) => Promise<unknown>;
@@ -186,6 +214,7 @@ export interface ElectronAPI {
     setLangfuseCredential: (input: { publicKey: string; secretKey: string }) => Promise<unknown>;
     removeLangfuseCredential: () => Promise<unknown>;
     testLangfuseConnection: () => Promise<unknown>;
+    runResearchReplay: () => Promise<unknown>;
     listExperiments: () => Promise<unknown>;
     getExperiment: (input: { id: string }) => Promise<unknown>;
     getCase: (input: { id: string }) => Promise<unknown>;
@@ -198,6 +227,10 @@ export interface ElectronAPI {
 }
 
 const electronAPI: ElectronAPI = {
+  dictation: process.platform === 'win32' ? {
+    start: language => ipcRenderer.invoke('dictation:start', language),
+    cancel: () => ipcRenderer.invoke('dictation:cancel'),
+  } : undefined,
   window: {
     minimize: () => ipcRenderer.invoke('window:minimize'),
     maximize: () => ipcRenderer.invoke('window:maximize'),
@@ -244,6 +277,15 @@ const electronAPI: ElectronAPI = {
     remember: (symbol, text) => ipcRenderer.invoke('memory:remember', symbol, text),
     forget: (symbol, id) => ipcRenderer.invoke('memory:forget', symbol, id),
   },
+  tushare: {
+    status: () => ipcRenderer.invoke('tushare:status'),
+    setEnabled: (enabled) => ipcRenderer.invoke('tushare:setEnabled', enabled),
+    setToken: (token) => ipcRenderer.invoke('tushare:setToken', token),
+    test: () => ipcRenderer.invoke('tushare:test'),
+    stocks: (refresh) => ipcRenderer.invoke('tushare:stocks', refresh),
+    financials: (symbol, kind) => ipcRenderer.invoke('tushare:financials', symbol, kind),
+    moneyflow: (symbol) => ipcRenderer.invoke('tushare:moneyflow', symbol),
+  },
   market: {
     getQuote: (symbol: string) => ipcRenderer.invoke('market:getQuote', symbol),
     getKline: (request: { symbol: string; period?: string; limit?: number }) =>
@@ -272,22 +314,46 @@ const electronAPI: ElectronAPI = {
   capabilities: {
     list: () => ipcRenderer.invoke('capabilities:list'),
   },
+  announcements: {
+    command: input => ipcRenderer.invoke('announcements:command', input),
+  },
+  filings: {
+    search: input => ipcRenderer.invoke('filings:search', input),
+    command: input => ipcRenderer.invoke('filings:command', input),
+    drop: files => ipcRenderer.invoke('filings:drop', files.map(file => webUtils.getPathForFile(file))),
+  },
   research: {
+    control: input => ipcRenderer.invoke('research:control', input),
     resume: (input: { runId: string }) => ipcRenderer.invoke('research:resume', input),
     restart: (input: { runId: string }) => ipcRenderer.invoke('research:restart', input),
     discard: (input: { runId: string }) => ipcRenderer.invoke('research:discard', input),
-    start: (input: { symbol: string; strategyId?: string }) => ipcRenderer.invoke('research:start', input),
+    preview: (input) => ipcRenderer.invoke('research:preview', input),
+    start: (input) => ipcRenderer.invoke('research:start', input),
     cancel: (input: { runId: string }) => ipcRenderer.invoke('research:cancel', input),
     listRuns: () => ipcRenderer.invoke('research:listRuns'),
     getRun: (input: { runId: string }) => ipcRenderer.invoke('research:getRun', input),
     listReports: (input: { symbol?: string }) => ipcRenderer.invoke('research:listReports', input),
+    listReportVersions: (input: { symbol?: string }) => ipcRenderer.invoke('research:listReportVersions', input),
+    onProgress: (callback) => {
+      const listener = (_event: unknown, summary: unknown) => callback(summary);
+      ipcRenderer.on('research:progress', listener);
+      return () => { ipcRenderer.removeListener('research:progress', listener); };
+    },
+    review: (input: import('@finagent/core').ReviewCommand) => ipcRenderer.invoke('research:review', input),
+    onTracking: callback => {
+      const listener = (_event: unknown, id?: string) => callback(id);
+      ipcRenderer.on('research:tracking-changed', listener);
+      return () => { ipcRenderer.removeListener('research:tracking-changed', listener); };
+    },
+    tracking: (input: import('@finagent/core').TrackingCommand) => ipcRenderer.invoke('research:tracking', input),
+    checkReport: (input: import('@finagent/core').CheckCommand) => ipcRenderer.invoke('research:checkReport', input),
     getReport: (input: { reportId: string }) => ipcRenderer.invoke('research:getReport', input),
-    getDiff: (input: { symbol: string }) => ipcRenderer.invoke('research:getDiff', input),
+    getDiff: (input: ResearchDiffRequest) => ipcRenderer.invoke('research:getDiff', input),
   },
   thesis: {
     list: (symbol?: string) => ipcRenderer.invoke('thesis:list', symbol),
     getReport: (symbol: string) => ipcRenderer.invoke('thesis:getReport', symbol),
-    saveFromReport: (symbol: string) => ipcRenderer.invoke('thesis:saveFromReport', symbol),
+    saveFromReport: (source) => ipcRenderer.invoke('thesis:saveFromReport', source),
     reEvaluate: (symbol: string) => ipcRenderer.invoke('thesis:reEvaluate', symbol),
     update: (thesis: unknown) => ipcRenderer.invoke('thesis:update', thesis),
     listImpacts: (symbol: string) => ipcRenderer.invoke('thesis:listImpacts', symbol),
@@ -417,6 +483,7 @@ const electronAPI: ElectronAPI = {
     setLangfuseCredential: (input) => ipcRenderer.invoke('evaluation:setLangfuseCredential', input),
     removeLangfuseCredential: () => ipcRenderer.invoke('evaluation:removeLangfuseCredential'),
     testLangfuseConnection: () => ipcRenderer.invoke('evaluation:testLangfuseConnection'),
+    runResearchReplay: () => ipcRenderer.invoke('evaluation:runResearchReplay'),
     listExperiments: () => ipcRenderer.invoke('evaluation:listExperiments'),
     getExperiment: (input) => ipcRenderer.invoke('evaluation:getExperiment', input),
     getCase: (input) => ipcRenderer.invoke('evaluation:getCase', input),

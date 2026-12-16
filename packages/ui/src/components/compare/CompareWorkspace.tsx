@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAtom } from 'jotai';
 import { compareSymbolsAtom, comparisonStateAtom, withComparisonSymbols } from '../../atoms/compareAtoms';
@@ -13,23 +13,21 @@ export const CompareWorkspace: React.FC = () => {
   const [symbols, setSymbols] = useAtom(compareSymbolsAtom);
   const [state, setState] = useAtom(comparisonStateAtom);
   const [input, setInput] = useState('');
-
-  const build = useCallback(
-    async (list: string[]) => {
-      setState({ data: null, loading: true, error: null });
-      const data = await loadComparison(list);
-      if (data) {
-        setState({ data, loading: false, error: null });
-      } else {
-        setState({ data: null, loading: false, error: t('compare.unavailable') });
-      }
-    },
-    [setState, t]
-  );
+  const [retryCount, setRetryCount] = useState(0);
+  const canCompare = symbols.length >= 2;
+  const result = canCompare && state?.symbols === symbols ? state : null;
 
   useEffect(() => {
-    if (symbols.length >= 2) build(symbols);
-  }, [symbols, build]);
+    if (!canCompare) {
+      setState(null);
+      return;
+    }
+    let current = true;
+    void loadComparison(symbols).then((data) => {
+      if (current) setState({ symbols, data });
+    });
+    return () => { current = false; };
+  }, [symbols, canCompare, retryCount, setState]);
 
   const add = () => {
     const symbol = input.trim().toUpperCase();
@@ -46,13 +44,12 @@ export const CompareWorkspace: React.FC = () => {
     <div className="trail-compare-view flex h-full flex-col overflow-y-auto bg-surface-raised p-5" data-testid="compare-workspace">
       <div className="trail-compare-header flex items-end justify-between gap-4 border-b border-border pb-4">
         <div>
-          <p className="trail-eyebrow">{t('compare.title')}</p>
           <h2 className="trail-compare-title">{t('compare.title')}</h2>
           <p className="trail-compare-subtitle">{t('compare.agentContext')}</p>
         </div>
         <DataFreshness
           providerName="Longbridge"
-          updatedAtMs={state.data?.generatedAt}
+          updatedAtMs={result?.data?.generatedAt}
           className="shrink-0 pt-0.5"
         />
       </div>
@@ -72,7 +69,7 @@ export const CompareWorkspace: React.FC = () => {
           <Button
             size="sm"
             onClick={add}
-            disabled={symbols.length >= 4}
+            disabled={!input.trim() || symbols.length >= 4}
             className="h-9 shrink-0 rounded-[8px] bg-[var(--mac-blue)] px-3.5 text-[12px] text-white hover:bg-[var(--mac-blue-hover)]"
           >
             <span data-testid="compare-add">{t('common.add')}</span>
@@ -96,22 +93,24 @@ export const CompareWorkspace: React.FC = () => {
         )}
       </div>
 
-      <div className="mt-4 min-h-0 flex-1">
-        {state.loading ? (
-          <div className="h-32 animate-pulse rounded-[10px] border border-border bg-surface-muted/55" />
-        ) : state.error ? (
-          <div className="rounded-[10px] border border-dashed border-border px-4 py-8 text-center text-[12.5px] text-text-muted">{state.error}</div>
-        ) : state.data ? (
-          <CompareTable comparison={state.data} />
-        ) : (
+      <div className="mt-4 min-h-0 flex-1" aria-busy={canCompare && !result}>
+        {!canCompare ? (
           <div className="trail-compare-empty rounded-[10px] border border-dashed border-border px-4 py-8 text-center text-[12.5px] text-text-muted">
             {t('compare.addTwo')}
           </div>
+        ) : !result ? (
+          <div className="h-32 animate-pulse rounded-[10px] border border-border bg-surface-muted/55" />
+        ) : result.data ? (
+          <CompareTable comparison={result.data} />
+        ) : (
+          <div className="flex flex-col items-center gap-2 rounded-[10px] border border-dashed border-border px-4 py-8 text-center text-[12.5px] text-text-muted">
+            <span role="status">{t('compare.unavailable')}</span>
+            <Button size="sm" variant="outline" onClick={() => {
+              setState(null);
+              setRetryCount((count) => count + 1);
+            }}>{t('common.retry')}</Button>
+          </div>
         )}
-      </div>
-
-      <div className="mt-4 border-t border-border pt-3 text-[10.5px] leading-relaxed text-text-muted">
-        {t('compare.agentContext')}
       </div>
     </div>
   );

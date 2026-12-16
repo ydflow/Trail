@@ -1,9 +1,22 @@
 # Trail V4 — Release Gates
 
+This guide covers the macOS release gates. Windows x64 Beta uses its own
+packaging and validation path.
+
 Release pipeline: `internal` → `beta` → `stable`. V4 ships the first **Beta**
 candidate. Gates are enforced by `bun run release:check` (or CI step) before a
 tag may be cut. A build that fails ANY gate is `NOT RELEASEABLE` and must be
 labeled as an internal/unsigned build (spec §38–40).
+
+| Platform | Release path |
+|---|---|
+| macOS | `bun run release:check` includes macOS Electron E2E. `bun run release:package` builds the DMG. See the [macOS release workflow](../.github/workflows/release.yml). |
+| Windows x64 | Follow the [beta.3 Windows release recipe](releases/v0.4.0-beta.3-windows.md), which packages the app with [`node scripts/package-windows.cjs`](../scripts/package-windows.cjs). |
+
+The beta.3 record confirms testing of the NSIS installer and portable build,
+both unsigned. Signing and other platforms remain unverified for beta.3.
+A repeatable offline smoke test for the packaged Windows x64 app is still
+pending ([#56](https://github.com/ydflow/Trail/issues/56)).
 
 ## Hard release blockers (any present → not Beta-ready, spec §64)
 
@@ -54,12 +67,21 @@ requires (see rules below). All levels must be green before a release tag.
 
 | What | Command |
 |---|---|
-| Golden path A–H | `FINAGENT_AGENT_PROVIDER=local bun run test:e2e` |
+| Golden path A–H | `bun run test:e2e` |
 | Interaction contract sweep | `cd apps/electron && bun run test:interactions` |
 | Skills interactions | `cd apps/electron && bun run test:skills-interactions` |
 | Packaged app smoke | `bun run test:package-smoke` |
 | Fresh-install onboarding | `cd apps/electron && bun run test:fresh-install` |
 
+- The golden-path [runner](../apps/electron/e2e/run.mjs) currently requires macOS:
+  it looks for `Electron.app/Contents/MacOS/Electron` and sets
+  `FINAGENT_AGENT_PROVIDER=local` for the spawned app itself. Run the command
+  above from the repository root; no provider prefix is needed.
+- On Windows, run the offline [Agent Panel component tests](../packages/ui/src/components/agent/AgentPanel.test.tsx)
+  from the repository root with
+  `bun test packages/ui/src/components/agent/AgentPanel.test.tsx`. They cover
+  streaming scroll behavior and stop-request handling, but do not launch
+  Electron or satisfy the golden-path E2E gate.
 - Every harness launches the real Electron app **hidden**: it sets
   `FINAGENT_E2E=1` and `FINAGENT_E2E_HIDDEN=1` in the spawn env.
 - **Hidden mode is real, not simulated (spec §61):** `FINAGENT_E2E_HIDDEN=1`
@@ -111,7 +133,7 @@ CDP port on the next run. To clean up a kept-open instance:
 | Unit/integration | `bun run test:unit` | 0 fail |
 | Typecheck | `bun run typecheck` | clean |
 | Build | `bun run build` | clean (renderer + preload + main + extension) |
-| Electron E2E | `FINAGENT_AGENT_PROVIDER=local bun run test:e2e` | golden path A–H green |
+| Electron E2E (macOS) | `bun run test:e2e` | golden path A–H green |
 | Packaged smoke | `bun run test:package-smoke` | green (from outside repo) |
 | Fresh-install E2E | clean `userData`, no repo, onboarding → workbench → quote → portfolio → skills → research → thesis → alert → restart | green |
 | Interaction audit | Playwright button-contract suite | every control: behavior OR disabled OR removed |

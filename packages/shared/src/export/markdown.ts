@@ -11,7 +11,8 @@ import { isStrategyId, RESEARCH_STRATEGIES } from '../strategies/index.ts'
  */
 
 export interface MarkdownOptions {
-  /** Append the evidence list (section title + claim + capability + run id). Default true. */
+  checks?: import('@finagent/core').ReportChecks
+  /** Append the evidence list (section title + claim + capability + run id + retrieval time). Default true. */
   includeEvidence?: boolean
   /** Print the research strategy badge line. Default true. */
   includeStrategy?: boolean
@@ -55,7 +56,13 @@ export function reportToMarkdown(report: ResearchReport, options: MarkdownOption
   const meta: string[] = [`Generated ${new Date(report.generatedAt).toISOString()}`]
   const strategy = strategyName(report.strategyId)
   if (includeStrategy && strategy) meta.unshift(`Strategy: ${strategy}`)
-  lines.push(`**${STANCE_LABEL[report.stance].toUpperCase()}** · Confidence: ${Math.round(report.confidence * 100)}% · ${meta.join(' · ')}`)
+  if (report.plan) {
+    const { cutoff, timeZone, allowedSources } = report.plan.request
+    lines.push(`**LOCAL FACTS** · ${meta.join(' · ')}`)
+    lines.push('', `Sources: ${allowedSources.join(', ')} · ${cutoff ? cutoff + ' ' + timeZone : 'Current data'}`)
+  } else {
+    lines.push(`**${STANCE_LABEL[report.stance].toUpperCase()}** · Confidence: ${Math.round(report.confidence * 100)}% · ${meta.join(' · ')}`)
+  }
   lines.push('')
   lines.push(report.summary)
   lines.push('')
@@ -84,12 +91,26 @@ export function reportToMarkdown(report: ResearchReport, options: MarkdownOption
   if (includeEvidence) {
     lines.push('')
     lines.push('## Evidence')
+    const checks = options.checks
+    if (checks && checks.reportId === report.id && !checks.blocked) {
+      lines.push('', 'Report ' + report.id + ' · ' + report.runStatus)
+      // Do not export the local PDF, snippets, names, paths, queries or user annotations.
+      for (const [index, check] of checks.claims.entries()) {
+        if (!check.cited) continue
+        const locations = check.sources.map(s => s.ref
+          ? [s.period, s.basis, 'p.' + s.page, 'T' + s.table, 'R' + s.row, 'C' + s.column, s.currency, s.version].join(' ')
+          : [s.runId, s.field, s.version].join(' '))
+        lines.push('', '- [' + (index + 1) + '] ' + check.field + ' · ' + check.semantic +
+          ' · ' + (check.formula ?? '—') + ' · ' + locations.join(' / '))
+      }
+    }
     const refs = report.sections.flatMap((section) =>
       section.evidence.map((ref) => ({
         sectionTitle: section.title,
         claim: ref.claim,
         capabilityId: ref.capabilityId,
         runId: ref.runId,
+        fetchedAt: ref.fetchedAt,
       }))
     )
     if (refs.length === 0) {
@@ -98,7 +119,11 @@ export function reportToMarkdown(report: ResearchReport, options: MarkdownOption
     } else {
       for (const ref of refs) {
         lines.push('')
-        lines.push(`- ${ref.sectionTitle}: ${ref.claim || '(claim not recorded)'} — ${ref.capabilityId} (run ${ref.runId})`)
+        const fetchedAt = typeof ref.fetchedAt === 'number' ? new Date(ref.fetchedAt) : undefined
+        const timestamp = fetchedAt && Number.isFinite(fetchedAt.getTime())
+          ? ` · Fetched ${fetchedAt.toISOString()}`
+          : ''
+        lines.push(`- ${ref.sectionTitle}: ${ref.claim || '(claim not recorded)'} — ${ref.capabilityId} (run ${ref.runId})${timestamp}`)
       }
     }
   }

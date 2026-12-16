@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { createPhaseTwoCapabilities, createMarketCapitalFlowCapability, createMarketDepthCapability, createResearchEventsCapability, createPortfolioPositionsCapability } from './manifests/phase-two.ts';
+import { createPhaseTwoCapabilities, createMarketCapitalFlowCapability, createMarketTradesCapability, createMarketDepthCapability, createResearchEventsCapability, createPortfolioPositionsCapability } from './manifests/phase-two.ts';
 import type { CapabilityFetchers } from './fetchers.ts';
 
 function fetchers(overrides: Partial<CapabilityFetchers> = {}): CapabilityFetchers {
@@ -122,6 +122,66 @@ describe('phase-2 manifest input validation', () => {
       marketTime: 1710000000_000,
     });
     expect(result.provenance.marketTime! > 1e12).toBe(true);
+  });
+
+  it('stamps trades provenance.marketTime in epoch MS', async () => {
+    const trades = createMarketTradesCapability(
+      fetchers({
+        getTrades: async () => [
+          { timestamp: 1710000000, price: 100, volume: 10, direction: 'Up', type: '' },
+          { timestamp: 1709999990, price: 99, volume: 5, direction: 'Down', type: '' },
+        ],
+      })
+    );
+    const result = await trades.execute({ symbol: 'NVDA.US' }, { now: () => 12345 });
+    expect(result.provenance.marketTime).toBe(1710000000_000);
+    expect(result.provenance.marketTime! > 1e12).toBe(true);
+  });
+
+  it('leaves trades provenance.marketTime unset when there are no trades', async () => {
+    const trades = createMarketTradesCapability(fetchers());
+    const result = await trades.execute({ symbol: 'NVDA.US' }, { now: () => 12345 });
+    expect(result.provenance.marketTime).toBeUndefined();
+    expect(result.data).toEqual([]);
+    expect(result.summary).toBe('0 recent trades for NVDA.US.');
+  });
+
+  it('summarizes the newest trade when trades are in ascending time order', async () => {
+    const ticks = [
+      { timestamp: 1709999990, price: 99, volume: 5, direction: 'Down', type: '' },
+      { timestamp: 1709999995, price: 99.5, volume: 7, direction: 'Up', type: '' },
+      { timestamp: 1710000000, price: 100, volume: 10, direction: 'Up', type: '' },
+    ];
+    const trades = createMarketTradesCapability(fetchers({ getTrades: async () => ticks }));
+    const result = await trades.execute({ symbol: 'NVDA.US' }, { now: () => 12345 });
+    expect(result.provenance.marketTime).toBe(1710000000_000);
+    expect(result.summary).toBe('3 recent trades for NVDA.US, latest @ $100.00.');
+    expect(result.data).toEqual(ticks);
+  });
+
+  it('summarizes the newest trade when trades are in descending time order', async () => {
+    const ticks = [
+      { timestamp: 1710000000, price: 100, volume: 10, direction: 'Up', type: '' },
+      { timestamp: 1709999995, price: 99.5, volume: 7, direction: 'Up', type: '' },
+      { timestamp: 1709999990, price: 99, volume: 5, direction: 'Down', type: '' },
+    ];
+    const trades = createMarketTradesCapability(fetchers({ getTrades: async () => ticks }));
+    const result = await trades.execute({ symbol: 'NVDA.US' }, { now: () => 12345 });
+    expect(result.provenance.marketTime).toBe(1710000000_000);
+    expect(result.summary).toBe('3 recent trades for NVDA.US, latest @ $100.00.');
+    expect(result.data).toEqual(ticks);
+  });
+
+  it('picks the last listed trade among trades sharing the newest second', async () => {
+    const ticks = [
+      { timestamp: 1709999990, price: 99, volume: 5, direction: 'Down', type: '' },
+      { timestamp: 1710000000, price: 100, volume: 10, direction: 'Up', type: '' },
+      { timestamp: 1710000000, price: 101, volume: 3, direction: 'Up', type: '' },
+    ];
+    const trades = createMarketTradesCapability(fetchers({ getTrades: async () => ticks }));
+    const result = await trades.execute({ symbol: 'NVDA.US' }, { now: () => 12345 });
+    expect(result.provenance.marketTime).toBe(1710000000_000);
+    expect(result.summary).toBe('3 recent trades for NVDA.US, latest @ $101.00.');
   });
 
   it('validates research.events requires a known eventType', async () => {

@@ -17,7 +17,7 @@ interface TurnCardProps {
   sessionId?: string;
 }
 
-export const TurnCard: React.FC<TurnCardProps> = ({ message, sessionId = '' }) => {
+export const TurnCard = React.memo(function TurnCard({ message, sessionId = '' }: TurnCardProps) {
   const { t } = useTranslation();
   const isUser = message.role === 'user';
   const isTool = message.role === 'tool';
@@ -132,4 +132,4 @@ export const TurnCard: React.FC<TurnCardProps> = ({ message, sessionId = '' }) =
       )}
     </div>
   );
-};
+});

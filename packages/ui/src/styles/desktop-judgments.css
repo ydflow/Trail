@@ -1,0 +1,85 @@
+.jg {
+  min-height: 100%; color: var(--foreground);
+  background: radial-gradient(ellipse at 18% 54%,rgb(var(--accent-rgb) / 5%),transparent 52%),
+    radial-gradient(ellipse at 88% 70%,color-mix(in srgb,var(--td-warm) 53%,transparent),transparent 52%),
+    radial-gradient(var(--border) .8px,transparent 1px) 0 0 / 18px 18px,
+    color-mix(in srgb,var(--surface) 72%,var(--td-soft));
+}
+.jg-stage { padding: 32px 44px 18px; min-height: calc(100vh - 66px); display: flex; flex-direction: column; }
+.jg-full { position: fixed; inset: 0; z-index: 40; background: var(--background); overflow: auto; }
+.jg :is(header,.jg-meta,footer,footer div,.jg-cols,.jg-pager,.jg-switch,.jg-more,.jg-card div,.jg-dock label),
+.jg-tools { display:flex; align-items:center; gap:12px; }
+.jg-tools { max-width: 55cqi; overflow-x: auto; white-space: nowrap; scrollbar-width: thin; }
+.jg-tools button { flex:none; padding: 6px; }
+.jg-tools select,.jg-filter,.jg-source select { padding: 5px 8px; border-radius: 8px; background: var(--surface-muted); color: var(--foreground); }
+.jg-tools select { max-width: 138px; }
+.jg-stage > header,.jg-stage > footer { justify-content:space-between; flex-wrap: wrap; }
+.jg-stage > header, .jg-meta { margin-inline: 8px; }
+.jg-stage h2 { display:flex; gap:12px; align-items:center; font-size:28px; font-weight:640; }
+.jg-switch { gap:0!important; padding:4px; border-radius:10px; background:var(--surface-muted); }
+.jg-switch button { padding:6px 16px; border-radius:8px; font-size:14px; color:var(--foreground-muted); }
+.jg-switch button[aria-pressed=true] { background:var(--surface); box-shadow:0 1px 4px #39255017; color:var(--accent); }
+.jg .jg-meta { margin-top:12px; gap:18px; font-size:14px; color:var(--foreground-muted); flex-wrap:wrap; }
+.jg-meta { flex-wrap:wrap; }
+.jg-meta b,.jg-meta button:hover,.jg-pager button:hover { color:var(--accent); }
+.jg-meta button { display:flex; gap:6px; align-items:center; }
+.jg-filter { margin:12px 8px 0; background:var(--surface); border:1px solid var(--border); }
+.jg-view { margin-top:31px; padding:10px 7px; overflow:auto; scrollbar-width:thin; }
+.jg-board { position:relative; width:1210px; transform-origin:top left; }
+.jg .jg-cols { position:absolute; height:26px; font-size:15px; color:var(--foreground-muted); font-weight:550; }
+.jg-cols b { color:var(--foreground-subtle); font-size:13px; }
+.jg .jg-pager { color:var(--accent); font-size:13px; gap:6px; }
+.jg-pager button:disabled,.jg footer button:disabled { opacity:.35; }
+.jg-empty { position:absolute; top:100px; color:var(--foreground-muted); }
+.jg-card { position:absolute; border:1px solid var(--border-strong); background:var(--surface);
+  border-radius:16px; padding:17px 21px; height:174px; box-shadow:var(--td-shadow); display:flex; flex-direction:column; }
+.jg-card[data-active=true] { border-color:var(--accent); box-shadow:0 0 0 5px rgb(var(--accent-rgb)/9%),0 8px 24px rgb(var(--accent-rgb)/8%); }
+.jg-card .jg-click { text-align:left; flex:1; display:flex; flex-direction:column; gap:10px; min-height:0; width:100%; }
+.jg-click strong { display:flex; align-items:center; gap:8px; font-size:16px; font-weight:610; width:100%; }
+.jg-click strong span { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.jg-click > span { color:var(--foreground-muted); font-size:15px; line-height:1.68; overflow-wrap:anywhere;
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.jg-card small { color:var(--foreground-muted); font-size:13px; display:flex; align-items:center; gap:6px; }
+.jg-card .td-link { font-size:13.5px; align-self:flex-start; }
+.jg-source { width:316px; height:178px; }
+.jg-source .jg-click { gap:6px; }
+.jg-source b,.jg-decision small,.jg-action .td-link { padding:3px 7px; background:var(--td-soft); color:var(--td-ink); border-radius:7px; }
+.jg-source strong { white-space:nowrap; display:block; overflow:hidden; text-overflow:ellipsis; }
+.jg-source em { color:var(--accent); font-style:normal; font-size:30px; font-weight:630; line-height:1.2; font-variant-numeric:tabular-nums; }
+.jg-source em span { font-size:15px; }
+.jg-source:nth-of-type(2) em,.jg-action svg { color:var(--td-amber); }
+.jg-source div { justify-content:space-between; }
+.jg-source select { font-size:13px; max-width:170px; }
+.jg-decision { left:475px; width:312px; }
+.jg-decision strong svg { color:var(--accent); }
+.jg-decision small { margin-left:auto; flex:none; border-radius:16px; font-size:12px; }
+.jg-action { left:942px; width:268px; }
+.jg-action .td-link { padding:5px 10px; }
+.jg-lines { position:absolute; top:22px; pointer-events:none; z-index:1; stroke:var(--accent); fill:none; stroke-width:2; }
+.jg-lines circle { fill:var(--surface); }
+.jg-lines .jg-wait { stroke:var(--td-amber); }
+.jg-wait path { stroke-dasharray:5 5; }
+.jg-reason { position:absolute; left:864px; transform:translate(-50%,-50%); background:var(--surface);
+  color:var(--td-ink); border:1px solid var(--td-lilac); border-radius:18px; padding:5px 10px; z-index:2; font-size:12.5px; }
+.jg-more { position:absolute; left:475px; justify-content:center; width:312px; height:43px; border:1px dashed var(--border-strong);
+  border-radius:10px; color:var(--foreground-muted); font-size:14px; background:var(--surface); }
+.jg-more:hover { border-color:var(--accent); }
+.jg-dock { margin:auto auto 30px; width:min(782px,100%); border-radius:22px; padding:1.5px;
+  background:linear-gradient(115deg,#d9bcfd,#efdefb,#ffd4c1); box-shadow:0 7px 30px rgb(var(--accent-rgb)/10%); }
+.jg-dock label { background:var(--surface); border-radius:21px; padding:17px 21px; }
+.jg-dock b { color:var(--accent); padding:6px 9px; background:var(--td-soft); border-radius:8px; font-weight:500;
+  max-width:35%; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
+.jg-dock input { flex:1; min-width:0; font-size:16px; }
+.jg-dock label button { background:var(--accent); color:white; border-radius:50%; padding:8px; }
+.jg-dock div { background:var(--surface); padding:16px; line-height:1.75; max-height:200px; overflow:auto; overflow-wrap:anywhere; border-radius:20px; }
+.jg-dock div button { float:right; }
+.jg-stage > footer { color:var(--foreground-subtle); font-size:13px; margin-top:auto; }
+@container (max-width:1000px) {
+  .jg-stage { padding:20px 12px; }
+  .jg-stage h2 { font-size:21px; }
+  .jg-tools { gap:4px; max-width:47cqi; }
+  .jg-tools button span { display:none; }
+  .jg-tools select { max-width:112px; }
+  .jg-view { margin-top:16px; }
+  .jg-dock { margin-bottom:15px; }
+}

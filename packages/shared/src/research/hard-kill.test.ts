@@ -46,12 +46,18 @@ it('hard-kills an executing service process and completes the same run in a fres
     expect((await completed)[0]).toBe(0);
     const reconciled = JSON.parse(await readFile(join(dir, 'reconciled.json'), 'utf8'));
     expect(reconciled.status).toBe('interrupted');
+    const waiting = JSON.parse(await readFile(join(dir, 'waiting.json'), 'utf8'));
+    expect(waiting.status).toBe('waiting_approval');
+    expect(waiting.approval.kind).toBe('uncertain');
+    expect(waiting.usage.toolCalls).toBe(before.budget.usage.toolCalls);
     const after = (await repository.getCheckpoint(started.id))!;
     expect(after.summary.id).toBe(before.summary.id);
     expect(after.summary.status).toBe('partial');
     expect(after.outcomes.find((o) => o.record.capabilityId === 'company.profile')).toEqual(before.outcomes[0]);
     expect(after.retry.attempts['company.profile']).toBe(1);
     expect(after.retry.attempts['research.news']).toBe(2);
+    expect(after.summary.steps?.filter(s => s.capabilityId === 'research.news').map(s => s.status))
+      .toEqual(['unknown', 'success']);
     expect(after.summary.recoveryCount).toBe(1);
     expect(await repository.listBySymbol('NVDA.US')).toHaveLength(1);
   } finally {

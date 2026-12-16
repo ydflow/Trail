@@ -1,0 +1,54 @@
+/* Shared by the desktop renderer and the UI package entry point. */
+.transition-smooth {
+  transition-property: background-color, border-color, color, box-shadow, opacity, transform;
+  transition-duration: var(--motion-fast);
+  transition-timing-function: var(--ease-feedback);
+}
+
+.trail-surface-motion,
+.trail-scrim-motion {
+  opacity: 1;
+  transition: opacity var(--motion-base) var(--ease-enter);
+}
+.trail-surface-motion {
+  scale: 1;
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin, var(--radix-select-content-transform-origin, center));
+  transition-property: opacity, scale;
+}
+.trail-surface-motion[data-state='closed'],
+.trail-scrim-motion[data-state='closed'] {
+  opacity: 0;
+  pointer-events: none;
+  transition-duration: var(--motion-fast);
+  transition-timing-function: var(--ease-exit);
+  /* Radix Presence waits for animationend. The CSS transitions above own the
+     visual values so an interrupted close can reverse from the current frame. */
+  animation: trail-hold-for-exit var(--motion-fast) linear;
+}
+.trail-surface-motion[data-state='closed'] { scale: .985; }
+@keyframes trail-hold-for-exit {
+  from, to { pointer-events: none; }
+}
+@starting-style {
+  .trail-surface-motion[data-state='open'] { opacity: 0; scale: .985; }
+  .trail-scrim-motion[data-state='open'] { opacity: 0; }
+}
+
+.trail-button:enabled:active { opacity: .78; }
+.trail-switch-thumb {
+  transition: translate var(--motion-fast) var(--ease-feedback);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0s;
+    --motion-base: 0s;
+    --motion-content: 0s;
+    --motion-slow: 0s;
+  }
+  .trail-surface-motion, .trail-scrim-motion,
+  .animate-spin, .animate-pulse, .trail-skeleton-line {
+    animation: none !important;
+  }
+  .trail-surface-motion { scale: 1 !important; }
+}

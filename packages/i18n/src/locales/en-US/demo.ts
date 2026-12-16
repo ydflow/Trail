@@ -12,19 +12,19 @@ export const demo = {
   brief: {
     summary: '2 things need your attention today',
     quiet: '2 monitored securities stayed below the materiality bar.',
-    riskTitle: 'AAPL regulatory risk may pressure Q4 margins',
+    riskTitle: 'Kweichow Moutai distributor payments may slow',
     riskMessage:
-      'A pending EU App Store ruling could slightly affect services margins. Suggested action: review the stress-test model.',
-    rotationTitle: 'Sector rotation: tech momentum cooling',
+      'Slower collections could weaken operating cash flow. Check customer receipts and contract liabilities in the quarterly report.',
+    rotationTitle: 'Hengrui Pharma outpaces Kweichow Moutai',
     rotationMessage:
-      'Technology momentum is slowing while healthcare shows defensive strength. Consider reviewing defensive allocations.',
+      'Both stocks rose. Compare their portfolio weights to see how much each contributed to returns.',
   },
   events: {
-    earningsName: 'AAPL Earnings Call (Q3)',
-    earningsContent: 'Quarterly results and guidance call after market close.',
-    macroName: 'PCE Inflation Data',
-    macroContent: 'Core PCE release; a key inflation gauge for the Fed.',
-    fomcName: 'FOMC Press Conference',
-    fomcContent: 'Rate decision and forward guidance; watch the tone on inflation.',
+    earningsName: 'Kweichow Moutai quarterly report',
+    earningsContent: 'Review revenue, distributor payments and operating cash flow.',
+    macroName: 'China CPI release',
+    macroContent: 'Check monthly and annual changes in consumer prices.',
+    fomcName: 'China Loan Prime Rate (LPR) announcement',
+    fomcContent: 'Check for changes to the one-year and over-five-year LPRs.',
   },
 } as const;

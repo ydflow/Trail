@@ -1,8 +1,9 @@
-import type {
-  CapabilityRegistry,
-  Comparison,
-  ComparisonCell,
-  ComparisonRow,
+import {
+  isMainlandStockSymbol,
+  type CapabilityRegistry,
+  type Comparison,
+  type ComparisonCell,
+  type ComparisonRow,
 } from '@finagent/core';
 import { CapabilityExecutor, type RunAllSpec } from '../capabilities/executor.ts';
 import { isRecord, toFiniteNumber } from '../guards.ts';
@@ -154,6 +155,9 @@ function buildRows(
     const quoteCurrency = resolvePriceCurrency(symbol, quote?.currency);
     quoteRow.cells[symbol] = priceCell(toFiniteNumber(quote?.lastPrice), quoteCurrency);
     marketCapRow.cells[symbol] = marketCapCell(toFiniteNumber(valuation?.totalMarketValue));
+    const currencySign = isMainlandStockSymbol(symbol.toUpperCase()) ? '¥' : '$';
+    quoteRow.cells[symbol] = priceCell(toFiniteNumber(quote?.lastPrice), currencySign);
+    marketCapRow.cells[symbol] = marketCapCell(toFiniteNumber(valuation?.totalMarketValue), currencySign);
     peRow.cells[symbol] = ratioCell(toFiniteNumber(valuation?.pe));
     pbRow.cells[symbol] = ratioCell(toFiniteNumber(valuation?.pb));
     revenueRow.cells[symbol] = percentCell(financials.revenueGrowth);
@@ -276,6 +280,9 @@ function priceCell(value: number | undefined, currency?: string): ComparisonCell
   if (value === undefined) return { missing: true, display: DASH };
   const amount = value.toFixed(2);
   return { value, missing: false, display: currency ? `${currency} ${amount}` : amount };
+function priceCell(value: number | undefined, currencySign: string): ComparisonCell {
+  if (value === undefined) return { missing: true, display: DASH };
+  return { value, missing: false, display: currencySign + value.toFixed(2) };
 }
 
 function ratioCell(value: number | undefined): ComparisonCell {
@@ -288,9 +295,9 @@ function percentCell(value: number | undefined): ComparisonCell {
   return { value, missing: false, display: `${value.toFixed(1)}%` };
 }
 
-function marketCapCell(value: number | undefined): ComparisonCell {
+function marketCapCell(value: number | undefined, currencySign: string): ComparisonCell {
   if (value === undefined) return { missing: true, display: DASH };
-  return { value, missing: false, display: formatMarketCap(value) };
+  return { value, missing: false, display: currencySign + formatMarketCap(value) };
 }
 
 function labelCell(value: string | undefined): ComparisonCell {
@@ -305,8 +312,8 @@ function momentumCell(oneMonth: number | undefined, threeMonth: number | undefin
 
 function formatMarketCap(value: number): string {
   const abs = Math.abs(value);
-  if (abs >= 1e12) return `$${(value / 1e12).toFixed(2)}T`;
-  if (abs >= 1e9) return `$${(value / 1e9).toFixed(2)}B`;
-  if (abs >= 1e6) return `$${(value / 1e6).toFixed(2)}M`;
-  return `$${value.toFixed(2)}`;
+  if (abs >= 1e12) return `${(value / 1e12).toFixed(2)}T`;
+  if (abs >= 1e9) return `${(value / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `${(value / 1e6).toFixed(2)}M`;
+  return value.toFixed(2);
 }

@@ -134,7 +134,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImp
             {t('portfolio.import.pasteInstructions')}
           </p>
           <pre className="rounded-[10px] bg-foreground/4 px-3 py-2 text-[11px] text-foreground/60">
-            {'AAPL.US 100 180.5\nAAPL.US, 100, 180.5\nAAPL.US 180.5'}
+            {'600519.SH 100 1450\n300750.SZ, 200, 245.5\n600276.SH 45.8'}
           </pre>
           <textarea
             ref={pasteRef}

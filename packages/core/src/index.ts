@@ -8,7 +8,14 @@ export type { SupportedLocale, LocalePreference } from './locale.ts';
 // Stream Event Protocol v1 (docs/adr/0001-stream-event-protocol.md)
 export * from './stream-events.ts';
 
-export interface Quote {
+/** Some legacy CLI dates parse for display but do not identify an exact instant. */
+interface MarketTimestamp {
+  timestamp: number;
+  timestampUnverified?: true;
+}
+
+export interface Quote extends MarketTimestamp {
+  source?: 'tushare';
   symbol: string;
   /** Trail canonical instrument id when the quote was resolved through the catalog. */
   instrumentId?: string;
@@ -16,7 +23,6 @@ export interface Quote {
   change: number;
   changePercent: number;
   volume: number;
-  timestamp: number;
   high: number;
   low: number;
   open: number;
@@ -40,9 +46,11 @@ export interface Portfolio {
   positions: Position[];
 }
 
-export interface Kline {
+export interface Kline extends MarketTimestamp {
+  source?: 'tushare';
+  /** Only present when the source explicitly identifies a raw, unadjusted bar. */
+  adjustment?: 'none';
   symbol: string;
-  timestamp: number;
   open: number;
   high: number;
   low: number;
@@ -50,9 +58,8 @@ export interface Kline {
   volume: number;
 }
 
-export interface IntradayData {
+export interface IntradayData extends MarketTimestamp {
   symbol: string;
-  timestamp: number;
   price: number;
   volume: number;
 }
@@ -73,6 +80,10 @@ export interface NewsItem {
 
 /** Static reference info for a security. */
 export interface StaticInfo {
+  source?: 'tushare';
+  industry?: string;
+  area?: string;
+  listDate?: string;
   symbol: string;
   /** Trail canonical instrument id when profile data was resolved through the catalog. */
   instrumentId?: string;
@@ -90,6 +101,12 @@ export interface StaticInfo {
 
 /** Calculated financial indexes (PE, PB, dividend yield, market value…). */
 export interface CalcIndex {
+  source?: 'tushare';
+  /** Epoch seconds at market close. Market values are in currency units. */
+  timestamp?: number;
+  peTtm?: number;
+  psTtm?: number;
+  circulatingMarketValue?: number;
   symbol: string;
   instrumentId?: string;
   pe?: number;
@@ -415,6 +432,41 @@ export interface AgentBackend {
 
 export type WorkspaceView = 'overview' | 'chart' | 'financials' | 'news' | 'portfolio';
 
+export interface TushareStatus {
+  configured: boolean;
+  enabled: boolean;
+}
+
+export interface TushareStock {
+  symbol: string;
+  name: string;
+  industry?: string;
+  area?: string;
+  listDate?: string;
+}
+
+export interface TushareStocks {
+  /** Local directory update time in milliseconds. */
+  updatedAt: number | null;
+  items: TushareStock[];
+}
+
+export interface TushareMoneyflow {
+  symbol: string;
+  timestamp: number;
+  source: 'tushare';
+  /** All amounts are CNY. The published net is independent of order-size buckets. */
+  netAmount: number;
+  grades: Array<{ size: 'small' | 'medium' | 'large' | 'extraLarge'; buy: number; sell: number }>;
+}
+
+/** Initial choices only. Existing user lists and saved automation rules take precedence. */
+export const DEFAULT_WATCHLIST_SYMBOLS = ['600519.SH', '300750.SZ', '600276.SH', '688981.SH'] as const;
+
+export function isMainlandStockSymbol(value: unknown): value is string {
+  return typeof value === 'string' && /^(?:(?:60|68)\d{4}\.SH|(?:00|30)\d{4}\.SZ)$/.test(value);
+}
+
 /**
  * Current financial-object context of the workspace.
  *
@@ -428,6 +480,15 @@ export interface WorkspaceContext {
   selectedPosition?: string;
   /** Set when the Compare workspace is focused; feeds the compare agent context. */
   comparisonSymbols?: string[];
+  /** Verified selection for one assistant turn. No report or evidence prose. */
+  research?: {
+    runId?: string;
+    reportId?: string;
+    previousReportId?: string;
+    evidenceRunId?: string;
+    /** Zero-based position in report.sections.flatMap(section => section.evidence). */
+    evidenceIndex?: number;
+  };
 }
 
 export interface AgentRunInput {
@@ -584,6 +645,12 @@ export * from './answer-blocks.ts';
 export * from './citations.ts';
 export * from './capability.ts';
 export * from './research.ts';
+export * from './verification.ts';
+export * from './judgments.ts';
+export * from './review.ts';
+export * from './announcements.ts';
+export * from './filings.ts';
+export * from './retrieval.ts';
 export * from './thesis.ts';
 export * from './alert-rules.ts';
 export * from './readiness.ts';
@@ -610,3 +677,5 @@ export * from './instrument-catalog.ts';
 export * from './financial-evidence.ts';
 export * from './reconciliation.ts';
 export * from './reconciliation-provider.ts';
+
+export * from './tracking.ts';

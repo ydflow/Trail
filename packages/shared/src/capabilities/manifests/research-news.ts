@@ -20,7 +20,7 @@ export function createResearchNewsCapability(
     description:
       'Get the latest news headlines for a symbol. Use this to explain recent price moves or to surface catalysts relevant to an investment decision.',
     inputSchema: Type.Object({
-      symbol: Type.String({ description: 'Stock symbol, e.g. AAPL.US', examples: ['AAPL.US'] }),
+      symbol: Type.String({ description: 'Stock symbol, e.g. 600519.SH', examples: ['600519.SH'] }),
     }),
     async execute(input, ctx) {
       const symbol = normalizeSymbol(input.symbol);

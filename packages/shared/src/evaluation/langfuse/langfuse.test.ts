@@ -7,6 +7,7 @@ import { JsonFileStore } from '../../storage/json-file-store.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { LangfuseClient } from './client.ts';
 import {
   LangfuseEvaluationBackend,
   buildAgentTraceBatch,
@@ -385,5 +386,16 @@ describe('langfuse backend', () => {
   it('keeps a Noop backend typed as EvaluationBackend', () => {
     const backend = new NoopEvaluationBackend();
     expect(backend.kind).toBe('none');
+  });
+
+  it('builds traceUrl using the actual host for EU, US regional cloud, and self-hosted instances', () => {
+    const euClient = new LangfuseClient({ publicKey: 'pk', secretKey: 'sk', host: 'https://cloud.langfuse.com' });
+    expect(euClient.traceUrl('abc')).toBe('https://cloud.langfuse.com/trace/abc');
+
+    const usClient = new LangfuseClient({ publicKey: 'pk', secretKey: 'sk', host: 'https://us.cloud.langfuse.com' });
+    expect(usClient.traceUrl('abc')).toBe('https://us.cloud.langfuse.com/trace/abc');
+
+    const localClient = new LangfuseClient({ publicKey: 'pk', secretKey: 'sk', host: 'http://localhost:3000/' });
+    expect(localClient.traceUrl('abc')).toBe('http://localhost:3000/trace/abc');
   });
 });

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { isMainlandStockSymbol } from '@finagent/core';
 import {
   dispose,
   init,
@@ -77,6 +78,7 @@ export function FinancialKLineChart({
   const emaIdRef = useRef<string | null>(null);
 
   const hasData = bars.length > 0;
+  const mainland = isMainlandStockSymbol(symbol);
 
   // Initialize (or tear down) the chart whenever we enter/leave "has data".
   useEffect(() => {
@@ -84,8 +86,8 @@ export function FinancialKLineChart({
     const el = containerRef.current;
     if (!el) return;
 
-    const upColor = resolveColor(el, '--positive', '#30d158');
-    const downColor = resolveColor(el, '--negative', '#ff453a');
+    const upColor = mainland ? resolveColor(el, '--td-up', '#d65346') : resolveColor(el, '--positive', '#30d158');
+    const downColor = mainland ? resolveColor(el, '--td-down', '#159277') : resolveColor(el, '--negative', '#ff453a');
     const mutedColor = resolveColor(el, '--text-muted', '#94a3b8');
 
     const styles: DeepPartial<Styles> = {
@@ -112,6 +114,7 @@ export function FinancialKLineChart({
 
     const chart = init(el, { styles });
     if (!chart) return;
+    if (mainland) chart.setTimezone('Asia/Shanghai');
     chartRef.current = chart;
 
     chart.setDataLoader({
@@ -130,7 +133,7 @@ export function FinancialKLineChart({
       maIdRef.current = null;
       emaIdRef.current = null;
     };
-  }, [hasData]);
+  }, [hasData, mainland]);
 
   // Push the latest symbol / period / bars into the chart and re-trigger the
   // loader so the new data is rendered.
@@ -165,7 +168,7 @@ export function FinancialKLineChart({
       chart.removeIndicator({ id: emaIdRef.current });
       emaIdRef.current = null;
     }
-  }, [showMA, showEMA, hasData]);
+  }, [showMA, showEMA, hasData, mainland]);
 
   if (!hasData) {
     return (

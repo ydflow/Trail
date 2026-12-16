@@ -1,0 +1,41 @@
+.ft { gap:19px; }
+.ft-banner,.ft-steps,.ft-steps strong,.ft-inbox h2,.ft-trials > div,.ft-conditions label { display:flex; align-items:center; gap:12px; }
+.ft-banner { padding:20px 23px; border-radius:15px; background:var(--td-gradient); border:1px solid var(--border); flex-wrap:wrap; }
+.ft-banner > svg,.ft-steps strong svg { color:var(--accent); }
+.ft-banner strong,.ft-steps strong { font-size:16px; font-weight:590; }
+.ft-banner button,.ft-trials b,.ft-preview small { margin-left:auto; }
+.ft .td-row { flex-wrap:wrap; gap:10px; }
+.ft .td-row h2 { font-size:18px; }
+.ft-steps > article { flex:1; padding:21px 17px; border:1px solid var(--border); border-radius:14px; box-shadow:var(--td-shadow); align-self:stretch; min-width:0; }
+.ft-steps p,.ft-banner p { margin-top:8px; }
+.ft-steps > svg { color:var(--foreground-muted); }
+.ft-steps article:nth-of-type(1) svg { color:#5087d9; }
+.ft-steps article:nth-of-type(3) svg { color:var(--td-green); }
+.ft-trials { border:1px solid var(--border); border-radius:13px; overflow:hidden; }
+.ft-trials > div { padding:15px 22px; font-size:14px; }
+.ft-trials > div+div { border-top:1px solid var(--border); }
+.ft-trials span:first-child { flex:0 0 17%; color:var(--foreground-muted); }
+.ft-trials b { padding:4px 8px; border-radius:7px; font-size:13px; color:var(--foreground-muted); background:var(--surface-muted); }
+.ft-trials b[data-kind=hit] { background:color-mix(in srgb,#2db08c 11%,var(--surface)); color:var(--td-green); }
+.ft-trials b[data-kind=duplicate] { background:var(--td-soft); color:var(--accent); }
+.ft-preview { padding:20px; display:grid; gap:13px; }
+.ft-preview small { color:var(--foreground-muted); }
+.ft-preview b { color:var(--accent); font-size:20px; }
+.ft-aside form { margin-top:auto; }
+.ft-conditions { font-size:14px; }
+.ft-conditions input { width:90px; }
+.ft .rv-edit { margin-top:18px; }
+.ft :is(.rv-new,.rv-old) { flex-wrap:wrap; }
+.ft :is(.rv-new,.rv-old) button { margin-left:auto; }
+.ft footer label { display:inline-flex; gap:7px; align-items:center; margin-right:auto; }
+.ft-inbox button { text-align:left; }
+@container (max-width:830px) {
+  .ft-steps { gap:7px; }
+  .ft-steps article { padding:12px; }
+  .ft-trials > div { padding:12px; }
+  .ft-banner { padding:14px; }
+}
+@container (max-width:660px) {
+  .ft-steps { display:grid; grid-template-columns:minmax(0,1fr); }
+  .ft-steps > svg { display:none; }
+}

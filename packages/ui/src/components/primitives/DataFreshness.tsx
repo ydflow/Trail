@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 
 /**
  * Data-source freshness line (spec §34): "Longbridge · Updated 13:45:12".
@@ -11,8 +12,9 @@ export const DataFreshness: React.FC<{
   delayed?: boolean;
   className?: string;
 }> = ({ providerName, updatedAtMs, delayed = false, className }) => {
+  const { t, i18n } = useTranslation();
   if (!updatedAtMs || !Number.isFinite(updatedAtMs) || updatedAtMs <= 0) return null;
-  const time = new Date(updatedAtMs).toLocaleTimeString([], {
+  const time = new Date(updatedAtMs).toLocaleTimeString(i18n.resolvedLanguage ?? i18n.language, {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -20,8 +22,8 @@ export const DataFreshness: React.FC<{
   const source = providerName ? `${providerName} · ` : '';
   return (
     <span className={`text-[10.5px] tabular-nums text-foreground/42 ${className ?? ''}`}>
-      {source}Updated {time}
-      {delayed ? ' · Delayed' : ''}
+      {source}{t('common.updated')} {time}
+      {delayed ? ' · ' + t('common.delayed') : ''}
     </span>
   );
 };

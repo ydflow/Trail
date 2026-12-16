@@ -6,7 +6,7 @@ import { z } from 'zod';
 const SYMBOL_REGEX = /^[A-Z0-9]{1,6}\.(US|HK|SG|SH|SZ|HAS)$/;
 
 export const symbolSchema = z.string().regex(SYMBOL_REGEX, {
-  message: 'Invalid symbol format. Expected: AAPL.US, 0700.HK, 600519.SH',
+  message: 'Invalid symbol format. Include the market suffix, e.g. 600519.SH or 300750.SZ.',
 });
 
 export const quoteSchema = z.object({

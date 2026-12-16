@@ -11,7 +11,7 @@ export function validateSymbol(symbol: string): boolean {
 export function validateSymbolOrThrow(symbol: string): void {
   if (!validateSymbol(symbol)) {
     throw new LongBridgeError(
-      `INVALID_SYMBOL: ${symbol}. Expected format: AAPL.US, 0700.HK, 600519.SH`,
+      `INVALID_SYMBOL: ${symbol}. Expected format: 600519.SH, 300750.SZ`,
       'INVALID_SYMBOL'
     );
   }

@@ -11,6 +11,7 @@ import {
   type ConnectionEntry,
 } from '../../client/connections';
 import { ConnectionCard } from './ConnectionCard';
+import { TushareSettings } from './TushareSettings';
 
 /**
  * Connections tab (spec §11, §14): provider cards + capability matrix.
@@ -51,6 +52,8 @@ export const ConnectionsCenter: React.FC = () => {
 
   return (
     <div className="max-w-4xl space-y-7" data-testid="connections-center">
+      {client.tushare && <TushareSettings channel={client.tushare} />}
+
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-[15px] font-semibold text-foreground">{t('connections.title')}</h2>
@@ -104,15 +107,19 @@ export const ConnectionsCenter: React.FC = () => {
                 {coverage.map((entry) => (
                   <tr key={entry.providerId} className="border-b border-border last:border-b-0">
                     <td className="px-4 py-3 pr-3 text-foreground">{nameFor(entry.providerId)}</td>
-                    {CAPABILITY_FAMILIES.map((family) => (
-                      <td key={family} className="px-3 py-2 text-center tabular-nums">
-                        {familyCovered(entry, family) ? (
-                        <span className="text-success">✓</span>
-                        ) : (
-                          <span className="text-foreground/30">—</span>
-                        )}
-                      </td>
-                    ))}
+                    {CAPABILITY_FAMILIES.map((family) => {
+                      const supported = familyCovered(entry, family);
+                      return (
+                        <td key={family} className="px-3 py-2 text-center tabular-nums">
+                          <span aria-hidden="true" className={supported ? 'text-success' : 'text-foreground/30'}>
+                            {supported ? '✓' : '—'}
+                          </span>
+                          <span className="sr-only">
+                            {supported ? t('connections.capabilitySupported') : t('connections.capabilityUnsupported')}
+                          </span>
+                        </td>
+                      );
+                    })}
                   </tr>
                 ))}
               </tbody>

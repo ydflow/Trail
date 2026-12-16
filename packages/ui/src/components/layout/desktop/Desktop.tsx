@@ -1,0 +1,232 @@
+import React, { useEffect, useState } from 'react';
+import { ChevronRight, History, Moon, PanelRightOpen, RefreshCw, Sun } from 'lucide-react';
+import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useTranslation } from 'react-i18next';
+import { isMainlandStockSymbol } from '@finagent/core';
+import {
+  activeSymbolAtom, agentPanelVisibleAtom, desktopPageAtom, detachResearchAtom, liveTraceAtom, researchContextAtom,
+  fetchQuoteAtom, openAssistantAtom, watchlistAtom, watchlistLatestTimestampAtom, workspaceRefreshAtom,
+} from '../../../atoms';
+import { commandPaletteOpenAtom } from '../../../atoms/commandPaletteAtoms';
+import { useFinagentClient } from '../../../client';
+import { researchReportAtom, researchRunsAtom } from '../../../atoms/researchAtoms';
+import { EvidencePanel } from '../../research/ResearchDocument';
+import { FilingPanel } from '../../filings/FilingReferences';
+import { Announcements } from '../../filings/Announcements';
+import { FilingViewer } from '../../filings/FilingViewer';
+import { ThesisPanel } from '../../thesis/ThesisPanel';
+import { Dialog } from '../../primitives/Dialog';
+import { AgentPanel } from '../../agent/AgentPanel';
+import { ErrorBoundary } from '../../primitives/ErrorBoundary';
+import { FinanceWorkspace } from '../../workspace/FinanceWorkspace';
+import { useTheme } from '../ThemeProvider';
+import { WorkspaceTopbar } from '../WorkspaceTopbar';
+import { DesktopRail } from './DesktopRail';
+import { Archive } from './Archive';
+import { ReviewQueue, ReviewWorkspace } from './ReviewWorkspace';
+import { TrackingInbox, TrackingWorkspace } from './TrackingWorkspace';
+import { openTrackingAtom, trackingRouteAtom, reviewRouteAtom } from '../../../atoms';
+import { AssistantIntro, ResearchDesk, ResearchList } from './ResearchDesk';
+import { ExecutionRecord } from '../../research/RunTrace';
+import { RunSlots, canSupplement } from '../../research/RunProgress';
+import { researchDetailAtom, selectDesktopSymbolAtom } from '../../../atoms/workspaceAtoms';
+import { ResearchReplayView } from '../../evaluation/ResearchReplayView';
+import { NewResearch } from './NewResearch';
+import { ExpandedWorkspace } from './ExpandedWorkspace';
+import { useResearchIndex, useWatchlist } from './useDesktopData';
+
+const narrowQuery = '(max-width: 1119px)';
+
+export function Desktop({ focused }: { focused: boolean }) {
+  const [narrow, setNarrow] = useState(() => window.matchMedia(narrowQuery).matches);
+  const [compact, setCompact] = useState<boolean | null>(null);
+  const [page, navigate] = useAtom(desktopPageAtom);
+  const paletteOpen = useAtomValue(commandPaletteOpenAtom);
+  const visible = useAtomValue(agentPanelVisibleAtom);
+  const focus = useAtomValue(researchContextAtom);
+  const [detail, setDetail] = useAtom(researchDetailAtom);
+  const report = useAtomValue(researchReportAtom);
+  const select = useSetAtom(selectDesktopSymbolAtom);
+  const trace = useAtomValue(liveTraceAtom);
+  const detached = useAtomValue(detachResearchAtom);
+  const activeRun = useAtomValue(researchRunsAtom).find(run => run.id === focus?.runId);
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
+  const [aside, setAside] = useState<HTMLDivElement | null>(null);
+  const [chat, setChat] = useState<string>();
+  const client = useFinagentClient();
+  const notes = activeRun && client.research?.control && !detached && chat !== activeRun.id && canSupplement(activeRun);
+  const inspecting = !!(detail?.checkId || detail?.lookup || detail?.probe) && detail.reportId === report?.id && focus?.reportId === report.id;
+  const wide = (page === 'research' && !!trace) || page === 'execution' || page === 'entry' || page === 'graph' || page === 'lab' || page === 'replay';
+  const collapsed = compact ?? narrow;
+  const docked = visible && !wide && !narrow;
+  const index = useResearchIndex();
+  const watch = useWatchlist();
+  const active = useAtomValue(activeSymbolAtom);
+  const company = active ?? watch.watchlist.find(isMainlandStockSymbol) ?? index.reports?.[0]?.symbol ?? '';
+  const [original, setOriginal] = useState<{ page: string; symbol: string; documentId: string }>();
+  const tracking = useAtomValue(trackingRouteAtom);
+  const goTracking = useSetAtom(openTrackingAtom);
+  const reloadTracking = useSetAtom(workspaceRefreshAtom);
+  useEffect(() => client.research?.onTracking?.(eventId => {
+    reloadTracking(n => n+1);
+    if (eventId) void client.research?.tracking?.({ action: 'list' }).then(result => {
+      const e = result.ok && result.data.events.find(item => item.id === eventId);
+      if (e) goTracking({ symbol: e.symbol, reportId: e.reportId, eventId });
+    }).catch(() => undefined);
+  }), [client, goTracking, reloadTracking]);
+  const managing = page === 'thesis' && tracking && tracking.symbol === company;
+  const review = useAtomValue(reviewRouteAtom);
+  const reviewing = page === 'thesis' && review && review.symbol === company;
+  const comparison = managing || reviewing || (page === 'archive' && !!index.archive?.length);
+  const announcementsPage = page === 'thesis' || page === 'archive';
+  useEffect(() => setOriginal(undefined), [page, company]);
+  const closeOriginal = () => setOriginal(undefined);
+  const source = announcementsPage && original?.symbol === company && original.page === page &&
+    <FilingViewer key={original.documentId} inspect symbol={company} documentId={original.documentId} close={closeOriginal} />;
+
+  useEffect(() => {
+    const query = window.matchMedia(narrowQuery);
+    const resize = () => { setNarrow(query.matches); setCompact(null); };
+    query.addEventListener('change', resize);
+    return () => query.removeEventListener('change', resize);
+  }, []);
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      if (focused || paletteOpen || event.defaultPrevented || event.isComposing || event.repeat
+        || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey
+        || event.key.toLowerCase() !== 'n' || document.querySelector('[role="dialog"], [role="menu"]')) return;
+      event.preventDefault();
+      navigate('entry');
+    };
+    window.addEventListener('keydown', handleShortcut);
+    return () => window.removeEventListener('keydown', handleShortcut);
+  }, [focused, navigate, paletteOpen]);
+
+  function workspace() {
+    switch (page) {
+      case 'desk': return <ResearchDesk index={index} {...watch} />;
+      case 'execution': return report?.plan
+        ? <ExecutionRecord report={report} onBack={() => select(report.symbol, 'research', report.id)} />
+        : <div className="td-content"><ResearchList page="tasks" index={index} names={watch.names} /></div>;
+      case 'replay': return <ResearchReplayView />;
+      case 'entry': return <NewResearch index={index} {...watch} />;
+      case 'thesis':
+      case 'archive':
+        if (managing && tracking) return <TrackingWorkspace key={JSON.stringify(tracking)}
+          route={tracking} aside={docked ? aside : null} name={watch.names[company]} index={index}/>;
+        if (reviewing && review) return <ReviewWorkspace key={JSON.stringify(review)} index={index}
+          name={watch.names[company]} route={review} aside={docked ? aside : null}/>;
+        return <div className="td-content ta-workspace">
+          {page === 'archive' ? <Archive index={index} names={watch.names} company={company} aside={docked ? aside : null}/> : <><TrackingInbox index={index}/><ReviewQueue index={index}/></>}
+          <Announcements symbol={company} names={watch.names} compact={page === 'archive'}
+            choose={symbol => select(symbol, page)} open={documentId => setOriginal({ page, symbol: company, documentId })} />
+          {page === 'thesis' && <ThesisPanel />}
+          {source && (!docked || focused) && <Dialog open onClose={closeOriginal} className="ta-dialog">{source}</Dialog>}
+        </div>;
+      case 'tasks': return <div className="td-content"><ResearchList page={page} index={index} names={watch.names} /></div>;
+      case 'graph':
+      case 'methods':
+      case 'lab': return <ExpandedWorkspace page={page} index={index} toolbar={toolbar} />;
+      default: return null;
+    }
+  }
+  const content = workspace();
+  return <div className="trail-desktop" data-testid="desktop" data-page={page} data-docked={docked}>
+    <DesktopRail collapsed={collapsed} onToggle={() => setCompact(!collapsed)} index={index} {...watch} />
+    <main className={'td-main' + (content ? ' td-page' : ' trail-workspace-center')}>
+      <ErrorBoundary key={page}>
+        {content ? <>
+          <DesktopBar docked={docked} focusAssistant={wide || narrow} toolbar={page === 'graph' ? setToolbar : undefined} />
+          <div className="td-scroll" key={page}>{content}</div>
+        </> : <>
+          {page === 'research' ? <DesktopBar docked={docked} focusAssistant={narrow || wide} toolbar={setToolbar} /> : <WorkspaceTopbar focusAssistant={narrow} />}
+          <div className="min-h-0 flex-1">
+            <RunSlots.Provider value={{ toolbar, aside: notes || inspecting ? aside : null,
+              name: activeRun ? watch.names[activeRun.symbol] : undefined,
+              showConversation: () => setChat(activeRun?.id),
+            }}>
+              <FinanceWorkspace />
+            </RunSlots.Provider>
+          </div>
+        </>}
+      </ErrorBoundary>
+    </main>
+    {docked && !focused && (source ? <div className="td-assistant tf-aside"><ErrorBoundary>{source}</ErrorBoundary></div>
+      : detail?.filingIndex != null && report && focus?.reportId === report.id && detail.reportId === report.id
+      ? <div className="td-assistant tf-aside"><ErrorBoundary>
+        <FilingPanel report={report} index={detail.filingIndex} close={() => setDetail(null)} />
+      </ErrorBoundary></div>
+      : comparison || notes || inspecting ? <div className="td-assistant td-run-aside" ref={setAside} /> : <div className="td-assistant">
+      <ErrorBoundary><AgentPanel desktopIntro={<AssistantIntro index={index} />}
+        evidence={focus?.evidenceIndex != null && report && <EvidencePanel report={report} index={focus.evidenceIndex} />} /></ErrorBoundary>
+    </div>)}
+  </div>;
+}
+
+function DesktopBar({ docked, focusAssistant, toolbar }: {
+  docked: boolean; focusAssistant: boolean; toolbar?: React.Ref<HTMLDivElement>;
+}) {
+  const trace = useAtomValue(liveTraceAtom);
+  const { t, i18n } = useTranslation();
+  const [page, navigate] = useAtom(desktopPageAtom);
+  const symbol = useAtomValue(activeSymbolAtom);
+  const focus = useAtomValue(researchContextAtom);
+  const route = focus?.previousReportId ? 'reviews' : focus?.reportId ? 'archive' : 'tasks';
+  const { setMode } = useTheme();
+  const client = useFinagentClient();
+  const openAssistant = useSetAtom(openAssistantAtom);
+  const setVisible = useSetAtom(agentPanelVisibleAtom);
+  return <header className="td-bar">
+    {(page === 'lab' || page === 'replay') && <><button onClick={() => navigate('evaluation')}>{t('navigation.evaluationCenter')}</button><ChevronRight size={14} /></>}
+    {page === 'research' && trace ? <>
+      <button onClick={() => navigate('tasks')}>{t('navigation.tasks')}</button>
+      <ChevronRight size={15} /><h1>{t('research.executionTitle')}</h1>
+    </> : page === 'research' && focus ? <>
+      <button onClick={() => navigate(route === 'reviews' ? 'thesis' : route)}>{t('navigation.' + route)}</button>
+      <ChevronRight size={15} /><h1>{focus.runId ? t('research.deepResearch') : symbol}</h1>
+    </> : <h1>{t('navigation.' + (page === 'thesis' ? 'reviews' : page))}</h1>}
+    {page === 'desk' && <span className="td-date">{new Date().toLocaleDateString(i18n.language, {
+      month: 'long', day: 'numeric', weekday: 'long',
+    })}</span>}
+    {page === 'graph' && symbol && <><ChevronRight size={14} /><strong>{symbol}</strong></>}
+    <div className="td-flex" />
+    {toolbar && <div ref={toolbar} className="td-run-toolbar-slot" />}
+    {page === 'entry' && <button onClick={() => navigate('archive')}><History size={16} />{t('navigation.quickHistory')}</button>}
+    {['desk', 'archive', 'tasks', 'graph'].includes(page) && <Refresh />}
+    <button type="button" className="td-icon" data-testid="workspace-theme-toggle" aria-label={t('navigation.toggleTheme')}
+      title={t('navigation.toggleTheme')} onClick={() => setMode(document.documentElement.classList.contains('dark') ? 'light' : 'dark')}>
+      <Moon className="trail-theme-moon" size={16} /><Sun className="trail-theme-sun" size={16} />
+    </button>
+    {!docked && <button className="td-icon" data-testid="workspace-agent-toggle" title={t('navigation.openAssistant')}
+      aria-label={t('navigation.openAssistant')} onClick={() => { if (focusAssistant) void openAssistant(client); else setVisible(true); }}>
+      <PanelRightOpen size={18} />
+    </button>}
+  </header>;
+}
+
+function Refresh() {
+  const { t, i18n } = useTranslation();
+  const client = useFinagentClient();
+  const watchlist = useAtomValue(watchlistAtom);
+  const fetchQuote = useSetAtom(fetchQuoteAtom);
+  const refresh = useSetAtom(workspaceRefreshAtom);
+  const time = useAtomValue(watchlistLatestTimestampAtom);
+  const desk = useAtomValue(desktopPageAtom) === 'desk';
+  const [busy, setBusy] = useState(false);
+  async function update() {
+    setBusy(true);
+    try {
+      if (desk) await Promise.all(watchlist.map(symbol => fetchQuote({ client, symbol })));
+      refresh(value => value + 1);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <button type="button" data-testid="workspace-refresh" aria-label={t('navigation.refreshData')}
+    title={t('navigation.refreshData')} disabled={busy} onClick={() => void update()}>
+    <RefreshCw size={15} className={busy ? 'motion-safe:animate-spin' : ''} />
+    {desk && time && <span>{t('navigation.quoteSnapshot')} · {new Date(time * 1000).toLocaleString(i18n.language, {
+      day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit',
+    })}</span>}
+  </button>;
+}

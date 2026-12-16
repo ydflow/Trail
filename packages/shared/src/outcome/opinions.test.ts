@@ -36,6 +36,13 @@ describe('createOpinion', () => {
     expect(opinion.entryPrice).toBe(150)
   })
 
+  it('reads a mainland entry price in yuan', () => {
+    const report = makeReport({ symbol: '600519.SH' })
+    const ref = report.sections.flatMap(section => section.evidence).find(item => item.capabilityId === 'market.quote')!
+    ref.summary = '[up] 600519.SH: ¥132.50'
+    expect(extractEntryPrice(report)).toBe(132.5)
+  })
+
   it('leaves entryPrice undefined when the report carries no quote value', () => {
     expect(createOpinion(makeBareReport(), { now: NOW_MS }).entryPrice).toBeUndefined()
     expect(extractEntryPrice(makeBareReport())).toBeUndefined()

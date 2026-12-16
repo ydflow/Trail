@@ -161,4 +161,53 @@ describe('EvaluationSettingsTab', () => {
     expect(container.textContent).toContain('Add Langfuse public and secret keys');
     root.unmount();
   });
+
+  it('lets keyboard and screen-reader users reach the privacy level hint', async () => {
+    const client: FinagentClient = {
+      ...fallbackClient,
+      evaluation: {
+        ...fallbackClient.evaluation,
+        getSettings: async () => ({
+          ok: true,
+          data: {
+            settings: {
+              tracingEnabled: false,
+              langsmithProject: 'trail-agent',
+              langsmithEndpoint: '',
+              langfuseTracingEnabled: false,
+              langfuseHost: '',
+              langfuseConfigured: false,
+              privacyLevel: 'standard',
+              onlineEvaluationEnabled: false,
+              apiKeyConfigured: false,
+              updatedAt: 1,
+            },
+            connection: { connected: false, configured: false },
+            langfuse: { connected: false, configured: false },
+          },
+        }),
+      } as EvaluationChannel,
+    };
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <FinagentClientProvider client={client}>
+          <I18nProvider>
+            <TooltipProvider>
+              <EvaluationSettingsTab />
+            </TooltipProvider>
+          </I18nProvider>
+        </FinagentClientProvider>
+      );
+    });
+    await act(async () => {});
+    // The hint's trigger is the control that wraps the Info icon, not the Select next to it.
+    const trigger = container.querySelector('svg.lucide-info')?.closest('button, [tabindex], a');
+    expect(trigger).not.toBeNull();
+    expect(trigger?.tagName).toBe('BUTTON');
+    expect(trigger?.getAttribute('aria-label')?.trim()).toBeTruthy();
+    root.unmount();
+  });
 });

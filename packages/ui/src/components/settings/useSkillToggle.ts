@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { FinagentClient, SkillListItem } from '../../client';
 import { flipSkillEnabled } from './skillToggleState';
 
@@ -18,8 +19,6 @@ export interface SkillToggleController {
   clearToggleError: () => void;
 }
 
-const FALLBACK_TOGGLE_ERROR = 'Failed to update skill.';
-
 /**
  * Optimistic enable/disable controller. Disables the control surface while a
  * request is in flight (callers pass `togglingId` to every toggle) so a second
@@ -29,6 +28,7 @@ export function useSkillToggle(
   client: FinagentClient,
   setSkills: React.Dispatch<React.SetStateAction<SkillListItem[]>>
 ): SkillToggleController {
+  const { t } = useTranslation();
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [toggleError, setToggleError] = useState<SkillToggleError | null>(null);
 
@@ -45,17 +45,17 @@ export function useSkillToggle(
           setSkills((prev) => flipSkillEnabled(prev, skill.id)); // rollback
           setToggleError({
             skillId: skill.id,
-            message: result.error.message || FALLBACK_TOGGLE_ERROR,
+            message: result.error.message || t('settings.skills.updateFailed'),
           });
         }
       } catch {
         setSkills((prev) => flipSkillEnabled(prev, skill.id)); // rollback
-        setToggleError({ skillId: skill.id, message: FALLBACK_TOGGLE_ERROR });
+        setToggleError({ skillId: skill.id, message: t('settings.skills.updateFailed') });
       } finally {
         setTogglingId(null);
       }
     },
-    [client, setSkills]
+    [client, setSkills, t]
   );
 
   const clearToggleError = useCallback(() => setToggleError(null), []);

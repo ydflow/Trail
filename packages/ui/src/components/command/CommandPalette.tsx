@@ -3,6 +3,9 @@ import { Command as CommandPrimitive } from 'cmdk'
 import { Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { getDefaultStore, useAtomValue, useSetAtom } from 'jotai'
+import type { TushareStock } from '@finagent/core'
+import { useFinagentClient } from '../../client'
+import { addStockCommands } from './stockCommands'
 import {
   activeSymbolAtom,
   activeViewAtom,
@@ -13,7 +16,6 @@ import {
 import {
   buildPaletteCommands,
   commandPaletteOpenAtom,
-  movePaletteSelection,
   type PaletteCommand,
   type PaletteLabels,
 } from '../../atoms/commandPaletteAtoms'
@@ -59,6 +61,7 @@ export function useCommandPaletteHotkey(): void {
 
 export const CommandPalette: React.FC = () => {
   const { t } = useTranslation()
+  const { tushare } = useFinagentClient()
   const open = useAtomValue(commandPaletteOpenAtom)
   const setOpen = useSetAtom(commandPaletteOpenAtom)
   const watchlist = useAtomValue(watchlistAtom)
@@ -69,10 +72,23 @@ export const CommandPalette: React.FC = () => {
   const setSettingsTab = useSetAtom(settingsTabAtom)
 
   const [query, setQuery] = useState('')
-  const [selected, setSelected] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
+  const [stocks, setStocks] = useState(() => new Map<string, TushareStock>())
 
   useCommandPaletteHotkey()
+
+  // Read the local directory once per open. Typing never requests a remote refresh.
+  useEffect(() => {
+    if (!open || !tushare) return
+    let cancelled = false
+    void tushare.stocks(false).then(result => {
+      if (!cancelled && result.ok) setStocks(new Map(result.data.items.map(stock => [stock.symbol, stock])))
+    }).catch(() => { /* Standard commands remain available if local storage is unavailable. */ })
+    return () => {
+      cancelled = true
+      setStocks(new Map())
+    }
+  }, [open, tushare])
 
   const labels = useMemo<PaletteLabels>(
     () => ({
@@ -101,28 +117,22 @@ export const CommandPalette: React.FC = () => {
   )
 
   const commands = useMemo(
-    () => buildPaletteCommands({ query, watchlist, activeSymbol, labels }),
-    [query, watchlist, activeSymbol, labels],
+    () => addStockCommands(buildPaletteCommands({ query, watchlist, activeSymbol, labels }), stocks, query, labels.openSymbolHint),
+    [query, watchlist, activeSymbol, labels, stocks],
   )
 
-  // Reset query/selection and capture the previously-focused element on open,
+  // Reset the query and capture the previously-focused element on open,
   // then move focus into the input after the first paint.
   useEffect(() => {
     if (!open) return undefined
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setQuery('')
-    setSelected(0)
     const raf = requestAnimationFrame(() => inputRef.current?.focus())
     return () => {
       cancelAnimationFrame(raf)
       if (opener?.isConnected) opener.focus()
     }
   }, [open])
-
-  // Keep the selection index within the result list as it changes.
-  useEffect(() => {
-    setSelected((index) => (commands.length === 0 ? 0 : Math.min(index, commands.length - 1)))
-  }, [commands.length])
 
   if (!open) return null
 
@@ -149,18 +159,10 @@ export const CommandPalette: React.FC = () => {
     close()
   }
 
+  // cmdk owns scrolling, selection and Enter, including IME composition.
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
-    if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      setSelected((index) => movePaletteSelection(index, 1, commands.length))
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      setSelected((index) => movePaletteSelection(index, -1, commands.length))
-    } else if (event.key === 'Enter') {
-      event.preventDefault()
-      const command = commands[selected]
-      if (command) execute(command)
-    } else if (event.key === 'Escape') {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+    if (event.key === 'Escape') {
       event.preventDefault()
       close()
     }
@@ -177,7 +179,7 @@ export const CommandPalette: React.FC = () => {
             value={query}
             onValueChange={setQuery}
             onKeyDown={handleKeyDown}
-            placeholder={t('navigation.paletteSearchPlaceholder')}
+            placeholder={t(stocks.size ? 'settings.tushare.searchPlaceholder' : 'navigation.paletteSearchPlaceholder')}
             className="h-12 w-full bg-transparent text-[14px] text-foreground placeholder:text-foreground/38 focus:outline-none"
             aria-label={t('navigation.paletteSearchAria')}
             autoComplete="off"
@@ -191,17 +193,16 @@ export const CommandPalette: React.FC = () => {
           {commands.length === 0 ? (
             <CommandPrimitive.Empty className="px-4 py-3 text-[13px] text-foreground/42">{t('navigation.paletteNoMatches', { query })}</CommandPrimitive.Empty>
           ) : (
-            commands.map((command, index) => (
+            commands.map(command => (
               <CommandPrimitive.Item
                 key={command.id}
                 value={command.id}
+                data-testid={command.stock ? 'tushare-stock' : undefined}
+                data-symbol={command.stock?.symbol}
                 onSelect={() => execute(command)}
-                onMouseEnter={() => setSelected(index)}
-                aria-selected={index === selected}
-                role="option"
-                className={`flex w-full items-center justify-between gap-3 px-4 py-2 text-left text-[13px] outline-none ${index === selected ? 'bg-surface-hover text-foreground' : 'text-foreground/78'}`}
+                className="flex w-full items-center justify-between gap-3 px-4 py-2 text-left text-[13px] text-foreground/78 outline-none aria-selected:bg-surface-hover aria-selected:text-foreground"
               >
-                <span className="truncate">{command.label}</span>
+                <span className="truncate">{command.stock ? `${command.stock.name} · ${command.stock.symbol}` : command.label}</span>
                 {command.hint && <span className="shrink-0 text-[11px] text-foreground/38">{command.hint}</span>}
               </CommandPrimitive.Item>
             ))

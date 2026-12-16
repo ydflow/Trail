@@ -124,6 +124,7 @@ describe('ThesisService', () => {
 
     const reopened = new ThesisRepository({ storageDir: dir });
     const loaded = await reopened.get(thesis.id);
+    expect(loaded?.sourceReportId).toBe('report-1');
     expect(loaded?.symbol).toBe('NVDA.US');
     expect(loaded?.summary).toBe('NVDA leads the AI compute build-out.');
     expect(loaded?.evidenceRefs).toHaveLength(1);
@@ -227,6 +228,24 @@ describe('ThesisService', () => {
     expect(refreshed?.evidenceRefs.map((e) => e.capabilityId)).toContain('market.quote');
   });
 
+  it('retains parallel appends to one thesis history across repository instances', async () => {
+    const { service, impactRepository } = buildService();
+    const thesis = await service.saveFromReport(makeReport());
+    const seed = await service.reEvaluate(thesis.symbol);
+    const otherRepository = new ThesisImpactRepository({ storageDir: dir });
+    const impacts = Array.from({ length: 8 }, (_, index) => ({ ...seed, id: `parallel-${index}` }));
+
+    await Promise.all(impacts.map((impact, index) =>
+      (index % 2 === 0 ? impactRepository : otherRepository).append(impact)
+    ));
+
+    const reopened = new ThesisImpactRepository({ storageDir: dir });
+    expect((await reopened.list(thesis.id)).map((impact) => impact.id)).toEqual([
+      seed.id,
+      ...impacts.map((impact) => impact.id),
+    ]);
+  });
+
   it('throws THESIS_NOT_FOUND when no thesis exists for the symbol', async () => {
     const { service } = buildService();
     await expect(service.reEvaluate('MISSING.US')).rejects.toMatchObject({
@@ -234,13 +253,17 @@ describe('ThesisService', () => {
     });
   });
 
-  it('updateThesis persists a user edit and bumps updatedAt', async () => {
+  it('updateThesis preserves the original report on edits and rejects a mismatched symbol', async () => {
     const { service } = buildService();
     const thesis = await service.saveFromReport(makeReport());
     currentNow = 3000;
 
-    const edited = await service.updateThesis({ ...thesis, summary: 'Revised thesis.' });
+    const edited = await service.updateThesis({ ...thesis, summary: 'Revised thesis.', sourceReportId: 'other' });
 
+    expect(edited.sourceReportId).toBe('report-1');
+    await expect(service.updateThesis({ ...edited, symbol: 'OTHER.US' })).rejects.toMatchObject({
+      code: 'THESIS_NOT_FOUND',
+    });
     expect(edited.summary).toBe('Revised thesis.');
     expect(edited.updatedAt).toBe(3000);
     expect(edited.createdAt).toBe(1000);

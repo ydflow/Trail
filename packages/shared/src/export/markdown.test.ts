@@ -40,10 +40,43 @@ describe('reportToMarkdown', () => {
     expect(md).toContain('- Valuation: P/E at the 95th percentile. — company.valuation (run run_v1)')
   })
 
+  it('renders each evidence retrieval time in UTC', () => {
+    const report = reportFixture()
+    report.sections[0].evidence[0].fetchedAt = Date.parse('2026-07-10T02:00:00Z')
+    report.sections[1].evidence[0].fetchedAt = Date.parse('2026-07-11T04:00:00Z')
+
+    const md = reportToMarkdown(report)
+    expect(md).toContain('(run run_g1) · Fetched 2026-07-10T02:00:00.000Z')
+    expect(md).toContain('(run run_v1) · Fetched 2026-07-11T04:00:00.000Z')
+  })
+
+  it('omits invalid evidence retrieval times', () => {
+    const report = reportFixture()
+    report.sections[0].evidence[0].fetchedAt = Number.NaN
+    report.sections[1].evidence[0].fetchedAt = Number.MAX_SAFE_INTEGER
+
+    const md = reportToMarkdown(report)
+    expect(md).toContain('(run run_g1)')
+    expect(md).toContain('(run run_v1)')
+    expect(md).not.toContain('Fetched')
+  })
+
+  it('omits unavailable retrieval times when exporting a saved report', () => {
+    const report = reportFixture()
+    report.sections[0].evidence[0].fetchedAt = Number.NaN
+    const savedReport = JSON.parse(JSON.stringify(report))
+    expect(savedReport.sections[0].evidence[0].fetchedAt).toBeNull()
+
+    const evidenceLines = reportToMarkdown(savedReport).split('\n')
+    expect(evidenceLines.find((line) => line.includes('(run run_g1)'))).not.toContain('Fetched')
+    expect(evidenceLines.find((line) => line.includes('(run run_v1)'))).toContain('Fetched')
+  })
+
   it('omits the evidence list when includeEvidence is false', () => {
     const md = reportToMarkdown(reportFixture(), { includeEvidence: false })
     expect(md).not.toContain('## Evidence')
     expect(md).not.toContain('run run_g1')
+    expect(md).not.toContain('Fetched')
   })
 
   it('omits the strategy badge when includeStrategy is false or strategy is unknown', () => {

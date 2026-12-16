@@ -9,13 +9,18 @@ export const agent = {
     inputHint: 'Enter 发送 · Shift + Enter 换行',
     collapsePanel: '收起面板',
     inputPlaceholder: '向研迹提问……',
-    inputRunningPlaceholder: '研迹正在研究…',
+    inputRunningPlaceholder: '先写下一个问题…',
+    draftHint: '当前回复结束后，可以发送这份草稿。',
+    stopping: '正在停止生成…',
+    stopFailed: '停止请求未成功，可以再次点击停止。',
+    jumpLatest: '回到最新回复',
     sendMessage: '发送消息',
     stop: '停止',
     agentRunning: '研迹正在研究',
     thinking: '思考中…',
   },
   runtime: {
+    retryContextChanged: '上下文已改变。请返回原上下文重试，或重新发送问题。',
     unavailable: 'Agent 不可用',
     failedToStart: 'Pi 运行时启动失败。',
     reasonNoModel: '未配置模型。',
@@ -146,6 +151,7 @@ export const agent = {
     largestPosition: '最大持仓',
     largestWeight: '最大权重',
     positions: '持仓数',
+    level: { HIGH: '高', MED: '中', LOW: '低' },
   },
   chat: {
     noMessages: '还没有消息，开始对话吧！',
@@ -179,12 +185,12 @@ export const agent = {
       '什么会推翻它？',
     ],
     watchlist: [
-      '今天什么在驱动行情？',
+      '今天哪些因素影响了沪深 A 股？',
       '今天哪只标的有看点？',
     ],
     default: [
       '今天应该关注什么？',
-      '总结一下今天的市场。',
+      '总结一下今天的沪深 A 股行情。',
     ],
   },
 } satisfies SameKeysAs<typeof enAgent>;

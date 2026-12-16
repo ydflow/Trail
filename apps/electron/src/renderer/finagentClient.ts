@@ -3,6 +3,7 @@ import type {
   AlertTriggerEvent,
   ApiResult,
   CustomProviderConfig,
+  ResearchRunSummary,
   StreamEvent,
   ThesisImpact,
   WorkspaceContext,
@@ -25,6 +26,7 @@ function createElectronClient(): FinagentClient {
   }
 
   return {
+    dictation: window.electronAPI.dictation,
     window: {
       minimize: () => window.electronAPI.window.minimize(),
       maximize: () => window.electronAPI.window.maximize(),
@@ -60,6 +62,15 @@ function createElectronClient(): FinagentClient {
       remember: (symbol, text) => ipcValue(window.electronAPI.memory.remember(symbol, text)),
       forget: (symbol, id) => ipcValue(window.electronAPI.memory.forget(symbol, id)),
     },
+    tushare: window.electronAPI.tushare && {
+      status: () => ipcResult(window.electronAPI.tushare.status()),
+      setEnabled: (enabled) => ipcResult(window.electronAPI.tushare.setEnabled(enabled)),
+      setToken: (token) => ipcResult(window.electronAPI.tushare.setToken(token)),
+      test: () => ipcResult(window.electronAPI.tushare.test()),
+      stocks: (refresh) => ipcResult(window.electronAPI.tushare.stocks(refresh)),
+      financials: (symbol, kind) => ipcResult(window.electronAPI.tushare.financials(symbol, kind)),
+      moneyflow: (symbol) => ipcResult(window.electronAPI.tushare.moneyflow(symbol)),
+    },
     market: {
       getQuote: (symbol) => ipcResult(window.electronAPI.market.getQuote(symbol)),
       getKline: (request) => ipcResult(window.electronAPI.market.getKline(request)),
@@ -82,7 +93,17 @@ function createElectronClient(): FinagentClient {
     capabilities: {
       list: () => ipcResult(window.electronAPI.capabilities.list()),
     },
+    announcements: window.electronAPI.announcements && {
+      command: input => ipcResult(window.electronAPI.announcements!.command(input)),
+    },
+    filings: window.electronAPI.filings && {
+      search: input => ipcResult(window.electronAPI.filings!.search(input)),
+      command: input => ipcResult(window.electronAPI.filings!.command(input)),
+      drop: files => ipcResult(window.electronAPI.filings!.drop(files)),
+    },
     research: {
+      preview: (input) => ipcResult(window.electronAPI.research.preview(input)),
+      control: (runId, command) => ipcResult(window.electronAPI.research.control({ runId, command })),
       resume: (input) => ipcResult(window.electronAPI.research.resume(input)),
       restart: (input) => ipcResult(window.electronAPI.research.restart(input)),
       discard: (input) => ipcResult(window.electronAPI.research.discard(input)),
@@ -91,13 +112,21 @@ function createElectronClient(): FinagentClient {
       listRuns: () => ipcResult(window.electronAPI.research.listRuns()),
       getRun: (input) => ipcResult(window.electronAPI.research.getRun(input)),
       listReports: (input) => ipcResult(window.electronAPI.research.listReports(input)),
+      listReportVersions: (input) => ipcResult(window.electronAPI.research.listReportVersions(input)),
+      onProgress: typeof window.electronAPI.research?.onProgress === 'function'
+        ? (callback) => window.electronAPI.research.onProgress((summary) => callback(summary as ResearchRunSummary))
+        : undefined,
+      review: (input) => ipcResult(window.electronAPI.research.review(input)),
+      onTracking: callback => window.electronAPI.research.onTracking(callback),
+      tracking: (input) => ipcResult(window.electronAPI.research.tracking(input)),
+      checkReport: (input) => ipcResult(window.electronAPI.research.checkReport(input)),
       getReport: (input) => ipcResult(window.electronAPI.research.getReport(input)),
       getDiff: (input) => ipcResult(window.electronAPI.research.getDiff(input)),
     },
     thesis: {
       list: (symbol?) => ipcResult(window.electronAPI.thesis.list(symbol)),
       getReport: (symbol) => ipcResult(window.electronAPI.thesis.getReport(symbol)),
-      saveFromReport: (symbol) => ipcResult(window.electronAPI.thesis.saveFromReport(symbol)),
+      saveFromReport: (source) => ipcResult(window.electronAPI.thesis.saveFromReport(source)),
       reEvaluate: (symbol) => ipcResult(window.electronAPI.thesis.reEvaluate(symbol)),
       update: (thesis) => ipcResult(window.electronAPI.thesis.update(thesis)),
       listImpacts: (symbol) => ipcResult(window.electronAPI.thesis.listImpacts(symbol)),
@@ -204,6 +233,7 @@ function createElectronClient(): FinagentClient {
         ipcResult(window.electronAPI.evaluation.setLangfuseCredential({ publicKey, secretKey })),
       removeLangfuseCredential: () => ipcResult(window.electronAPI.evaluation.removeLangfuseCredential()),
       testLangfuseConnection: () => ipcResult(window.electronAPI.evaluation.testLangfuseConnection()),
+      runResearchReplay: () => ipcResult(window.electronAPI.evaluation.runResearchReplay()),
       listExperiments: () => ipcResult(window.electronAPI.evaluation.listExperiments()),
       getExperiment: (id) => ipcResult(window.electronAPI.evaluation.getExperiment({ id })),
       getCase: (id) => ipcResult(window.electronAPI.evaluation.getCase({ id })),

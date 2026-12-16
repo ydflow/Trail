@@ -27,6 +27,13 @@ import {
 import { normalizeModelSelection } from '../../packages/shared/src/evaluation/model-selection.ts';
 import { parseFlags } from './run.ts';
 
+it('keeps research replay isolated from ordinary assistant and live experiment flags', () => {
+  expect(parseFlags(['--research-replay', '--out=local.json'])).toMatchObject({ researchReplay: true, out: 'local.json' });
+  expect(() => parseFlags(['--mode', 'live', '--research-replay'])).toThrow('freezes');
+  expect(() => parseFlags(['--research-replay', '--strategy=value'])).toThrow('freezes');
+  expect(() => parseFlags(['--research-replay=false'])).toThrow('does not accept');
+});
+
 /** Order-sensitive log of every control call and run start. */
 class ChainKernel implements ExperimentKernel {
   readonly events: string[] = [];
@@ -136,6 +143,38 @@ describe('--max-cases', () => {
     for (const bad of ['0.5', '1.5', '0', '-1', 'abc']) {
       expect(() => parseFlags(['--max-cases', bad])).toThrow(`Invalid --max-cases ${bad}`);
     }
+  });
+});
+
+describe('inline CLI values', () => {
+  it('continues parsing options after equals-form values', () => {
+    const positional = parseFlags([
+      '--dataset',
+      'trail-agent-v1-zh',
+      '--smoke',
+      '--max-cases',
+      '2',
+      '--mode',
+      'fixture',
+      '--help',
+    ]);
+    const inline = parseFlags([
+      '--dataset=trail-agent-v1-zh',
+      '--smoke',
+      '--max-cases=2',
+      '--mode=fixture',
+      '--help',
+    ]);
+
+    expect(inline).toEqual(positional);
+  });
+
+  it('preserves values containing additional equals signs', () => {
+    expect(parseFlags(['--out=results/run.json?view=a=b']).out).toBe('results/run.json?view=a=b');
+  });
+
+  it('still rejects a missing positional value', () => {
+    expect(() => parseFlags(['--dataset', '--smoke'])).toThrow('Flag --dataset requires a value.');
   });
 });
 

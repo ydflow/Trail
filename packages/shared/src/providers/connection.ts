@@ -1,5 +1,6 @@
 import type { FinancialProviderStatus, ProviderRoutingConfig } from '@finagent/core';
 import type { JsonFileStore } from '../storage/json-file-store.ts';
+import { withWriteLock } from '../storage/write-lock.ts';
 
 /**
  * Strip URL userinfo credentials (`scheme://user:pass@host`) from an
@@ -13,26 +14,6 @@ const ENDPOINT_USERINFO = /(^[a-z][a-z0-9+.-]*:\/\/)[^/@\s]+@/i;
 
 export function sanitizeEndpoint(endpoint: string): string {
   return endpoint.replace(ENDPOINT_USERINFO, '$1[REDACTED]@');
-}
-
-/**
- * Serialize read-modify-write cycles per target file, across store
- * instances — same idiom as the publish locks in `JsonFileStore`. Every
- * mutating method reads the whole file, edits it and writes it back, so
- * two overlapping updates would otherwise both base their write on the
- * same snapshot and silently drop each other's changes.
- */
-const connectionWriteLocks = new Map<string, Promise<unknown>>();
-
-async function withWriteLock<T>(target: string, task: () => Promise<T>): Promise<T> {
-  const previous = connectionWriteLocks.get(target) ?? Promise.resolve();
-  const current = previous.catch(() => undefined).then(task);
-  connectionWriteLocks.set(target, current);
-  try {
-    return await current;
-  } finally {
-    if (connectionWriteLocks.get(target) === current) connectionWriteLocks.delete(target);
-  }
 }
 
 /**

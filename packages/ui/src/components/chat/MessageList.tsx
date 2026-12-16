@@ -8,7 +8,7 @@ interface MessageListProps {
   sessionId?: string;
 }
 
-export const MessageList: React.FC<MessageListProps> = ({ messages, sessionId = '' }) => {
+export const MessageList = React.memo(function MessageList({ messages, sessionId = '' }: MessageListProps) {
   return (
     <div className="trail-message-list min-w-0 px-0.5 py-0">
       {/* Inside the 400px Copilot panel the shell already pads the body; no max-width rail. */}
@@ -19,4 +19,4 @@ export const MessageList: React.FC<MessageListProps> = ({ messages, sessionId = 
       </div>
     </div>
   );
-};
+});

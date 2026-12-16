@@ -171,6 +171,47 @@ describe('buildDiff', () => {
     })
   })
 
+  it('uses market evidence for mainland prices even when a rating comes first', () => {
+    const mainland = (id: string, target: string) => report(id, {
+      symbol: '600519.SH',
+      strategyId: 'event-driven',
+      sections: [
+        section('analyst-rating', 'positive', 'Rating', 'Buy', [
+          evidence('company.ratings', id, `Ratings for 600519.SH: consensus buy target ${target}.`),
+        ]),
+      ],
+    })
+    const previous = mainland('previous', '$140.00')
+    const current = mainland('current', '¥150.00')
+    const ratings = buildDiff(previous, current)
+    expect(ratings.changes.map(change => change.label)).toEqual(['Target price'])
+    expect(ratings.material).toBe(false)
+
+    previous.sections.push(section('technical', 'neutral', 'Quote', 'Flat', [
+      evidence('market.quote', 'quote-1', '[up] 600519.SH: $120.00'),
+    ]))
+    current.sections.push(section('technical', 'neutral', 'Quote', 'Flat', [
+      evidence('market.quote', 'quote-2', '[up] 600519.SH: ¥121.00'),
+    ]))
+    const withQuotes = buildDiff(previous, current)
+    expect(findChange(withQuotes, c => c.label === 'Price')).toMatchObject({ before: 120, after: 121, material: false })
+    expect(findChange(withQuotes, c => c.label === 'Target price')).toMatchObject({ before: 140, after: 150 })
+  })
+
+  it('compares a prior dollar-formatted summary with a corrected mainland quote and target', () => {
+    const { previous, current } = fixturePair()
+    for (const report of [previous, current]) {
+      report.symbol = '600519.SH'
+      for (const ref of report.sections.flatMap(section => section.evidence)) {
+        ref.summary = ref.summary?.replace('NVDA.US', report.symbol)
+        if (report === current) ref.summary = ref.summary?.replace('$', '¥')
+      }
+    }
+    const diff = buildDiff(previous, current)
+    expect(findChange(diff, c => c.label === 'Price')).toMatchObject({ before: 120, after: 126 })
+    expect(findChange(diff, c => c.label === 'Target price')).toMatchObject({ before: 140, after: 150 })
+  })
+
   it('extracts rating label change and target price change', () => {
     const { previous, current } = fixturePair()
     const diff = buildDiff(previous, current)
@@ -215,6 +256,53 @@ describe('buildDiff', () => {
     expect(catalystRemoved).toMatchObject({ category: 'growth', before: 'Earnings beat', material: false })
     const riskAdded = findChange(diff, (c) => c.label === 'Risk' && c.direction === 'new')
     expect(riskAdded).toMatchObject({ category: 'risk', after: 'Regulatory scrutiny', material: true })
+  })
+
+  it('emits one new risk per distinct text and counts it once in the summary', () => {
+    const current = report('c', { risks: ['Supply disruption', 'Supply disruption'] })
+    const diff = buildDiff(report('p'), current)
+
+    expect(diff.changes).toMatchObject([
+      { label: 'Risk', after: 'Supply disruption', direction: 'new', material: true },
+    ])
+    expect(diff.summary).toBe('1 material change(s): Risk (risk).')
+    expect(current.risks).toEqual(['Supply disruption', 'Supply disruption'])
+  })
+
+  it('emits one removed risk per distinct text and counts it once in the summary', () => {
+    const previous = report('p', { risks: ['Supply disruption', 'Supply disruption'] })
+    const diff = buildDiff(previous, report('c'))
+
+    expect(diff.changes).toMatchObject([
+      { label: 'Risk', before: 'Supply disruption', direction: 'removed' },
+    ])
+    expect(diff.summary).toBe('1 minor change(s) since the previous report — nothing material.')
+    expect(previous.risks).toEqual(['Supply disruption', 'Supply disruption'])
+  })
+
+  it('keeps distinct risk changes in first appearance order', () => {
+    const risks = ['Supply disruption', 'Regulatory scrutiny', 'Supply disruption']
+    const added = buildDiff(report('p'), report('c', { risks }))
+    const removed = buildDiff(report('p', { risks }), report('c'))
+
+    expect(added.changes.map((item) => item.after)).toEqual(['Supply disruption', 'Regulatory scrutiny'])
+    expect(removed.changes.map((item) => item.before)).toEqual(['Supply disruption', 'Regulatory scrutiny'])
+  })
+
+  it('ignores duplicate count changes when risk text exists in both reports', () => {
+    const addedDuplicate = buildDiff(
+      report('p', { risks: ['Supply disruption'] }),
+      report('c', { risks: ['Supply disruption', 'Supply disruption'] })
+    )
+    const removedDuplicate = buildDiff(
+      report('p', { risks: ['Supply disruption', 'Supply disruption'] }),
+      report('c', { risks: ['Supply disruption'] })
+    )
+
+    expect(addedDuplicate.changes).toEqual([])
+    expect(removedDuplicate.changes).toEqual([])
+    expect(addedDuplicate.summary).toBe('No changes since the previous report.')
+    expect(removedDuplicate.summary).toBe('No changes since the previous report.')
   })
 
   it('attaches run ids + fetchedAt as evidence on section changes', () => {

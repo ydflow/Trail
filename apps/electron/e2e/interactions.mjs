@@ -230,12 +230,12 @@ async function main() {
     await page.getByRole('button', { name: 'New Session', exact: true }).waitFor({ timeout: 15_000 });
     await page.getByRole('button', { name: 'New Session', exact: true }).click();
     await page.locator('[data-testid="agent-input"]').first().waitFor({ timeout: 15_000 });
-    await page.locator('[data-testid="watchlist-row-NVDA.US"]').first().click();
+    await page.locator('[data-testid="watchlist-row-600276.SH"]').first().click();
     await page
       .locator('[data-testid="security-header-symbol"]')
-      .filter({ hasText: 'NVDA.US' })
+      .filter({ hasText: '600276.SH' })
       .waitFor({ timeout: 15_000 });
-    pass('bootstrap: session + NVDA.US context', 'structure');
+    pass('bootstrap: session + 600276.SH context', 'structure');
 
     const workspaceScope = '[data-testid="finance-workspace"]';
     const sidebarScope = 'aside';
@@ -260,9 +260,9 @@ async function main() {
     // Watchlist row selection focuses the security workspace.
     await probe(
       page,
-      'Watchlist > row select (TSLA.US)',
+      'Watchlist > row select (300750.SZ)',
       workspaceScope,
-      () => page.locator('[data-testid="watchlist-row-TSLA.US"]').first().click(),
+      () => page.locator('[data-testid="watchlist-row-300750.SZ"]').first().click(),
       { waitFor: '[data-testid="security-header-symbol"]', settle: 0 }
     );
 
@@ -377,7 +377,7 @@ async function main() {
       () => page.getByRole('button', { name: 'Compare', exact: true }).click(),
       { waitFor: '[data-testid="compare-workspace"]', settle: 0 }
     );
-    await page.locator('[data-testid="compare-symbol-input"]').first().fill('AAPL.US');
+    await page.locator('[data-testid="compare-symbol-input"]').first().fill('600519.SH');
     await probe(
       page,
       'Compare > Add symbol',
@@ -536,7 +536,7 @@ async function main() {
       'aside',
       async () => {
         const input = page.locator('[data-testid="agent-input"]').first();
-        await input.fill('NVDA.US 今日走势');
+        await input.fill('600276.SH 今日走势');
         await input.press('Enter');
       },
       { waitFor: '[data-testid="run-panel"]', timeout: 30_000 }

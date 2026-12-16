@@ -8,7 +8,8 @@ import { defineCapability } from '../capabilities/define.ts'
 import { createCapabilityRegistry } from '../capabilities/registry.ts'
 import { JsonFileStore } from '../storage/json-file-store.ts'
 import { ScreeningRunRepository } from './repository.ts'
-import { ScreeningService, universeFromWatchlistGroups, type UniverseEntry } from './service.ts'
+import { isMainlandStockSymbol } from '@finagent/core'
+import { MAX_UNIVERSE, STATIC_UNIVERSE, ScreeningService, universeFromWatchlistGroups, type UniverseEntry } from './service.ts'
 
 const NOW_MS = 1_700_000_000_000
 const NOW_SECONDS = 1_700_000_000
@@ -23,6 +24,8 @@ interface FixtureOptions {
   symbols?: string[]
   klineLimit?: number
   brokenQuote?: (symbol: string) => boolean
+  /** Overrides the quote's day change for a symbol. */
+  changePercent?: (symbol: string) => number | undefined
 }
 
 function makeFixture(options: FixtureOptions = {}): FixtureRegistry {
@@ -35,7 +38,7 @@ function makeFixture(options: FixtureOptions = {}): FixtureRegistry {
       'market.quote': {
         symbol,
         lastPrice: 100 + idx,
-        changePercent: idx % 2 === 0 ? 6.2 : -3.4,
+        changePercent: options.changePercent?.(symbol) ?? (idx % 2 === 0 ? 6.2 : -3.4),
         change: 0,
         volume: 1_500_000,
         timestamp: NOW_SECONDS,
@@ -160,6 +163,20 @@ describe('ScreeningService.runScreening', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
+  it.each([
+    ['top-gainers', { 'AAPL.US': 11, 'MSFT.US': 25 }, 'MSFT.US'],
+    ['top-losers', { 'AAPL.US': -11, 'MSFT.US': -25 }, 'MSFT.US'],
+  ] as const)('%s keeps the larger move first when both are past 10%%, whatever the input order', async (strategy, moves, top) => {
+    for (const universe of [['AAPL.US', 'MSFT.US'], ['MSFT.US', 'AAPL.US']]) {
+      const fixture = makeFixture({ symbols: universe, changePercent: (symbol) => moves[symbol as keyof typeof moves] })
+      const run = await makeService(fixture, dir).runScreening({ strategy, universe, limit: 1 }, { persist: false })
+
+      expect(run.candidates.map((c) => c.symbol)).toEqual([top])
+      // Scores stay on the existing linear scale; both moves are past 10%, so both clamp to 1.
+      expect(run.candidates[0].score).toBe(1)
+    }
+  })
+
   it('fetches capability data, applies the rule, sorts by score desc, and persists', async () => {
     const fixture = makeFixture({ symbols: ['AAPL.US', 'MSFT.US', 'NVDA.US'] })
     const service = makeService(fixture, dir)
@@ -169,6 +186,7 @@ describe('ScreeningService.runScreening', () => {
     // AAPL +6.2% and NVDA +6.2% are gainers; MSFT -3.4% is excluded.
     expect(run.candidates.map((c) => c.symbol)).toEqual(['AAPL.US', 'NVDA.US'])
     expect(run.candidates[0].score).toBeCloseTo(0.62, 6)
+    expect(Math.round((run.candidates[0].score ?? 0) * 100)).toBe(62)
     expect(run.candidates[0].reasons[0]).toContain('+6.2%')
     // Evidence references the capability run id.
     expect(run.candidates[0].evidence.length).toBeGreaterThan(0)
@@ -224,15 +242,13 @@ describe('ScreeningService.runScreening', () => {
   })
 
   it('defaults to the static universe and honors MAX_UNIVERSE bounds', async () => {
-    const fixture = makeFixture({ symbols: ['AAPL.US', 'MSFT.US'] })
+    expect(STATIC_UNIVERSE.every(entry => isMainlandStockSymbol(entry.symbol))).toBe(true)
+    expect(new Set(STATIC_UNIVERSE.map(entry => entry.symbol)).size).toBe(MAX_UNIVERSE)
+    const fixture = makeFixture({ symbols: ['600519.SH', '300750.SZ'] })
     const service = makeService(fixture, dir)
-
     const run = await service.runScreening({ strategy: 'top-gainers', limit: 100 })
-
-    // The static pool is the default universe; AAPL.US (fixture +6.2%) is a
-    // gainer, MSFT.US (-3.4%) is not — other pool symbols have no fixture
-    // data and are honestly skipped.
-    expect(run.candidates.map((candidate) => candidate.symbol)).toEqual(['AAPL.US'])
+    expect(run.candidates.map((candidate) => candidate.symbol)).toEqual(['600519.SH'])
+    expect(run.candidates[0]?.market).toBe('CN')
     expect(run.query.universe).toBeUndefined()
   })
 

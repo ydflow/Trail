@@ -19,15 +19,21 @@ export const DataTableBlockView: React.FC<{ block: DataTableBlock; streaming?: b
 
   const rows = useMemo(() => sortRows(block.rows, sort), [block.rows, sort]);
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
+    const writeText = navigator.clipboard?.writeText;
+    if (typeof writeText !== 'function') return;
     const tsv = [
       block.columns.map((column) => column.label).join('\t'),
       ...rows.map((row) => block.columns.map((column) => formatCell(row[column.key], column.unit, column.currency)).join('\t')),
     ].join('\n');
-    navigator.clipboard?.writeText(tsv).catch(() => undefined);
-    setCopied(true);
-    if (copyTimer.current) clearTimeout(copyTimer.current);
-    copyTimer.current = setTimeout(() => setCopied(false), 1500);
+    try {
+      await writeText.call(navigator.clipboard, tsv);
+      setCopied(true);
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
   };
 
   return (
@@ -103,15 +109,23 @@ function sortRows(
   sort: SortState
 ): DataTableBlock['rows'] {
   if (!sort) return rows;
-  const sorted = [...rows].sort((a, b) => {
+  const direction = sort.dir === 'desc' ? -1 : 1;
+  return [...rows].sort((a, b) => {
     const left = a[sort.key];
     const right = b[sort.key];
-    if (left === null || left === undefined) return 1;
+    // Missing values stay after the measured ones in both directions, so the
+    // direction is applied to the value comparison instead of reversing the
+    // already-sorted array.
+    if (left === null || left === undefined) {
+      return right === null || right === undefined ? 0 : 1;
+    }
     if (right === null || right === undefined) return -1;
-    if (typeof left === 'number' && typeof right === 'number') return left - right;
-    return String(left).localeCompare(String(right));
+    const order =
+      typeof left === 'number' && typeof right === 'number'
+        ? left - right
+        : String(left).localeCompare(String(right));
+    return order * direction;
   });
-  return sort.dir === 'desc' ? sorted.reverse() : sorted;
 }
 
 function formatCell(

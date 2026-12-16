@@ -1,3 +1,4 @@
+import type { FinancialReport } from '@finagent/core/market-data';
 import React, { createContext, useContext } from 'react';
 import type {
   AgentEvent,
@@ -5,6 +6,9 @@ import type {
   AlertTriggerEvent,
   ApiResult,
   CalcIndex,
+  TushareStatus,
+  TushareStocks,
+  TushareMoneyflow,
   Comparison,
   CredentialInfo,
   CustomProviderConfig,
@@ -33,7 +37,9 @@ import type {
   ProviderStatus,
   Quote,
   ResearchDiff,
+  ResearchDiffRequest,
   ResearchReport,
+  ResearchReportVersion,
   PerformanceHorizon,
   SkillPerformance,
   StrategyPerformance,
@@ -159,6 +165,7 @@ export interface EvaluationChannel {
   setLangfuseCredential: (publicKey: string, secretKey: string) => Promise<ApiResult<void>>;
   removeLangfuseCredential: () => Promise<ApiResult<void>>;
   testLangfuseConnection: () => Promise<ApiResult<LangfuseConnectionStatus>>;
+  runResearchReplay?: () => Promise<ApiResult<import('@finagent/core').ResearchReplay>>;
   listExperiments: () => Promise<ApiResult<EvaluationExperiment[]>>;
   getExperiment: (id: string) => Promise<ApiResult<EvaluationExperimentDetail | undefined>>;
   /** Benchmark case definition (prompt/expectations) for the detail view (spec §69). */
@@ -174,7 +181,21 @@ export interface EvaluationChannel {
   >;
 }
 
+export interface OfflineDictationClient {
+  start: (locale: 'zh-CN' | 'en-US') => Promise<{ status: 'ok'; text: string } | { status: 'denied' | 'empty' | 'unavailable' }>;
+  cancel: () => Promise<void>;
+}
+
 export interface FinagentClient {
+  announcements?: {
+    command: (input: import('@finagent/core').AnnouncementCommand) => Promise<ApiResult<import('@finagent/core').AnnouncementStatus>>;
+  };
+  filings?: {
+    search?: (input: import('@finagent/core').DocumentQuery) => Promise<ApiResult<import('@finagent/core').KeywordSearch>>;
+    command: (input: import('@finagent/core').FilingCommand) => Promise<ApiResult<import('@finagent/core').FilingResponse>>;
+    drop: (files: File[]) => Promise<ApiResult<import('@finagent/core').FilingResponse>>;
+  };
+  dictation?: OfflineDictationClient;
   window?: WindowControlsClient;
   kernel: {
     hydrate: () => Promise<ApiResult<KernelHydrate>>;
@@ -201,6 +222,15 @@ export interface FinagentClient {
     list: (symbol: string) => Promise<Array<{ id: string; text: string }>>;
     remember: (symbol: string, text: string) => Promise<void>;
     forget: (symbol: string, id: string) => Promise<void>;
+  };
+  tushare?: {
+    status: () => Promise<ApiResult<TushareStatus>>;
+    setEnabled: (enabled: boolean) => Promise<ApiResult<TushareStatus>>;
+    setToken: (token: string | null) => Promise<ApiResult<TushareStatus>>;
+    test: () => Promise<ApiResult<Quote>>;
+    stocks: (refresh: boolean) => Promise<ApiResult<TushareStocks>>;
+    financials: (symbol: string, kind: 'IS' | 'BS' | 'CF') => Promise<ApiResult<FinancialReport>>;
+    moneyflow: (symbol: string) => Promise<ApiResult<TushareMoneyflow>>;
   };
   market: {
     getQuote: (symbol: string) => Promise<ApiResult<Quote>>;
@@ -236,16 +266,24 @@ export interface FinagentClient {
     list: () => Promise<ApiResult<CapabilityMetadata[]>>;
   };
   research?: {
+    control?: (runId: string, command: import('@finagent/core').ResearchRunCommand) => Promise<ApiResult<ResearchRunSummary>>;
     resume?: (input: { runId: string }) => Promise<ApiResult<ResearchRunSummary>>;
     restart?: (input: { runId: string }) => Promise<ApiResult<ResearchRunSummary>>;
     discard?: (input: { runId: string }) => Promise<ApiResult<void>>;
-    start: (input: { symbol: string; strategyId?: string }) => Promise<ApiResult<ResearchRunSummary>>;
+    preview?: (input: import('@finagent/core').ResearchRequestV1) => Promise<ApiResult<import('@finagent/core').EffectiveResearchPlan>>;
+    start: (input: import('@finagent/core').ResearchStartInput) => Promise<ApiResult<ResearchRunSummary>>;
     cancel: (input: { runId: string }) => Promise<ApiResult<void>>;
     listRuns: () => Promise<ApiResult<ResearchRunSummary[]>>;
     getRun: (input: { runId: string }) => Promise<ApiResult<ResearchRunSummary | undefined>>;
     listReports: (input: { symbol?: string }) => Promise<ApiResult<ResearchReport[]>>;
+    listReportVersions?: (input: { symbol?: string }) => Promise<ApiResult<ResearchReportVersion[]>>;
+    onProgress?: (callback: (summary: ResearchRunSummary) => void) => () => void;
+    review?: (input: import('@finagent/core').ReviewCommand) => Promise<ApiResult<import('@finagent/core').ReviewResult>>;
+    onTracking?: (callback: (id?: string) => void) => () => void;
+    tracking?: (input: import('@finagent/core').TrackingCommand) => Promise<ApiResult<import('@finagent/core').TrackingResult>>;
+    checkReport?: (input: import('@finagent/core').CheckCommand) => Promise<ApiResult<import('@finagent/core').ReportChecks>>;
     getReport: (input: { reportId: string }) => Promise<ApiResult<ResearchReport | undefined>>;
-    getDiff: (input: { symbol: string }) => Promise<ApiResult<ResearchDiff | undefined>>;
+    getDiff: (input: ResearchDiffRequest) => Promise<ApiResult<ResearchDiff | undefined>>;
   };
   screening?: ScreeningChannel;
   outcome?: {
@@ -266,7 +304,7 @@ export interface FinagentClient {
   thesis?: {
     list: (symbol?: string) => Promise<ApiResult<InvestmentThesis[]>>;
     getReport: (symbol: string) => Promise<ApiResult<ResearchReport | null>>;
-    saveFromReport: (symbol: string) => Promise<ApiResult<InvestmentThesis>>;
+    saveFromReport: (source: string | { symbol: string; reportId: string }) => Promise<ApiResult<InvestmentThesis>>;
     reEvaluate: (symbol: string) => Promise<ApiResult<ThesisImpact>>;
     update: (thesis: InvestmentThesis) => Promise<ApiResult<InvestmentThesis>>;
     listImpacts: (symbol: string) => Promise<ApiResult<ThesisImpact[]>>;
@@ -359,6 +397,7 @@ export const fallbackClient: FinagentClient = {
     list: missingClient('capabilities.list'),
   },
   research: {
+    control: missingClient('research.control'),
     resume: missingClient('research.resume'),
     restart: missingClient('research.restart'),
     discard: missingClient('research.discard'),

@@ -19,11 +19,13 @@ export function createCompanyProfileCapability(
     description:
       'Get static reference data for a company: name, exchange, currency, lot size, share counts, EPS and dividend. Use this to establish basic facts about a security before deeper analysis.',
     inputSchema: Type.Object({
-      symbol: Type.String({ description: 'Stock symbol, e.g. AAPL.US', examples: ['AAPL.US'] }),
+      symbol: Type.String({ description: 'Stock symbol, e.g. 600519.SH', examples: ['600519.SH'] }),
     }),
-    async execute(input, ctx) {
+    async execute(input, ctx, reportProvider) {
       const symbol = normalizeSymbol(input.symbol);
-      const info = await fetchers.getStaticInfo(symbol);
+      const fetched = await fetchers.getStaticInfoResult?.(symbol, ctx?.signal);
+      if (fetched) reportProvider?.(fetched.provenance);
+      const info = fetched?.data ?? await fetchers.getStaticInfo(symbol);
       return {
         data: info,
         provenance: { provider: 'longbridge', fetchedAt: (ctx?.now ?? Date.now)(), stale: false },

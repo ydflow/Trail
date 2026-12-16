@@ -1,0 +1,202 @@
+import React, { useState } from 'react';
+import { useAtom, useSetAtom } from 'jotai';
+import { useTranslation } from 'react-i18next';
+import {
+  ArrowLeft, ArrowUpRight, BookOpenCheck, CircleAlert, Clock3,
+  FileText, GitCompare, ListChecks, Sparkle, X,
+} from 'lucide-react';
+import type { ResearchReport, ResearchReportVersion, ResearchRunSummary } from '@finagent/core';
+import { ProbeReview } from './ProbeReview';
+import { RequestContext } from './ResearchRequest';
+import { DocumentSearch } from '../filings/DocumentSearch';
+import { FilingPanel, FilingReferences } from '../filings/FilingReferences';
+import { openTrackingAtom, openReviewAtom, agentPanelVisibleAtom, desktopPageAtom, researchDetailAtom, selectDesktopSymbolAtom } from '../../atoms';
+import { semanticCapabilityLabelKey } from '../../lib/agentPresentation';
+import { MarkdownContent } from '../chat/MarkdownContent';
+import { ExportMenu } from './ExportMenu';
+import { CheckSummary, NumberReview, useChecks } from './NumberReview';
+import { ResearchReportView } from './ResearchReportView';
+import { strategyNameKey } from './StrategyPicker';
+
+export function ResearchDocument({ report, previous, run, picker, comparison, save, onConfigure, onRevision }: {
+  onRevision: (id: string) => void;
+  report: ResearchReport; previous?: ResearchReportVersion; run?: ResearchRunSummary;
+  picker: React.ReactNode; comparison: React.ReactNode; save: React.ReactNode; onConfigure: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const navigate = useSetAtom(desktopPageAtom);
+  const track = useSetAtom(openTrackingAtom);
+  const review = useSetAtom(openReviewAtom);
+  const select = useSetAtom(selectDesktopSymbolAtom);
+  const [detail, setDetail] = useAtom(researchDetailAtom);
+  const [full, setFull] = useState(false);
+  const [inline, setInline] = useState(false);
+  React.useEffect(() => {
+    const query = window.matchMedia('(max-width: 1119px)');
+    const resize = () => setInline(query.matches);
+    resize();
+    query.addEventListener('change', resize);
+    return () => query.removeEventListener('change', resize);
+  }, []);
+  const showPanel = useSetAtom(agentPanelVisibleAtom);
+  const focus = detail?.reportId === report.id ? detail : null;
+  const reviewing = !!previous && previous.id === focus?.previousReportId;
+  const audit = useChecks(report, onRevision);
+  const blocked = report.verification && (report.verification.blocked || audit.checks?.blocked !== false);
+  const inspect = (checkId?: string, verification = false) => {
+    const first = audit.checks?.claims.find(c => c.status === 'contradicted') ??
+      audit.checks?.claims.find(c => c.expected) ?? audit.checks?.claims[0];
+    setFull(false);
+    showPanel(true);
+    setDetail({ reportId: report.id, verification, checkId: checkId ?? first?.id });
+  };
+  const rows = report.sections.flatMap(section => section.evidence.map(ref => ({ ref, section })));
+  const evidenceIndex = focus?.evidenceIndex;
+  const refs = report.plan?.request.symbol === report.symbol ? report.plan.request.filingRefs : undefined;
+  const openFiling = (index: number) => {
+    showPanel(true);
+    setDetail({ reportId: report.id, filingIndex: index });
+    if (inline) requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>('.td-inline-evidence [data-testid="filing-viewer"]')?.focus();
+    });
+  };
+  const open = (index: number) => {
+    showPanel(true);
+    setDetail({ reportId: report.id, evidenceIndex: index });
+    if (inline) requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>('.td-inline-evidence [data-testid="evidence-panel"]')?.focus();
+    });
+  };
+  const back = () => { setFull(false); setDetail(null); };
+  const showProbe = (probe: 'compare' | 'review') => {
+    setFull(false); showPanel(true); setDetail({ reportId: report.id, probe });
+  };
+  if (focus?.probe && report.probeReview && report.retrieval?.probe) return <ProbeReview key={report.id}
+    report={report} audit={audit} page={focus.probe} select={showProbe} back={back}
+    lookup={() => setDetail({ reportId: report.id, lookup: true })} />;
+  if (focus?.lookup && report.retrieval) return <DocumentSearch key={report.id} symbol={report.symbol}
+    report={report} claims={audit.checks?.claims} close={back} inspect={id => inspect(id)} />;
+  if (focus?.verification && audit.checks) return <NumberReview report={report} picker={picker}
+    audit={audit} selected={focus.checkId} back={back} select={id => inspect(id, true)} />;
+  return <article className="td-document" data-testid="research-report" data-report-id={report.id}>
+    <div className="td-title">
+      <h1>{report.symbol} · {t(reviewing ? 'navigation.reviews' : 'navigation.reports')}</h1>
+      {picker}
+      {!full && !reviewing && !blocked && <ExportMenu report={report} />}
+    </div>
+    <div className="td-document-meta">
+      <span>{t(strategyNameKey(report.strategyId ?? run?.strategyId))}</span>
+      <span><Clock3 size={15} />{new Date(report.generatedAt).toLocaleString(i18n.language)}</span>
+      <span><FileText size={15} />{t('research.evidenceSourceCount', { count: rows.length })}</span>
+      <b data-status={report.runStatus} className="td-badge">{t('research.runStatus.' + report.runStatus)}</b>
+    </div>
+    {report.plan && <RequestContext plan={report.plan}>
+      <button className="td-link" data-testid="open-execution" onClick={() => navigate('execution')}>
+        <ListChecks size={16} />{t('research.executionTitle')}
+      </button>
+    </RequestContext>}
+    {reviewing ? <>
+      <div className="td-doc-tabs">
+        <strong>{t('research.compareVersions')}</strong>
+        <button className="td-link" data-testid="report-review" onClick={() => review({ symbol: report.symbol,
+          reportId: report.id, previousId: previous.id })}>{t('navigation.reviews')}</button>
+        <button className="td-link" data-testid="report-back" onClick={back}><ArrowLeft size={16} />{t('research.returnReport')}</button>
+      </div>
+      {comparison}
+      <p className="td-muted">{t('research.readOnly')}</p>
+    </> : <>
+      <div className="td-doc-tabs">
+        <button aria-pressed={!full} onClick={back}>{t('research.conclusion')}</button>
+        <button data-testid="report-graph" onClick={() => select(report.symbol, 'graph', report.id)}>{t('navigation.graph')}</button>
+        <button aria-pressed={full} onClick={() => { setFull(true); setDetail(null); }}>{t('research.fullReport')}</button>
+        {report.verification && <button data-testid="open-checks" disabled={!audit.checks}
+          onClick={() => inspect(undefined, true)}>{t('checks.title')}
+          {audit.checks?.blocked && <b className="tv-bad">{t('checks.blocked')}</b>}</button>}
+        {report.retrieval && <button data-testid="report-lookup" onClick={() => {
+          showPanel(true); setDetail({ reportId: report.id, lookup: true });
+        }}>{t(report.retrieval.decisions ? 'lookup.method' : 'lookup.title')}</button>}
+        {!!report.probeReview?.before.length && <button data-testid="report-track"
+          onClick={() => track({ symbol: report.symbol, reportId: report.id })}>{t('tracking.title')}</button>}
+        {report.probeReview && <button data-testid="open-probe" onClick={() => showProbe('compare')}>{t('lookup.pCompare')}</button>}
+        {!!report.probeReview?.before.length && <button data-testid="open-verdict" onClick={() => showProbe('review')}>{t('lookup.pReview')}</button>}
+        {previous && <button data-testid="open-comparison" onClick={() => setDetail({ reportId: report.id, previousReportId: previous.id })}>
+          <GitCompare size={16} />{t('research.compareVersions')}
+        </button>}
+        {!full && rows.length > 0 && <button className="td-link" onClick={() => open(evidenceIndex ?? 0)}>
+          <BookOpenCheck size={16} />{t('research.sourceCheck')}
+        </button>}
+      </div>
+      {full ? <ResearchReportView report={report} embedded /> : <>
+        <section className="td-verdict">
+          <h2><Sparkle className="td-gem" size={21} />{report.plan ? t('research.planSynthesis') : <>
+            {t('research.stance.' + report.stance)}
+            <span>{t('research.confidence')} {Math.round(report.confidence * 100)}%</span></>}</h2>
+          <MarkdownContent content={report.summary} />
+        </section>
+        {report.verification && <CheckSummary report={report} audit={audit} selected={focus?.checkId}
+          select={inspect} close={back} />}
+        {!!refs?.length && <section className="tf-report-sources">
+          <h2><BookOpenCheck size={18} />{t('filings.attached', { count: refs.length })}</h2>
+          <p className="tf-hint">{t('filings.boundary')}</p>
+          <FilingReferences context="report" symbol={report.symbol} cutoffMs={report.plan?.cutoffMs}
+            refs={refs} open={openFiling} selected={focus?.filingIndex} />
+          {inline && focus?.filingIndex != null && <div className="td-inline-evidence">
+            <FilingPanel report={report} index={focus.filingIndex} close={() => setDetail(null)} />
+          </div>}
+        </section>}
+        <h2>{t('research.basis')}</h2>
+        <div className="td-claims" data-testid="report-evidence">
+          {rows.map(({ ref, section }, index) => <button key={index} aria-pressed={index === evidenceIndex} onClick={() => open(index)}>
+            <span>{index + 1}</span><strong>{t(semanticCapabilityLabelKey(ref.capabilityId))}</strong>
+            <span>{ref.claim || section.summary}</span><ArrowUpRight size={16} />
+          </button>)}
+          {rows.length === 0 && <p>{t('research.workspace.noEvidence')}</p>}
+        </div>
+        {inline && evidenceIndex != null && <div className="td-inline-evidence"><EvidencePanel report={report} index={evidenceIndex} /></div>}
+        <details className="td-activity">
+          <summary>{t('research.record')} · {t('research.capabilityCalls', { count: report.capabilityRuns.length })}</summary>
+          {run && <p>{t('research.runId')} · {run.id}</p>}
+          <p>{t('research.reportId')} · {report.id}</p>
+          {report.capabilityRuns.map(item => <p key={item.runId}>
+            {t(semanticCapabilityLabelKey(item.capabilityId))} · {t(item.status === 'success' ? 'research.collected' : 'research.gap')} · {item.runId}
+          </p>)}
+        </details>
+      </>}
+      {!blocked && save}
+      <button className="td-link" onClick={onConfigure}>{t('research.configure')}<ArrowUpRight size={15} /></button>
+    </>}
+  </article>;
+}
+
+export function EvidencePanel({ report, index }: { report: ResearchReport; index: number }) {
+  const { t, i18n } = useTranslation();
+  const setDetail = useSetAtom(researchDetailAtom);
+  const ref = report.sections.flatMap(section => section.evidence)[index];
+  if (!ref) return null;
+  const source = report.capabilityRuns.find(item => item.runId === ref.runId && item.capabilityId === ref.capabilityId);
+  return <section className="td-evidence" data-testid="evidence-panel" tabIndex={-1}>
+    <div className="td-row">
+      <h2><BookOpenCheck size={19} />{t('research.sourceCheck')}</h2>
+      <button className="td-icon" aria-label={t('common.close')} onClick={() => setDetail(null)}><X size={17} /></button>
+    </div>
+    <div className="td-evidence-source">
+      <FileText size={23} />
+      <div><strong>{t(semanticCapabilityLabelKey(ref.capabilityId))}</strong>
+        <small>{report.symbol} · {source?.provider || t('research.unknownSource')}</small></div>
+    </div>
+    <article>
+      <h3>{t('research.reference', { number: index + 1 })}</h3>
+      <p>{ref.claim}</p>
+      {ref.summary && <><h3>{t('research.result')}</h3><p>{ref.summary}</p></>}
+    </article>
+    <dl>
+      <dt>{t('research.fetched')}</dt>
+      <dd>{Number.isFinite(ref.fetchedAt) ? new Date(ref.fetchedAt).toLocaleString(i18n.language) : t('research.noTime')}</dd>
+      <dt>{t('research.workspace.source')}</dt><dd>{ref.capabilityId}</dd>
+      <dt>{t('research.capRun')}</dt><dd>{ref.runId}</dd>
+      <dt>{t('research.reportId')}</dt><dd>{report.id}</dd>
+    </dl>
+    {!source && <p role="alert">{t('research.unmatched')}</p>}
+    <p className="td-source-gap"><CircleAlert size={16} />{t('research.missingText')}</p>
+  </section>;
+}

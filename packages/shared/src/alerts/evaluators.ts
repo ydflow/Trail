@@ -10,6 +10,7 @@ import type {
   Quote,
   SymbolAlertRuleBase,
 } from '@finagent/core';
+import { currencyForSymbol } from '../agent/answer-block-emitter.ts';
 import type { AlertRuleSnapshot } from './rules-repository.ts';
 
 /**
@@ -128,6 +129,17 @@ function formatCalendarDate(epochSeconds: number): string {
   });
 }
 
+/**
+ * Epoch ms → whole days since the epoch on the UTC calendar.
+ *
+ * A date-only ex-date is stored as UTC midnight (see `formatCalendarDate`), so
+ * the reminder window compares UTC calendar days, not instants: the record for
+ * June 4 stays a candidate for all of June 4 (UTC), not only until midnight.
+ */
+function utcCalendarDay(epochMs: number): number {
+  return Math.floor(epochMs / DAY_MS);
+}
+
 function ruleSymbol(rule: AlertRule): string | undefined {
   if (rule.type === 'portfolio_drawdown') return undefined;
   return (rule as SymbolAlertRuleBase).symbol;
@@ -207,11 +219,27 @@ async function evaluatePrice(
   const crossed = rule.type === 'price_above' ? lastPrice > targetPrice : lastPrice < targetPrice;
   if (!crossed) return null;
   const direction = rule.type === 'price_above' ? 'above' : 'below';
+  const formattedTarget = formatAlertPrice(rule.symbol, targetPrice);
+  const formattedLast = formatAlertPrice(rule.symbol, lastPrice);
   return makeEvent(rule, ctx.now(), {
-    title: `${rule.symbol} crossed ${direction} $${targetPrice.toFixed(2)}`,
-    message: `Last price $${lastPrice.toFixed(2)} crossed ${direction} target $${targetPrice.toFixed(2)}.`,
+    title: `${rule.symbol} crossed ${direction} ${formattedTarget}`,
+    message: `Last price ${formattedLast} crossed ${direction} target ${formattedTarget}.`,
     payload: { price: lastPrice, targetPrice },
   });
+}
+
+function formatAlertPrice(symbol: string, price: number): string {
+  const formatted = price.toFixed(2);
+  switch (currencyForSymbol(symbol)) {
+    case 'CNY':
+      return `¥${formatted}`;
+    case 'HKD':
+      return `HK$${formatted}`;
+    case 'SGD':
+      return `S$${formatted}`;
+    default:
+      return `$${formatted}`;
+  }
 }
 
 async function evaluateNews(
@@ -301,11 +329,12 @@ async function evaluateDividend(
   );
   if (!records || records.length === 0) return null;
   const now = ctx.now();
-  const windowEnd = now + 7 * DAY_MS;
+  const today = utcCalendarDay(now);
+  const windowEnd = today + 7;
   const upcoming = records
     .filter((record) => {
-      const exDateMs = secondsToMs(record.exDate);
-      return exDateMs >= now && exDateMs <= windowEnd;
+      const exDay = utcCalendarDay(secondsToMs(record.exDate));
+      return exDay >= today && exDay <= windowEnd;
     })
     .sort((a, b) => a.exDate - b.exDate);
   if (upcoming.length === 0) return null;

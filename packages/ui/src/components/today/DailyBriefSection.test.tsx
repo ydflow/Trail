@@ -154,7 +154,7 @@ describe('DailyBriefSection', () => {
     // the DemoBadge marks the section as sample content.
     expect(container.querySelector('[data-testid="demo-badge"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="brief-items"]')).not.toBeNull()
-    expect(text).toContain('AAPL regulatory risk may pressure Q4 margins')
+    expect(text).toContain('Kweichow Moutai distributor payments')
 
     await act(async () => {
       root.unmount()

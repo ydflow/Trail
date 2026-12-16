@@ -15,13 +15,16 @@
     "test:e2e": "node e2e/run.mjs",
     "test:research-recovery": "node e2e/research-recovery.mjs",
     "test:research-recovery:kernel": "bun e2e/research-recovery-kernel.ts",
-    "test:product-flows": "node e2e/product-flows.mjs",
+    "test:product-flows": "bun run build && node e2e/product-flows.mjs",
+    "test:desktop": "bun run build && node e2e/desktop.mjs",
+    "test:offline-baseline": "bun run build && node e2e/offline-baseline.mjs",
     "test:interactions": "node e2e/interactions.mjs",
     "test:skills-interactions": "node e2e/skills-interactions.mjs",
     "test:fresh-install": "node e2e/fresh-install.mjs",
     "test:package-smoke": "node e2e/package-smoke.mjs",
     "build:preload": "bun build src/preload/index.ts --outfile src/preload/index.cjs --target node --format cjs --external electron",
-    "build:main": "bun build src/main/index.ts --outfile src/main/index.js --bundle --target node --format esm --external electron",
+    "build:main": "bun run build:pdf && bun build src/main/index.ts --outfile src/main/index.js --bundle --target node --format esm --external electron",
+    "build:pdf": "bun ../../scripts/build-pdf.mjs",
     "build:extension": "bun build ../../.pi/extensions/finagent/index.ts --outfile build/extensions/finagent/index.js --bundle --target node --format esm && bun build ../../.pi/extensions/langsmith/index.ts --outfile build/extensions/langsmith/index.js --bundle --target node --format esm",
     "package": "bun run build && bun run build:extension && bun run package:builder",
     "package:builder": "electron-builder",
@@ -71,6 +74,10 @@
       {
         "from": "build/extensions",
         "to": "extensions"
+      },
+      {
+        "from": "build/filings",
+        "to": "filings"
       }
     ],
     "mac": {

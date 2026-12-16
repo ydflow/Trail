@@ -381,9 +381,13 @@ export const EvaluationSettingsTab: React.FC = () => {
               {t('settings.evaluation.privacyLevel')}
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className="flex h-3.5 w-3.5 cursor-help items-center justify-center text-foreground/36">
+                  <button
+                    type="button"
+                    aria-label={t('settings.evaluation.privacyLevel')}
+                    className="flex h-3.5 w-3.5 cursor-help items-center justify-center rounded-sm text-foreground/36 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
                     <Info className="h-3 w-3" />
-                  </span>
+                  </button>
                 </TooltipTrigger>
                 <TooltipContent side="right" className="max-w-[240px]">
                   {t(PRIVACY_LEVELS.find((level) => level.id === privacyLevel)?.hintKey ?? '')}

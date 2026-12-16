@@ -83,30 +83,25 @@ pi.registerTool({
 
 ### Example: Adding a Prompt Skill
 
-Prompt Skills are stored as JSON and editable via UI:
+Create `<skillsDirectory>/market-summary/SKILL.md` (in development,
+`skills/market-summary/SKILL.md` from the repository root):
 
-```json
-// packages/skill-hub/src/skills/market-summary/SKILL.json
-{
-  "id": "market-summary",
-  "name": "市场概览",
-  "type": "prompt",
-  "trigger": {
-    "keywords": ["市场", "概览", "大盘", "summary"]
-  },
-  "prompt": {
-    "system": "你是一个专业的金融市场分析师。请用简洁易懂的语言总结市场动态。重点关注: 涨跌家数、成交量、北向资金等指标。"
-  },
-  "metadata": {
-    "description": "生成市场概览摘要",
-    "author": "finagent",
-    "version": "1.0.0",
-    "tags": ["market", "summary"],
-    "enabled": true,
-    "editable": true
-  }
-}
+```markdown
+---
+name: 市场概览
+keywords: 市场, 概览, 大盘, summary
+---
+你是一个专业的金融市场分析师。请用简洁易懂的语言总结市场动态。
+重点关注涨跌家数、成交量、北向资金等指标。
 ```
+
+Skill Hub loads the file as the `market-summary` prompt skill: the directory
+name becomes its ID, `keywords` become its triggers, and the Markdown body
+becomes its system prompt. Edit `SKILL.md` directly to change the prompt or
+keywords, then restart the app to reload it. Loaded skills are marked
+`editable: false`, so the Settings UI does not edit their contents. Use the
+toggle in Settings → Skills to enable or disable a skill; that choice persists
+in `skills-state.json`.
 
 ---
 

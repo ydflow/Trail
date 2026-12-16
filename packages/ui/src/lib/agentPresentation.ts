@@ -52,6 +52,7 @@ const CAPABILITY_LABEL_KEY: Readonly<Record<string, string>> = {
   'market.trades': 'research.capabilities.marketTrades',
   'market.depth': 'research.capabilities.marketDepth',
   'market.status': 'research.capabilities.marketStatus',
+  'market.sentiment': 'research.capabilities.marketSentiment',
   'market.capitalFlow': 'research.capabilities.marketCapitalFlow',
   'company.profile': 'research.capabilities.companyProfile',
   'company.valuation': 'research.capabilities.companyValuation',

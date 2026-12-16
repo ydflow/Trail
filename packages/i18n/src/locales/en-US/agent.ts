@@ -8,13 +8,18 @@ export const agent = {
     inputHint: 'Enter to send · Shift + Enter for a new line',
     collapsePanel: 'Collapse agent panel',
     inputPlaceholder: 'Ask the copilot…',
-    inputRunningPlaceholder: 'Agent is running…',
+    inputRunningPlaceholder: 'Draft your next question…',
+    draftHint: 'You can send this draft when the current response ends.',
+    stopping: 'Stopping the response…',
+    stopFailed: 'The response is still running. Try stopping it again.',
+    jumpLatest: 'Jump to latest',
     sendMessage: 'Send message',
     stop: 'Stop',
     agentRunning: 'Agent running',
     thinking: 'Thinking…',
   },
   runtime: {
+    retryContextChanged: 'Context changed. Restore the previous context to retry, or send a new question.',
     // V8.1 §38–39: distinct infra-failure banner instead of chat spam.
     unavailable: 'Agent unavailable',
     failedToStart: 'Pi runtime failed to start.',
@@ -146,6 +151,7 @@ export const agent = {
     largestPosition: 'Largest position',
     largestWeight: 'Largest weight',
     positions: 'Positions',
+    level: { HIGH: 'High', MED: 'Medium', LOW: 'Low' },
   },
   chat: {
     noMessages: 'No messages yet. Start the conversation!',
@@ -179,12 +185,12 @@ export const agent = {
       'What could invalidate it?',
     ],
     watchlist: [
-      'What is driving today\'s moves?',
+      'What moved A-shares today?',
       'Which symbol looks interesting today?',
     ],
     default: [
       'What should I watch today?',
-      'Summarize today\'s market.',
+      'Summarize today\'s A-share market.',
     ],
   },
 } satisfies NamespaceResource;
