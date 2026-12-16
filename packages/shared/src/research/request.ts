@@ -245,7 +245,8 @@ function publicScope(
  * External route matching is separately mandatory before dispatch. */
 export function verifyPublicScope(saved: EffectiveResearchPlan, registry: CapabilityRegistry, now: number) {
   const { id, externalModel, availableModel: _picker, ...scope } = saved;
-  const expected = publicScope(saved.request, registry, saved.model, now, saved.notesAvailable === true);
+  const expected = { ...publicScope(saved.request, registry, saved.model, now, saved.notesAvailable === true),
+    ...(saved.methodPin && { methodPin: saved.methodPin }) };
   if (JSON.stringify(scope) !== JSON.stringify(expected) || !!externalModel !== saved.request.permissions.externalModel ||
       (!externalModel && id !== digest(expected))) {
     throw createCodeError('RESEARCH_PLAN_CHANGED', 'The saved public research scope is inconsistent.');
@@ -255,7 +256,7 @@ export function verifyPublicScope(saved: EffectiveResearchPlan, registry: Capabi
 /** Main-process authority for both preview and execution, including recovery. */
 export function resolveResearchPlan(
   input: unknown, registry: CapabilityRegistry, identity: ResearchExecutionIdentity, now: number,
-  roleModel?: ResearchExecutionIdentity, notesAvailable = false,
+  roleModel?: ResearchExecutionIdentity, notesAvailable = false, methodPin?: string,
 ): EffectiveResearchPlan {
   const scope = publicScope(input, registry, identity, now, notesAvailable);
   const { request } = scope;
@@ -265,6 +266,7 @@ export function resolveResearchPlan(
   const external = request.permissions.externalModel ? roleModel : undefined;
   const planData = {
     ...scope,
+    ...(methodPin && { methodPin }),
     ...(external && { externalModel: { provider: external.provider, model: external.model } }),
   };
   // The private route fingerprint binds preview to execution without exposing

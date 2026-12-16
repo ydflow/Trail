@@ -109,6 +109,7 @@ import {
   ProviderRouter,
   ResearchReportRepository,
   ResearchService,
+  MethodLibrary,
   ReviewService,
   TrackingService,
   ThesisImpactRepository,
@@ -278,6 +279,7 @@ export class AgentKernelHost {
   readonly announcements: AnnouncementSync;
   private readonly trackingService: TrackingService;
   private readonly reviewService: ReviewService;
+  private readonly methods: MethodLibrary;
   private readonly researchService: ResearchService;
   private readonly outcomeRepository: OutcomeRepository;
   private readonly outcomeService: OutcomeService;
@@ -306,6 +308,7 @@ export class AgentKernelHost {
   private window: BrowserWindow | null = null;
 
   // V7 evaluation & observability (spec §15, §52-55, §62-63).
+  private readonly trialStore: JsonFileStore;
   private readonly evaluationStore: EvaluationStore;
 
   /** V8: main-owned locale preference (independent of any single store). */
@@ -424,7 +427,10 @@ export class AgentKernelHost {
       discover: (_, input, signal) => discoverTushare(this.tushare, input, signal),
       download: downloadOriginal,
     });
+    this.methods = new MethodLibrary(new JsonFileStore(join(userData, 'store')),
+      reportId => this.researchService.methodSource(reportId));
     this.researchService = new ResearchService({
+      methods: this.methods,
       assertFilings: plan => this.filings.assertReferences(plan),
       readSources: plan => this.filings.readSources(plan),
       getRoleModel: async () => (await roleAdapter())?.identity,
@@ -583,6 +589,7 @@ export class AgentKernelHost {
     // V7 evaluation & observability: settings load synchronously so the Pi
     // extension list is correct before the first runtime spawn; tracing is
     // off by default (spec §11, §58).
+    this.trialStore = new JsonFileStore(join(userData, 'store'));
     this.evaluationStore = new EvaluationStore(new JsonFileStore(userData));
     this.evaluationSettings = this.evaluationStore.getSettingsSync();
     this.evaluationBackend = resolveBackend(this.evaluationSettings, undefined);
@@ -1015,6 +1022,10 @@ export class AgentKernelHost {
 
   researchReview(input: unknown) {
     return this.reviewService.command(input);
+  }
+
+  researchMethods(input: unknown) {
+    return this.methods.command(input);
   }
 
   researchCheckReport(input: unknown) {
@@ -1478,6 +1489,10 @@ export class AgentKernelHost {
   }
 
   // Renderer cannot supply a provider, credentials, a dataset or an execution callback.
+  runMethodTrial(input: unknown) {
+    return ExperimentService.runMethodTrial(this.trialStore, this.methods, input);
+  }
+
   runResearchReplay() {
     return ExperimentService.runResearchReplay();
   }

@@ -64,6 +64,7 @@ export const navigation = {
   noSession: '新建一个会话，开始向研迹提问。',
   pending: '读取中…',
   execution: '执行记录',
+  methodTrial: '经验对照实验',
   replay: '策略对照回放',
   labHistory: '本地评测记录',
   labFixture: '固定样本实验',

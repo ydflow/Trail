@@ -1,0 +1,84 @@
+[data-page="methodTrial"] :is(.td-bar, .td-scroll) { background: var(--surface); }
+[data-page="methodTrial"] .td-bar { border-bottom: 1px solid var(--border); }
+[data-page="methodTrial"] .td-bar h1 { font-size: 15px; }
+.mt-drill { padding: 30px 48px 42px; margin-inline: auto; max-width: 1100px; font-size: 14px; }
+.mt-drill header, .mt-drill nav button, .mt-meta, .mt-meta button, .mt-table button, .mt-summary,
+.mt-side :is(h2,h3,li,header,.mt-lock), .mt-case header, .mt-modal nav { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.mt-drill h1 { font-weight: 650; font-size: 25px; letter-spacing: -.4px; }
+.mt-drill h2 { font-size: 17px; font-weight: 630; }
+.mt-drill :is(h3,strong), .mt-side h3 { font-size: 15px; font-weight: 600; }
+.mt-meta, .mt-drill p, .mt-side p, .mt-modal :is(p,small) { color: var(--foreground-muted); line-height: 1.75; margin-block: 10px; font-size: 13px; }
+.mt-meta { margin-bottom: 18px; gap: 16px; }
+.mt-meta span { border-left: 1px solid var(--border); padding-left: 16px; }
+.mt-meta [data-testid=trial-settings] { margin-left: auto; }
+.mt-drill nav [data-testid=trial-definitions] { font-size: 13px; }
+.mt-drill :is(nav button,.mt-meta button,.mt-table button):hover { color: var(--td-ink); }
+.mt-intro { padding: 30px; line-height: 1.8; background: var(--td-gradient); }
+.mt-intro p { font-size: 14px; }
+.mt-intro button { margin-top: 13px; }
+.mt-summary { border-radius: 11px; padding: 18px 22px; background: linear-gradient(100deg, var(--td-soft), var(--background)); line-height: 1.65; margin-top: 22px; gap: 16px; flex-wrap: nowrap; }
+.mt-charts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.mt-charts button { text-align: left; padding: 19px 20px 16px; }
+.mt-charts button:hover, .mt-side button.lm-box:hover { border-color: var(--accent); }
+.mt-charts header, .mt-heading, .mt-side header { justify-content: space-between; }
+.mt-charts strong { color: var(--td-ink); font-size: 13px; }
+.mt-charts p { margin: 3px 0 15px; }
+.mt-bar { display: grid; grid-template-columns: 72px 1fr 51px; align-items: center; gap: 10px; height: 37px; font-size: 13px; color: var(--foreground-muted); }
+.mt-bar b { text-align: right; font-weight: 530; }
+.mt-bar i { display: block; height: 12px; border-radius: 3px; background: var(--surface-muted); }
+.mt-bar i i { background: var(--border-strong); }
+.mt-bar[data-arm=current] i i { background: #b89be4; }
+.mt-bar[data-arm=candidate] i i { background: var(--accent); }
+.mt-bar[data-arm=candidate], .mt-table tr > :last-child { color: var(--td-ink); font-weight: 600; }
+.mt-heading { margin: 24px 0 13px; }
+.mt-table { border-radius: 13px; overflow: hidden; border: 1px solid var(--border); box-shadow: var(--td-shadow); }
+.mt-table table { width: 100%; font-size: 13px; table-layout: fixed; }
+.mt-table :is(th,td) { text-align: right; height: 39px; padding: 6px 18px; border-bottom: 1px solid var(--border); font-weight: 470; }
+.mt-table th:first-child { text-align: left; width: 31%; }
+.mt-table thead { background: var(--background); color: var(--foreground-muted); }
+.mt-table tr > :last-child { background: color-mix(in srgb, var(--td-soft), transparent 35%); }
+.mt-table tr:last-child td, .mt-table tbody tr:last-child th { border: 0; }
+.mt-table svg { color: var(--foreground-subtle); }
+.mt-side { width: 100%; height: 100%; overflow-y: auto; scrollbar-width: thin; font-size: 14px; }
+.mt-side > div { padding: 6px 23px 22px; }
+.mt-side h2 { min-height: 66px; border-bottom: 1px solid var(--border); font-size: 16px; font-weight: 610; padding: 0 22px; }
+.mt-side h2 svg { color: var(--accent); }
+.mt-side li, .mt-side .mt-lock { flex-wrap: nowrap; align-items: flex-start; gap: 10px; margin: 15px 0; }
+.mt-side li b { font-weight: 550; }
+.mt-side li svg { margin-top: 3px; color: var(--td-green); flex-shrink: 0; }
+.mt-side li svg.lucide-circle-x { color: var(--td-amber); }
+.mt-side li p { margin: 3px 0; }
+.mt-side ul { margin-block: 21px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.mt-side button.lm-box { margin-top: 12px; padding: 14px 16px; border-radius: 12px; width: 100%; text-align: left; }
+.mt-side button p { margin: 8px 0; }
+.mt-side .mt-lock { color: var(--foreground-subtle); }
+.mt-side .mt-lock svg { margin-top: 4px; flex-shrink: 0; }
+.mt-modal[role=dialog] { width: min(780px,95vw); max-width: none; padding: 25px 29px; border-radius: 16px; background: var(--surface); font-size: 14px; overflow-wrap: anywhere; }
+.mt-modal dl { display: grid; grid-template-columns: minmax(105px,auto) minmax(0,1fr); gap: 14px 22px; margin: 18px 0; }
+.mt-modal dt { font-weight: 600; }
+.mt-modal dd { color: var(--foreground-muted); }
+.mt-modal nav { margin: 16px 0; gap: 7px; }
+.mt-modal nav button { min-width: 49px; padding: 4px 10px; }
+.mt-modal nav button[aria-pressed=true] { color: var(--accent); border-color: var(--accent); background: var(--td-soft); }
+.mt-modal nav i { background: var(--td-amber); height: 6px; width: 6px; border-radius: 50%; }
+.mt-modal b { font-size: 13px; font-weight: 580; }
+.mt-case h3 { font-size: 16px; font-weight: 600; }
+.mt-case article { border: 1px solid var(--border); padding: 14px 18px; margin-top: 12px; border-radius: 12px; }
+.mt-case header small { color: var(--td-green); margin: 0; }
+.mt-case em { border-radius: 6px; padding: 2px 7px; background: var(--td-warm); color: var(--td-amber); font-size: 12px; font-style: normal; }
+.mt-case details { margin: 8px 0; font-size: 13px; }
+.mt-case summary { cursor: pointer; color: var(--td-ink); }
+.mt-case details div { white-space: pre-line; line-height: 1.65; }
+.mt-case blockquote { padding: 8px 12px; margin: 9px 0; background: var(--td-soft); border-radius: 7px; }
+.mt-case details small { display: block; margin: 6px 0; font-size: 12px; }
+@container (max-width: 810px) {
+  .mt-drill { padding: 24px; }
+  .mt-charts button { padding: 15px; }
+  .mt-bar { grid-template-columns: 62px 1fr 46px; gap: 6px; }
+  [data-page="methodTrial"] .td-bar { padding-inline: 20px; gap: 8px; }
+}
+@container (max-width: 690px) {
+  .mt-charts { grid-template-columns: 1fr; gap: 0; }
+  .mt-table :is(th,td) { padding-inline: 8px; }
+  [data-page="methodTrial"] .td-bar > :first-child, [data-page="methodTrial"] .td-bar > svg { display: none; }
+}

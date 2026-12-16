@@ -101,6 +101,7 @@ export interface ElectronAPI {
     review: (input: import('@finagent/core').ReviewCommand) => Promise<unknown>;
     onTracking: (callback: (id?: string) => void) => () => void;
     tracking: (input: import('@finagent/core').TrackingCommand) => Promise<unknown>;
+    methods: (input: import('@finagent/core').MethodCommand) => Promise<unknown>;
     checkReport: (input: import('@finagent/core').CheckCommand) => Promise<unknown>;
     getReport: (input: { reportId: string }) => Promise<unknown>;
     getDiff: (input: ResearchDiffRequest) => Promise<unknown>;
@@ -217,6 +218,7 @@ export interface ElectronAPI {
     setLangfuseCredential: (input: { publicKey: string; secretKey: string }) => Promise<unknown>;
     removeLangfuseCredential: () => Promise<unknown>;
     testLangfuseConnection: () => Promise<unknown>;
+    methodTrial: (input: import('@finagent/core').TrialInput) => Promise<unknown>;
     runResearchReplay: () => Promise<unknown>;
     listExperiments: () => Promise<unknown>;
     getExperiment: (input: { id: string }) => Promise<unknown>;
@@ -352,6 +354,7 @@ const electronAPI: ElectronAPI = {
       return () => { ipcRenderer.removeListener('research:tracking-changed', listener); };
     },
     tracking: (input: import('@finagent/core').TrackingCommand) => ipcRenderer.invoke('research:tracking', input),
+    methods: (input: import('@finagent/core').MethodCommand) => ipcRenderer.invoke('research:methods', input),
     checkReport: (input: import('@finagent/core').CheckCommand) => ipcRenderer.invoke('research:checkReport', input),
     getReport: (input: { reportId: string }) => ipcRenderer.invoke('research:getReport', input),
     getDiff: (input: ResearchDiffRequest) => ipcRenderer.invoke('research:getDiff', input),
@@ -489,6 +492,7 @@ const electronAPI: ElectronAPI = {
     setLangfuseCredential: (input) => ipcRenderer.invoke('evaluation:setLangfuseCredential', input),
     removeLangfuseCredential: () => ipcRenderer.invoke('evaluation:removeLangfuseCredential'),
     testLangfuseConnection: () => ipcRenderer.invoke('evaluation:testLangfuseConnection'),
+    methodTrial: (input: import('@finagent/core').TrialInput) => ipcRenderer.invoke('evaluation:methodTrial', input),
     runResearchReplay: () => ipcRenderer.invoke('evaluation:runResearchReplay'),
     listExperiments: () => ipcRenderer.invoke('evaluation:listExperiments'),
     getExperiment: (input) => ipcRenderer.invoke('evaluation:getExperiment', input),

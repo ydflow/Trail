@@ -13,6 +13,8 @@ export interface RetrievalOptions {
   seed?: string[];
   signal?: AbortSignal;
   decide?: Decide | null;
+  /** Identifies an injected offline ranker without attributing its scores to MiniLM. */
+  rankerId?: string;
   ledger?: Ledger;
   replay?: boolean;
   limit?: number;
@@ -82,6 +84,7 @@ export async function retrieve(input: FilingQuery, sources: FilingSource[], opts
   if (ledger.snapshot && ledger.snapshot !== snapshot) throw invalid();
   ledger.snapshot = snapshot;
   const decide = opts.decide === undefined ? localDecision() : opts.decide;
+  const model = opts.rankerId ?? decisionModel;
   const path: DecisionPath = { method: 'keyword', rounds: [], stop: 'limit', calls: 0 };
   const used = new Set<string>();
   const seen = new Set<string>();
@@ -106,7 +109,7 @@ export async function retrieve(input: FilingQuery, sources: FilingSource[], opts
     const { hits, terms, expanded } = batch;
     const bridge = via?.bridge.note?.heading ?? via?.bridge.words.join(' · ');
     const query = bridge ?? input.query;
-    const candidates = digest([query, input.query, decisionModel, hits.map(h => [keyOf(h), h.version, h.excerpt])]);
+    const candidates = digest([query, input.query, model, hits.map(h => [keyOf(h), h.version, h.excerpt])]);
     const step: DecisionStep = prior ?? { lane, round, candidates, called: false, elapsedMs: 0, state: 'pending' };
     if (step.candidates !== candidates || (step.scores && step.scores.length !== hits.length)) throw invalid();
     if (!prior) {
@@ -140,7 +143,7 @@ export async function retrieve(input: FilingQuery, sources: FilingSource[], opts
       step.state = 'interrupted';
       await opts.persist?.(step, false);
     }
-    if (step.called) { path.calls++; path.model = decisionModel; }
+    if (step.called) { path.calls++; path.model = model; }
     elapsedMs += step.elapsedMs;
     const choices: SearchRound['choices'] = step.state === 'judged' && step.scores
       ? select(hits, step.scores, seen, 6 - retained.length)
