@@ -46,7 +46,7 @@ childProcess.spawn = (file, args = [], options = {}) => {
   const [, method, symbol = ''] = match;
   audit.fixtures[method] = (audit.fixtures[method] ?? 0) + 1;
   const operation = method === 'quote' && globalThis.offlineQuoteFailure ? 'unavailable' : method;
-  return spawn(process.env.TEST_NODE, [fixture, operation, symbol], {
+  return spawn(process.env.TEST_NODE, [fixture, operation, symbol, /--period 1m( |$)/.test(command) ? 'minute' : 'day'], {
     stdio: options.stdio, windowsHide: true, shell: false,
   });
 };

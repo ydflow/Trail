@@ -191,6 +191,8 @@ export interface FinagentClient {
     command: (input: import('@finagent/core').AnnouncementCommand) => Promise<ApiResult<import('@finagent/core').AnnouncementStatus>>;
   };
   filings?: {
+    disclosures?: (symbol: string) => Promise<ApiResult<Pick<import('@finagent/core').FilingDocument,'id'|'period'|'published'|'name'>[]>>;
+    study?: (input: import('@finagent/core').StudyQuery) => Promise<ApiResult<import('@finagent/core').StudyRow[]>>;
     search?: (input: import('@finagent/core').DocumentQuery) => Promise<ApiResult<import('@finagent/core').KeywordSearch>>;
     command: (input: import('@finagent/core').FilingCommand) => Promise<ApiResult<import('@finagent/core').FilingResponse>>;
     drop: (files: File[]) => Promise<ApiResult<import('@finagent/core').FilingResponse>>;
@@ -230,6 +232,7 @@ export interface FinagentClient {
     test: () => Promise<ApiResult<Quote>>;
     stocks: (refresh: boolean) => Promise<ApiResult<TushareStocks>>;
     financials: (symbol: string, kind: 'IS' | 'BS' | 'CF') => Promise<ApiResult<FinancialReport>>;
+    reference?: (symbol: string) => Promise<ApiResult<import('@finagent/core').ReferenceSeries>>;
     moneyflow: (symbol: string) => Promise<ApiResult<TushareMoneyflow>>;
   };
   market: {

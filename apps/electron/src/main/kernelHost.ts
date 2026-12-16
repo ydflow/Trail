@@ -1,3 +1,4 @@
+import { validateStudy, buildSeries } from '@finagent/shared/compare';
 import { AnnouncementSync, discoverTushare, downloadOriginal, FilingStore } from '@finagent/shared/filings';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -974,6 +975,24 @@ export class AgentKernelHost {
     return this.researchService.listReportVersions(
       symbol === undefined ? undefined : requireString(symbol, 'symbol').toUpperCase()
     );
+  }
+
+  async disclosures(input: unknown) {
+    const symbol = requireString(input,'symbol');
+    if (!/^\d{6}\.(SH|SZ)$/.test(symbol)) throw createCodeError('INVALID_INPUT','Invalid security');
+    const files = await this.filings.trackingSources(symbol, Date.now(), await this.announcements.trackingIds(symbol));
+    return files.map(({document:{id,period,published,name}}) => ({id,period,published,name}));
+  }
+
+  async studyStatements(input: unknown) {
+    const { symbols, period, cutoffMs } = validateStudy(input);
+    const rows = [];
+    for (const symbol of symbols) {
+      const scope = await this.announcements.trackingIds(symbol);
+      const files = await this.filings.trackingSources(symbol, cutoffMs, scope);
+      rows.push({ symbol, series: buildSeries(symbol, files, period) });
+    }
+    return rows;
   }
 
   searchFilings(input: unknown) {

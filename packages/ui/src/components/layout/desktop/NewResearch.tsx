@@ -47,10 +47,11 @@ interface Draft {
 const empty: Draft = { question: '', attachment: '', automatic: true, settings: defaults };
 const entryDraft = atom(empty);
 
-export const supplementAtom = atom(null, (get, set, symbol: string, question: string) => {
+export const supplementAtom = atom(null, (get, set, symbol: string, question: string,
+  scope?: Pick<Settings,'cutoff'|'filingRefs'>) => {
   const current = get(entryDraft);
   if (current.question || current.attachment || current.settings.filingRefs?.length) return false;
-  set(entryDraft, { ...empty, symbol, question: question.slice(0, 500) });
+  set(entryDraft, { ...empty, symbol, question: question.slice(0, 500), settings: { ...defaults, ...scope } });
   set(selectDesktopSymbolAtom, symbol, 'entry');
   return true;
 });
