@@ -56,6 +56,19 @@ test('parse and change the threshold, keep excluded companies out of counts', ()
   expect(classify(series(current),rules)).toBe('missing');
   expect(parseCriteria('同比不变？')).toEqual([]);
 });
+test('distinguish a percentage decline from an upper bound and reject negated constraints', () => {
+  for (const term of ['降低','下降','减少','下滑']) {
+    expect(parseCriteria('合同负债'+term+'10%')).toEqual([{key:'balance',op:'<',limit:-10}]);
+  }
+  expect(parseCriteria('合同负债同比低于10%')).toEqual([{key:'balance',op:'<',limit:10}]);
+  expect(parseCriteria('contract liabilities decline by 10% and revenue rises')).toEqual([
+    {key:'balance',op:'<',limit:-10},{key:'revenue',op:'>',limit:0},
+  ]);
+  for (const q of ['contract liabilities do not fall','revenue risk','net profit is not growing',
+    '营收增长或不变','合同负债降幅低于 10%','合同负债下降不足10%','营收增长 10% 以内']) {
+    expect(parseCriteria(q)).toEqual([]);
+  }
+});
 test('disallow duplicate, future, invalid period and excessive scope', () => {
   const input = { symbols: [symbol], period: '2026-09-30', cutoffMs: Date.now()-100 };
   expect(validateStudy(input)).toEqual(input);

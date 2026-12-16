@@ -44,10 +44,11 @@ export function StudyDates({ value, change }: { value: Screen; change: (v:Partia
 
 function Limit({ rule, update }: { rule: Criterion; update: (v:number)=>void }) {
   const tr = useMarketText();
-  const [draft, edit] = useState(String(rule.limit));
-  useEffect(()=>{ edit(String(rule.limit)); },[rule.limit]);
-  return <input aria-label={tr(rule.key)} data-testid="study-limit" type="number" step="any" value={draft}
-    onBlur={()=>edit(String(rule.limit))} onChange={e=>{
+  // Preserve incomplete numbers while typing. Parsed or restored limits must
+  // appear in the same render as the filtered rows, without a stale frame.
+  const [draft, edit] = useState<string>();
+  return <input aria-label={tr(rule.key)} data-testid="study-limit" type="number" step="any" value={draft??String(rule.limit)}
+    onBlur={()=>edit(undefined)} onChange={e=>{
       edit(e.target.value);
       if (Number.isFinite(e.target.valueAsNumber)) update(e.target.valueAsNumber);
     }}/>;

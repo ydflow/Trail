@@ -54,6 +54,13 @@ await marketSession(profile, async ctx=>{
   await id('study-cutoff').fill('2026-11-20');
   await id('study-query').fill('无效表达');await id('study-parse').click();
   await page.locator('.mk [role=alert]').waitFor();
+  await id('study-query').fill('contract liabilities do not fall');await id('study-parse').click();
+  await page.locator('.mk [role=alert]').waitFor();
+  await id('study-query').fill('合同负债降低17%，销售收现增长');await id('study-parse').click();
+  await page.locator('.mk-side').getByText('合同负债同比 < -17%',{exact:true}).waitFor();
+  assert.equal(await id('study-limit').first().inputValue(),'-17');
+  assert.equal(await id('study-result').count(),1);
+  await shot('11-decline');
   await id('study-query').fill('找出合同负债下降、销售收现增长的公司');await id('study-parse').click();
   await id('study-result').nth(1).waitFor();
   assert.equal(await id('study-point').count(),3);
