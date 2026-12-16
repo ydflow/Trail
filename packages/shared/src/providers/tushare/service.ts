@@ -169,6 +169,30 @@ export class TushareService {
     return result.data;
   }
 
+  /** On demand only. No free-form endpoint, symbol or field list from the renderer. */
+  async reference(symbol: unknown) {
+    const index = symbol === '000300.SH';
+    if (!index && !isMainlandStockSymbol(symbol)) throw invalid();
+    const signal = this.lifetime.signal;
+    await this.requireEnabled();
+    const token = await this.vault.getCredential('tushare').catch(storageError);
+    if (!token || signal.aborted) throw cancelled();
+    const field = index ? 'close' : 'adj_factor';
+    const rows = await this.query(index ? 'index_daily' : 'adj_factor', { ts_code: symbol, limit: 1000 },
+      ['ts_code','trade_date',field],token,signal);
+    if (signal.aborted) throw cancelled();
+    const result: Record<string,number> = {};
+    for (const row of rows) {
+      const date = String(row.trade_date).replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3');
+      const value = row[field];
+      if (row.ts_code !== symbol || !z.string().date().safeParse(date).success || result[date] != null ||
+          typeof value !== 'number' || !Number.isFinite(value) || value<=0) throw invalid();
+      result[date]=value;
+    }
+    if (!rows.length) throw createCodeError('NO_DATA','No matching data');
+    return result;
+  }
+
   async moneyflow(symbol: unknown) {
     if (!isMainlandStockSymbol(symbol)) throw invalid();
     await this.requireEnabled();

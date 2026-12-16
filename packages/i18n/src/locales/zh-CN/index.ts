@@ -1,4 +1,5 @@
 import { markets } from './markets.ts';
+import { interval } from './interval.ts';
 import { plan } from './plan.ts';
 import { entry } from './entry.ts';
 import { filings } from './filings.ts';
@@ -37,6 +38,7 @@ import { demo } from './demo.ts';
 /** zh-CN resource bundle — every namespace mirrors en-US key-for-key. */
 export const zhCnResources = {
   markets,
+  interval,
   plan,
   entry,
   filings,

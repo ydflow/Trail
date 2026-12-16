@@ -1,4 +1,5 @@
 import { markets } from './markets.ts';
+import { interval } from './interval.ts';
 import { plan } from './plan.ts';
 import { entry } from './entry.ts';
 import { filings } from './filings.ts';
@@ -40,6 +41,7 @@ import { demo } from './demo.ts';
  */
 export const enUsResources = {
   markets,
+  interval,
   plan,
   entry,
   filings,

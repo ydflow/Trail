@@ -977,6 +977,13 @@ export class AgentKernelHost {
     );
   }
 
+  async disclosures(input: unknown) {
+    const symbol = requireString(input,'symbol');
+    if (!/^\d{6}\.(SH|SZ)$/.test(symbol)) throw createCodeError('INVALID_INPUT','Invalid security');
+    const files = await this.filings.trackingSources(symbol, Date.now(), await this.announcements.trackingIds(symbol));
+    return files.map(({document:{id,period,published,name}}) => ({id,period,published,name}));
+  }
+
   async studyStatements(input: unknown) {
     const { symbols, period, cutoffMs } = validateStudy(input);
     const rows = [];

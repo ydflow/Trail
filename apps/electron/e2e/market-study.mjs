@@ -2,7 +2,7 @@ import { join, dirname } from 'node:path';
 import { writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { testProfile } from './offline-harness.mjs';
-import { marketSession } from './market-harness.mjs';
+import { marketSession, importAll } from './market-harness.mjs';
 import { at, pdf } from './filings-fixtures.mjs';
 
 const profile = testProfile();
@@ -28,33 +28,6 @@ function makeFiles() {
     }
   }
   return files;
-}
-async function importAll({application,page},files) {
-  const cmd = async input => {
-    const r = await page.evaluate(v=>window.electronAPI.filings.command(v),input);
-    assert.ok(r.ok,JSON.stringify(r.error));return r.data;
-  };
-  for (let i=0;i<files.length;i+=5) {
-    const batch = files.slice(i,i+5);
-    await application.evaluate(({dialog},paths)=>{
-      const original=dialog.showOpenDialog;
-      dialog.showOpenDialog=async()=>{ dialog.showOpenDialog=original;return {canceled:false,filePaths:paths}; };
-    },batch.map(f=>f.path));
-    const {tickets} = await cmd({action:'pick'});
-    console.log('batch',i,files.length,tickets.length);
-    assert.equal(tickets.length,batch.length);
-    for (const [j,{ticket}] of tickets.entries()) {
-      const {symbol,period,published} = batch[j];
-      const {job} = await cmd({action:'import',ticket,symbol,period,published});
-      const deadline = Date.now()+15000;
-      for (;;) {
-        const current = (await cmd({action:'list',symbol})).jobs.find(v=>v.id===job.id);
-        if (current.state==='ready') break;
-        assert.ok(Date.now() < deadline && ['queued','parsing'].includes(current.state),current.error ?? current.state);
-        await new Promise(done=>setTimeout(done,60));
-      }
-    }
-  }
 }
 async function read({page,save},name,companies=symbols) {
   const result = await page.evaluate(input=>window.electronAPI.filings.study(input),

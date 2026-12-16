@@ -22,6 +22,8 @@ import { FinanceWorkspace } from '../../workspace/FinanceWorkspace';
 import { useTheme } from '../ThemeProvider';
 import { WorkspaceTopbar } from '../WorkspaceTopbar';
 import { DesktopRail } from './DesktopRail';
+import { SecurityStudy } from '../../markets/SecurityStudy';
+import { RangeArchive } from '../../markets/intervalState';
 import { StatementStudy } from '../../markets/StatementStudy';
 import { StudyComparison, ComparisonArchive } from '../../markets/StudyComparison';
 import { Archive } from './Archive';
@@ -79,7 +81,8 @@ export function Desktop({ focused }: { focused: boolean }) {
   const managing = page === 'thesis' && tracking && tracking.symbol === company;
   const review = useAtomValue(reviewRouteAtom);
   const reviewing = page === 'thesis' && review && review.symbol === company;
-  const market = page === 'discover' || page === 'compare';
+  const security = page === 'watchlist' && !!active && isMainlandStockSymbol(active);
+  const market = security || page === 'discover' || page === 'compare';
   const marketProps = { ...watch, index, aside: docked && !focused ? aside : null, toolbar };
   const comparison = market || managing || reviewing || (page === 'archive' && !!index.archive?.length);
   const announcementsPage = page === 'thesis' || page === 'archive';
@@ -108,6 +111,7 @@ export function Desktop({ focused }: { focused: boolean }) {
 
   function workspace() {
     switch (page) {
+      case 'watchlist': return security && active ? <SecurityStudy key={active} symbol={active} {...marketProps}/> : null;
       case 'discover': return <StatementStudy {...marketProps}/>;
       case 'compare': return <StudyComparison {...marketProps}/>;
       case 'desk': return <ResearchDesk index={index} {...watch} />;
@@ -123,7 +127,7 @@ export function Desktop({ focused }: { focused: boolean }) {
         if (reviewing && review) return <ReviewWorkspace key={JSON.stringify(review)} index={index}
           name={watch.names[company]} route={review} aside={docked ? aside : null}/>;
         return <div className="td-content ta-workspace">
-          {page === 'archive' && <ComparisonArchive/>}
+          {page === 'archive' && <><RangeArchive/><ComparisonArchive/></>}
           {page === 'archive' ? <Archive index={index} names={watch.names} company={company} aside={docked ? aside : null}/> : <><TrackingInbox index={index}/><ReviewQueue index={index}/></>}
           <Announcements symbol={company} names={watch.names} compact={page === 'archive'}
             choose={symbol => select(symbol, page)} open={documentId => setOriginal({ page, symbol: company, documentId })} />

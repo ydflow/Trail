@@ -252,6 +252,9 @@ ipcMain.handle('tushare:stocks', (_event, refresh: unknown) =>
 ipcMain.handle('tushare:financials', (_event, symbol: unknown, kind: unknown) =>
   toIpcResult(() => agentKernelHost.tushare.financials(symbol, kind))
 );
+ipcMain.handle('tushare:reference', (_event, symbol: unknown) =>
+  toIpcResult(() => agentKernelHost.tushare.reference(symbol))
+);
 ipcMain.handle('tushare:moneyflow', (_event, symbol: unknown) =>
   toIpcResult(() => agentKernelHost.tushare.moneyflow(symbol))
 );
@@ -308,6 +311,11 @@ ipcMain.handle('announcements:command', (event, input: unknown) => toIpcResult(a
     void agentKernelHost.scanTracking();
   }
   return result;
+}));
+
+ipcMain.handle('filings:disclosures', (event, symbol: unknown) => toIpcResult(async () => {
+  filingOwner(event);
+  return agentKernelHost.disclosures(symbol);
 }));
 
 ipcMain.handle('filings:study', (event, input: unknown) => toIpcResult(async () => {

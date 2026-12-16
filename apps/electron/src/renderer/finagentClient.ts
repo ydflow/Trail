@@ -69,6 +69,7 @@ function createElectronClient(): FinagentClient {
       test: () => ipcResult(window.electronAPI.tushare.test()),
       stocks: (refresh) => ipcResult(window.electronAPI.tushare.stocks(refresh)),
       financials: (symbol, kind) => ipcResult(window.electronAPI.tushare.financials(symbol, kind)),
+      reference: (symbol) => ipcResult(window.electronAPI.tushare.reference(symbol)),
       moneyflow: (symbol) => ipcResult(window.electronAPI.tushare.moneyflow(symbol)),
     },
     market: {
@@ -97,6 +98,7 @@ function createElectronClient(): FinagentClient {
       command: input => ipcResult(window.electronAPI.announcements!.command(input)),
     },
     filings: window.electronAPI.filings && {
+      disclosures: symbol => ipcResult(window.electronAPI.filings!.disclosures(symbol)),
       study: input => ipcResult(window.electronAPI.filings!.study(input)),
       search: input => ipcResult(window.electronAPI.filings!.search(input)),
       command: input => ipcResult(window.electronAPI.filings!.command(input)),
