@@ -411,6 +411,10 @@ ipcMain.handle('research:review', async (_event, input: unknown) =>
 ipcMain.handle('research:tracking', async (_event, input: unknown) =>
   toIpcResult(() => agentKernelHost.researchTracking(input))
 );
+ipcMain.handle('research:methods', (event, input: unknown) => toIpcResult(() => {
+  filingOwner(event);
+  return agentKernelHost.researchMethods(input);
+}));
 ipcMain.handle('research:checkReport', async (_event, input: unknown) =>
   toIpcResult(() => agentKernelHost.researchCheckReport(input))
 );

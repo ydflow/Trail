@@ -122,6 +122,7 @@ function createElectronClient(): FinagentClient {
       review: (input) => ipcResult(window.electronAPI.research.review(input)),
       onTracking: callback => window.electronAPI.research.onTracking(callback),
       tracking: (input) => ipcResult(window.electronAPI.research.tracking(input)),
+      methods: (input) => ipcResult(window.electronAPI.research.methods(input)),
       checkReport: (input) => ipcResult(window.electronAPI.research.checkReport(input)),
       getReport: (input) => ipcResult(window.electronAPI.research.getReport(input)),
       getDiff: (input) => ipcResult(window.electronAPI.research.getDiff(input)),

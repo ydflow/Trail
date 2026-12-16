@@ -41,7 +41,7 @@ async function session(label, decisions, run) {
     console.log('Capture', name);
     await capture(name);
     const measurements = await page.evaluate(() => {
-      const nodes = [...document.querySelectorAll('.td-rail,.td-main,.td-assistant,.td-scroll,.td-document,.tk-controls,.tk-flow,.tk-hit,.tk-assistant,.tp-models,.tx-map nav,.tx-map button,.tx-probe,.tx-branch,.tx-budget,.tx-review,.jg,.jg-stage,.jg-tools,.jg-dock,.jg-card,.jg-meta,.rv,.rv-aside,.rv nav,.rv-versions,.rv-card,.rv-refs,.ar-series,.ft,.ft-banner,.ft-steps,.ft-trials,.ft-inbox')];
+      const nodes = [...document.querySelectorAll('.td-rail,.td-main,.td-assistant,.td-scroll,.td-document,.tk-controls,.tk-flow,.tk-hit,.tk-assistant,.tp-models,.tx-map nav,.tx-map button,.tx-probe,.tx-branch,.tx-budget,.tx-review,.jg,.jg-stage,.jg-tools,.jg-dock,.jg-card,.jg-meta,.rv,.rv-aside,.rv nav,.rv-versions,.rv-card,.rv-refs,.ar-series,.ft,.ft-banner,.ft-steps,.ft-trials,.ft-inbox,.lm,.lm-rule,.lm-list,.lm-fields,.lm-row,.lm-panel,.lm-chat')];
       return { width: innerWidth, height: innerHeight, dark: document.documentElement.classList.contains('dark'),
         columns: nodes.filter(n => n.matches('.td-rail,.td-main,.td-assistant')).map(n => n.getBoundingClientRect().width),
         overflow: nodes.filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1).map(n => n.className) };
@@ -250,7 +250,10 @@ async function checkRestart({ id, open, assistant, shot, filing, research, invok
   assert.ok(!remaining.hits.some(h => h.ref.documentId === files[0].id));
 }
 
-if (process.argv.includes('--tracking')) {
+if (process.argv.includes('--learning')) {
+  const { verifyLearning } = await import('./verify-learning.mjs');
+  await verifyLearning({ session, prepare, save, files });
+} else if (process.argv.includes('--tracking')) {
   const { verifyTracking } = await import('./verify-tracking.mjs');
   await verifyTracking({ session, prepare, importFiles, save, files });
 } else if (process.argv.includes('--review')) {

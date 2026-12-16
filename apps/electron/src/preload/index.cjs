@@ -147,6 +147,7 @@ var electronAPI = {
       };
     },
     tracking: (input) => import_electron.ipcRenderer.invoke("research:tracking", input),
+    methods: (input) => import_electron.ipcRenderer.invoke("research:methods", input),
     checkReport: (input) => import_electron.ipcRenderer.invoke("research:checkReport", input),
     getReport: (input) => import_electron.ipcRenderer.invoke("research:getReport", input),
     getDiff: (input) => import_electron.ipcRenderer.invoke("research:getDiff", input)

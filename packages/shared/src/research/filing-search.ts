@@ -7,7 +7,9 @@ import type { ResearchCheckpoint } from './checkpoint.ts';
 
 export async function runFilingSearch(cp: ResearchCheckpoint, query: FilingQuery, files: FilingSource[],
   checkpoint: (mutate: () => void) => Promise<void>, read: () => Promise<FilingSource[]>,
-  signal?: AbortSignal): Promise<RetrievalTrace> {
+  signal?: AbortSignal, authorize?: () => Promise<import('@finagent/core').MethodRecipe['target']>): Promise<RetrievalTrace> {
+  const pinned = cp.summary.plan?.methodPin;
+  if (pinned && !authorize) throw createCodeError('RESEARCH_PLAN_CHANGED', 'Method access required.');
   // A retry of individual failed tools must not initiate another adjustment.
   const decision = cp.localOnly || cp.retriedFrom ? undefined : cp.summary.plan?.request.options?.decision;
   const ledger: DecisionLedger = cp.decisions ?? { steps: [] };
@@ -15,6 +17,7 @@ export async function runFilingSearch(cp: ResearchCheckpoint, query: FilingQuery
   const available = (limits.searchIterations ?? Infinity) - usage.searchIterations + ledger.steps.length;
   const limit = Math.min(available, decision === 'multi' ? 3 : 1);
   const validate = async () => {
+    if (pinned) await authorize!();
     const current = await read();
     if (!files.length || files.length !== query.documentIds.length ||
         files.some(f => !current.some(c => c.document.id === f.document.id && c.version === f.version))) {
@@ -41,7 +44,7 @@ export async function runFilingSearch(cp: ResearchCheckpoint, query: FilingQuery
   const request = cp.summary.plan?.request;
   // The preview reserves the two additional calls and all configured roles.
   const probe = decision && request?.options?.probe ? await compareProbes(query, files, result, request.filingRefs ?? [],
-    { ...options, ledger, limit: Math.min(available, limit + 2) }) : undefined;
+    { ...options, ledger, limit: Math.min(available, limit + 2), target: pinned ? await authorize!() : undefined }) : undefined;
   const method = result.path?.method === 'multi' ? 'sag2-v1'
     : result.path?.method === 'single' ? 'decision-v1' : 'fts5-bm25-v1';
   const elapsedMs = result.elapsedMs + (probe?.branches.reduce((n, b) => n + b.elapsedMs, 0) ?? 0);

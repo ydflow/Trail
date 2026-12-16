@@ -23,6 +23,14 @@ function compare(base: KeywordSearch, ledger: DecisionLedger, decide = judge, li
   return compareProbes(scope, [file], base, [], { ledger, decide, limit });
 }
 
+test('the authorized second probe changes real retrieval, keeping the same budget and scope', async () => {
+  const { ledger, base } = await start();
+  const probe = await compareProbes(scope, [file], base, [], { ledger, decide: judge, limit: 3, target: 'revenue' });
+  expect(probe.branches.map(b => b.target)).toEqual(['receipts', 'revenue']);
+  expect(ledger.steps).toHaveLength(3);
+  expect(probe.branches[1].hits).toEqual([]);
+});
+
 test('pure lookup stays on the first pass, one spare call is not split unfairly', async () => {
   expect(probeTopics('合同负债期末数是多少')).toEqual([]);
   const { ledger, base } = await start();

@@ -109,6 +109,7 @@ import {
   ProviderRouter,
   ResearchReportRepository,
   ResearchService,
+  MethodLibrary,
   ReviewService,
   TrackingService,
   ThesisImpactRepository,
@@ -278,6 +279,7 @@ export class AgentKernelHost {
   readonly announcements: AnnouncementSync;
   private readonly trackingService: TrackingService;
   private readonly reviewService: ReviewService;
+  private readonly methods: MethodLibrary;
   private readonly researchService: ResearchService;
   private readonly outcomeRepository: OutcomeRepository;
   private readonly outcomeService: OutcomeService;
@@ -424,7 +426,10 @@ export class AgentKernelHost {
       discover: (_, input, signal) => discoverTushare(this.tushare, input, signal),
       download: downloadOriginal,
     });
+    this.methods = new MethodLibrary(new JsonFileStore(join(userData, 'store')),
+      reportId => this.researchService.methodSource(reportId));
     this.researchService = new ResearchService({
+      methods: this.methods,
       assertFilings: plan => this.filings.assertReferences(plan),
       readSources: plan => this.filings.readSources(plan),
       getRoleModel: async () => (await roleAdapter())?.identity,
@@ -1015,6 +1020,10 @@ export class AgentKernelHost {
 
   researchReview(input: unknown) {
     return this.reviewService.command(input);
+  }
+
+  researchMethods(input: unknown) {
+    return this.methods.command(input);
   }
 
   researchCheckReport(input: unknown) {

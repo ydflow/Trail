@@ -50,7 +50,11 @@ export function useful(file: FilingSource, ref: FilingReference, target: ProbeBr
     status: calculate('amount', [value]).status }) === 'supported';
 }
 
-type Trial = RetrievalOptions & { ledger: DecisionLedger; limit: number };
+type Trial = RetrievalOptions & { ledger: DecisionLedger; limit: number; target?: 'settlement' | 'revenue' };
+
+export function secondProbe(open: ReviewTopic[], target?: Trial['target']) {
+  return target ?? (open.includes('terms') ? 'settlement' : 'revenue');
+}
 
 export async function compareProbes(query: FilingQuery, files: FilingSource[], base: KeywordSearch,
   attached: FilingReference[], opts: Trial): Promise<ProbeTrace> {
@@ -72,7 +76,7 @@ export async function compareProbes(query: FilingQuery, files: FilingSource[], b
   // Serialize only to keep the shared reservation journal crash-consistent.
   const trials: ProbeBranch[] = [];
   for (const lane of ['A', 'B'] as const) {
-    const target = lane === 'A' ? 'receipts' : open.includes('terms') ? 'settlement' : 'revenue';
+    const target = lane === 'A' ? 'receipts' : secondProbe(open, opts.target);
     const { query: text, seed } = plans[target];
     const result = await retrieve({ ...query, query: text, decision: 'single' }, files, { ...opts, seed, lane });
     const { state, called, elapsedMs } = steps.find(s => s.lane === lane)!;

@@ -96,6 +96,8 @@ export interface ResearchRequestV1 {
 
 /** Main-process resolution. The renderer can return the digest, never an executable plan. */
 export interface EffectiveResearchPlan {
+  /** Opaque pin only. The executable rule is re-authorized by the host on use. */
+  methodPin?: string;
   version: 1;
   request: ResearchRequestV1;
   cutoffMs?: number;

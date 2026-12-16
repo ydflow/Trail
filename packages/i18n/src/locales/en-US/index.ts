@@ -7,6 +7,7 @@ import { checks } from './checks.ts';
 import { judgment } from './judgment.ts';
 import { decisions } from './decisions.ts';
 import { tracking } from './tracking.ts';
+import { learning } from './learning.ts';
 import { lookup } from './lookup.ts';
 import { announcements } from './announcements.ts';
 import { run } from './run.ts';
@@ -49,6 +50,7 @@ export const enUsResources = {
   judgment,
   decisions,
   tracking,
+  learning,
   lookup,
   announcements,
   run,
