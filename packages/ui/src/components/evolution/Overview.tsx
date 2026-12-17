@@ -69,7 +69,8 @@ export function Overview({ run, current, inspect }: {
         <p><Info size={15}/>{t('lab.notice')}</p>
       </section>
       <section className="el-box el-gates"><header><h3>{t('lab.checks')}</h3>
-        <small>{t('lab.count', { g: generations.length, n: rows.length })}</small></header>
+        <button className="td-link" data-testid="lab-lineage" title={t('lab.candidates')} onClick={() => inspect(current.id)}>
+          <small>{t('lab.count', { g: generations.length, n: rows.length })} ›</small></button></header>
         {groups.map((group, i) => {
           const out = rows.filter(r => group.includes(r.reason));
           survivors -= out.length;

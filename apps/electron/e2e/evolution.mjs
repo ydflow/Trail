@@ -7,6 +7,7 @@ import { closeOffline, launchOffline, researchControls, testProfile } from './of
 const output = resolve(process.env.TRAIL_TEST_OUTPUT);
 mkdirSync(output, { recursive: true });
 const profile = testProfile();
+const combinations = process.argv.includes('--combinations');
 const layout = {};
 const save = (name, value) => writeFileSync(join(output, name + '.json'), JSON.stringify(value, null, 2));
 let method, paused, final;
@@ -18,11 +19,11 @@ async function session(name, check) {
   const id = key => page.getByTestId(key);
   const state = value => page.locator('[data-testid=desktop-lab][data-state=' + value + ']').waitFor({ timeout: 120000 });
   const read = (patch = {}) => page.evaluate(input => window.electronAPI.evaluation.lab(input),
-    { action: 'load', methodId: method?.id, ...patch });
+    { action: 'load', methodId: method?.id, combinations, ...patch });
   const shot = async key => {
     await capture(key);
     const metrics = await page.evaluate(() => {
-      const boxes = [...document.querySelectorAll('.td-main,.td-scroll,.td-rail,.td-bar,.el,.el-box,.el-title,.el-tabs,.el-modal,.lm,.mt-drill')];
+      const boxes = [...document.querySelectorAll('.td-main,.td-scroll,.td-rail,.td-bar,.el,.el-box,.el-title,.el-tabs,.el-modal,.lm,.mt-drill,.ec-aside,.ec-results,.ec-combo')];
       return { width: innerWidth, height: innerHeight, scale: devicePixelRatio, dark: document.documentElement.classList.contains('dark'),
         sizes: Object.fromEntries(boxes.slice(0,5).map(n => [n.className, n.clientWidth])),
         overflow: boxes.filter(n => n.clientWidth && n.scrollWidth > n.clientWidth+1).map(n => n.className) };
@@ -51,7 +52,14 @@ async function session(name, check) {
   } finally { await closeOffline(application); }
 }
 
-await session('start', async ({ id, page, state, read, research, shot }) => {
+if (combinations) await searchComponents();
+else {
+  await session('start', startMethods);
+  await session('resume', resumeMethods);
+}
+console.log('PASS', Object.keys(layout).length, 'states');
+
+async function startMethods({ id, page, state, read, research, shot }) {
   await id('desktop-nav-methods').click();
   await page.locator('[data-testid=method-new]:enabled').waitFor();
   await id('method-new').press('Enter');
@@ -83,9 +91,9 @@ await session('start', async ({ id, page, state, read, research, shot }) => {
   assert.ok(paused.candidates[0].traces.length > 0);
   assert.equal((await read({ action: 'advance', id: paused.id, revision: 0 })).ok, false);
   await shot('23-paused');
-});
+}
 
-await session('resume', async ({ id, page, state, read, research, resize, shot }) => {
+async function resumeMethods({ id, page, state, read, research, resize, shot }) {
   await id('desktop-nav-methods').click();
   await id('method-version').waitFor();
   await id('method-lab').click();
@@ -165,5 +173,114 @@ await session('resume', async ({ id, page, state, read, research, resize, shot }
   await shot('23-denied');
   await id('lab-builtin').click();
   await state('empty');
-});
-console.log('PASS', Object.keys(layout).length, 'states');
+}
+
+async function searchComponents() {
+  await session('start', async ({ id, page, state, read, shot }) => {
+    await id('desktop-nav-lab').click();
+    await state('empty');
+    await id('lab-search').press('Enter');
+    await page.locator('[data-mode=combinations] [data-testid=combo-conditions]').waitFor();
+    await state('empty');
+    assert.equal((await read({ action: 'start', seed: 3, combinations: { tool: 'network' } })).ok, false);
+    assert.equal((await read({ action: 'start', seed: 3, ranker: 'custom' })).ok, false);
+    await shot('24-empty');
+    await id('lab-new').click();
+    await page.keyboard.press('Escape');
+    assert.equal((await read()).data.run, null);
+    await id('lab-new').click();
+    await shot('24-setup');
+    await id('lab-start').click();
+    await state('running');
+    await id('combo-card').waitFor({ timeout: 120000 });
+    await id('lab-pause').press('Enter');
+    await state('paused');
+    paused = (await read()).data.run;
+    const partial = paused;
+    assert.equal(partial.candidates.length, 5);
+    assert.equal((await read({ combinations: false, id: partial.id })).ok, false);
+    await shot('24-paused');
+    await id('lab-overview').click();
+    await state('empty');
+  });
+  await session('resume', async ({ id, page, state, read, resize, shot }) => {
+    await id('desktop-nav-lab').click();
+    await state('empty');
+    await id('lab-combos').click();
+    await state('paused');
+    const partial = (await read()).data.run;
+    assert.deepEqual(partial, paused);
+    await id('lab-continue').click();
+    await state('complete');
+    const run = (await read()).data.run;
+    save('run', run);
+    // The baseline's relative rank changes when the remaining arms finish.
+    assert.equal(partial.candidates[0].rank, 1);
+    assert.equal(run.candidates[0].rank, 4);
+    assert.deepEqual({ ...run.candidates[0], rank: 1 }, partial.candidates[0]);
+    assert.ok(run.sealed && !run.eligible && !run.attempts.length);
+    assert.equal(run.candidates.flatMap(c => c.traces).length, 144);
+    assert.equal(await id('combo-card').getAttribute('data-id'), 'C03');
+    assert.match(await id('combo-why').innerText(), /C06/);
+    await shot('24-combinations');
+    await id('combo-process').click();
+    assert.equal(await id('lab-detail').getAttribute('data-id'), 'C06');
+    await shot('24-budget');
+    await id('trace-D3').click();
+    assert.equal(await id('lab-question').innerText(), (await read()).data.questions.D3);
+    assert.equal(await id('combo-execution').count(), 2);
+    await id('lab-trace').first().locator('summary').click();
+    await shot('24-trace');
+    await page.keyboard.press('Escape');
+    await id('combo-sort').selectOption('price');
+    assert.equal(await page.locator('.ec-results-table tbody tr button').first().innerText(), 'C01');
+    await id('combo-row-C06').press('Enter');
+    assert.match(await id('combo-why').innerText(), /8\.5/);
+    await shot('24-cost');
+    await id('combo-point-C03').press('Enter');
+    assert.equal(await id('combo-card').getAttribute('data-id'), 'C03');
+    await id('combo-point-C03').press('Enter');
+    assert.equal(await id('combo-card').getAttribute('data-id'), 'C05');
+    await id('combo-point-C03').press('Enter');
+    assert.equal(await id('combo-card').getAttribute('data-id'), 'C07');
+    assert.match(await id('combo-why').innerText(), /不计入/);
+    await shot('24-model');
+    await id('combo-traces').click();
+    assert.match(await id('lab-trace').first().innerText(), /fts5-cosine/);
+    await shot('24-model-trace');
+    await page.keyboard.press('Escape');
+    await id('combo-conditions').click();
+    await shot('24-settings');
+    await page.keyboard.press('Escape');
+    await id('combo-row-C08').click();
+    await id('lab-compare').click();
+    await id('lab-comparison').locator('article').last().waitFor();
+    assert.match(await id('lab-comparison').innerText(), /C08/);
+    await shot('19-combinations');
+    await id('lab-back').click();
+    await state('complete');
+    assert.equal(await id('combo-card').getAttribute('data-id'), 'C08');
+    await resize(900,700);
+    await id('workspace-theme-toggle').click();
+    await page.locator('html.dark').waitFor();
+    await shot('24-narrow-dark');
+    await id('combo-row-C03').press('Enter');
+    await id('combo-process').scrollIntoViewIfNeeded();
+    await shot('24-plot-dark');
+    await id('desktop-nav-settings').click();
+    await page.getByRole('combobox', { name: '语言' }).click();
+    await page.getByRole('option', { name: 'English' }).click();
+    await id('desktop-nav-lab').click();
+    await state('complete');
+    await shot('24-english');
+    await id('combo-row-C03').press('Enter');
+    await id('combo-traces').click();
+    assert.doesNotMatch(await id('lab-detail').innerText(), /lab\.[a-zA-Z]/);
+    await shot('24-english-detail');
+    assert.deepEqual((await read()).data.run, run);
+    await page.keyboard.press('Escape');
+    await id('lab-overview').click();
+    await state('empty');
+    assert.equal((await read({ combinations: false })).data.run, null);
+  });
+}

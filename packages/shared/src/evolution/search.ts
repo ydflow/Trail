@@ -1,16 +1,18 @@
 import type { LabCandidate, LabConfig, LabHypothesis, LabMetrics, LabReason, MethodRecipe } from '@finagent/core';
 
 // The proposer receives only development aggregates. It has no evaluator, store or document access.
-type Feedback = Pick<LabCandidate, 'id' | 'generation' | 'config' | 'metrics' | 'reason'>;
+export type Feedback = Pick<LabCandidate, 'id' | 'generation' | 'config' | 'metrics' | 'reason'>;
 const triggers = ['channel', 'terms', 'demand'] as const;
 const targets = ['settlement', 'revenue'] as const;
 export const control: LabConfig = { trigger: 'auto', target: 'auto' };
-const axes = Object.keys(control) as (keyof LabConfig)[];
+const axes: (keyof LabConfig)[] = ['trigger', 'target', 'expansion', 'counter', 'tool', 'ranker'];
 export function validateConfig(value: unknown): value is LabConfig {
-  if (!value || typeof value !== 'object' || Object.keys(value).length !== axes.length ||
-      !axes.every(k => Object.hasOwn(value, k))) return false;
+  if (!value || typeof value !== 'object' || !Object.hasOwn(value, 'trigger') || !Object.hasOwn(value, 'target')) return false;
   const c = value as LabConfig;
-  return c.trigger === 'auto' ? c.target === 'auto' :
+  if (Object.keys(c).length !== 2 && (!axes.every(k => Object.hasOwn(c, k)) || Object.keys(c).length !== axes.length ||
+      typeof c.expansion !== 'boolean' || typeof c.counter !== 'boolean' ||
+      (c.tool !== 'single' && c.tool !== 'multi') || (c.ranker !== 'dice' && c.ranker !== 'cosine'))) return false;
+  return c.trigger === 'auto' ? c.target === 'auto' && (!c.tool || !!c.expansion && !!c.counter && c.tool === 'single' && c.ranker === 'dice') :
     triggers.includes(c.trigger) && c.target !== 'auto' && targets.includes(c.target);
 }
 
@@ -22,7 +24,7 @@ export function proposal(previous: Feedback[], generation: number, hypothesis: L
   let reason: LabReason = 'pending';
   if (!valid || (generation > 0 && (!parent || parent.generation >= generation))) reason = 'invalid';
   else if (previous.some(row => !diff(config, row.config).length)) reason = 'duplicate';
-  else if (changes.length > (generation === 1 ? 2 : 1)) reason = 'complexity';
+  else if (changes.length > (hypothesis === 'factorial' ? 4 : generation === 1 ? 2 : 1)) reason = 'complexity';
   return { id: 'C' + String(previous.length).padStart(2, '0'), generation, parent: parent?.id,
     hypothesis, config, changes, reason, traces: [], issues: {}, reserved: 0 };
 }

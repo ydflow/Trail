@@ -10,6 +10,8 @@ export interface ReplaySearch {
   rankerId: string;
   decide: NonNullable<RetrievalOptions['decide']>;
   omitProbes: boolean;
+  /** Lab-only ablation. Not accepted from a production request or checkpoint. */
+  lanes?: ('A' | 'B')[];
 }
 
 export async function runFilingSearch(cp: ResearchCheckpoint, query: FilingQuery, files: FilingSource[],
@@ -53,7 +55,7 @@ export async function runFilingSearch(cp: ResearchCheckpoint, query: FilingQuery
   const request = cp.summary.plan?.request;
   // The preview reserves the two additional calls and all configured roles.
   const probe = !replay?.omitProbes && decision && request?.options?.probe ? await compareProbes(query, files, result, request.filingRefs ?? [],
-    { ...options, ledger, limit: Math.min(available, limit + 2), target: pinned ? await authorize!() : undefined }) : undefined;
+    { ...options, ledger, lanes: replay?.lanes, limit: Math.min(available, limit + 2), target: pinned ? await authorize!() : undefined }) : undefined;
   const method = result.path?.method === 'multi' ? 'sag2-v1'
     : result.path?.method === 'single' ? 'decision-v1' : 'fts5-bm25-v1';
   const elapsedMs = result.elapsedMs + (probe?.branches.reduce((n, b) => n + b.elapsedMs, 0) ?? 0);

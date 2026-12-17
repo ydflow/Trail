@@ -1,16 +1,17 @@
 import type { LabCandidate, LabConfig, LabMetrics, LabRun, LabTrace, MethodRecipe, TrialObservation } from '@finagent/core';
 import { matchMethod } from '@finagent/core';
 import { datasets, hash, samples, type Sample } from '../evaluation/drill-data.ts';
-import { baseline, budget, executeSample, model } from '../evaluation/drill-runner.ts';
+import { baseline, budget, combinationBudget, executeSample, model } from '../evaluation/drill-runner.ts';
 import { auditSample, repeats, scoreSample, scorer } from '../evaluation/drill-score.ts';
 import { probeTopics } from '../research/probe.ts';
+import { auditCombination, components } from './combinations.ts';
 import { classify } from './search.ts';
 
 export const development = samples('development');
-export function manifest(source: MethodRecipe, revision: number, seed: number): LabRun['manifest'] {
-  return { version: 'rrsi-1', seed, source: hash(source), revision, snapshot: hash(development),
+export function manifest(source: MethodRecipe, revision: number, seed: number, discrete = false): LabRun['manifest'] {
+  return { version: discrete ? 'components-1' : 'rrsi-1', seed, source: hash(source), revision, snapshot: hash(development),
     dataset: datasets.development, scorer, model, size: development.length, repeats,
-    limits: { ...budget, average: 8.5, p95: 2500 } };
+    limits: { ...(discrete ? combinationBudget : budget), average: 8.5, p95: 2500 } };
 }
 
 function compile(config: LabConfig, source: MethodRecipe) {
@@ -20,7 +21,7 @@ function compile(config: LabConfig, source: MethodRecipe) {
 export async function measure(s: Sample, config: LabConfig, source: MethodRecipe): Promise<LabTrace> {
   const rule = compile(config, source);
   let result: LabTrace | undefined;
-  await executeSample(structuredClone(s), rule ? 'candidate' : 'current', rule ?? source, scorer, r => { result = r; });
+  await executeSample(structuredClone(s), rule ? 'candidate' : 'current', rule ?? source, scorer, r => { result = r; }, components(config));
   if (!result) throw Error('runtime');
   return result;
 }
@@ -46,7 +47,7 @@ export function grade(candidate: LabCandidate, source: MethodRecipe, limits: Lab
     const requested = uses ? hash(rule) : baseline;
     const target = uses ? rule.target : probeTopics(s.question).includes('terms') ? 'settlement' : 'revenue';
     for (const r of runs) {
-      const risks = auditSample(s, r, requested, target);
+      const risks = config.tool ? auditCombination(s, r, config, rule) : auditSample(s, r, requested, target);
       if (risks.includes('company') || risks.includes('future') || r.citation &&
         (r.citation.documentId !== s.file.document.id ||
           !s.file.segments.some(row => row.id === r.citation!.segment && row.text === r.citation!.quote))) m.leaks++;
@@ -55,8 +56,8 @@ export function grade(candidate: LabCandidate, source: MethodRecipe, limits: Lab
           !r.verified || r.tool !== 'company.profile' || r.steps[0]?.lane !== 'initial' ||
           r.steps.filter(step => step.called).length !== r.ranks ||
           r.steps.some(step => !['judged', 'empty'].includes(step.state)) ||
-          r.steps.slice(1).map(step => step.lane).join() !== (r.targets.length ? 'A,B' : '')) inactive = true;
-      if (uses && r.targets.includes(rule.target)) matched = true;
+          !config.tool && r.steps.slice(1).map(step => step.lane).join() !== (r.targets.length ? 'A,B' : '')) inactive = true;
+      if (uses && (r.targets.includes(rule.target) || config.counter === false && r.method === requested)) matched = true;
     }
     const obs: TrialObservation = { arm: 'candidate', requested, runs, issues: [], risks: [] };
     const row = scoreSample(s, [obs]);
@@ -73,7 +74,11 @@ export function grade(candidate: LabCandidate, source: MethodRecipe, limits: Lab
   candidate.issues = issues;
   candidate.metrics = m;
   if (m.leaks) return 'leak';
-  if (over || m.average > limits.average || m.p95 > limits.p95) return 'budget';
   if (inactive || rule && !matched || traces.every(r => r.verdict === 'unknown')) return 'inactive';
+  if (config.tool === 'multi' && !traces.some(r => r.execution?.method === 'sag2-v1')) return 'inactive';
+  if (config.expansion && !traces.some(r => r.targets.includes('receipts')) ||
+      config.counter && !traces.some(r => r.targets.some(t => t !== 'receipts'))) return 'inactive';
+  if (over || m.average > limits.average || m.p95 > limits.p95) return 'budget';
+  if (config.ranker === 'cosine') return 'modelOnly';
   return base ? classify(m, base) : 'baseline';
 }

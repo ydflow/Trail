@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { atom, useAtom, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import {
-  Activity, ArrowUpRight, BookOpenText, ChevronRight, ClipboardCheck, Database, FlaskConical, GitBranch,
+  Activity, ArrowUpRight, Blocks, BookOpenText, ChevronRight, ClipboardCheck, Database, FlaskConical,
   Grid2X2, History, LockKeyhole, Pause, Play, Plus, RotateCw, ShieldCheck, SlidersHorizontal,
 } from 'lucide-react';
 import type { LabInput, LabView } from '@finagent/core';
@@ -12,10 +12,11 @@ import { useFinagentClient } from '../../client';
 import { selectedMethodAtom } from '../learning/selection';
 import { Dialog } from '../primitives/Dialog';
 import { Conditions, Details, labReview } from './Details';
+import { Combinations } from './Combinations';
 import { bestMeasured, Overview } from './Overview';
 
 // Remember a navigation key, never documents or answers. Every return rechecks access.
-const positionAtom = atom<{ methodId?: string; id: string; candidate?: string } | null>(null);
+const positionAtom = atom<{ combinations: boolean; methodId?: string; id: string; candidate?: string } | null>(null);
 
 type Panel = 'log' | 'setup' | 'settings' | 'details';
 export function Lab({ toolbar, history }: { toolbar?: HTMLElement | null; history: React.ReactNode }) {
@@ -25,6 +26,7 @@ export function Lab({ toolbar, history }: { toolbar?: HTMLElement | null; histor
   const go = useSetAtom(desktopPageAtom);
   const review = useSetAtom(labReview);
   const [position, remember] = useAtom(positionAtom);
+  const [combinations, tab] = useState(position?.methodId === (method ?? undefined) && !!position?.combinations);
   const [view, setView] = useState<LabView>();
   const [error, fail] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -52,13 +54,13 @@ export function Lab({ toolbar, history }: { toolbar?: HTMLElement | null; histor
     if (input.action === 'start' || !drive) { select(''); setView(undefined); }
     try {
       for (;;) {
-        const res = await evaluation?.lab?.({ ...input, methodId });
+        const res = await evaluation?.lab?.({ ...input, methodId, combinations });
         if (ticket !== session.current) return;
         if (!res?.ok) throw Error();
         setView(res.data);
         const r = res.data.run;
         if (r && input.action === 'load' && position?.id === r.id) select(position.candidate ?? '');
-        if (r && (input.action === 'load' || input.action === 'start')) remember({ methodId, id: r.id });
+        if (r && (input.action === 'load' || input.action === 'start')) remember({ methodId, combinations, id: r.id });
         if (!drive || pause.current || r?.state !== 'paused') break;
         input = { action: 'advance', id: r.id, revision: r.revision };
       }
@@ -69,13 +71,13 @@ export function Lab({ toolbar, history }: { toolbar?: HTMLElement | null; histor
     }
   }
   useEffect(() => {
-    void dispatch({ action: 'load', id: position?.methodId === methodId ? position?.id : undefined });
+    void dispatch({ action: 'load', id: position?.methodId === methodId && position?.combinations === combinations ? position?.id : undefined });
     return () => { ++session.current; };
-  }, [method, evaluation]);
+  }, [method, evaluation, combinations]);
 
   const compare = () => {
-    if (run) remember({ id: run.id, methodId, candidate: current?.id });
-    review(run && current ? { id: run.id, methodId, candidate: current.id } : null);
+    if (run) remember({ id: run.id, methodId, combinations, candidate: current?.id });
+    review(run && current ? { id: run.id, methodId, combinations, candidate: current.id } : null);
     go('methodTrial');
   };
   const actions = <div className="td-run-toolbar el-tools">
@@ -92,10 +94,13 @@ export function Lab({ toolbar, history }: { toolbar?: HTMLElement | null; histor
     : <button data-testid="lab-new" className={run ? 'td-outline' : 'td-primary'} onClick={() => {
       seedInput(String(view?.manifest.seed)); open('setup');
     }}><Plus size={15}/>{t('lab.setup')}</button>;
-  return <div className="el" data-testid="desktop-lab" data-state={state} data-id={run?.id}>
+  return <div className="el" data-testid="desktop-lab" data-mode={combinations ? 'combinations' : 'overview'} data-state={state} data-id={run?.id}>
     {toolbar ? createPortal(actions, toolbar) : actions}
     <nav className="lm-tabs el-tabs">
-      <button aria-pressed="true" onClick={() => select('')}><Activity size={16}/>{t('lab.overview')}</button>
+      <button aria-pressed={!combinations} data-testid="lab-overview" disabled={busy && combinations}
+        onClick={() => { tab(false); select(''); }}><Activity size={16}/>{t('lab.overview')}</button>
+      <button aria-pressed={combinations} data-testid="lab-combos" disabled={busy && !combinations}
+        onClick={() => { tab(true); select(''); }}><Blocks size={16}/>{t('navigation.labSearch')}</button>
       <span title={t('lab.tune')}><Grid2X2 size={16}/>{t('navigation.labTuning')} · {t('navigation.unavailable')}</span>
       <div className="td-flex"/><small>{t('lab.scope')}</small>
       {current && <select data-testid="lab-candidate" value={current.id} onChange={e => {
@@ -112,37 +117,40 @@ export function Lab({ toolbar, history }: { toolbar?: HTMLElement | null; histor
           {method && <button className="td-outline" data-testid="lab-builtin" onClick={() => selectMethod(null)}>{t('lab.new')}</button>}
         </div>}</section> : <>
         <header className="el-title">
-          <div><h2>{t('lab.title')}</h2>
-            <p>{run ? <>{run.id.slice(0,8)}　/　{state !== 'complete' && t('lab.' + state) + ' · '}{t('lab.progress', { n: total })} · {t('lab.seed')} {run.manifest.seed}</>
-              : t('lab.subtitle')}</p></div>
-          <button className="td-outline" data-testid="lab-origin" onClick={() => go('methods')}><BookOpenText size={16}/>{t('lab.origin')}</button>
+          <div><h2>{t(combinations ? 'lab.combos' : 'lab.title')}</h2>
+            <p>{run ? <>{combinations ? t('lab.experiment') : run.id.slice(0,8)}　/　{state !== 'complete' && t('lab.' + state) + ' · '}{t('lab.progress', { n: total })} · {t('lab.seed')} {run.manifest.seed}</>
+              : t(combinations ? 'lab.desc' : 'lab.subtitle')}</p></div>
+          {combinations ? <button className="td-link" data-testid="combo-conditions" onClick={() => open('settings')}>
+            <SlidersHorizontal size={15}/>{t('lab.settings')}</button> :
+            <button className="td-outline" data-testid="lab-origin" onClick={() => go('methods')}><BookOpenText size={16}/>{t('lab.origin')}</button>}
           <button className="td-outline" data-testid="lab-history" onClick={() => open('log')}><History size={16}/>{t('lab.log')}</button>
           {controls}
         </header>
-        {run && current?.metrics ? <Overview run={run} current={current} inspect={inspect}/> :
+        {run && (current?.metrics || run.state === 'complete') ? combinations ?
+          <Combinations run={run} current={current} select={select} inspect={inspect}/> :
+          <Overview run={run} current={current} inspect={inspect}/> :
           <section className="el-box el-intro">
-            <FlaskConical size={30}/><h2>{t(run ? 'lab.waiting' : 'lab.empty')}</h2>
-            <p>{t('lab.intro')}</p>
+            <FlaskConical size={30}/><h2>{t(run ? 'lab.waiting' : combinations ? 'lab.four' : 'lab.empty')}</h2>
+            <p>{t(combinations ? 'lab.plan' : 'lab.intro')}</p>
             <strong>{method ? 'v'+view.manifest.revision : t('lab.builtin')} · {t('learning.trigger_' + view.source.trigger)}</strong>
             <p>{t('learning.target_' + view.source.target)}</p>
             <button className="td-link" data-testid="lab-settings" onClick={() => open('settings')}>
               <SlidersHorizontal size={15}/>{t('lab.settings')}</button>
           </section>}
-        <div className="el-cards">
-          <button className="el-box" data-testid="lab-lineage" onClick={() => current ? inspect(current.id) : open('settings')}>
-            <header><GitBranch/>{t('lab.lineage')}<ArrowUpRight/></header>
-            <p>{current ? current.id + ' · ' + t('lab.' + current.reason) : t('trial.fixed')}</p>
-            <span>{t(current ? 'lab.candidates' : 'lab.conditions')}<ChevronRight/></span></button>
+        {!combinations && <div className="el-cards">
+          <button className="el-box" data-testid="lab-search" disabled={busy} onClick={() => tab(true)}>
+            <header><Blocks/>{t('navigation.labSearch')}<ArrowUpRight/></header>
+            <p>{t('lab.desc')}</p><span>{t('lab.openSearch')}<ChevronRight/></span></button>
           <button className="el-box" data-testid="lab-limits" onClick={() => open('settings')}>
             <header><Grid2X2/>{t('navigation.labTuning')}<ArrowUpRight/></header>
             <p>{t('lab.tune')}</p><span>{t('lab.conditions')}<ChevronRight/></span></button>
           <button className="el-box" data-testid="lab-holdout" onClick={compare}>
             <header><ClipboardCheck/>{t('navigation.labHoldout')}<ArrowUpRight/></header>
             <p>{t('lab.closed')}</p><span>{t('lab.compare')}<ChevronRight/></span></button>
-        </div>
+        </div>}
         <footer><ShieldCheck size={15}/>{t('lab.offline')}<div className="td-flex"/>
           {run && new Date(run.createdAt).toLocaleString(i18n.language)}　{t('trial.tag')}</footer>
-        {panel === 'details' && run && <Details run={run} initial={choice} close={() => open(undefined)}/>}
+        {panel === 'details' && run && <Details run={run} questions={view.questions} initial={choice} close={() => open(undefined)}/>}
         {panel && panel !== 'details' && <Dialog open title={t('lab.' + panel)} className="mt-modal el-modal" onClose={() => open(undefined)}>
           {panel === 'log' ? <>
             <h3>{t('lab.versions')}</h3>
@@ -158,7 +166,7 @@ export function Lab({ toolbar, history }: { toolbar?: HTMLElement | null; histor
             {panel === 'setup' && <form onSubmit={e => { e.preventDefault(); void dispatch({ action: 'start', seed: Number(seed) }); }}>
               <label>{t('lab.seed')} <input required type="number" min={0} max={4294967295} value={seed} data-testid="lab-seed"
                 onChange={e => seedInput(e.target.value)}/></label>
-              <button className="td-primary" data-testid="lab-start"><Play size={15}/>{t('lab.start')}</button>
+              <button className="td-primary" data-testid="lab-start"><Play size={15}/>{t(combinations ? 'lab.launch' : 'lab.start')}</button>
             </form>}
           </>}
         </Dialog>}

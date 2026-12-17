@@ -40,14 +40,14 @@
 .el-legend:last-child::before { background: var(--td-amber); }
 .el-gates { padding-bottom: 12px; }
 .el-gates header { margin-bottom: 8px; }
-.el-gates button { text-align: start; gap: 15px; min-height: 69px; width: 100%; padding: 7px 0; }
-.el-gates button + button { border-top: 1px solid var(--border); }
-.el-gates button span, .el-gates small { border-radius: 8px; padding: 4px 9px; background: var(--surface-muted); }
-.el-gates small, .el-gates button:last-child span { background: var(--td-soft); color: var(--td-ink); }
-.el-gates button b { font-size: 15px; font-weight: 550; }
+.el-gates > button { text-align: start; gap: 15px; min-height: 69px; width: 100%; padding: 7px 0; }
+.el-gates > button + button { border-top: 1px solid var(--border); }
+.el-gates > button span, .el-gates small { border-radius: 8px; padding: 4px 9px; background: var(--surface-muted); }
+.el-gates small, .el-gates > button:last-child span { background: var(--td-soft); color: var(--td-ink); }
+.el-gates > button b { font-size: 15px; font-weight: 550; }
 .el-gates p { margin-top: 4px; }
 .el-gates strong { margin-inline-start: auto; font-size: 17px; }
-.el-gates button:hover, .el-gates button:last-child { color: var(--td-ink); }
+.el-gates > button:hover, .el-gates > button:last-child { color: var(--td-ink); }
 .el-cards { grid-template-columns: repeat(3, minmax(0,1fr)); }
 .el-cards button { text-align: start; display: flex; flex-direction: column; padding: 19px 22px; }
 .el-cards header, .el-cards span { width: 100%; font-size: 16px; }

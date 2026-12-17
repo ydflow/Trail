@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { matchMethod, type MethodRecipe, type TrialAnswer, type TrialArm } from '@finagent/core';
+import { matchMethod, type LabComponents, type MethodRecipe, type TrialAnswer, type TrialArm } from '@finagent/core';
 import { CapabilityExecutor, createCapabilityRegistry } from '../capabilities/index.ts';
 import { createCompanyProfileCapability } from '../capabilities/manifests/company-profile.ts';
 import { locateFact } from '../filings/facts.ts';
@@ -16,6 +16,7 @@ import { hash, type Sample } from './drill-data.ts';
 export const budget = Object.freeze({ toolCalls: 1, modelCalls: 4, searchIterations: 3 });
 export const baseline = 'two-probe-v1';
 const ranker = 'fts5-dice-v1';
+export const combinationBudget = Object.freeze({ toolCalls: 1, modelCalls: 6, searchIterations: 5 });
 export const model = 'local-research-v1/' + ranker;
 const pairs = (q: string) => {
   const s = q.replace(/\s|[、，。]/g, '');
@@ -23,17 +24,23 @@ const pairs = (q: string) => {
 };
 
 // Deterministic lexical reranking. No token, remote model or user profile is available to this runner.
-async function decide(query: string, texts: string[]) {
+async function decide(query: string, texts: string[], cosine: boolean) {
   const left = pairs(query);
   return texts.map(text => {
     const right = pairs(text);
     const overlap = [...left].filter(pair => right.has(pair)).length;
+    if (cosine) return overlap / Math.sqrt(Math.max(1, left.size * right.size));
     return 2 * overlap / Math.max(1, left.size + right.size);
   });
 }
 
 export async function executeSample(item: Sample, arm: TrialArm, recipe: MethodRecipe, scorer: string,
-  observe?: (trace: import('@finagent/core').LabTrace) => void): Promise<TrialAnswer> {
+  observe?: (trace: import('@finagent/core').LabTrace) => void, components?: LabComponents): Promise<TrialAnswer> {
+  const limits = components ? combinationBudget : budget;
+  const decision = components?.tool ?? 'single';
+  const cosine = components?.ranker === 'cosine';
+  const rankerId = cosine ? 'fts5-cosine-v1' : ranker;
+  const lanes = (['A', 'B'] as const).filter(lane => !components || (lane === 'A' ? components.expansion : components.counter));
   const started = performance.now();
   const { symbol, question, file } = item;
   const at = visibleFrom(item.cutoff);
@@ -46,16 +53,17 @@ export async function executeSample(item: Sample, arm: TrialArm, recipe: MethodR
       return { symbol, name: '演练样本', lotSize: 100, currency: 'CNY', exchange: symbol.endsWith('SH') ? 'SSE' : 'SZSE' };
     },
   })]);
-  const candidate = arm === 'candidate' && matchMethod(recipe, question) === 'match';
+  const routing = arm === 'candidate' ? matchMethod(recipe, question) : 'auto';
+  const candidate = routing === 'match';
   const pin = candidate ? hash(recipe) : undefined;
   const identity = { provider: 'local', model: 'local-research-v1', config: hash(file) };
   // Fix the research clock to the sample date. No live capability or supplemental scope.
   const plan = resolveResearchPlan({
     version: 1, mode: 'standard', timeZone: 'Asia/Shanghai', symbol, question, strategyId: 'value',
-    allowedSources: ['company'], model: 'local', options: { tools: ['company.profile'], decision: 'single', probe: true },
+    allowedSources: ['company'], model: 'local', options: { tools: ['company.profile'], decision, probe: true },
     filingRefs: [{ documentId: file.document.id, segmentId: file.segments[0].id }],
     permissions: { personalNotes: false, externalModel: false, portfolio: false },
-    budget: { modelCalls: budget.modelCalls, toolCalls: budget.toolCalls },
+    budget: { modelCalls: decision === 'multi' ? combinationBudget.modelCalls : budget.modelCalls, toolCalls: limits.toolCalls },
   }, registry, identity, at, undefined, false, pin);
   const id = randomUUID();
   const cp: ResearchCheckpoint = {
@@ -64,13 +72,14 @@ export async function executeSample(item: Sample, arm: TrialArm, recipe: MethodR
       input: buildCapabilityInput(capabilityId, symbol) })),
     summary: { id, symbol, strategyId: plan.request.strategyId, startedAt: at, status: 'queued', locale: 'zh-CN',
       plan, plannedCapabilities: plan.capabilityIds, completedCapabilities: [], failedCapabilities: [], steps: [] },
-    phase: 'fetching', outcomes: [], budget: { limits: { ...budget }, usage: createUsage() },
+    phase: 'fetching', outcomes: [], budget: { limits: { ...limits }, usage: createUsage() },
     retry: { attempts: {}, synthesisAttempts: 0 }, inFlight: [], events: [],
   };
   let ranks = 0;
   const runner = new ResearchRunner({
     registry, now, executor: new CapabilityExecutor({ now }), synthesizer: new LocalResearchSynthesizer(),
-    replaySearch: { rankerId: ranker, decide: (q, rows) => { ++ranks; return decide(q, rows); }, omitProbes: arm === 'off' },
+    replaySearch: { rankerId, lanes, decide: (q, rows) => { ++ranks; return decide(q, rows, cosine); },
+      omitProbes: arm === 'off' },
     readSources: async scope => {
       if (scope.id !== plan.id || scope.request.symbol !== file.document.symbol) throw Error('company');
       if (visibleFrom(file.document.published) > at) throw Error('future');
@@ -99,7 +108,7 @@ export async function executeSample(item: Sample, arm: TrialArm, recipe: MethodR
   const answer: TrialAnswer = {
     runId: id, symbol: report.symbol, answer: finding + '\n' + report.summary, verdict, citation, plan: report.plan.id,
     method: report.plan.methodPin, strategy: report.strategyId ?? '', targets: branches.map(b => b.target),
-    model: report.plan.model.model + '/' + ranker, scorer, snapshot: report.plan.model.config, calls, ranks,
+    model: report.plan.model.model + '/' + rankerId, scorer, snapshot: report.plan.model.config, calls, ranks,
     latencyMs: performance.now() - started, cost: 0,
   };
   if (observe) {
@@ -108,6 +117,11 @@ export async function executeSample(item: Sample, arm: TrialArm, recipe: MethodR
     const successful = report.capabilityRuns.filter(r => r.status === 'success');
     observe({ ...answer, id: item.id, steps, verified: report.verification?.blocked === false &&
       report.verification.runId === id && report.verification.sources.some(s => s.version === file.version),
+      ...(components && { execution: {
+        trigger: arm === 'candidate' ? recipe.trigger : 'auto', target: arm === 'candidate' ? recipe.target : 'auto',
+        verdict: routing, retrieval: report.plan.request.options!.decision!, gap: !!probe?.before.open.length,
+        method: report.retrieval.method, modelCalls: charged.modelCalls, searchIterations: charged.searchIterations,
+      } }),
       tool: successful.map(r => r.capabilityId).join(','),
       units: charged.toolCalls + charged.modelCalls + charged.searchIterations + 1 });
   }
