@@ -22,6 +22,7 @@
     "test:skills-interactions": "node e2e/skills-interactions.mjs",
     "test:fresh-install": "node e2e/fresh-install.mjs",
     "test:package-smoke": "node e2e/package-smoke.mjs",
+    "test:package-windows": "node e2e/windows-package-smoke.mjs",
     "build:preload": "bun build src/preload/index.ts --outfile src/preload/index.cjs --target node --format cjs --external electron",
     "build:main": "bun run build:pdf && bun build src/main/index.ts --outfile src/main/index.js --bundle --target node --format esm --external electron",
     "build:pdf": "bun ../../scripts/build-pdf.mjs",

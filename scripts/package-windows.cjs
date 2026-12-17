@@ -1,23 +1,135 @@
-// Windows packaging recipe. Build renderer/main/extensions first.
-// Packages the current checkout; never uploads or moves an existing tag.
-const fs=require('node:fs');const path=require('node:path');const cp=require('node:child_process');
-const root=path.resolve(__dirname,'..');
-const electronRequire=require('node:module').createRequire(path.join(root,'apps/electron/package.json'));
-const sourcePkg=electronRequire('./package.json');
-const electronRoot=path.dirname(electronRequire.resolve('electron/package.json'));
-const out=path.join(root,`artifacts/release-v${sourcePkg.version}/windows`);const appDir=path.join(out,'app');fs.mkdirSync(appDir,{recursive:true});
-const sha=cp.execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
-if(cp.execFileSync('git',['status','--porcelain','--untracked-files=no'],{cwd:root,encoding:'utf8'}).trim()) throw new Error('Commit tracked changes before packaging to preserve build provenance.');
-const pkg={name:'trail-desktop',version:sourcePkg.version,description:'Trail · 研迹 — AI investment research desktop',author:'ydflow',type:'module',main:'src/main/windows-entry.cjs',private:true,trail:{channel:'beta',buildSha:sha,packagingRevision:'windows.1'}};
-fs.writeFileSync(path.join(appDir,'package.json'),JSON.stringify(pkg,null,2));
-for(const rel of ['src/main/index.js','src/preload/index.cjs']){const dest=path.join(appDir,rel);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.copyFileSync(path.join(root,'apps/electron',rel),dest);}
-fs.cpSync(path.join(root,'apps/electron/dist/renderer'),path.join(appDir,'dist/renderer'),{recursive:true});
-const config={appId:sourcePkg.build.appId,productName:'Trail',electronVersion:electronRequire('electron/package.json').version,electronDist:path.join(electronRoot,'dist'),directories:{output:path.join(root,'dist/windows-v'+sourcePkg.version),buildResources:path.join(root,'apps/electron/assets')},files:['package.json','src/main/index.js','src/main/windows-entry.cjs','src/preload/index.cjs','dist/renderer/**/*'],extraResources:[{from:path.join(root,'skills'),to:'skills',filter:['**/*','!**/*.test.*']},{from:path.join(root,'apps/electron/build/extensions'),to:'extensions'},{from:path.join(root,'apps/electron/build/filings'),to:'filings'}],asar:true,npmRebuild:false,toolsets:{winCodeSign:'1.1.0'},win:{target:[{target:'nsis',arch:['x64']},{target:'portable',arch:['x64']}],icon:path.join(root,'packages/ui/src/assets/trail-logo.png'),artifactName:'Trail-${version}-windows-${arch}.${ext}',requestedExecutionLevel:'asInvoker'},nsis:{oneClick:false,perMachine:false,allowElevation:false,allowToChangeInstallationDirectory:true,createDesktopShortcut:false,createStartMenuShortcut:true,shortcutName:'Trail · 研迹',deleteAppDataOnUninstall:false,runAfterFinish:false,artifactName:'Trail-${version}-windows-${arch}-setup.${ext}'},portable:{requestExecutionLevel:'user',artifactName:'Trail-${version}-windows-${arch}-portable.${ext}'}};
-fs.writeFileSync(path.join(out,'electron-builder.json'),JSON.stringify(config,null,2));console.log(JSON.stringify({appDir,sha,version:pkg.version,electronVersion:config.electronVersion,config:path.join(out,'electron-builder.json')},null,2));
+// Build the renderer, main and extensions in a clean checkout first. Never publish.
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { createRequire } = require('node:module');
 
-
-
-fs.writeFileSync(path.join(appDir,'src/main/windows-entry.cjs'),"// Windows packaging entry: mirrors start-trail.cmd from the source tag.\nconst fs = require('node:fs');\nconst path = require('node:path');\nif (!process.env.FINAGENT_PI_COMMAND && process.env.APPDATA) {\n  const bunx = path.join(process.env.APPDATA, 'npm', 'node_modules', 'bun', 'bin', 'bunx.exe');\n  if (fs.existsSync(bunx)) process.env.FINAGENT_PI_COMMAND = bunx;\n}\nif (process.env.LOCALAPPDATA) {\n  const cli = path.join(process.env.LOCALAPPDATA, 'Programs', 'longbridge');\n  if (fs.existsSync(path.join(cli, 'longbridge.exe'))) process.env.PATH = cli + path.delimiter + (process.env.PATH || '');\n}\nimport('./index.js');\n");
-if (!process.argv.includes('--prepare-only')) {
-  cp.execFileSync(process.execPath,[electronRequire.resolve('electron-builder/cli.js'),'--projectDir',appDir,'--config',path.join(out,'electron-builder.json'),'--win','--x64','--publish','never'],{cwd:root,stdio:'inherit',env:{...process.env,CSC_IDENTITY_AUTO_DISCOVERY:'false'}});
+function windowsIdentity(source, preview) {
+  return preview
+    ? { appId: source.build.appId + '.preview', productName: 'Trail Preview',
+        name: 'trail-preview', version: '2.0.0-internal.1', channel: 'internal' }
+    : { appId: source.build.appId, productName: 'Trail',
+        name: 'trail-desktop', version: source.version, channel: source.trail.channel };
 }
+
+function checkTree(root) {
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  if (git('status', '--porcelain', '--untracked-files=all')) {
+    throw new Error('Use a clean checkout including all required sources before packaging.');
+  }
+  const skills = git('ls-files', '-z', 'skills').split('\0').filter(Boolean);
+  if (!skills.includes('skills/index.json')) throw new Error('Missing tracked skill index.');
+  return { sha: git('rev-parse', 'HEAD'), skills };
+}
+
+function checkResources(dir) {
+  if (fs.lstatSync(dir).isSymbolicLink()) throw new Error('Linked output directory');
+  for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (item.name.startsWith('.') || /\.(?:env|pem|pfx|key|db|sqlite|pdf|log|jsonl|map)$/i.test(item.name)
+        || /^(credentials|auth|sessions?)\.json$/i.test(item.name) || item.isSymbolicLink()) {
+      throw new Error('Unexpected private or linked build resource in ' + dir);
+    }
+    if (item.isDirectory()) checkResources(path.join(dir, item.name));
+    else if (!item.isFile()) throw new Error('Unexpected build resource type.');
+  }
+}
+
+function prepare(root, preview) {
+  const { sha, skills } = checkTree(root);
+  const app = path.join(root, 'apps/electron');
+  const electronRequire = createRequire(path.join(app, 'package.json'));
+  const source = electronRequire('./package.json');
+  const { appId, productName, name, version, channel } = windowsIdentity(source, preview);
+  const target = preview ? 'Trail-Preview' : 'Trail';
+  const artifact = target + '-${version}-windows-${arch}';
+  const renderer = path.join(app, 'dist/renderer');
+  const main = ['src/main/index.js', 'src/preload/index.cjs'];
+  const extensions = ['finagent/index.js', 'langsmith/index.js'];
+  const required = [
+    ...main, 'dist/renderer/index.html', 'dist/renderer/pdfjs/LICENSE',
+    ...extensions.map(file => 'build/extensions/' + file),
+    ...['pdf-worker.mjs', 'retrieval-worker.mjs', 'geometry.cjs', 'decisions.py']
+      .map(file => 'build/filings/' + file),
+  ];
+  for (const file of required) {
+    if (!fs.lstatSync(path.join(app, file)).isFile()) throw new Error('Missing build output ' + file);
+  }
+  for (const dir of [renderer, path.join(app, 'build/filings'), path.join(app, 'build/extensions')]) {
+    checkResources(dir);
+  }
+
+  // Always stage into an empty directory. Never copy ignored files from skills/.
+  const stage = path.join(root, 'artifacts/release-v' + version);
+  fs.mkdirSync(stage, { recursive: true });
+  const out = fs.mkdtempSync(path.join(stage, 'windows-'));
+  const appDir = path.join(out, 'app');
+  const resources = path.join(out, 'skills');
+  for (const rel of skills) {
+    if (/\.test\./.test(rel)) continue;
+    const sourcePath = path.join(root, rel);
+    if (fs.realpathSync(sourcePath) !== sourcePath || !fs.lstatSync(sourcePath).isFile()) {
+      throw new Error('Unexpected linked skill.');
+    }
+    const dest = path.join(out, rel);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(sourcePath, dest);
+  }
+  checkResources(resources);
+  for (const rel of main) {
+    const dest = path.join(appDir, rel);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(path.join(app, rel), dest);
+  }
+  const pkg = {
+    name, version, author: 'ydflow', description: 'Trail · 研迹 — AI investment research desktop',
+    type: 'module', main: 'src/main/windows-entry.cjs', private: true,
+    trail: { channel, buildSha: sha, sourceVersion: source.version, packagingRevision: 'windows.2' },
+  };
+  fs.writeFileSync(path.join(appDir, 'package.json'), JSON.stringify(pkg, null, 2));
+  fs.copyFileSync(path.join(root, 'scripts/windows-entry.cjs'), path.join(appDir, pkg.main));
+  fs.cpSync(renderer, path.join(appDir, 'dist/renderer'), { recursive: true });
+  const config = {
+    appId, productName, electronVersion: electronRequire('electron/package.json').version,
+    electronDist: path.join(path.dirname(electronRequire.resolve('electron/package.json')), 'dist'),
+    directories: { output: path.join(root, 'dist/windows-v' + version), buildResources: path.join(app, 'assets') },
+    files: ['package.json', ...main, pkg.main, 'dist/renderer/**/*'],
+    extraResources: [
+      { from: resources, to: 'skills' },
+      { from: path.join(app, 'build/extensions'), to: 'extensions', filter: extensions },
+      { from: path.join(app, 'build/filings'), to: 'filings' },
+    ],
+    asar: true, npmRebuild: false, toolsets: { winCodeSign: '1.1.0' },
+    win: {
+      target: ['nsis', 'portable'].map(target => ({ target, arch: ['x64'] })),
+      icon: path.join(root, 'packages/ui/src/assets/trail-logo.png'),
+      artifactName: artifact + '.${ext}', requestedExecutionLevel: 'asInvoker',
+    },
+    nsis: {
+      oneClick: false, perMachine: false, allowElevation: false, allowToChangeInstallationDirectory: true,
+      createDesktopShortcut: false, createStartMenuShortcut: !preview,
+      shortcutName: preview ? productName : 'Trail · 研迹',
+      deleteAppDataOnUninstall: false, runAfterFinish: false, artifactName: artifact + '-setup.${ext}',
+    },
+    portable: { requestExecutionLevel: 'user', artifactName: artifact + '-portable.${ext}' },
+  };
+  const file = path.join(out, 'electron-builder.json');
+  fs.writeFileSync(file, JSON.stringify(config, null, 2));
+  return { appDir, sha, version, electronVersion: config.electronVersion, config: file };
+}
+
+if (require.main === module) {
+  const root = path.resolve(__dirname, '..');
+  const args = process.argv.slice(2);
+  if (args.some(arg => !['--preview', '--prepare-only'].includes(arg))) throw new Error('Unknown packaging option');
+  const prepared = prepare(root, args.includes('--preview'));
+  console.log(JSON.stringify(prepared, null, 2));
+  if (!args.includes('--prepare-only')) {
+    const electronRequire = createRequire(path.join(root, 'apps/electron/package.json'));
+    execFileSync(process.execPath, [
+      electronRequire.resolve('electron-builder/cli.js'), '--projectDir', prepared.appDir,
+      '--config', prepared.config, '--win', '--x64', '--publish', 'never',
+    ], { cwd: root, stdio: 'inherit', env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false' } });
+  }
+}
+
+module.exports = { windowsIdentity, checkTree, checkResources };
