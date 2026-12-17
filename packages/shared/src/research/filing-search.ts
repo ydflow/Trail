@@ -9,6 +9,7 @@ import type { ResearchCheckpoint } from './checkpoint.ts';
 export interface ReplaySearch {
   rankerId: string;
   decide: NonNullable<RetrievalOptions['decide']>;
+  fixtureRank?: RetrievalOptions['fixtureRank'];
   omitProbes: boolean;
   /** Lab-only ablation. Not accepted from a production request or checkpoint. */
   lanes?: ('A' | 'B')[];
@@ -37,7 +38,7 @@ export async function runFilingSearch(cp: ResearchCheckpoint, query: FilingQuery
   if (decision && limit < 1) throw createCodeError('RESEARCH_BUDGET_EXHAUSTED', 'No filing search budget.');
   const options: RetrievalOptions = {
     signal, validate,
-    ...(replay && { decide: replay.decide, rankerId: replay.rankerId }),
+    ...(replay && { decide: replay.decide, rankerId: replay.rankerId, fixtureRank: replay.fixtureRank }),
     persist: (step, starting) => checkpoint(() => {
       if (starting) {
         if (step.called && cp.budget.usage.modelCalls >= (limits.modelCalls ?? Infinity) - 1) {

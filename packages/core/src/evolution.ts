@@ -29,6 +29,7 @@ export interface LabTrace extends TrialAnswer {
     searchIterations: number;
     gap: boolean;
   };
+  allocation?: { lane: string; limit: number; used: number; extended: number; rejected: number }[];
   verified: boolean;
   tool: string;
   units: number;

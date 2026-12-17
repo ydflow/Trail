@@ -651,6 +651,8 @@ export * from './research.ts';
 export * from './verification.ts';
 export * from './learning.ts';
 export * from './evolution.ts';
+export * from './tuning.ts';
+export * from './release.ts';
 export * from './method-replay.ts';
 export * from './judgments.ts';
 export * from './review.ts';

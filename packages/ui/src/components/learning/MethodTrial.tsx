@@ -127,6 +127,8 @@ export function MethodTrial({ aside, toolbar }: { aside: HTMLElement | null; too
     return () => { ++sequence.current; };
   }, [group]);
   const controls = <div className="td-run-toolbar">
+    <button className="td-primary" data-testid="trial-rollout" disabled={busy} onClick={() => go('rollout')}>
+      <ClipboardCheck size={15}/>{t('navigation.rollout')}</button>
     <button data-testid="trial-lab" disabled={busy} onClick={() => go('lab')}><FlaskConical size={15}/>{t('navigation.lab')}</button>
     <button data-testid="trial-library" onClick={() => go('methods')}><BookOpen size={15}/>{t('trial.library')}</button>
     {method && group !== 'sealed' && <button className="td-outline" data-testid="trial-run" disabled={busy}

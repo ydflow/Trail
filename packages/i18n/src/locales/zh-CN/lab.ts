@@ -76,7 +76,7 @@ export const lab = {
   baseline: "基线",
   selected: "入围",
   pending: "待完成",
-  tune: "连续调参尚未启用。",
+  tune: "固定双路组合，比较四种参数方案。",
   closed: "候选未冻结，正式留出集不参与搜索。",
   conditions: "查看实验条件",
   candidates: "查看代际与差异",

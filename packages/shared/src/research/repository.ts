@@ -71,7 +71,7 @@ export class ResearchReportRepository {
   async getCheckpoint(runId: string): Promise<ResearchCheckpoint | undefined> {
     const file = this.checkpointFile(runId);
     try {
-      return decodeCheckpoint(await readFile(file, 'utf8'), runId);
+      return decodeCheckpoint(await readFile(file, 'utf8'), runId, this.counterOnlyPin);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
       throw error;
@@ -80,7 +80,7 @@ export class ResearchReportRepository {
 
   async saveCheckpoint(cp: ResearchCheckpoint): Promise<void> {
     // Serialize and validate now: workers must not mutate an enqueued snapshot.
-    const data = encodeCheckpoint(cp);
+    const data = encodeCheckpoint(cp, this.counterOnlyPin);
     const file = this.checkpointFile(cp.summary.id);
     return this.serialize(async () => {
       await mkdir(dirname(file), { recursive: true });
@@ -114,7 +114,7 @@ export class ResearchReportRepository {
     });
   }
 
-  constructor(store: JsonFileStore) {
+  constructor(store: JsonFileStore, private readonly counterOnlyPin?: string) {
     this.store = store;
   }
 

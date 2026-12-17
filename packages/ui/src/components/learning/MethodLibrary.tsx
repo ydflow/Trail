@@ -130,6 +130,8 @@ export function MethodLibrary({ aside, toolbar }: { aside: HTMLElement | null; t
   }
   const preview = <MethodPreview key={selected ?? 'new'} row={row} recipe={rule} active={active}/>;
   const controls = <div className="td-run-toolbar">
+    <button data-testid="method-rollout" disabled={!!editing} onClick={() => go('rollout')}>
+      <BookOpenCheck size={15}/>{t('navigation.rollout')}</button>
     {row && <button data-testid="method-history" aria-pressed={history} onClick={() => {
       setHistory(!history); search(''); setFilter(''); list.current?.scrollIntoView({ block: 'nearest' });
     }}><History size={15}/>{t('learning.history')}</button>}

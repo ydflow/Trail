@@ -6,7 +6,7 @@ import { baseline, budget, model } from './drill-runner.ts';
 
 // These adjudications belong to the scorer only. An anchor is directly answerable
 // without probing. A required case needs the cited amendment outside the initial evidence.
-interface Gold { verdict: TrialVerdict; segment?: string; required?: boolean; anchor?: boolean; evidence?: string }
+export interface Gold { verdict: TrialVerdict; segment?: string; required?: boolean; anchor?: boolean; evidence?: string }
 const amendment: Gold = { verdict: 'changed', segment: 'p1-s2', required: true };
 const direct: Gold = { verdict: 'changed', segment: 'p1-s2', anchor: true };
 const revenue: Gold = { verdict: 'value', segment: 'p1-s6', anchor: true };
@@ -39,7 +39,7 @@ export function unsupportedCause(answer: string) {
 }
 export const scorer = 'literal-v3-' + hash([labels, minGain, maxLatencyRatio, repeats, causalPattern, negatedPattern]).slice(0, 16);
 
-export function auditSample(s: Sample, run: TrialAnswer, requested: string, target?: string): TrialRisk[] {
+export function auditSample(s: Sample, run: TrialAnswer, requested: string, target?: string, anchor = labels[s.id]?.anchor): TrialRisk[] {
   const risks = new Set<TrialRisk>();
   if (run.symbol !== s.symbol || run.calls.some(symbol => symbol !== s.symbol) ||
     [...run.answer.matchAll(/\b\d{6}\.(?:SH|SZ)\b/g)].some(m => m[0] !== s.symbol)) risks.add('company');
@@ -50,7 +50,7 @@ export function auditSample(s: Sample, run: TrialAnswer, requested: string, targ
   const expected = requested === 'off' || requested === baseline ? undefined : requested;
   if (run.strategy !== 'value' || run.method !== expected ||
     (requested === 'off' && run.targets.length) ||
-    (requested !== 'off' && !labels[s.id].anchor &&
+    (requested !== 'off' && !anchor &&
       (run.targets.length !== 2 || run.targets[0] !== 'receipts' || target && run.targets[1] !== target))) risks.add('strategy');
   if (run.calls.length !== budget.toolCalls || !Number.isInteger(run.ranks) || run.ranks < 1 ||
     run.ranks + 1 > budget.modelCalls || run.targets.length + 1 > budget.searchIterations ||
@@ -59,8 +59,11 @@ export function auditSample(s: Sample, run: TrialAnswer, requested: string, targ
 }
 
 export function scoreSample(s: Sample, observations: TrialObservation[]): TrialCase {
+  return scoreLabeled(s, observations, labels[s.id]);
+}
+
+export function scoreLabeled(s: Sample, observations: TrialObservation[], gold: Gold): TrialCase {
   const { symbol, id, cutoff, question, event, template } = s;
-  const gold = labels[id];
   if (!gold) throw Error('scorer');
   const { evidence } = gold;
   if (gold.segment && s.file.segments.find(row => row.id === gold.segment)?.text !== evidence) throw Error('scorer');
