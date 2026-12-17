@@ -150,7 +150,7 @@ export function Desktop({ focused }: { focused: boolean }) {
     <main className={'td-main' + (content ? ' td-page' : ' trail-workspace-center')}>
       <ErrorBoundary key={page}>
         {content ? <>
-          <DesktopBar docked={docked} focusAssistant={wide || narrow} toolbar={page === 'graph' || page === 'methodTrial' || page === 'methods' || market ? setToolbar : undefined} />
+          <DesktopBar docked={docked} focusAssistant={wide || narrow} toolbar={page === 'graph' || page === 'lab' || page === 'methodTrial' || page === 'methods' || market ? setToolbar : undefined} />
           <div className="td-scroll" key={page}>{content}</div>
         </> : <>
           {page === 'research' ? <DesktopBar docked={docked} focusAssistant={narrow || wide} toolbar={setToolbar} /> : <WorkspaceTopbar focusAssistant={narrow} />}

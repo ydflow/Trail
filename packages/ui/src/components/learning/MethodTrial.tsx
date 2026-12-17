@@ -3,12 +3,13 @@ import { createPortal } from 'react-dom';
 import { useAtom, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowRight, BookOpen, ChevronRight, CircleCheck, CircleX, ClipboardCheck, Info, LockKeyhole, RotateCw,
+  ArrowRight, BookOpen, ChevronRight, CircleCheck, CircleX, ClipboardCheck, FlaskConical, Info, LockKeyhole, RotateCw,
   Search, SlidersHorizontal, Sparkles,
 } from 'lucide-react';
 import type { DrillSet, MethodReplay, MethodVersion } from '@finagent/core';
 import { desktopPageAtom } from '../../atoms/workspaceAtoms';
 import { useFinagentClient } from '../../client';
+import { LabComparison, labReview } from '../evolution/Details';
 import { selectedMethodAtom } from './selection';
 import { display, metrics, ratio, TrialDetails, type Detail } from './TrialDetails';
 
@@ -86,6 +87,7 @@ export function MethodTrial({ aside, toolbar }: { aside: HTMLElement | null; too
   const { t } = useTranslation();
   const { research, evaluation } = useFinagentClient();
   const [selected, select] = useAtom(selectedMethodAtom);
+  const [comparison] = useAtom(labReview);
   const go = useSetAtom(desktopPageAtom);
   const [group, setGroup] = useState<DrillSet | 'sealed'>('development');
   const [method, setMethod] = useState<MethodVersion>();
@@ -105,7 +107,7 @@ export function MethodTrial({ aside, toolbar }: { aside: HTMLElement | null; too
       if (ticket !== sequence.current) return;
       if (!saved?.ok) throw Error();
       const active = saved.data.filter(r => ['draft', 'approved'].includes(r.state));
-      const choice = selected ? active.find(r => r.id === selected) : active[0];
+      const choice = selected ? active.find(r => r.id === selected) : comparison ? undefined : active[0];
       if (selected && !choice) throw Error();
       setMethod(choice);
       if (choice) {
@@ -125,12 +127,14 @@ export function MethodTrial({ aside, toolbar }: { aside: HTMLElement | null; too
     return () => { ++sequence.current; };
   }, [group]);
   const controls = <div className="td-run-toolbar">
+    <button data-testid="trial-lab" disabled={busy} onClick={() => go('lab')}><FlaskConical size={15}/>{t('navigation.lab')}</button>
     <button data-testid="trial-library" onClick={() => go('methods')}><BookOpen size={15}/>{t('trial.library')}</button>
     {method && group !== 'sealed' && <button className="td-outline" data-testid="trial-run" disabled={busy}
       onClick={() => void load(true)}><RotateCw size={15}/>{t(report ? 'trial.rerun' : 'trial.run', { set: t('trial.' + group) })}</button>}
   </div>;
   const panel = <Readiness report={report} inspect={inspect}/>;
   return <div className="mt-drill" data-testid="method-trial" data-state={state}>
+    {comparison && <LabComparison/>}
     {toolbar ? createPortal(controls, toolbar) : controls}
     <header><h1>{t(method?.recipe.target === 'revenue' ? 'trial.revenue' : 'trial.title')}</h1>
       <span className="lm-status">{t('trial.tag')}</span></header>

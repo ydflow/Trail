@@ -248,9 +248,11 @@ await run(async ({ page, application, id, nav, button, current, pref, research, 
   await page.keyboard.press('Escape');
   await current('graph');
   await nav('lab');
-  await page.waitForFunction(() => document.querySelector('.td-lab-summary dd')?.textContent === '0');
-  assert.match(await id('desktop-lab').innerText(), /尚未接入/);
+  await id('lab-new').waitFor();
+  assert.match(await id('desktop-lab').innerText(), /开发题/);
   await capture('lab');
+  await id('lab-history').click();
+  await page.waitForFunction(() => document.querySelector('.td-lab-summary dd')?.textContent === '0');
   await button('进入评测中心').click();
   await id('evaluation-center').waitFor();
   await nav('methods');

@@ -2,9 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import {
-  Blocks, ChartNoAxesCombined, CircleCheck, Database,
-  FlaskConical, Globe2, LayoutGrid, RefreshCw, ShieldCheck,
+  ChartNoAxesCombined, CircleCheck, Database,
+  FlaskConical, Globe2, RefreshCw,
 } from 'lucide-react';
+import { Lab } from '../../evolution/Lab';
 import { ReportWorkspace } from './ReportWorkspace';
 import type { EvaluationExperiment } from '@finagent/core';
 import { activeSymbolAtom, desktopPageAtom, selectedReportAtom } from '../../../atoms';
@@ -24,11 +25,11 @@ export function ExpandedWorkspace({ page, index, toolbar }: ExpandedProps) {
     ? (index.graphReport?.id === pinned.reportId && index.graphReport.symbol === active ? index.graphReport : undefined)
     : index.reports?.find(item => !active || active === item.symbol);
   if (page === 'graph') return <ReportWorkspace key={report?.id} report={report} index={index} toolbar={toolbar} />;
-  return <LabWorkspace />;
+  return <Lab toolbar={toolbar} history={<LabHistory/>}/>;
 }
 
 // This is the saved Evaluation Center inventory, not an evolution run.
-function LabWorkspace() {
+function LabHistory() {
   const { t, i18n } = useTranslation();
   const { evaluation } = useFinagentClient();
   const navigate = useSetAtom(desktopPageAtom);
@@ -50,7 +51,7 @@ function LabWorkspace() {
     [Globe2, 'navigation.labLive', records?.filter(item => item.mode === 'live').length],
     [CircleCheck, 'evaluation.statusCompleted', records?.filter(item => item.status === 'completed').length],
   ] as const;
-  return <div className="td-expanded" data-testid="desktop-lab">
+  return <div className="el-history" data-testid="lab-inventory">
     <header className="td-lab-header">
       <div>
         <h2><FlaskConical size={26} />{t('navigation.labHistory')}</h2>
@@ -74,15 +75,6 @@ function LabWorkspace() {
           <span>{new Date(item.startedAt).toLocaleDateString(i18n.language)}</span>
         </li>)}</ul> : <div role="status" className="td-empty">{t(records === undefined
           ? 'evaluation.loadingExperiments' : records ? 'evaluation.noExperimentsRecorded' : 'evaluation.loadExperimentsFailed')}</div>}
-      </section>
-      <section className="td-card">
-        <div className="td-row"><h3>{t('navigation.lab')}</h3><span className="td-badge">{t('navigation.unavailable')}</span></div>
-        <p>{t('navigation.labMissing')}</p>
-        <ul className="td-lab-areas">
-          <li><Blocks size={17} />{t('navigation.labSearch')}</li>
-          <li><LayoutGrid size={17} />{t('navigation.labTuning')}</li>
-          <li><ShieldCheck size={17} />{t('navigation.labHoldout')}</li>
-        </ul>
       </section>
     </div>
   </div>;

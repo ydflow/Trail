@@ -50,7 +50,7 @@ export function useful(file: FilingSource, ref: FilingReference, target: ProbeBr
     status: calculate('amount', [value]).status }) === 'supported';
 }
 
-type Trial = RetrievalOptions & { ledger: DecisionLedger; limit: number; target?: 'settlement' | 'revenue' };
+type Trial = RetrievalOptions & { lanes?: ('A' | 'B')[]; ledger: DecisionLedger; limit: number; target?: 'settlement' | 'revenue' };
 
 export function secondProbe(open: ReviewTopic[], target?: Trial['target']) {
   return target ?? (open.includes('terms') ? 'settlement' : 'revenue');
@@ -71,11 +71,12 @@ export async function compareProbes(query: FilingQuery, files: FilingSource[], b
   const initial = steps.filter(s => s.lane === 'initial');
   if (!open.length) return { before, stop: 'noGap', branches: [] };
   if (!initial.length || initial.some(s => s.state !== 'judged')) return { before, stop: 'unavailable', branches: [] };
-  if (initial.length + 2 > opts.limit) return { before, stop: 'budget', branches: [] };
+  const lanes = opts.lanes ?? ['A', 'B'];
+  if (initial.length + lanes.length > opts.limit) return { before, stop: 'budget', branches: [] };
   // Each lane gets exactly one fresh retrieval, using the original scope.
   // Serialize only to keep the shared reservation journal crash-consistent.
   const trials: ProbeBranch[] = [];
-  for (const lane of ['A', 'B'] as const) {
+  for (const lane of lanes) {
     const target = lane === 'A' ? 'receipts' : secondProbe(open, opts.target);
     const { query: text, seed } = plans[target];
     const result = await retrieve({ ...query, query: text, decision: 'single' }, files, { ...opts, seed, lane });
