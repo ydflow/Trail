@@ -11,6 +11,7 @@ import { desktopPageAtom } from '../../atoms';
 import { useFinagentClient } from '../../client';
 import { semanticCapabilityLabelKey } from '../../lib/agentPresentation';
 import { Dialog } from '../primitives/Dialog';
+import { DesktopThemeToggle } from '../layout/desktop/DesktopThemeToggle';
 import { PlanIdentity, RequestContext, sourceLabels } from './ResearchRequest';
 import { FilingReferences } from '../filings/FilingReferences';
 import { requestError } from '../filings/filings';
@@ -238,6 +239,7 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
         <button onClick={onBack} disabled={locked} data-testid={permissions ? 'permissions-entry' : 'plan-back'}>
           {t('navigation.entry')}</button><ChevronRight size={14} />
         <b>{t(permissions ? 'research.planModel' : 'research.planTitle')}</b><span className="td-flex" />
+        <DesktopThemeToggle testId="plan-theme-toggle" />
         {permissions ? <>
           <button className="td-link" disabled={locked} data-testid="permission-reset" onClick={resetAccess}>
             <RotateCcw size={14} />{t('plan.restore')}</button>

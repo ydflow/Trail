@@ -184,6 +184,7 @@ await run(async ({ page, application, id, nav, button, current, pref, research, 
     const report = await research('getReport', { reportId: run.reportId });
     assert.equal(report.symbol, symbol);
     assert.equal(report.strategyId, 'value');
+    assert.match(report.summary, /正向信号 \d+ 项，负向信号 \d+ 项，无法判断 \d+ 项/);
     assert.equal(report.capabilityRuns.length, 4);
     assert.ok(report.capabilityRuns.every(item => item.status === 'success'));
     reports.push(report.id);

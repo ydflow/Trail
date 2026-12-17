@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronRight, History, Moon, PanelRightOpen, RefreshCw, Sun } from 'lucide-react';
+import { ChevronRight, History, PanelRightOpen, RefreshCw } from 'lucide-react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { isMainlandStockSymbol } from '@finagent/core';
@@ -19,7 +19,7 @@ import { Dialog } from '../../primitives/Dialog';
 import { AgentPanel } from '../../agent/AgentPanel';
 import { ErrorBoundary } from '../../primitives/ErrorBoundary';
 import { FinanceWorkspace } from '../../workspace/FinanceWorkspace';
-import { useTheme } from '../ThemeProvider';
+import { DesktopThemeToggle } from './DesktopThemeToggle';
 import { WorkspaceTopbar } from '../WorkspaceTopbar';
 import { DesktopRail } from './DesktopRail';
 import { SecurityStudy } from '../../markets/SecurityStudy';
@@ -188,7 +188,6 @@ function DesktopBar({ docked, focusAssistant, toolbar }: {
   const symbol = useAtomValue(activeSymbolAtom);
   const focus = useAtomValue(researchContextAtom);
   const route = focus?.previousReportId ? 'reviews' : focus?.reportId ? 'archive' : 'tasks';
-  const { setMode } = useTheme();
   const client = useFinagentClient();
   const openAssistant = useSetAtom(openAssistantAtom);
   const setVisible = useSetAtom(agentPanelVisibleAtom);
@@ -210,10 +209,7 @@ function DesktopBar({ docked, focusAssistant, toolbar }: {
     {toolbar && <div ref={toolbar} className="td-run-toolbar-slot" />}
     {page === 'entry' && <button onClick={() => navigate('archive')}><History size={16} />{t('navigation.quickHistory')}</button>}
     {['desk', 'archive', 'tasks', 'graph'].includes(page) && <Refresh />}
-    <button type="button" className="td-icon" data-testid="workspace-theme-toggle" aria-label={t('navigation.toggleTheme')}
-      title={t('navigation.toggleTheme')} onClick={() => setMode(document.documentElement.classList.contains('dark') ? 'light' : 'dark')}>
-      <Moon className="trail-theme-moon" size={16} /><Sun className="trail-theme-sun" size={16} />
-    </button>
+    <DesktopThemeToggle />
     {!docked && <button className="td-icon" data-testid="workspace-agent-toggle" title={t('navigation.openAssistant')}
       aria-label={t('navigation.openAssistant')} onClick={() => { if (focusAssistant) void openAssistant(client); else setVisible(true); }}>
       <PanelRightOpen size={18} />
