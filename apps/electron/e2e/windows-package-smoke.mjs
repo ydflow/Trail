@@ -65,7 +65,10 @@ for (const restart of [false, true]) {
     }
     await page.waitForFunction(async ([session, id]) => {
       const reply = await window.electronAPI.kernel.listRuns(session);
-      return reply.ok && reply.data.some(run => run.id === id && run.status === 'completed');
+      if (!reply.ok || !reply.data.some(run => run.id === id && run.status === 'completed')) return false;
+      const state = await window.electronAPI.kernel.hydrate();
+      return state.ok && state.data.sessions.some(row =>
+        row.id === session && row.messageCount === 2 && row.status === 'idle');
     }, [sessionId, runId]);
     console.log(restart ? 'PASS reopened local run' : 'PASS local agent completed', runId);
   } finally {
