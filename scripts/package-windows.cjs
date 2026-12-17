@@ -92,7 +92,9 @@ function prepare(root, preview) {
     appId, productName, electronVersion: electronRequire('electron/package.json').version,
     electronDist: path.join(path.dirname(electronRequire.resolve('electron/package.json')), 'dist'),
     directories: { output: path.join(root, 'dist/windows-v' + version), buildResources: path.join(app, 'assets') },
-    files: ['package.json', ...main, pkg.main, 'dist/renderer/**/*'],
+    // The process bundles are self-contained. Do not let the builder walk up
+    // to the workspace lockfile and silently include Vite and its native tools.
+    files: ['package.json', ...main, pkg.main, 'dist/renderer/**/*', '!node_modules/**/*'],
     extraResources: [
       { from: resources, to: 'skills' },
       { from: path.join(app, 'build/extensions'), to: 'extensions', filter: extensions },
