@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useAtom, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowLeft, ArrowUpRight, BookOpenCheck, CircleAlert, Clock3,
+  ArrowLeft, ArrowUpRight, Bookmark, BookOpenCheck, CircleAlert, Clock3,
   FileText, GitCompare, ListChecks, Sparkle, X,
 } from 'lucide-react';
 import type { ResearchReport, ResearchReportVersion, ResearchRunSummary } from '@finagent/core';
@@ -13,6 +13,7 @@ import { FilingPanel, FilingReferences } from '../filings/FilingReferences';
 import { openTrackingAtom, openReviewAtom, agentPanelVisibleAtom, desktopPageAtom, researchDetailAtom, selectDesktopSymbolAtom } from '../../atoms';
 import { semanticCapabilityLabelKey } from '../../lib/agentPresentation';
 import { MarkdownContent } from '../chat/MarkdownContent';
+import { reportBookmarksAtom } from './reportBookmarks';
 import { ExportMenu } from './ExportMenu';
 import { CheckSummary, NumberReview, useChecks } from './NumberReview';
 import { ResearchReportView } from './ResearchReportView';
@@ -29,6 +30,10 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
   const review = useSetAtom(openReviewAtom);
   const select = useSetAtom(selectDesktopSymbolAtom);
   const [detail, setDetail] = useAtom(researchDetailAtom);
+  const [bookmarks, toggleBookmark] = useAtom(reportBookmarksAtom);
+  const [saveError, setSaveError] = useState<string>();
+  const bookmarked = bookmarks.has(report.id);
+  const bookmarkLabel = t(bookmarked ? 'decisions.unbookmark' : 'decisions.bookmark');
   const [full, setFull] = useState(false);
   const [inline, setInline] = useState(false);
   React.useEffect(() => {
@@ -82,8 +87,14 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
     <div className="td-title">
       <h1>{report.symbol} · {t(reviewing ? 'navigation.reviews' : 'navigation.reports')}</h1>
       {picker}
+      {!reviewing && <button className="td-icon" type="button" data-testid="report-bookmark"
+        title={bookmarkLabel} aria-label={bookmarkLabel} aria-pressed={bookmarked}
+        onClick={() => setSaveError(toggleBookmark(report.id) ? undefined : report.id)}>
+        <Bookmark size={18} fill={bookmarked ? 'currentColor' : 'none'} aria-hidden="true" />
+      </button>}
       {!full && !reviewing && !blocked && <ExportMenu report={report} />}
     </div>
+    {saveError === report.id && <p role="alert">{t('decisions.bookmarkFailed')}</p>}
     <div className="td-document-meta">
       <span>{t(strategyNameKey(report.strategyId ?? run?.strategyId))}</span>
       <span><Clock3 size={15} />{new Date(report.generatedAt).toLocaleString(i18n.language)}</span>
