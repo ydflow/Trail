@@ -566,6 +566,11 @@ ipcMain.handle('evaluation:testLangfuseConnection', async () =>
   toIpcResult(() => agentKernelHost.testLangfuseConnection())
 );
 
+ipcMain.handle('evaluation:lab', (event, input: unknown) => toIpcResult(() => {
+  filingOwner(event);
+  return agentKernelHost.runLab(input);
+}));
+
 ipcMain.handle('evaluation:methodTrial', (event, input: unknown) => toIpcResult(() => {
   filingOwner(event);
   return agentKernelHost.runMethodTrial(input);

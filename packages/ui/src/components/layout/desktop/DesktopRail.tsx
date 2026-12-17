@@ -73,7 +73,7 @@ export function DesktopRail({ collapsed, onToggle, watchlist, names, series, ind
               if (id === 'graph' && !active && index.reports?.[0]) select(index.reports[0].symbol, 'graph');
               else if (id === 'thesis' && !active && watchlist[0]) select(watchlist[0], 'thesis');
               else navigate(id);
-            }} aria-current={current(id)}>
+            }} aria-current={current(id === 'evaluation' && page === 'lab' ? 'lab' : id)}>
             <Icon size={18} />
             {!collapsed && <span>{t('navigation.' + key)}</span>}
             {!collapsed && id === 'thesis' && !!index.reviews && <small>{index.reviews}</small>}

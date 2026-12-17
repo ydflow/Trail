@@ -1,0 +1,67 @@
+.ec-combo, .ec-why { background: var(--td-gradient); border-color: color-mix(in srgb, var(--accent) 17%, var(--surface)); }
+.ec-combo { padding-block: 17px 19px; }
+.ec-combo strong { color: var(--td-ink); }
+.ec-combo > div, .ec-combo > div > div, .ec-results label, .ec-results-table p, .ec-plot p {
+  display: flex; align-items: center; gap: 12px;
+}
+.ec-combo > div { gap: 18px; margin-top: 15px; }
+.ec-combo > div > svg { color: var(--foreground-subtle); }
+.ec-combo > div > div { border-radius: 12px; padding: 12px 16px; flex: 1; min-width: 0;
+  background: var(--surface); border: 1px solid var(--border); box-shadow: var(--td-shadow); }
+.ec-combo b { display: block; font-size: 15px; font-weight: 600; margin-top: 2px; }
+.ec-combo > div > div > svg { color: var(--td-ink); padding: 9px; border-radius: 9px; width: 36px; height: 36px;
+  flex-shrink: 0; background: var(--td-soft); }
+.ec-combo > div > div:first-child > svg { color: #5187dd; background: #5187dd1a; }
+.ec-combo > div > div:nth-child(5) > svg { color: var(--td-green); background: #0c996718; }
+.ec-combo > div > div:last-child > svg { color: var(--td-amber); background: #fc9a331a; }
+.ec-results label { font-size: 13px; color: var(--foreground-muted); gap: 5px; font-weight: 500;
+  padding-inline-start: 12px; border-inline-start: 1px solid var(--border); }
+.ec-results select { cursor: pointer; background: var(--surface); }
+.ec-results-table { display: flex; flex-direction: column; }
+.ec-results-table > div { margin: 16px 0; overflow-x: auto; flex: 1; }
+.ec-results table { width: 100%; text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ec-results :is(th,td) { padding: 0 10px; height: 38px; border-bottom: 1px solid var(--border); text-align: right; }
+.ec-results th { height: 38px; background: var(--surface-muted); font-weight: 500; font-size: 13px; color: var(--foreground-muted); }
+.ec-results :is(th,td):nth-child(-n+3) { text-align: left; }
+.ec-results th:first-child { border-radius: 9px 0 0; }
+.ec-results th:last-child { border-radius: 0 9px 0 0; }
+.ec-results tbody tr { cursor: pointer; }
+.ec-results tbody tr:hover { background: var(--surface-muted); }
+.ec-results tr[aria-selected=true] { color: var(--td-ink); background: var(--td-soft); font-weight: 600; }
+.ec-results tr[data-reason=budget] td:nth-child(6) { color: var(--td-amber); }
+.ec-results td button { padding: 5px 3px; font-weight: 550; }
+.ec-results-table p { gap: 7px; }
+.ec-status { background: var(--surface-muted); border-radius: 6px; font-size: 12px; font-weight: 530;
+  color: var(--foreground-muted); padding: 4px 8px; }
+.ec-status[data-reason=selected] { color: var(--td-green); background: #0c996719; }
+.ec-status[data-reason=budget] { color: var(--td-amber); background: #fc9a331a; }
+.ec-status[data-reason=modelOnly] { color: var(--td-ink); background: var(--td-soft); }
+.ec-aside { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.ec-plot { padding-bottom: 12px; }
+.ec-plot p { justify-content: space-between; margin: 12px 0 5px; }
+.ec-plot > svg { display: block; width: 100%; margin: auto; max-width: 465px; }
+.el .ec-plot svg .ec-limit { fill: var(--td-amber); }
+.ec-plot g[role] { color: color-mix(in srgb, var(--foreground-muted) 78%, var(--accent)); }
+.ec-plot g[aria-pressed=true], .ec-plot g[data-reason=selected] { color: var(--td-ink); }
+.ec-plot g[data-reason=baseline] { color: var(--foreground); }
+.ec-plot g[data-reason=budget] { color: var(--td-amber); }
+.el .ec-plot g[role] text { fill: currentColor; font-weight: 530; font-size: 12px; }
+.ec-why { flex: 1; padding-block: 17px; }
+.ec-why header { font-size: 16px; }
+.ec-why header svg { color: var(--accent); }
+.ec-why p { margin: 12px 0; line-height: 1.85; font-size: 14px; }
+@container (max-width: 1140px) {
+  .ec-combo > div { gap: 10px; }
+  .ec-combo > div > div { padding: 11px; }
+  .ec-results :is(th,td) { padding: 0 6px; }
+}
+@container (max-width: 1050px) {
+  .ec-aside { display: grid; grid-template-columns: 1.3fr 1fr; }
+  .ec-combo > div { display: grid; grid-template-columns: 1fr 1fr; }
+  .ec-combo > div > svg { display: none; }
+}
+@container (max-width: 740px) {
+  .ec-aside { grid-template-columns: minmax(0,1fr); }
+  .ec-results-table { padding: 16px 12px; }
+  .ec-results :is(th,td) { padding: 0 4px; font-size: 13px; }
+}
