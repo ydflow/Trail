@@ -571,6 +571,11 @@ ipcMain.handle('evaluation:lab', (event, input: unknown) => toIpcResult(() => {
   return agentKernelHost.runLab(input);
 }));
 
+ipcMain.handle('evaluation:tuning', (event, input: unknown) => toIpcResult(() => {
+  filingOwner(event);
+  return agentKernelHost.runTuning(input);
+}));
+
 ipcMain.handle('evaluation:methodTrial', (event, input: unknown) => toIpcResult(() => {
   filingOwner(event);
   return agentKernelHost.runMethodTrial(input);

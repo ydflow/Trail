@@ -11,6 +11,8 @@ import { changedTerm } from '../research/probe.ts';
 import { resolveResearchPlan } from '../research/request.ts';
 import { ResearchRunner } from '../research/runner.ts';
 import { LocalResearchSynthesizer } from '../research/synthesizer-local.ts';
+import type { Decide } from '../retrieval/decisions.ts';
+import { rank } from '../retrieval/search.ts';
 import { hash, type Sample } from './drill-data.ts';
 
 export const budget = Object.freeze({ toolCalls: 1, modelCalls: 4, searchIterations: 3 });
@@ -18,7 +20,7 @@ export const baseline = 'two-probe-v1';
 const ranker = 'fts5-dice-v1';
 export const combinationBudget = Object.freeze({ toolCalls: 1, modelCalls: 6, searchIterations: 5 });
 export const model = 'local-research-v1/' + ranker;
-const pairs = (q: string) => {
+export const pairs = (q: string) => {
   const s = q.replace(/\s|[、，。]/g, '');
   return new Set(Array.from(s.slice(1), (_, i) => s.slice(i, i + 2)));
 };
@@ -35,7 +37,8 @@ async function decide(query: string, texts: string[], cosine: boolean) {
 }
 
 export async function executeSample(item: Sample, arm: TrialArm, recipe: MethodRecipe, scorer: string,
-  observe?: (trace: import('@finagent/core').LabTrace) => void, components?: LabComponents): Promise<TrialAnswer> {
+  observe?: (trace: import('@finagent/core').LabTrace) => void, components?: LabComponents,
+  tune?: Decide): Promise<TrialAnswer> {
   const limits = components ? combinationBudget : budget;
   const decision = components?.tool ?? 'single';
   const cosine = components?.ranker === 'cosine';
@@ -78,7 +81,11 @@ export async function executeSample(item: Sample, arm: TrialArm, recipe: MethodR
   let ranks = 0;
   const runner = new ResearchRunner({
     registry, now, executor: new CapabilityExecutor({ now }), synthesizer: new LocalResearchSynthesizer(),
-    replaySearch: { rankerId, lanes, decide: (q, rows) => { ++ranks; return decide(q, rows, cosine); },
+    replaySearch: { rankerId, lanes, fixtureRank: tune ? rank : undefined,
+      decide: (q, rows, signal, context) => {
+        ++ranks;
+        return tune ? tune(q, rows, signal, context) : decide(q, rows, cosine);
+      },
       omitProbes: arm === 'off' },
     readSources: async scope => {
       if (scope.id !== plan.id || scope.request.symbol !== file.document.symbol) throw Error('company');

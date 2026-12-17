@@ -7,7 +7,8 @@ import { closeOffline, launchOffline, researchControls, testProfile } from './of
 const output = resolve(process.env.TRAIL_TEST_OUTPUT);
 mkdirSync(output, { recursive: true });
 const profile = testProfile();
-const combinations = process.argv.includes('--combinations');
+const tuning = process.argv.includes('--tuning');
+const combinations = tuning || process.argv.includes('--combinations');
 const layout = {};
 const save = (name, value) => writeFileSync(join(output, name + '.json'), JSON.stringify(value, null, 2));
 let method, paused, final;
@@ -23,7 +24,7 @@ async function session(name, check) {
   const shot = async key => {
     await capture(key);
     const metrics = await page.evaluate(() => {
-      const boxes = [...document.querySelectorAll('.td-main,.td-scroll,.td-rail,.td-bar,.el,.el-box,.el-title,.el-tabs,.el-modal,.lm,.mt-drill,.ec-aside,.ec-results,.ec-combo')];
+      const boxes = [...document.querySelectorAll('.td-main,.td-scroll,.td-rail,.td-bar,.el,.el-box,.el-title,.el-tabs,.el-modal,.lm,.mt-drill,.ec-aside,.ec-results,.ec-combo,.et,.et-panels,.et-bottom,.et-detail,.et-matrix')];
       return { width: innerWidth, height: innerHeight, scale: devicePixelRatio, dark: document.documentElement.classList.contains('dark'),
         sizes: Object.fromEntries(boxes.slice(0,5).map(n => [n.className, n.clientWidth])),
         overflow: boxes.filter(n => n.clientWidth && n.scrollWidth > n.clientWidth+1).map(n => n.className) };
@@ -52,7 +53,8 @@ async function session(name, check) {
   } finally { await closeOffline(application); }
 }
 
-if (combinations) await searchComponents();
+if (tuning) await tune();
+else if (combinations) await searchComponents();
 else {
   await session('start', startMethods);
   await session('resume', resumeMethods);
@@ -282,5 +284,103 @@ async function searchComponents() {
     await id('lab-overview').click();
     await state('empty');
     assert.equal((await read({ combinations: false })).data.run, null);
+  });
+}
+
+async function tune() {
+  const status = (page, value) => page.locator('[data-testid=tuning][data-state='+value+']').waitFor({ timeout: 120000 });
+  const load = (page, params = {}) => page.evaluate(input => window.electronAPI.evaluation.tuning(input),
+    { experiment: final.id, action: 'load', combination: 'C04', ...params });
+  await session('start', async ({id,page,state,read,shot}) => {
+    await id('desktop-nav-lab').click();
+    await state('empty');
+    await id('lab-parameters').press('Enter');
+    await id('tune-needed').waitFor();
+    await shot('25-required');
+    await id('tune-combos').click();
+    await id('lab-new').click();
+    await id('lab-start').click();
+    await state('complete');
+    final = (await read()).data.run;
+    save('parent', final);
+    await id('combo-row-C04').click();
+    await shot('24-tune');
+    await id('combo-tune').click();
+    await status(page,'empty');
+    await shot('25-ready');
+    for (const patch of [{combination:'C03'}, {set:'sealed'}, {budget:0}, {seed:-1}, {values:[1,1,1,1]}]) {
+      assert.equal((await load(page,patch)).ok,false);
+    }
+    await id('tune-run').click();
+    await status(page,'running');
+    await id('tune-progress').waitFor();
+    await id('tune-pause').press('Enter');
+    await status(page,'paused');
+    paused = (await load(page)).data.run;
+    assert.ok(paused.revision > 0 && paused.revision < 144);
+    assert.equal((await load(page,{ action:'advance', id:paused.id,revision:0 })).ok,false);
+    await shot('25-paused');
+  });
+  await session('resume', async ({id,page,shot,resize}) => {
+    await id('desktop-nav-lab').click();
+    await id('lab-tune').press('Enter');
+    await status(page,'paused');
+    assert.deepEqual((await load(page)).data.run,paused);
+    await id('tune-run').click();
+    await status(page,'complete');
+    const run = (await load(page)).data.run;
+    save('tuning',run);
+    assert.equal(run.revision,144);
+    assert.equal(run.decision,'keep');
+    assert.deepEqual(run.comparisons.map(c => c.units),[4608,4608,4608,4608]);
+    assert.equal(run.rounds.length,36);
+    await shot('25-tuning');
+    await id('lab-compare').click();
+    await id('lab-comparison').locator('article').last().waitFor();
+    assert.match(await id('lab-comparison').innerText(), /C04/);
+    await shot('19-tune');
+    await id('lab-back').click();
+    await status(page,'complete');
+    const initial = await id('cov-0-3').innerText();
+    await id('tune-generation').selectOption('1');
+    assert.notEqual(await id('cov-0-3').innerText(),initial);
+    await id('cov-2-1').press('Enter');
+    assert.match(await id('tune-selected').innerText(), /首轮预算 × 扩词权重/);
+    await shot('25-first');
+    await id('tune-generation').selectOption('3');
+    await id('tune-details').click();
+    await id('tune-values').waitFor();
+    assert.match(await id('tune-values').innerText(), /67|58\.3/);
+    await shot('25-results');
+    await page.keyboard.press('Escape');
+    await id('tune-arm').selectOption('diagonal');
+    assert.equal(await id('cov-0-3').innerText(),'0.000');
+    await id('tune-seed').selectOption('61');
+    await id('cov-1-1').click();
+    await shot('25-diagonal');
+    await id('tune-arm').selectOption('random');
+    assert.equal(await id('tune-plot').count(),0);
+    await shot('25-random');
+    await id('tune-combination').selectOption('C00');
+    await status(page,'empty');
+    await id('tune-combination').selectOption('C04');
+    await status(page,'complete');
+    assert.deepEqual((await load(page)).data.run,run);
+    await resize(900,700);
+    await id('workspace-theme-toggle').click();
+    await page.locator('html.dark').waitFor();
+    await shot('25-narrow-dark');
+    await id('tune-results').scrollIntoViewIfNeeded();
+    await shot('25-plot-dark');
+    await id('desktop-nav-settings').click();
+    await page.getByRole('combobox', { name: '语言' }).click();
+    await page.getByRole('option', { name: 'English' }).click();
+    await id('desktop-nav-lab').click();
+    await id('lab-tune').click();
+    await status(page,'complete');
+    assert.doesNotMatch(await id('tuning').innerText(), /tuning\.[a-zA-Z]/);
+    await shot('25-english');
+    await id('tune-details').click();
+    await shot('25-details-en');
   });
 }

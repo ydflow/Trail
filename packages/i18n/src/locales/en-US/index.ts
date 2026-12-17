@@ -9,6 +9,7 @@ import { decisions } from './decisions.ts';
 import { tracking } from './tracking.ts';
 import { learning } from './learning.ts';
 import { lab } from './lab.ts';
+import { tuning } from './tuning.ts';
 import { trial } from './trial.ts';
 import { lookup } from './lookup.ts';
 import { announcements } from './announcements.ts';
@@ -55,6 +56,7 @@ export const enUsResources = {
   learning,
   trial,
   lab,
+  tuning,
   lookup,
   announcements,
   run,

@@ -13,6 +13,8 @@ export interface RetrievalOptions {
   seed?: string[];
   signal?: AbortSignal;
   decide?: Decide | null;
+  /** Small, fixed in-memory fixtures only. Never supplied by an IPC request. */
+  fixtureRank?: typeof import('./search.ts').rank;
   /** Identifies an injected offline ranker without attributing its scores to MiniLM. */
   rankerId?: string;
   ledger?: Ledger;
@@ -104,7 +106,10 @@ export async function retrieve(input: FilingQuery, sources: FilingSource[], opts
       break;
     }
     const start = performance.now();
-    const batch = await search(request, files, signal, via?.bridge ?? (opts.seed ? { words: opts.seed } : undefined));
+    const hint = via?.bridge ?? (opts.seed ? { words: opts.seed } : undefined);
+    const batch = opts.fixtureRank
+      ? { ...opts.fixtureRank(request, files, hint), cutoffMs: request.cutoffMs, elapsedMs: Math.ceil(performance.now()-start) }
+      : await search(request, files, signal, hint);
     first ??= batch;
     const { hits, terms, expanded } = batch;
     const bridge = via?.bridge.note?.heading ?? via?.bridge.words.join(' · ');
@@ -127,7 +132,7 @@ export async function retrieve(input: FilingQuery, sources: FilingSource[], opts
         try {
           const question = [input.query, ...terms].join(' ');
           const scores = await decide(question, hits.map(h => [bridge && via?.bridge.note?.heading,
-            h.excerpt, h.note].filter(Boolean).join(' ')), signal);
+            h.excerpt, h.note].filter(Boolean).join(' ')), signal, { lane, query: input.query });
           signal?.throwIfAborted();
           if (scores.length !== hits.length || !scores.every(n => Number.isFinite(n) && n >= 0 && n <= 1)) throw invalid();
           step.scores = scores;

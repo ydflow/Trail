@@ -76,7 +76,7 @@ export const lab = {
   baseline: "Baseline",
   selected: "Shortlisted",
   pending: "Pending",
-  tune: "Continuous tuning is unavailable.",
+  tune: "Compare four approaches on a fixed two-branch workflow.",
   closed: "Candidates are not frozen. The holdout is sealed.",
   conditions: "View conditions",
   candidates: "View lineage",

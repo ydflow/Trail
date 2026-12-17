@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { isRecord } from '../guards.ts';
 
 export const decisionModel = 'mmarco-mMiniLMv2-L12-H384-v1@1427fd65';
-export type Decide = (question: string, rows: string[], signal?: AbortSignal) => Promise<number[]>;
+export type Decide = (question: string, rows: string[], signal?: AbortSignal,
+  context?: { lane: 'initial' | 'A' | 'B'; query: string }) => Promise<number[]>;
 
 const failed = () => new Error('FILING_DECISION_FAILED');
 export function decisionScores(response: unknown, count: number) {
