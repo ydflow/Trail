@@ -62,6 +62,7 @@ await session('run', async ({ page, id, research, resize, ready, trial, shot }) 
   await ready();
   await shot('19-empty');
   await id('trial-library').click();
+  await page.locator('[data-testid=method-new]:enabled').waitFor();
   await id('method-new').press('Enter');
   await id('method-skip').selectOption('confirmed');
   await page.getByRole('button', { name: '取消', exact: true }).click();
