@@ -175,8 +175,12 @@ export function MethodLibrary({ aside, toolbar }: { aside: HTMLElement | null; t
           <button className="td-outline" onClick={() => { edit(undefined); if (!row) select(rows[0]?.id ?? null); }}>{t('learning.cancel')}</button>
           <button className="td-primary" data-testid="method-save" disabled={busy} onClick={() =>
             void run({ action: 'save', recipe: editing, ...(row && { parent: row.id }) })}>{t('learning.save')}</button>
-        </> : <button className="td-primary" disabled={!active || busy} data-testid="method-trial"
-          onClick={() => go('methodTrial')}>{t('navigation.methodTrial')}<ArrowRight size={15}/></button>}
+        </> : <>
+          <button className="td-outline" disabled={!active || busy} data-testid="method-trial"
+            onClick={() => go('methodTrial')}>{t('navigation.methodTrial')}</button>
+          <button className="td-primary" disabled={!active || busy} data-testid="method-lab"
+            onClick={() => go('lab')}>{t('lab.link')}<ArrowRight size={15}/></button>
+        </>}
       </footer>
     </section>}
     <section className="lm-box lm-list" ref={list}>

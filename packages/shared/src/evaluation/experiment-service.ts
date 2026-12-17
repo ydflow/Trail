@@ -56,6 +56,7 @@ import { DEFAULT_EVALUATION_SETTINGS } from './settings.ts';
 import { EvaluationStore } from './store.ts';
 import { LangfuseEvaluationBackend } from './langfuse/backend.ts';
 import { scoresFromEvaluation } from './langfuse/scores.ts';
+import { labCommand } from '../evolution/lab.ts';
 import { methodTrial } from './method-replay.ts';
 import { runResearchReplay } from './research-replay.ts';
 
@@ -252,6 +253,7 @@ function toApiErrorLike(error: unknown): ApiError {
 
 export class ExperimentService {
   /** No user kernel, live provider, evaluation store or trace exporter participates in local replay. */
+  static runLab = labCommand;
   static runMethodTrial = methodTrial;
 
   static runResearchReplay() {

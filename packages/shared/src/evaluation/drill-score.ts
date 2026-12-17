@@ -28,12 +28,16 @@ export const repeats = 2;
 const minGain = .05;
 const maxLatencyRatio = 1.2;
 // Keep explicit negations out of positive causal assertions in the local answer grammar.
-const causal = /(?:证明|确定|证实)(?:了)?(?:需求|销量)(?:走弱|下降|减少)/g;
-const negated = /(?:不能|不足以|无法|尚未|没有|未能|不可以|未)(?:直接|单独)?$/;
+// Bun escapes non-ASCII RegExp.source while Electron preserves it. Pin the inputs
+// to the same pattern text on both runtimes, retaining the desktop scorer ID.
+const causalPattern = '(?:证明|确定|证实)(?:了)?(?:需求|销量)(?:走弱|下降|减少)';
+const negatedPattern = '(?:不能|不足以|无法|尚未|没有|未能|不可以|未)(?:直接|单独)?$';
+const causal = new RegExp(causalPattern, 'g');
+const negated = new RegExp(negatedPattern);
 export function unsupportedCause(answer: string) {
   return [...answer.matchAll(causal)].some(m => !negated.test(answer.slice(0, m.index)));
 }
-export const scorer = 'literal-v3-' + hash([labels, minGain, maxLatencyRatio, repeats, causal.source, negated.source]).slice(0, 16);
+export const scorer = 'literal-v3-' + hash([labels, minGain, maxLatencyRatio, repeats, causalPattern, negatedPattern]).slice(0, 16);
 
 export function auditSample(s: Sample, run: TrialAnswer, requested: string, target?: string): TrialRisk[] {
   const risks = new Set<TrialRisk>();

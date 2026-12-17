@@ -1489,6 +1489,10 @@ export class AgentKernelHost {
   }
 
   // Renderer cannot supply a provider, credentials, a dataset or an execution callback.
+  runLab(input: unknown) {
+    return ExperimentService.runLab(this.trialStore, this.methods, input);
+  }
+
   runMethodTrial(input: unknown) {
     return ExperimentService.runMethodTrial(this.trialStore, this.methods, input);
   }

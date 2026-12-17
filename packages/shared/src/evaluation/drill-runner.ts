@@ -32,7 +32,8 @@ async function decide(query: string, texts: string[]) {
   });
 }
 
-export async function executeSample(item: Sample, arm: TrialArm, recipe: MethodRecipe, scorer: string): Promise<TrialAnswer> {
+export async function executeSample(item: Sample, arm: TrialArm, recipe: MethodRecipe, scorer: string,
+  observe?: (trace: import('@finagent/core').LabTrace) => void): Promise<TrialAnswer> {
   const started = performance.now();
   const { symbol, question, file } = item;
   const at = visibleFrom(item.cutoff);
@@ -95,10 +96,20 @@ export async function executeSample(item: Sample, arm: TrialArm, recipe: MethodR
   const charged = cp.budget.usage;
   if (charged.modelCalls !== ranks + 1 || charged.toolCalls !== calls.length ||
     charged.searchIterations !== report.retrieval.decisions?.steps.length) throw Error('budget');
-  return {
+  const answer: TrialAnswer = {
     runId: id, symbol: report.symbol, answer: finding + '\n' + report.summary, verdict, citation, plan: report.plan.id,
     method: report.plan.methodPin, strategy: report.strategyId ?? '', targets: branches.map(b => b.target),
     model: report.plan.model.model + '/' + ranker, scorer, snapshot: report.plan.model.config, calls, ranks,
     latencyMs: performance.now() - started, cost: 0,
   };
+  if (observe) {
+    const steps = report.retrieval.decisions!.steps.map(({ lane, called, state, candidates, scores }) =>
+      ({ lane, called, state, candidates, scores }));
+    const successful = report.capabilityRuns.filter(r => r.status === 'success');
+    observe({ ...answer, id: item.id, steps, verified: report.verification?.blocked === false &&
+      report.verification.runId === id && report.verification.sources.some(s => s.version === file.version),
+      tool: successful.map(r => r.capabilityId).join(','),
+      units: charged.toolCalls + charged.modelCalls + charged.searchIterations + 1 });
+  }
+  return answer;
 }
