@@ -1,10 +1,10 @@
 import type { ResearchReport, ResearchRunSummary, ResearchStance } from '@finagent/core';
 import type { JsonFileStore } from '../storage/json-file-store.ts';
 import { createCodeError } from '../agent/errors.ts';
-import { mkdir, open, readFile, readdir, rename, unlink } from 'node:fs/promises';
+import { mkdir, open, readFile, readdir, unlink } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { setTimeout as delay } from 'node:timers/promises';
+import { replaceFile } from '../storage/atomic-replace.ts';
 import { decodeCheckpoint, encodeCheckpoint, type ResearchCheckpoint } from './checkpoint.ts';
 
 /**
@@ -91,16 +91,7 @@ export class ResearchReportRepository {
           await handle.writeFile(data, 'utf8');
           await handle.sync();
         } finally { await handle.close(); }
-        // Windows readers/AV can briefly hold a destination without delete sharing.
-        // Retry the atomic replacement; never unlink the last good checkpoint.
-        for (let attempt = 0; ; attempt++) {
-          try { await rename(tmp, file); break; }
-          catch (error) {
-            const code = (error as NodeJS.ErrnoException).code;
-            if (process.platform !== 'win32' || attempt === 5 || !['EPERM', 'EACCES', 'EBUSY'].includes(code ?? '')) throw error;
-            await delay(20 * 2 ** attempt);
-          }
-        }
+        await replaceFile(tmp, file);
         // Windows does not support opening directories for fsync.
         if (process.platform !== 'win32') {
           const directory = await open(dirname(file), 'r');

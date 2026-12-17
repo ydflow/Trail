@@ -1,4 +1,5 @@
-import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
+import { mkdir, open, readFile, unlink } from 'node:fs/promises';
+import { replaceFile } from './atomic-replace.ts';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { createCodeError } from '../agent/errors.ts';
@@ -15,7 +16,7 @@ async function publish(target: string, tmp: string): Promise<void> {
   let current: Promise<void>;
   current = previous
     .catch(() => undefined)
-    .then(() => rename(tmp, target));
+    .then(() => replaceFile(tmp, target));
   publishLocks.set(target, current);
   try {
     await current;

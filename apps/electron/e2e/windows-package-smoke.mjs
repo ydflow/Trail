@@ -1,0 +1,77 @@
+// Usage: node e2e/windows-package-smoke.mjs <installed or unpacked Trail.exe>
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { join, resolve, dirname } from 'node:path';
+import { tmpdir } from 'node:os';
+import { _electron as electron } from 'playwright-core';
+
+if (process.platform !== 'win32' || !/\.exe$/i.test(process.argv[2] ?? '')) {
+  throw new Error('Expected a Windows installed or unpacked Trail executable.');
+}
+
+const executablePath = resolve(process.argv[2]);
+const home = mkdtempSync(join(tmpdir(), 'trail-win-'));
+const profile = join(home, 'legacy');
+mkdirSync(profile);
+const blank = join(home, 'empty.env');
+writeFileSync(blank, '');
+const system = ['SystemRoot', 'WINDIR', 'COMSPEC', 'PATHEXT'];
+const env = {
+  ...Object.fromEntries(system.filter(k => process.env[k]).map(k => [k, process.env[k]])),
+  PATH: home, HOME: home, USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home, TEMP: home, TMP: home,
+  FINAGENT_E2E_HIDDEN: '1', FINAGENT_AGENT_PROVIDER: 'local', FINAGENT_USER_DATA_DIR: profile,
+  FINAGENT_ENV_FILE: blank, TRAIL_PREVIEW_ROOT: home, TRAIL_PREVIEW_ENV_FILE: blank,
+};
+const args = ['--disable-background-networking', '--disable-background-timer-throttling',
+  '--disable-renderer-backgrounding', '--host-resolver-rules=MAP * ~NOTFOUND', '--proxy-server=http://127.0.0.1:1'];
+let sessionId, runId;
+for (const restart of [false, true]) {
+  const application = await electron.launch({ executablePath, args, cwd: home, env, timeout: 30000 });
+  try {
+    const page = await application.firstWindow({ timeout: 20000 });
+    page.setDefaultTimeout(15000);
+    await page.waitForFunction(() => Boolean(window.electronAPI?.kernel));
+    const state = await application.evaluate(({ app }) => ({
+      packaged: app.isPackaged, name: app.getName(), data: app.getPath('userData'),
+      resources: process.resourcesPath, arch: process.arch, root: app.getAppPath(),
+    }));
+    assert.ok(state.packaged && state.root.endsWith('app.asar') && page.url().startsWith('file:'));
+    assert.equal(state.arch, 'x64');
+    assert.equal(state.resources, join(dirname(executablePath), 'resources'));
+    const invoke = async (group, method, input) => {
+      const reply = await page.evaluate(([g, m, arg]) => window.electronAPI[g][m](arg), [group, method, input]);
+      assert.equal(reply.ok, true, group + '.' + method);
+      return reply.data;
+    };
+    const info = await invoke('about', 'get');
+    assert.match(info.build, /^[a-f0-9]{40}$/);
+    const preview = state.name === 'trail-preview' || state.name === 'Trail Preview';
+    assert.equal(state.data, preview ? join(home, 'Trail Preview', 'profile-v2') : profile);
+    if (preview) assert.equal(info.channel, 'internal');
+    console.log('PASS installed main, preload and renderer', info);
+    if (!restart) {
+      await page.locator('[data-testid="finance-workspace"],[data-testid="onboarding-wizard"]').first().waitFor();
+      const skills = await invoke('skills', 'list');
+      assert.ok(Array.isArray(skills) && skills.length >= 10);
+      const tools = await invoke('agent', 'getTools');
+      const names = (tools.data ?? tools).map(tool => tool.name);
+      for (const name of ['get_quote', 'get_portfolio', 'get_market_depth', 'get_financials', 'get_calendar_events']) {
+        assert.ok(names.includes(name), name);
+      }
+      console.log('PASS packaged skills and finance tools', skills.length, names.length);
+      sessionId = (await invoke('kernel', 'createSession', 'Windows smoke')).id;
+      runId = (await invoke('kernel', 'startRun', { sessionId, content: '你好' })).id;
+      assert.ok(sessionId && runId);
+    }
+    await page.waitForFunction(async ([session, id]) => {
+      const reply = await window.electronAPI.kernel.listRuns(session);
+      if (!reply.ok || !reply.data.some(run => run.id === id && run.status === 'completed')) return false;
+      const state = await window.electronAPI.kernel.hydrate();
+      return state.ok && state.data.sessions.some(row =>
+        row.id === session && row.messageCount === 2 && row.status === 'idle');
+    }, [sessionId, runId]);
+    console.log(restart ? 'PASS reopened local run' : 'PASS local agent completed', runId);
+  } finally {
+    await application.close();
+  }
+}
