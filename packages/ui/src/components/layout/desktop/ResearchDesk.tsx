@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAtomValue, useSetAtom, useStore } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import {
@@ -6,10 +7,12 @@ import {
   FolderClosed, Globe2, Sparkle, Waypoints,
 } from 'lucide-react';
 import {
+  mainlandSourceRevisionAtom, workspaceRefreshAtom,
   activeSessionIdAtom, focusedRunIdAtom, selectedReportAtom, workspaceContextAtom, desktopPageAtom, selectDesktopSymbolAtom,
 } from '../../../atoms';
 import { researchRunsAtom, TERMINAL_RUN_STATUSES } from '../../../atoms/researchAtoms';
 import { useFinagentClient } from '../../../client';
+import { loadPulseSnapshot, type PulseMarketIndex } from '../../../client/pulse';
 import { readPersisted } from '../../../lib/persistedPrefs';
 import { mergeRun } from '../../research/useRunFeed';
 import { DEFAULT_STRATEGY_ID, strategyNameKey } from '../../research/StrategyPicker';
@@ -22,7 +25,8 @@ const formatPrice = (value?: number) => formatNumber(value, undefined, { minimum
 
 export interface DeskProps extends ReturnType<typeof useWatchlist> { index: DesktopIndex }
 
-export function ResearchDesk({ index, watchlist, names, series }: DeskProps) {
+export function ResearchDesk({ index, watchlist, names, series, toolbar }: DeskProps & { toolbar?: HTMLDivElement | null }) {
+  const [indices, showIndices] = useState(false);
   const { t, i18n } = useTranslation();
   const navigate = useSetAtom(desktopPageAtom);
   const select = useSetAtom(selectDesktopSymbolAtom);
@@ -59,7 +63,10 @@ export function ResearchDesk({ index, watchlist, names, series }: DeskProps) {
   const visible = watchlist.slice(0, 4);
   const others = watchlist.filter(item => item !== symbol).slice(0, 2);
   return <div className="td-content td-desk">
-    {visible.length > 0 && <section className="td-market" aria-label={t('navigation.following')}>
+    {toolbar && createPortal(<button data-testid="desk-indices"
+      onClick={() => showIndices(!indices)}><Globe2 size={15} />
+      {t(indices ? 'navigation.following' : 'navigation.indices')}</button>, toolbar)}
+    {indices ? <IndexCards /> : visible.length > 0 && <section className="td-market" aria-label={t('navigation.following')}>
       {visible.map(item => <QuoteCard key={item} symbol={item} name={names[item]} closes={series[item]} />)}
     </section>}
     <section className="td-card td-focus">
@@ -104,6 +111,33 @@ export function ResearchDesk({ index, watchlist, names, series }: DeskProps) {
       <ResearchList page="tasks" index={index} names={names} preview />
     </div>
   </div>;
+}
+
+function IndexCards() {
+  const { t } = useTranslation();
+  const client = useFinagentClient();
+  const revision = useAtomValue(workspaceRefreshAtom);
+  const source = useAtomValue(mainlandSourceRevisionAtom);
+  const [rows, setRows] = useState<PulseMarketIndex[]>();
+  React.useEffect(() => {
+    let active = true;
+    setRows(undefined);
+    // Ask only when opened. No personal context or demo fallback on this surface.
+    void loadPulseSnapshot(client).then(snapshot => {
+      if (active) setRows(snapshot?.indices?.filter(row => Number.isFinite(row.lastPrice)) ?? []);
+    });
+    return () => { active = false; };
+  }, [client, revision, source]);
+  if (!rows) return <p role="status">{t('navigation.pending')}</p>;
+  if (!rows.length) return <p role="status" data-testid="desk-indices-unavailable">{t('today.indexQuotesUnavailable')}</p>;
+  return <section className="td-market" aria-label={t('navigation.indices')}>
+    {rows.map(({ symbol, name, lastPrice, changePercent: change }) => <article key={symbol} className="td-quote"
+      data-testid="desk-index" data-index={symbol} data-direction={!change ? 'flat' : change > 0 ? 'up' : 'down'}>
+      <div className="td-row"><span>{name}</span><span>{symbol}</span></div>
+      <strong>{formatPrice(lastPrice)}</strong>
+      <small>{change != null && Number.isFinite(change) ? (change > 0 ? '+' : '') + change.toFixed(2) + '%' : '—'}</small>
+    </article>)}
+  </section>;
 }
 
 function DailyChart({ symbol, closes }: { symbol: string; closes?: number[] }) {
