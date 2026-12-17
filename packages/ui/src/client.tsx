@@ -166,6 +166,8 @@ export interface EvaluationChannel {
   removeLangfuseCredential: () => Promise<ApiResult<void>>;
   testLangfuseConnection: () => Promise<ApiResult<LangfuseConnectionStatus>>;
   lab?: (input: import('@finagent/core').LabInput) => Promise<ApiResult<import('@finagent/core').LabView>>;
+  rollout?: (input: import('@finagent/core').ReleaseInput) => Promise<ApiResult<import('@finagent/core').ReleaseView>>;
+  tuning?: (input: import('@finagent/core').TuneInput) => Promise<ApiResult<import('@finagent/core').TuneView>>;
   methodTrial?: (input: import('@finagent/core').TrialInput) => Promise<ApiResult<import('@finagent/core').MethodReplay | null>>;
   runResearchReplay?: () => Promise<ApiResult<import('@finagent/core').ResearchReplay>>;
   listExperiments: () => Promise<ApiResult<EvaluationExperiment[]>>;

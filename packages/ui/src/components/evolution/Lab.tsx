@@ -12,11 +12,12 @@ import { useFinagentClient } from '../../client';
 import { selectedMethodAtom } from '../learning/selection';
 import { Dialog } from '../primitives/Dialog';
 import { Conditions, Details, labReview } from './Details';
+import { Tuning } from './Tuning';
 import { Combinations } from './Combinations';
 import { bestMeasured, Overview } from './Overview';
 
 // Remember a navigation key, never documents or answers. Every return rechecks access.
-const positionAtom = atom<{ combinations: boolean; methodId?: string; id: string; candidate?: string } | null>(null);
+const positionAtom = atom<{ combinations: boolean; tuning?: boolean; methodId?: string; id: string; candidate?: string } | null>(null);
 
 type Panel = 'log' | 'setup' | 'settings' | 'details';
 export function Lab({ toolbar, history }: { toolbar?: HTMLElement | null; history: React.ReactNode }) {
@@ -27,6 +28,7 @@ export function Lab({ toolbar, history }: { toolbar?: HTMLElement | null; histor
   const review = useSetAtom(labReview);
   const [position, remember] = useAtom(positionAtom);
   const [combinations, tab] = useState(position?.methodId === (method ?? undefined) && !!position?.combinations);
+  const [tuning, showTuning] = useState(combinations && !!position?.tuning);
   const [view, setView] = useState<LabView>();
   const [error, fail] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -75,8 +77,12 @@ export function Lab({ toolbar, history }: { toolbar?: HTMLElement | null; histor
     return () => { ++session.current; };
   }, [method, evaluation, combinations]);
 
+  const navigate = (search: boolean, tune = false) => {
+    if (search !== combinations) { select(''); setView(undefined); tab(search); }
+    showTuning(tune);
+  };
   const compare = () => {
-    if (run) remember({ id: run.id, methodId, combinations, candidate: current?.id });
+    if (run) remember({ id: run.id, methodId, combinations, tuning, candidate: current?.id });
     review(run && current ? { id: run.id, methodId, combinations, candidate: current.id } : null);
     go('methodTrial');
   };
@@ -94,16 +100,17 @@ export function Lab({ toolbar, history }: { toolbar?: HTMLElement | null; histor
     : <button data-testid="lab-new" className={run ? 'td-outline' : 'td-primary'} onClick={() => {
       seedInput(String(view?.manifest.seed)); open('setup');
     }}><Plus size={15}/>{t('lab.setup')}</button>;
-  return <div className="el" data-testid="desktop-lab" data-mode={combinations ? 'combinations' : 'overview'} data-state={state} data-id={run?.id}>
+  return <div className="el" data-testid="desktop-lab" data-mode={tuning ? 'tuning' : combinations ? 'combinations' : 'overview'} data-state={state} data-id={run?.id}>
     {toolbar ? createPortal(actions, toolbar) : actions}
     <nav className="lm-tabs el-tabs">
       <button aria-pressed={!combinations} data-testid="lab-overview" disabled={busy && combinations}
-        onClick={() => { tab(false); select(''); }}><Activity size={16}/>{t('lab.overview')}</button>
-      <button aria-pressed={combinations} data-testid="lab-combos" disabled={busy && !combinations}
-        onClick={() => { tab(true); select(''); }}><Blocks size={16}/>{t('navigation.labSearch')}</button>
-      <span title={t('lab.tune')}><Grid2X2 size={16}/>{t('navigation.labTuning')} · {t('navigation.unavailable')}</span>
+        onClick={() => navigate(false)}><Activity size={16}/>{t('lab.overview')}</button>
+      <button aria-pressed={combinations && !tuning} data-testid="lab-combos" disabled={busy && !combinations}
+        onClick={() => navigate(true)}><Blocks size={16}/>{t('navigation.labSearch')}</button>
+      <button aria-pressed={tuning} disabled={busy} data-testid="lab-tune" onClick={() => navigate(true,true)}>
+        <Grid2X2 size={16}/>{t('navigation.labTuning')}</button>
       <div className="td-flex"/><small>{t('lab.scope')}</small>
-      {current && <select data-testid="lab-candidate" value={current.id} onChange={e => {
+      {!tuning && current && <select data-testid="lab-candidate" value={current.id} onChange={e => {
         const id = e.target.value;
         const row = rows.find(r => r.id === id);
         if (!row?.metrics) inspect(id); else select(id);
@@ -115,11 +122,17 @@ export function Lab({ toolbar, history }: { toolbar?: HTMLElement | null; histor
         {error && <div className="td-actions">
           <button className="td-outline" data-testid="lab-reload" onClick={() => void dispatch({ action: 'load' })}>{t('common.retry')}</button>
           {method && <button className="td-outline" data-testid="lab-builtin" onClick={() => selectMethod(null)}>{t('lab.new')}</button>}
-        </div>}</section> : <>
+        </div>}</section> : tuning ? <Tuning key={run?.id ?? 'new'} parent={view.run} methodId={methodId}
+          selection={choice} select={select} back={() => navigate(false)} combos={() => navigate(true)}/> : <>
         <header className="el-title">
           <div><h2>{t(combinations ? 'lab.combos' : 'lab.title')}</h2>
             <p>{run ? <>{combinations ? t('lab.experiment') : run.id.slice(0,8)}　/　{state !== 'complete' && t('lab.' + state) + ' · '}{t('lab.progress', { n: total })} · {t('lab.seed')} {run.manifest.seed}</>
               : t(combinations ? 'lab.desc' : 'lab.subtitle')}</p></div>
+          {combinations ?
+            <button className="td-outline" data-testid="combo-tune" disabled={busy}
+              onClick={() => navigate(true,true)}><Grid2X2 size={15}/>{t('tuning.open')}</button>
+            : <button className="td-link" data-testid="lab-limits" onClick={() => open('settings')}>
+              <SlidersHorizontal size={15}/>{t('lab.settings')}</button>}
           {combinations ? <button className="td-link" data-testid="combo-conditions" onClick={() => open('settings')}>
             <SlidersHorizontal size={15}/>{t('lab.settings')}</button> :
             <button className="td-outline" data-testid="lab-origin" onClick={() => go('methods')}><BookOpenText size={16}/>{t('lab.origin')}</button>}
@@ -141,9 +154,9 @@ export function Lab({ toolbar, history }: { toolbar?: HTMLElement | null; histor
           <button className="el-box" data-testid="lab-search" disabled={busy} onClick={() => tab(true)}>
             <header><Blocks/>{t('navigation.labSearch')}<ArrowUpRight/></header>
             <p>{t('lab.desc')}</p><span>{t('lab.openSearch')}<ChevronRight/></span></button>
-          <button className="el-box" data-testid="lab-limits" onClick={() => open('settings')}>
+          <button className="el-box" data-testid="lab-parameters" disabled={busy} onClick={() => navigate(true,true)}>
             <header><Grid2X2/>{t('navigation.labTuning')}<ArrowUpRight/></header>
-            <p>{t('lab.tune')}</p><span>{t('lab.conditions')}<ChevronRight/></span></button>
+            <p>{t('lab.tune')}</p><span>{t('tuning.open')}<ChevronRight/></span></button>
           <button className="el-box" data-testid="lab-holdout" onClick={compare}>
             <header><ClipboardCheck/>{t('navigation.labHoldout')}<ArrowUpRight/></header>
             <p>{t('lab.closed')}</p><span>{t('lab.compare')}<ChevronRight/></span></button>

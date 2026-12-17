@@ -12,7 +12,7 @@ export const datasets = {
 } as const;
 
 // Invented disclosures for mechanics tests only. No gold labels or holdout loader here.
-type RecordInput = [symbol: string, event: string, template: string, question: string, context: string, clause: string, revenue: number];
+export type RecordInput = [symbol: string, event: string, template: string, question: string, context: string, clause: string, revenue: number];
 const development: RecordInput[] = [
   ['600887.SH', 'dairy-annual', 'inventory-demand', '消费品库存增加能否说明需求走弱？', '乳品库存增加，尚无零售量资料。', '经销商付款期限已由15天调整为30天。', 1250],
   ['000858.SZ', 'spirits-note', 'distribution-volume', '渠道销售费用为何增加，销量能解释吗？', '销售费用增加，动销口径未统一。', '经销商预付比例已由60%变更为45%。', 2040],
@@ -40,8 +40,12 @@ export interface Sample {
 export function samples(set: DrillSet): Sample[] {
   if (set !== 'development' && set !== 'regression') throw Error('Dataset is sealed');
   const year = set === 'development' ? 2022 : 2024;
-  return (set === 'development' ? development : regression).map(([symbol, event, template, question, text, term, amount], i) => {
-    const id = (set === 'development' ? 'D' : 'R') + (i + 1);
+  return buildSamples(set === 'development' ? development : regression, year, set === 'development' ? 'D' : 'R');
+}
+
+export function buildSamples(rows: RecordInput[], year: number, prefix: string): Sample[] {
+  return rows.map(([symbol, event, template, question, text, term, amount], i) => {
+    const id = prefix + (i + 1);
     const digest = hash([symbol, year, event, text, term, amount]);
     const docId = digest.slice(0, 32).replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, '$1-$2-$3-$4-$5');
     const segments: FilingSegment[] = [text, term, '单位：元 币种：人民币', year + ' 年度',

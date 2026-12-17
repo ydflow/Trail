@@ -18,10 +18,10 @@ function compile(config: LabConfig, source: MethodRecipe) {
   const { trigger, target } = config;
   return trigger === 'auto' || target === 'auto' ? undefined : { ...source, trigger, target };
 }
-export async function measure(s: Sample, config: LabConfig, source: MethodRecipe): Promise<LabTrace> {
+export async function measure(s: Sample, config: LabConfig, source: MethodRecipe, tune?: import('../retrieval/decisions.ts').Decide): Promise<LabTrace> {
   const rule = compile(config, source);
   let result: LabTrace | undefined;
-  await executeSample(structuredClone(s), rule ? 'candidate' : 'current', rule ?? source, scorer, r => { result = r; }, components(config));
+  await executeSample(structuredClone(s), rule ? 'candidate' : 'current', rule ?? source, scorer, r => { result = r; }, components(config), tune);
   if (!result) throw Error('runtime');
   return result;
 }

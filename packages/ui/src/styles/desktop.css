@@ -15,7 +15,9 @@
 @import "./desktop-probe.css";
 @import "./desktop-learning.css";
 @import "./desktop-trial.css";
+@import "./desktop-release.css";
 @import "./desktop-lab.css";
+@import "./desktop-tuning.css";
 @import "./desktop-combinations.css";
 @import "./desktop-judgments.css";
 @import "./desktop-review.css";
