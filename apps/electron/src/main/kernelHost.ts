@@ -1493,6 +1493,10 @@ export class AgentKernelHost {
     return ExperimentService.runLab(this.trialStore, this.methods, input);
   }
 
+  runRollout(input: unknown) {
+    return ExperimentService.runRollout(this.trialStore, this.methods, input);
+  }
+
   runTuning(input: unknown) {
     return ExperimentService.runTuning(this.trialStore, this.methods, input);
   }

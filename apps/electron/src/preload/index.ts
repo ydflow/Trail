@@ -219,6 +219,7 @@ export interface ElectronAPI {
     removeLangfuseCredential: () => Promise<unknown>;
     testLangfuseConnection: () => Promise<unknown>;
     lab: (input: import('@finagent/core').LabInput) => Promise<unknown>;
+    rollout: (input: import('@finagent/core').ReleaseInput) => Promise<unknown>;
     tuning: (input: import('@finagent/core').TuneInput) => Promise<unknown>;
     methodTrial: (input: import('@finagent/core').TrialInput) => Promise<unknown>;
     runResearchReplay: () => Promise<unknown>;
@@ -495,6 +496,7 @@ const electronAPI: ElectronAPI = {
     removeLangfuseCredential: () => ipcRenderer.invoke('evaluation:removeLangfuseCredential'),
     testLangfuseConnection: () => ipcRenderer.invoke('evaluation:testLangfuseConnection'),
     lab: (input: import('@finagent/core').LabInput) => ipcRenderer.invoke('evaluation:lab', input),
+    rollout: (input: import('@finagent/core').ReleaseInput) => ipcRenderer.invoke('evaluation:rollout', input),
     tuning: (input: import('@finagent/core').TuneInput) => ipcRenderer.invoke('evaluation:tuning', input),
     methodTrial: (input: import('@finagent/core').TrialInput) => ipcRenderer.invoke('evaluation:methodTrial', input),
     runResearchReplay: () => ipcRenderer.invoke('evaluation:runResearchReplay'),

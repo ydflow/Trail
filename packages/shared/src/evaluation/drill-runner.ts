@@ -26,7 +26,7 @@ export const pairs = (q: string) => {
 };
 
 // Deterministic lexical reranking. No token, remote model or user profile is available to this runner.
-async function decide(query: string, texts: string[], cosine: boolean) {
+export async function decide(query: string, texts: string[], cosine: boolean) {
   const left = pairs(query);
   return texts.map(text => {
     const right = pairs(text);

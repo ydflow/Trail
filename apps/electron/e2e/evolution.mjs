@@ -284,6 +284,22 @@ async function searchComponents() {
     await id('lab-overview').click();
     await state('empty');
     assert.equal((await read({ combinations: false })).data.run, null);
+    await resize(1536,960);
+    await id('lab-combos').click();
+    await state('complete');
+    await id('lab-compare').click();
+    await id('lab-nominate').click();
+    await page.locator('[data-testid=release][data-stage=empty]').waitFor();
+    await id('release-nominate').click();
+    await page.locator('[data-testid=release][data-stage=blocked]').waitFor({ timeout:120000 });
+    const result = await page.evaluate(() => window.electronAPI.evaluation.rollout({action:'load'}));
+    assert.ok(result.ok);
+    const nominated = result.data.versions[0];
+    assert.equal(nominated.sourceId,run.id+'/C03');
+    assert.deepEqual(nominated.regression.failed,['R6']);
+    assert.equal(nominated.freeze,undefined);
+    save('nomination',result.data);
+    await shot('20-nominated');
   });
 }
 

@@ -6,6 +6,7 @@ import { desktopPageAtom } from '../../atoms/workspaceAtoms';
 import { useFinagentClient } from '../../client';
 import { Dialog } from '../primitives/Dialog';
 
+export const nomination = atom<{ combinations:boolean; methodId?:string; experiment:string } | null>(null);
 export const labReview = atom<{ combinations: boolean; methodId?: string; id: string; candidate: string } | null>(null);
 export const pct = (hit: number, total: number) => total ? (hit * 100 / total).toFixed(1) + '%' : '—';
 export function Conditions({ view, setup }: { view: LabView; setup: boolean }) {
@@ -81,6 +82,7 @@ export function Details({ run, questions, initial, close }: {
 export function LabComparison() {
   const { t } = useTranslation();
   const [request, clear] = useAtom(labReview);
+  const nominate = useSetAtom(nomination);
   const go = useSetAtom(desktopPageAtom);
   const { evaluation } = useFinagentClient();
   const [view, show] = useState<LabView | null>();
@@ -103,7 +105,12 @@ export function LabComparison() {
           {c.metrics && <><p>{t('trial.recalled')} {c.metrics.recalled}/{c.metrics.required}　{t('trial.retained')} {c.metrics.retained}/{c.metrics.anchors} · {t('trial.correct')} {c.metrics.correct}/{c.metrics.count}　{t('lab.cost')} {c.metrics.average.toFixed(2)}</p>
             <p>{t('trial.stable')} {c.metrics.stable}/{c.metrics.count}　{t('lab.noise')} {run.candidates[0].metrics?.noise} · P95 {c.metrics.p95.toFixed(1)} ms</p></>}
           <button className="td-link" onClick={() => inspect(c.id)}>{t('lab.trace')}</button></article>)}
-      <nav><button className="td-primary" data-testid="lab-back" onClick={() => { clear(null); go('lab'); }}>{t('lab.back')}</button></nav>
+      <nav>{run?.state === 'complete' && run.candidates.some(c => c.reason === 'selected') &&
+        <button className="td-outline" data-testid="lab-nominate" onClick={() => {
+          nominate({experiment:run.id,combinations:request.combinations,methodId:request.methodId});
+          clear(null); go('rollout');
+        }}>{t('rollout.nominate')} · {run.candidates.find(c => c.reason === 'selected')?.id}</button>}
+        <button className="td-primary" data-testid="lab-back" onClick={() => { clear(null); go('lab'); }}>{t('lab.back')}</button></nav>
     </div>
     {run && view && detail && <Details initial={detail} run={run} questions={view.questions} close={() => inspect('')}/>}
   </Dialog>;

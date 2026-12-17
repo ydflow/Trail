@@ -148,7 +148,7 @@ export function upgradeAttempts(cp: ResearchCheckpoint) {
   cp.version = CHECKPOINT_VERSION;
 }
 
-export function validateCheckpoint(value: unknown, runId: string): ResearchCheckpoint {
+export function validateCheckpoint(value: unknown, runId: string, counterOnlyPin?: string): ResearchCheckpoint {
   if (!value || typeof value !== 'object' || !('version' in value) ||
       (value.version !== 1 && value.version !== 2 && value.version !== CHECKPOINT_VERSION)) {
     throw checkpointError('Unsupported research checkpoint version. Original file preserved.');
@@ -174,10 +174,14 @@ export function validateCheckpoint(value: unknown, runId: string): ResearchCheck
   const mode = plan?.request.options?.decision;
   const initial = decisions.filter(d => d.lane === 'initial').length;
   const extra = decisions.length - initial;
+  // Only the isolated host may pin a B-only replay. No saved flag can change
+  // the default A-then-B history of an ordinary research repository.
+  const counterOnly = !!counterOnlyPin && plan?.methodPin === counterOnlyPin;
+  const lanes = counterOnly ? ['B'] : ['A','B'];
   if (initial > (mode === 'multi' ? 3 : mode ? 1 : 0) ||
-      (extra && (!initial || !plan?.request.options?.probe || extra > 2)) ||
+      (extra && (!initial || !plan?.request.options?.probe || extra > lanes.length)) ||
       decisions.length > Math.min(cp.budget.usage.searchIterations, cp.budget.limits.searchIterations ?? Infinity) ||
-      decisions.some((d, i) => d.lane !== (i < initial ? 'initial' : i === initial ? 'A' : 'B') ||
+      decisions.some((d, i) => d.lane !== (i < initial ? 'initial' : lanes[i-initial]) ||
         d.round !== (i < initial ? i + 1 : 1) || (d.state === 'judged') !== !!d.scores ||
         d.called !== !['disabled', 'empty'].includes(d.state) ||
         ((d.lane === 'initial' ? d.state !== 'judged' : d.state === 'pending') && i < decisions.length - 1))) {
@@ -257,20 +261,20 @@ export function validateCheckpoint(value: unknown, runId: string): ResearchCheck
   return cp;
 }
 
-export function encodeCheckpoint(cp: ResearchCheckpoint): string {
-  validateCheckpoint(cp, cp.summary.id);
+export function encodeCheckpoint(cp: ResearchCheckpoint, counterOnlyPin?: string): string {
+  validateCheckpoint(cp, cp.summary.id, counterOnlyPin);
   const payload = JSON.stringify(cp);
   return JSON.stringify({ checksum: createHash('sha256').update(payload).digest('hex'), payload });
 }
 
-export function decodeCheckpoint(text: string, runId: string): ResearchCheckpoint {
+export function decodeCheckpoint(text: string, runId: string, counterOnlyPin?: string): ResearchCheckpoint {
   try {
     const envelope = JSON.parse(text);
     if (typeof envelope.payload !== 'string' ||
         createHash('sha256').update(envelope.payload).digest('hex') !== envelope.checksum) {
       throw checkpointError('Checkpoint checksum mismatch. Original file preserved.');
     }
-    return validateCheckpoint(JSON.parse(envelope.payload), runId);
+    return validateCheckpoint(JSON.parse(envelope.payload), runId, counterOnlyPin);
   } catch (error) {
     if (error instanceof Error && 'code' in error) throw error;
     throw checkpointError('Unreadable research checkpoint. Original file preserved.');

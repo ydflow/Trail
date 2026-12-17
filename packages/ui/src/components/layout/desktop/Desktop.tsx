@@ -36,6 +36,7 @@ import { RunSlots, canSupplement } from '../../research/RunProgress';
 import { researchDetailAtom, selectDesktopSymbolAtom } from '../../../atoms/workspaceAtoms';
 import { ResearchReplayView } from '../../evaluation/ResearchReplayView';
 import { NewResearch } from './NewResearch';
+import { MethodRelease } from '../../learning/MethodRelease';
 import { MethodTrial } from '../../learning/MethodTrial';
 import { MethodLibrary } from '../../learning/MethodLibrary';
 import { ExpandedWorkspace } from './ExpandedWorkspace';
@@ -86,7 +87,7 @@ export function Desktop({ focused }: { focused: boolean }) {
   const security = page === 'watchlist' && !!active && isMainlandStockSymbol(active);
   const market = security || page === 'discover' || page === 'compare';
   const marketProps = { ...watch, index, aside: docked && !focused ? aside : null, toolbar };
-  const comparison = page === 'methodTrial' || page === 'methods' || market || managing || reviewing || (page === 'archive' && !!index.archive?.length);
+  const comparison = page === 'methodTrial' || page === 'rollout' || page === 'methods' || market || managing || reviewing || (page === 'archive' && !!index.archive?.length);
   const announcementsPage = page === 'thesis' || page === 'archive';
   useEffect(() => setOriginal(undefined), [page, company]);
   const closeOriginal = () => setOriginal(undefined);
@@ -120,6 +121,7 @@ export function Desktop({ focused }: { focused: boolean }) {
       case 'execution': return report?.plan
         ? <ExecutionRecord report={report} onBack={() => select(report.symbol, 'research', report.id)} />
         : <div className="td-content"><ResearchList page="tasks" index={index} names={watch.names} /></div>;
+      case 'rollout': return <MethodRelease aside={docked && !focused ? aside : null} toolbar={toolbar}/>;
       case 'methodTrial': return <MethodTrial aside={docked && !focused ? aside : null} toolbar={toolbar}/>;
       case 'replay': return <ResearchReplayView />;
       case 'entry': return <NewResearch index={index} {...watch} />;
@@ -150,7 +152,7 @@ export function Desktop({ focused }: { focused: boolean }) {
     <main className={'td-main' + (content ? ' td-page' : ' trail-workspace-center')}>
       <ErrorBoundary key={page}>
         {content ? <>
-          <DesktopBar docked={docked} focusAssistant={wide || narrow} toolbar={page === 'graph' || page === 'lab' || page === 'methodTrial' || page === 'methods' || market ? setToolbar : undefined} />
+          <DesktopBar docked={docked} focusAssistant={wide || narrow} toolbar={page === 'graph' || page === 'lab' || page === 'methodTrial' || page === 'rollout' || page === 'methods' || market ? setToolbar : undefined} />
           <div className="td-scroll" key={page}>{content}</div>
         </> : <>
           {page === 'research' ? <DesktopBar docked={docked} focusAssistant={narrow || wide} toolbar={setToolbar} /> : <WorkspaceTopbar focusAssistant={narrow} />}
@@ -191,6 +193,7 @@ function DesktopBar({ docked, focusAssistant, toolbar }: {
   const openAssistant = useSetAtom(openAssistantAtom);
   const setVisible = useSetAtom(agentPanelVisibleAtom);
   return <header className="td-bar">
+    {page === 'rollout' && <><button onClick={() => navigate('methods')}>{t('navigation.methods')}</button><ChevronRight size={14}/></>}
     {(page === 'lab' || page === 'methodTrial' || page === 'replay') && <><button onClick={() => navigate('evaluation')}>{t('navigation.evaluationCenter')}</button><ChevronRight size={14} /></>}
     {page === 'research' && trace ? <>
       <button onClick={() => navigate('tasks')}>{t('navigation.tasks')}</button>

@@ -61,6 +61,7 @@ export const navigation = {
   noSession: 'Create a conversation to ask Trail a question.',
   pending: 'Loading…',
   execution: 'Execution log',
+  rollout: 'Method releases',
   methodTrial: 'Method comparison',
   replay: 'Strategy replay',
   labHistory: 'Local evaluation history',

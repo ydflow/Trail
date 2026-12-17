@@ -19,6 +19,8 @@ import { reviewStored, searchStored, type ReadSources } from './verification.ts'
 import { ResearchRunner, type ResearchRunResult } from './runner.ts';
 
 export interface ResearchServiceOptions {
+  /** Trusted offline host only. Never read from a renderer request or persisted plan. */
+  replaySearch?: import('./filing-search.ts').ReplaySearch;
   methods?: Pick<import('./methods.ts').MethodLibrary, 'resolve'>;
   readSources?: ReadSources;
   registry: CapabilityRegistry;
