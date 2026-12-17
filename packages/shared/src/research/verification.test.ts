@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { ResearchReport } from '@finagent/core';
 import type { FilingSource } from '../filings/facts.ts';
+import { observation } from './disclosures.ts';
 import { bodyDigest, verifyReport } from './verification.ts';
 
 const symbol = '600519.SH';
@@ -46,4 +47,22 @@ test('manual, currency and table-unit ambiguity are never promoted to numeric su
   const usd = structuredClone(file);
   usd.segments[0].text = '单位：万元 币种：美元';
   expect(verifyReport(report, [], [usd]).claims[0].expected).toBeUndefined();
+});
+
+test('uses the declared scale consistently for verification and tracking, requiring explicit CNY', () => {
+  const source = structuredClone(file);
+  Object.assign(source.segments.at(-1)!, { unit: '千元', text: '40,668,908' });
+  for (const marker of ['单位：千元 币种：人民币', '单位：人民币千元']) {
+    source.segments[0].text = marker;
+    expect(verifyReport(report, [], [source]).claims[0]).toMatchObject({ expected: '406.69', cited: true });
+    expect(observation(source, 'balance')?.amount).toBe(40_668_908_000n * 100_000_000n);
+  }
+  for (const marker of ['单位：千元', '单位：人民币千元 币种：美元', '单位：千元/股 币种：人民币']) {
+    source.segments[0].text = marker;
+    expect(verifyReport(report, [], [source]).claims[0].expected).toBeUndefined();
+    expect(observation(source, 'balance')).toBeUndefined();
+  }
+  source.segments[0].text = '单位：千元';
+  source.segments.unshift({ ...source.segments[0], text: '单位：千元 币种：人民币' });
+  expect(observation(source, 'balance')).toBeUndefined();
 });

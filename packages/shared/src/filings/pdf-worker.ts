@@ -9,7 +9,7 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import 'pdfjs-dist/legacy/build/pdf.worker.mjs';
 import type { FilingPage, FilingParseResult } from '@finagent/core';
 import type { PdfWorkerMessage } from './pdf';
-import { extractLayout, type Continuation } from './pdf-layout';
+import { extractLayout, restoreBalanceUnits, type Continuation } from './pdf-layout';
 
 const root = import.meta.url.endsWith('.ts')
   ? dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'))
@@ -87,6 +87,7 @@ async function parse(data: Uint8Array): Promise<FilingParseResult> {
       send({ page, total });
     }
     if (!pages.some(p => p.status !== 'unreadable')) throw new Error('Invalid pages');
+    if (!warnings.has('FILING_PAGE_GAP')) restoreBalanceUnits(segments);
     return { pages, segments, warnings: [...warnings] };
   } finally {
     await task.destroy();

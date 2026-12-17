@@ -1,5 +1,5 @@
 import type { CheckSource, FactBasis, FilingDocument, FilingReference, FilingSegment } from '@finagent/core';
-import { decimal, type Operand } from '../research/recalculation.ts';
+import { decimal, yuanFactor, type Operand } from '../research/recalculation.ts';
 
 export interface FilingSource {
   version: string;
@@ -8,7 +8,6 @@ export interface FilingSource {
 }
 
 const compact = (text: string) => text.replace(/\s+/g, '');
-const amountUnit = /^(?:元|万元|亿元)$/;
 const balances = /^(?:合同负债|合同资产|存货|货币资金|应收账款|应付账款|预收款项|资产总计|负债合计|其他应收款|其他应付款|流动资产合计|流动负债合计|归属于上市公司股东的所有者权益)$/;
 const flows = /^(?:营业收入|营业总收入|营业成本|营业利润|利润总额|净利润|归属于上市公司股东的净利润|归属于母公司股东的净利润|销售商品、提供劳务收到的现金|经营活动产生的现金流量净额|研发费用|销售费用|管理费用|财务费用)$/;
 
@@ -40,7 +39,7 @@ export function locateFact(file: FilingSource, ref: FilingReference): (CheckSour
     i.row === row && i.column === 1)?.text ?? '').replace(/^[一二三四五六七八九]+、/, '');
   const source = { ...location, field: field || 'PDF' };
   if (!period || s.kind !== 'cell' || !column || column <= 1 || !row || s.manual ||
-      !s.unit || !amountUnit.test(s.unit) || decimal(s.text.trim()) === undefined) return source;
+      !s.unit || !yuanFactor(s.unit) || decimal(s.text.trim()) === undefined) return source;
 
   let heading: FilingSegment | undefined;
   let currency: string | undefined;
@@ -54,9 +53,13 @@ export function locateFact(file: FilingSource, ref: FilingReference): (CheckSour
     if (item.kind !== 'paragraph') continue;
     if (/(?:合并|母公司)(?:资产负债表|利润表|现金流量表)$/.test(text)) break;
     const c = /币种[:：](人民币|CNY|[^\s]+)/.exec(text);
-    const u = /(?:^|[^制])单位[:：](亿元|万元|元)/.exec(text);
+    const u = /(?:^|[^制])单位[:：](人民币)?(亿元|万元|千元|元)(?![／/每])/.exec(text);
+    if (/(?:^|[^制])单位[:：]/.test(text) && (unit || !u)) break;
     if (c && !currency) currency = c[1];
-    if (u && !unit) unit = u[1];
+    if (u) {
+      unit = u[2];
+      currency ??= u[1];
+    }
     if (currency && unit) break;
   }
   if (!heading || unit !== s.unit || (currency !== '人民币' && currency !== 'CNY')) return source;
