@@ -58,7 +58,7 @@
 .mk-chart {width:100%;fill:var(--foreground-subtle);font:12.5px var(--font-display-stack);overflow:visible}
 .mk-chart line {stroke:var(--border-strong);stroke-dasharray:3 3}
 .mk-chart g[role=button]{cursor:pointer}
-.mk-chart g[role=button]:hover circle {stroke:var(--accent);stroke-width:3}
+.mk-chart g[role=button]:is(:hover, :focus-visible) circle {stroke:var(--accent);stroke-width:3}
 .mk-scroll {overflow:auto;scrollbar-width:thin}
 .mk table {width:100%;font-variant-numeric:tabular-nums;text-align:left;white-space:nowrap;font-size:14px}
 .mk th,.mk td {border-bottom:1px solid var(--border);padding:15px 12px}

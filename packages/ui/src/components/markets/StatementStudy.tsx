@@ -158,7 +158,7 @@ export function StatementStudy({ toolbar, aside, watchlist, names }: MarketProps
           <small>● {tr('other')} {others.length}</small></div>
         {more && missing.map(row=><div className="mk-divider" key={row.symbol}>{names[row.symbol]||row.symbol} · {rules.map(r=>
           end(row)[r.key].issue && <small key={r.key}>{tr(r.key)} · {tr(end(row)[r.key].issue!)}　</small>)}</div>)}
-        {matched.length+others.length ? <Scatter rows={[...matched,...others]} names={names} rules={rules} toggle={toggle}/> :
+        {matched.length+others.length ? <Scatter rows={[...matched,...others]} names={names} rules={rules} selected={picked} toggle={toggle}/> :
           <p className="mk-blank">{tr('help')} <button className="td-link" onClick={()=>show('files')}>{tr('import')}</button></p>}
       </section>
       <section className="mk-card">
