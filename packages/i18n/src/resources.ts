@@ -26,6 +26,7 @@ export const SUPPORTED_NAMESPACES: readonly string[] = [
   'discover',
   'markets',
   'interval',
+  'holdings',
   'security',
   'research',
   'entry',

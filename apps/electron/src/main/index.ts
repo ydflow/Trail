@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, shell, powerMonitor, systemPreferences } from 'electron';
+import { holdingsBook, pickHoldings } from './holdings.ts';
 import { dictateOnce } from './offlineDictation.ts';
 import { dirname, join } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
@@ -206,6 +207,13 @@ ipcMain.handle('market:getQuote', async (_event, symbol: unknown) =>
 ipcMain.handle('market:getKline', async (_event, request: unknown) =>
   toIpcResult(() => agentKernelHost.getKline(request))
 );
+
+const holdings=holdingsBook(app.getPath('userData'),agentKernelHost);
+ipcMain.handle('market:holdings', (event,input:unknown) => toIpcResult(async()=>{
+  const owner=filingOwner(event);
+  try { return await holdings.run(input,()=>pickHoldings(owner)); }
+  catch { throw Object.assign(new Error('Portfolio operation unavailable'),{code:'HOLDINGS_UNAVAILABLE'}); }
+}));
 
 ipcMain.handle('market:getPortfolio', async () =>
   toIpcResult(() => agentKernelHost.getPortfolio())

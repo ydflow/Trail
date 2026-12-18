@@ -57,6 +57,7 @@ export interface ElectronAPI {
   market: {
     getQuote: (symbol: string) => Promise<unknown>;
     getKline: (request: { symbol: string; period?: string; limit?: number }) => Promise<unknown>;
+    holdings: (input: import('@finagent/core').HoldingCommand) => Promise<unknown>;
     getPortfolio: () => Promise<unknown>;
     getStaticInfo: (symbol: string) => Promise<unknown>;
     getCalcIndex: (symbol: string) => Promise<unknown>;
@@ -299,6 +300,7 @@ const electronAPI: ElectronAPI = {
     getQuote: (symbol: string) => ipcRenderer.invoke('market:getQuote', symbol),
     getKline: (request: { symbol: string; period?: string; limit?: number }) =>
       ipcRenderer.invoke('market:getKline', request),
+    holdings: input => ipcRenderer.invoke('market:holdings', input),
     getPortfolio: () => ipcRenderer.invoke('market:getPortfolio'),
     getStaticInfo: (symbol: string) => ipcRenderer.invoke('market:getStaticInfo', symbol),
     getCalcIndex: (symbol: string) => ipcRenderer.invoke('market:getCalcIndex', symbol),

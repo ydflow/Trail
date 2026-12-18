@@ -242,6 +242,7 @@ export interface FinagentClient {
   market: {
     getQuote: (symbol: string) => Promise<ApiResult<Quote>>;
     getKline: (request: KlineRequest) => Promise<ApiResult<Kline[]>>;
+    holdings?: (input: import('@finagent/core').HoldingCommand) => Promise<ApiResult<import('@finagent/core').HoldingView>>;
     getPortfolio: () => Promise<ApiResult<PortfolioSnapshot>>;
     getStaticInfo: (symbol: string) => Promise<ApiResult<StaticInfo>>;
     getCalcIndex: (symbol: string) => Promise<ApiResult<CalcIndex>>;
