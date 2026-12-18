@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1248" height="624" viewBox="0 0 1248 624" role="img" aria-labelledby="title desc">
+  <title id="title">RSI 实验室的三代候选与父版本</title>
+  <desc id="desc">固定种子 20261217。八道开发题，每题回放两次。原方法 C00 派生 C01 和 C02。C01 派生 C03、C04、C05。C03 派生 C06、C07、C08。两个提案重复，六个候选完成评测，只有 C01 入围。</desc>
+  <style>
+    text{font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+    .head{font-size:22px;font-weight:600;text-anchor:middle;fill:#40675d}
+    .wire{fill:none;stroke:#8eb3a6;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+  </style>
+  <rect width="1248" height="624" rx="21" fill="#f4f8f6"/>
+  <text x="37" y="54" font-size="29" font-weight="650" fill="#083f37">RSI 实验室 · 候选方法的三代迭代</text>
+  <text x="1210" y="53" font-size="23" font-weight="600" text-anchor="end" fill="#176956">8 个提案　→　6 个执行　→　1 个入围</text>
+  <path d="M36 79H1212" stroke="#c3d7cf" stroke-width="1.5"/>
+  <g class="head">
+    <text x="162" y="118">基线</text><text x="470" y="118">第 1 代</text>
+    <text x="778" y="118">第 2 代</text><text x="1086" y="118">第 3 代</text>
+  </g>
+  <!-- run-evolution.ts 20261217. Connect each proposal to the parent stored in its run record. -->
+  <g class="wire">
+    <path d="M288 349H316V487Q316 497 326 497H344"/>
+    <path d="M288 349H306Q316 349 316 339V211Q316 201 326 201H344" style="stroke:#1c856e;stroke-width:3.8"/>
+    <path d="M596 201H652M614 201Q624 201 624 211V487Q624 497 634 497H652M624 349H652"/>
+    <path d="M904 201H960M922 201Q932 201 932 211V487Q932 497 942 497H960M932 349H960"/>
+  </g>
+  <g fill="#66998a"><circle cx="624" cy="201" r="4.5"/><circle cx="624" cy="349" r="4.5"/><circle cx="932" cy="201" r="4.5"/><circle cx="932" cy="349" r="4.5"/></g>
+  <circle cx="316" cy="349" r="5" fill="#1c856e"/>
+  <g id="C00" transform="translate(36 288)">
+    <rect width="252" height="122" rx="13" fill="#e0f0e9" stroke="#c1d8d0" stroke-width="1.6"/>
+    <text x="18" y="34" font-size="25" font-weight="700" fill="#153f38">C00</text>
+    <text x="233" y="33" text-anchor="end" font-size="20" font-weight="600" fill="#22695c">原方法</text>
+    <text x="18" y="71" font-size="22" font-weight="550" fill="#153f38">内置双路补查</text>
+    <text x="18" y="104" font-size="20" fill="#45655e">补查 1/3　判对 6/8</text>
+  </g>
+  <g id="C01" transform="translate(344 140)">
+    <rect width="252" height="122" rx="13" fill="#0b5045" stroke="#0a4c40" stroke-width="1.6"/>
+    <text x="18" y="34" font-size="25" font-weight="700" fill="#fffbea">C01</text>
+    <text x="233" y="33" text-anchor="end" font-size="20" font-weight="600" fill="#f7d592">入围</text>
+    <text x="18" y="71" font-size="22" font-weight="550" fill="#fffbea">渠道归因 → 查结算</text>
+    <text x="18" y="104" font-size="20" fill="#bff0dd">补查 3/3　判对 8/8</text>
+  </g>
+  <g id="C02" transform="translate(344 436)">
+    <rect width="252" height="122" rx="13" fill="#ffffff" stroke="#c1d8d0" stroke-width="1.6"/>
+    <text x="18" y="34" font-size="25" font-weight="700" fill="#153f38">C02</text>
+    <text x="233" y="33" text-anchor="end" font-size="20" font-weight="600" fill="#22695c">无增益</text>
+    <text x="18" y="71" font-size="22" font-weight="550" fill="#153f38">付款条款 → 查结算</text>
+    <text x="18" y="104" font-size="20" fill="#45655e">补查 1/3　判对 6/8</text>
+  </g>
+  <g id="C03" transform="translate(652 140)">
+    <rect width="252" height="122" rx="13" fill="#ffffff" stroke="#c1d8d0" stroke-width="1.6"/>
+    <text x="18" y="34" font-size="25" font-weight="700" fill="#153f38">C03</text>
+    <text x="233" y="33" text-anchor="end" font-size="20" font-weight="600" fill="#99511c">退化</text>
+    <text x="18" y="71" font-size="22" font-weight="550" fill="#153f38">渠道归因 → 查营收</text>
+    <text x="18" y="104" font-size="20" fill="#45655e">补查 0/3　判对 5/8</text>
+  </g>
+  <g id="C04" transform="translate(652 288)">
+    <rect width="252" height="122" rx="13" fill="#f1f4f1" stroke="#b0c2b9" stroke-width="1.6" stroke-dasharray="6 4"/>
+    <text x="18" y="34" font-size="25" font-weight="700" fill="#758681">C04</text>
+    <text x="233" y="33" text-anchor="end" font-size="20" font-weight="600" fill="#657b77">与 C02 重复</text>
+    <text x="18" y="71" font-size="22" font-weight="550" fill="#758681">付款条款 → 查结算</text>
+    <text x="18" y="104" font-size="20" fill="#758681">跳过执行</text>
+  </g>
+  <g id="C05" transform="translate(652 436)">
+    <rect width="252" height="122" rx="13" fill="#ffffff" stroke="#c1d8d0" stroke-width="1.6"/>
+    <text x="18" y="34" font-size="25" font-weight="700" fill="#153f38">C05</text>
+    <text x="233" y="33" text-anchor="end" font-size="20" font-weight="600" fill="#22695c">同分</text>
+    <text x="18" y="71" font-size="22" font-weight="550" fill="#153f38">需求归因 → 查结算</text>
+    <text x="18" y="104" font-size="20" fill="#45655e">补查 3/3　判对 8/8</text>
+  </g>
+  <g id="C06" transform="translate(960 140)">
+    <rect width="252" height="122" rx="13" fill="#f1f4f1" stroke="#b0c2b9" stroke-width="1.6" stroke-dasharray="6 4"/>
+    <text x="18" y="34" font-size="25" font-weight="700" fill="#758681">C06</text>
+    <text x="233" y="33" text-anchor="end" font-size="20" font-weight="600" fill="#657b77">与 C01 重复</text>
+    <text x="18" y="71" font-size="22" font-weight="550" fill="#758681">渠道归因 → 查结算</text>
+    <text x="18" y="104" font-size="20" fill="#758681">跳过执行</text>
+  </g>
+  <g id="C07" transform="translate(960 288)">
+    <rect width="252" height="122" rx="13" fill="#ffffff" stroke="#c1d8d0" stroke-width="1.6"/>
+    <text x="18" y="34" font-size="25" font-weight="700" fill="#153f38">C07</text>
+    <text x="233" y="33" text-anchor="end" font-size="20" font-weight="600" fill="#99511c">退化</text>
+    <text x="18" y="71" font-size="22" font-weight="550" fill="#153f38">付款条款 → 查营收</text>
+    <text x="18" y="104" font-size="20" fill="#45655e">补查 0/3　判对 5/8</text>
+  </g>
+  <g id="C08" transform="translate(960 436)">
+    <rect width="252" height="122" rx="13" fill="#ffffff" stroke="#c1d8d0" stroke-width="1.6"/>
+    <text x="18" y="34" font-size="25" font-weight="700" fill="#153f38">C08</text>
+    <text x="233" y="33" text-anchor="end" font-size="20" font-weight="600" fill="#22695c">无增益</text>
+    <text x="18" y="71" font-size="22" font-weight="550" fill="#153f38">需求归因 → 查营收</text>
+    <text x="18" y="104" font-size="20" fill="#45655e">补查 1/3　判对 6/8</text>
+  </g>
+  <text x="37" y="598" font-size="20" fill="#47675e">合成开发集 · 8 道题中有 3 道需要补查 · 每题回放 2 次</text>
+  <text x="1210" y="598" text-anchor="end" font-size="20" fill="#47675e">随机种子 20261217</text>
+</svg>
