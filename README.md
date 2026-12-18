@@ -1,27 +1,32 @@
 <h1 align="center">
-  <img src="docs/assets/readme-v2/trail.svg" width="1200" alt="Trail · 研迹 2.0 — 受控递归自我改进（RSI）。在 8 道合成回归题中，关闭经验、当前版与候选版分别答对 4、5、7 题。" />
+  <img src="packages/ui/src/assets/trail-logo.png" width="106" height="106" alt="研迹标志" />
+  <br />
+  Trail · 研迹
 </h1>
 
 <p align="center">
-  <a href="README.en.md">English</a> · <strong>简体中文</strong> · <a href="README.tr.md">Türkçe</a>
-</p>
-<p align="center">
-  <a href="https://github.com/ydflow/Trail/releases/tag/v2.0.0-windows"><strong>v2.0.0 正式版</strong></a> · Windows x64<br />
-  <a href="https://github.com/ydflow/Trail/releases/download/v2.0.0-windows/Trail-2.0.0-windows-x64-setup.exe"><strong>下载安装版</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/ydflow/Trail/releases/download/v2.0.0-windows/Trail-2.0.0-windows-x64-portable.exe">下载便携版</a>
-  &nbsp; · &nbsp; <a href="#安装与校验">校验与升级</a>
-</p>
-<p align="center">
-  <a href="#受控-rsi"><strong>RSI</strong></a> ·
-  <a href="#离线体验">体验</a> ·
-  <a href="#产品导览">导览</a> ·
-  <a href="#系统架构">架构</a> ·
-  <a href="#数据与权限">权限</a> ·
-  <a href="#评测与验证">评测</a> ·
-  <a href="#从源码运行">开发</a>
+  <strong><a href="#受控-rsi">受控 RSI</a> | <a href="#产品导览">产品导览</a> | <a href="#仓库导航">项目文档</a> | <a href="docs/ROADMAP.zh-CN.md">路线图</a></strong>
 </p>
 
-**Trail · 研迹** 是一款本地优先的 AI 投研工作台。研究者可以回到财报原文核对数字，追踪每次判断的变化。投研 Agent 则在隔离实验里，根据一次次漏查和误判，提出并检验新的取证方法。
+<p align="center">
+  <a href="https://github.com/ydflow/Trail/releases/tag/v2.0.0-windows"><img src="https://img.shields.io/badge/release-v2.0.0-0d8468?style=flat-square&amp;logo=github&amp;logoColor=white" alt="研迹 v2.0.0 正式版" /></a>
+  <a href="https://github.com/ydflow/Trail/actions/workflows/pr.yml"><img src="https://img.shields.io/github/actions/workflow/status/ydflow/Trail/pr.yml?branch=main&amp;label=CI&amp;style=flat-square&amp;logo=githubactions&amp;logoColor=white" alt="main 分支 CI 状态" /></a>
+  <a href="#系统架构"><img src="https://img.shields.io/badge/Electron-39.8.9-267b99?style=flat-square&amp;logo=electron&amp;logoColor=9fe6f6" alt="Electron 39.8.9" /></a>
+  <a href="#验证改动"><img src="https://img.shields.io/badge/TypeScript-5.9.3-3178c6?style=flat-square&amp;logo=typescript&amp;logoColor=white" alt="TypeScript 5.9.3" /></a>
+  <a href="#从源码运行"><img src="https://img.shields.io/badge/Bun-1.4.2-996529?style=flat-square&amp;logo=bun&amp;logoColor=white" alt="Bun 1.4.2" /></a>
+  <a href="https://github.com/ydflow/Trail/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-6755b4?style=flat-square&amp;logo=github&amp;logoColor=white" alt="研迹社区讨论" /></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/ydflow/Trail/releases/download/v2.0.0-windows/Trail-2.0.0-windows-x64-setup.exe"><img src="docs/assets/readme-v2/download-setup.svg" width="140" alt="下载 Windows x64 安装版" /></a>&nbsp;
+  <a href="https://github.com/ydflow/Trail/releases/download/v2.0.0-windows/Trail-2.0.0-windows-x64-portable.exe"><img src="docs/assets/readme-v2/download-portable.svg" width="140" alt="下载 Windows x64 便携版" /></a>
+</p>
+
+<p align="center">
+  <sub><a href="#离线体验">离线体验</a> &nbsp;·&nbsp; <a href="#安装与校验">安装与校验</a> &nbsp;│&nbsp; <strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="README.tr.md">Türkçe</a></sub>
+</p>
+
+**Trail · 研迹** 是一款[本地优先](#数据与权限)的 AI 投研工作台。研究者可以回到财报原文核对数字，追踪每次判断的变化。投研 Agent 则在[隔离实验](#评测与验证)里，根据一次次漏查和误判，提出并检验新的取证方法。
 
 ## 受控 RSI
 
@@ -43,7 +48,9 @@
 
 ### 判对 7 道题，为何保留原方法？
 
-首页横幅来自[另一组独立回归实验 #389](https://github.com/ydflow/Trail/pull/389)。候选版使用研究者保存的方法草稿，另外两组分别使用当前方法和关闭经验的设置。在模型、资料快照和预算相同的条件下，三组各回答 8 道合成题，每题回放两次。
+[![8 道独立回归题的逐题结果。关闭经验、当前版和候选版分别答对 4、5、7 题。](docs/assets/readme-v2/trail.svg)](docs/assets/readme-v2/trail.svg)
+
+上图来自[另一组独立回归实验 #389](https://github.com/ydflow/Trail/pull/389)。候选版使用研究者保存的方法草稿，另外两组分别使用当前方法和关闭经验的设置。在模型、资料快照和预算相同的条件下，三组各回答 8 道合成题，每题回放两次。
 
 | 检查项 | 关闭经验 | 当前版 | 候选版 |
 | --- | ---: | ---: | ---: |
@@ -261,7 +268,7 @@ bun scripts/bench/verify-rollout.ts
 [候选搜索脚本](scripts/bench/run-evolution.ts)会打印本轮输出目录。不指定目录时，每次实验都使用新的临时目录。第一条命令应产生 112 次研究运行，第二条产生 144 次。各次实验独立编号，比较时请同时核对实验类型和方法配置。
 
 <details>
-<summary><strong>复现首页横幅的 8 道独立回归题</strong></summary>
+<summary><strong>复现 8 道独立回归题的逐题结果</strong></summary>
 
 在 PowerShell 中执行下面的命令，调用[三组回放逻辑](packages/shared/src/evaluation/method-replay.ts)。候选方法针对渠道问题补查结算条款，跳过纯数字和直营场景，并检查打款时点这一反例。
 
