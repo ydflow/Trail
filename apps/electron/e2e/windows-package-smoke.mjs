@@ -45,6 +45,17 @@ for (const restart of [false, true]) {
     };
     const info = await invoke('about', 'get');
     assert.match(info.build, /^[a-f0-9]{40}$/);
+    if (state.name === 'trail-desktop-v2' || state.name === 'Trail 2') {
+      assert.equal(info.channel, 'stable');
+      assert.match(info.version, /^2\.\d+\.\d+$/);
+      assert.equal(state.data, join(home, 'Trail 2', 'profile-v2'));
+      await page.getByTestId('sample-desk').waitFor();
+      assert.equal(await page.getByTestId('desk-source').getAttribute('data-feed'), 'sample');
+      const models = await invoke('llm', 'listModels');
+      assert.ok(models.length > 0);
+      console.log('PASS Windows stable', { ...info, restart, models: models.length });
+      continue;
+    }
     const preview = state.name === 'trail-preview' || state.name === 'Trail Preview';
     assert.equal(state.data, preview ? join(home, 'Trail Preview', 'profile-v2') : profile);
     if (preview) assert.equal(info.channel, 'internal');

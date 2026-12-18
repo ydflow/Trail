@@ -8,7 +8,7 @@ import { fileURLToPath } from 'url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const rootPkg = resolve(__dirname, '../..');
 
-const deskPreview = process.env.TRAIL_DESK_PREVIEW === '1';
+const deskPreview = process.env.TRAIL_DESK_V2 === '1' || process.env.TRAIL_DESK_PREVIEW === '1';
 export default defineConfig({
   define: { __TRAIL_DESK_PREVIEW__: JSON.stringify(deskPreview) },
   plugins: [react(), tailwindcss(), {

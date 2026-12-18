@@ -13,8 +13,8 @@ function windowsIdentity(source, preview, deskBeta = false) {
   return preview
     ? { appId: source.build.appId + '.preview', productName: 'Trail Preview',
         name: 'trail-preview', version: '2.0.0-internal.1', channel: 'internal' }
-    : { appId: source.build.appId, productName: 'Trail',
-        name: 'trail-desktop', version: source.version, channel: source.trail.channel };
+    : { appId: source.build.appId + '.v2', productName: 'Trail 2',
+        name: 'trail-desktop-v2', version: source.version, channel: source.trail.channel };
 }
 
 function checkTree(root) {
@@ -81,8 +81,9 @@ function prepare(root, preview, deskBeta) {
   const target = preview ? 'Trail-Preview' : 'Trail';
   const artifact = target + '-${version}-windows-${arch}';
   const renderer = path.join(app, 'dist/renderer');
-  if (fs.existsSync(path.join(renderer, 'desk-preview.json')) !== deskBeta) {
-    throw new Error('Rebuild the renderer with TRAIL_DESK_PREVIEW=1 only for --desk-beta.');
+  const desktop = !preview;
+  if (fs.existsSync(path.join(renderer, 'desk-preview.json')) !== desktop) {
+    throw new Error('Set TRAIL_DESK_V2=1 for Windows stable and beta builds. Unset it for --preview.');
   }
   const main = ['src/main/index.js', 'src/preload/index.cjs'];
   const extensions = ['finagent/index.js', 'langsmith/index.js'];
@@ -124,7 +125,7 @@ function prepare(root, preview, deskBeta) {
   const pkg = {
     name, version, author: 'ydflow', description: 'Trail · 研迹 — AI investment research desktop',
     type: 'module', main: 'src/main/windows-entry.cjs', private: true,
-    trail: { channel, buildSha: sha, sourceVersion: source.version, packagingRevision: deskBeta ? 'windows.3' : 'windows.2' },
+    trail: { channel, buildSha: sha, sourceVersion: source.version, packagingRevision: 'windows.4' },
   };
   fs.writeFileSync(path.join(appDir, 'package.json'), JSON.stringify(pkg, null, 2));
   fs.copyFileSync(path.join(root, 'scripts/windows-entry.cjs'), path.join(appDir, pkg.main));
@@ -138,7 +139,7 @@ function prepare(root, preview, deskBeta) {
     files: ['package.json', ...main, pkg.main, 'dist/renderer/**/*', '!node_modules/**/*'],
     extraResources: [
       { from: resources, to: 'skills' },
-      ...(deskBeta ? stagePi(root, out) : []),
+      ...(desktop ? stagePi(root, out) : []),
       { from: path.join(app, 'build/extensions'), to: 'extensions', filter: extensions },
       { from: path.join(app, 'build/filings'), to: 'filings' },
     ],
@@ -151,7 +152,7 @@ function prepare(root, preview, deskBeta) {
     nsis: {
       oneClick: false, perMachine: false, allowElevation: false, allowToChangeInstallationDirectory: true,
       createDesktopShortcut: false, createStartMenuShortcut: !preview,
-      shortcutName: preview || deskBeta ? productName : 'Trail · 研迹',
+      shortcutName: productName,
       deleteAppDataOnUninstall: false, runAfterFinish: false, artifactName: artifact + '-setup.${ext}',
     },
     portable: { requestExecutionLevel: 'user', artifactName: artifact + '-portable.${ext}' },
@@ -173,7 +174,7 @@ if (require.main === module) {
       electronRequire.resolve('electron-builder/cli.js'), '--projectDir', prepared.appDir,
       '--config', prepared.config, '--win', '--x64', '--publish', 'never',
     ], { cwd: root, stdio: 'inherit', env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false' } });
-    if (args.includes('--desk-beta')) {
+    if (!args.includes('--preview')) {
       const rootDir = path.join(root, 'dist/windows-v' + prepared.version, 'win-unpacked/resources/pi');
       for (const file of ['llm-presets.json', 'pi-presets.mjs', 'node_modules/@mariozechner/pi-coding-agent/dist/cli.js']) {
         if (!fs.statSync(path.join(rootDir, file)).isFile()) throw new Error('Missing packaged runtime file ' + file);
