@@ -13,7 +13,7 @@
 </p>
 <p align="center">
   <a href="https://github.com/ydflow/Trail/actions/workflows/pr.yml"><img src="https://github.com/ydflow/Trail/actions/workflows/pr.yml/badge.svg?branch=main" alt="Main checks" /></a>
-  <img src="https://img.shields.io/badge/channel-0.4.0--beta.2-0f5749" alt="0.4.0-beta.2 source channel" />
+  <img src="https://img.shields.io/badge/channel-2.0.0--stable-0f5749" alt="2.0.0 stable" />
   <img src="https://img.shields.io/badge/Electron-React%20%2B%20TypeScript-477b74" alt="Electron, React and TypeScript" />
 </p>
 
@@ -25,7 +25,7 @@ Quotes, news, financial statements and chat answers often live in separate windo
 
 **研迹 (yán jì) combines research and traces.** A trail is a research path you can follow again, back to the evidence behind a judgment.
 
-> Beta, with Windows x64 installer and portable downloads. Trail provides read-only research and decision support, with no order placement or automated trading. Model analysis and confidence scores are not guarantees of accuracy or investment returns.
+> Trail 2.0 is available as an installer and a portable app for Windows x64. Trail provides read-only research and decision support, with no order placement or automated trading. Model analysis and confidence scores are not guarantees of accuracy or investment returns.
 
 ## Product preview
 
@@ -165,13 +165,13 @@ flowchart TB
 
 ### Windows downloads
 
-Get **v0.4.0-beta.2**: [Installer](https://github.com/ydflow/Trail/releases/download/v0.4.0-beta.2/Trail-0.4.0-beta.2-windows-x64-setup.exe) · [Portable](https://github.com/ydflow/Trail/releases/download/v0.4.0-beta.2/Trail-0.4.0-beta.2-windows-x64-portable.exe) · [Release notes and SHA-256](https://github.com/ydflow/Trail/releases/tag/v0.4.0-beta.2).
+Get **v2.0.0** · [Installer](https://github.com/ydflow/Trail/releases/download/v2.0.0-windows/Trail-2.0.0-windows-x64-setup.exe) · [Portable](https://github.com/ydflow/Trail/releases/download/v2.0.0-windows/Trail-2.0.0-windows-x64-portable.exe) · [Release notes and SHA-256](https://github.com/ydflow/Trail/releases/tag/v2.0.0-windows).
 
-These Windows packages are unsigned; Windows may report an unknown publisher. Install [Bun](https://bun.sh) and configure a model for AI features; install and authorize Longbridge CLI separately for market data. The desktop app, 13 skills and Pi extensions are included. Pi may download its runtime on first use. See the [Windows release record](docs/releases/v0.4.0-beta.2-windows.md).
+Start with the offline example or configure your own model and data sources in Settings. The Windows packages include Pi.
 
 ### Run from source
 
-Install Git, [Bun](https://bun.sh) and Node.js (used by Electron E2E scripts). The current version is `0.4.0-beta.2`, available as source and Windows packages.
+Install Git, [Bun](https://bun.sh) and Node.js to run 2.0.0 from source.
 
 ```bash
 git clone https://github.com/ydflow/Trail.git
@@ -247,7 +247,7 @@ Use `bun run typecheck` and `bun run i18n:check` for static verification before 
 - **Recoverable execution:** checksummed checkpoints, atomic writes, saved-evidence reuse, configuration identity checks and persistent budgets. Remote reads may be retried; neither exactly-once execution nor every power-loss scenario is guaranteed.
 - **Inspectable output:** tool progress, source inspection, report export and optional tracing. Tracing defaults off, with separate privacy and credential settings.
 - **Visible gaps:** live research can be partial. Pre-market, delayed and timestamp-free quotes require source context. Model output can trigger structured-block fallback, and report language depends on the model response.
-- **Delivery scope:** Windows x64 Beta installer and portable builds have been checked for installation outside the repo, a live-model quote response and persistent records; see the [Windows release record](docs/releases/v0.4.0-beta.2-windows.md). Windows packages are unsigned. macOS arm64 packaging is configured, with no accepted installer for this version. Product screenshots have a separate [verification record](docs/screenshots/README.md).
+- [Trail 2.0 for Windows](docs/releases/v2.0.0-windows.md) · [Screenshot record](docs/screenshots/README.md)
 
 ## Documentation and contributing
 
