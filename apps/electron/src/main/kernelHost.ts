@@ -2923,6 +2923,10 @@ export class AgentKernelHost {
       // (spec §60) — always set so the level is unambiguous.
       FINAGENT_PRIVACY_LEVEL: this.evaluationSettings.privacyLevel,
     };
+    // The Windows beta ships a pinned Pi CLI. Only its child runs Electron as Node.
+    if (app.isPackaged && process.env.FINAGENT_PI_COMMAND === process.execPath) {
+      env.ELECTRON_RUN_AS_NODE = '1';
+    }
     // V7: LangSmith tracing env (spec §13). Config comes from safeStorage-backed
     // settings; the extension reads these at Pi process start, so toggling
     // tracing restarts the runtime (see setEvaluationSettings). Trace metadata
