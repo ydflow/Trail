@@ -250,7 +250,10 @@ async function checkRestart({ id, open, assistant, shot, filing, research, invok
   assert.ok(!remaining.hits.some(h => h.ref.documentId === files[0].id));
 }
 
-if (process.argv.includes('--tracking')) {
+if (process.argv.includes('--holdings')) {
+  const { verifyHoldingReview } = await import('./holding-review.mjs');
+  await verifyHoldingReview({ session, prepare, save });
+} else if (process.argv.includes('--tracking')) {
   const { verifyTracking } = await import('./verify-tracking.mjs');
   await verifyTracking({ session, prepare, importFiles, save, files });
 } else if (process.argv.includes('--review')) {
