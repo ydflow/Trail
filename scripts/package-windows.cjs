@@ -64,7 +64,12 @@ function stagePi(root, out) {
   const agent = path.join(pi, 'node_modules/@mariozechner/pi-coding-agent');
   if (require(path.join(agent, 'package.json')).version !== require(path.join(files, 'package.json')).dependencies['@mariozechner/pi-coding-agent']
       || !fs.statSync(path.join(agent, 'dist/cli.js')).isFile()) throw new Error('Wrong Pi runtime');
-  return { from: pi, to: 'pi' };
+  // electron-builder filters a matcher root's node_modules directory.
+  // Give the runtime its own matcher so its locked transitive dependencies survive.
+  return [
+    { from: pi, to: 'pi', filter: ['llm-presets.json', 'pi-presets.mjs'] },
+    { from: path.join(pi, 'node_modules'), to: 'pi/node_modules' },
+  ];
 }
 
 function prepare(root, preview, deskBeta) {
@@ -133,7 +138,7 @@ function prepare(root, preview, deskBeta) {
     files: ['package.json', ...main, pkg.main, 'dist/renderer/**/*', '!node_modules/**/*'],
     extraResources: [
       { from: resources, to: 'skills' },
-      ...(deskBeta ? [stagePi(root, out)] : []),
+      ...(deskBeta ? stagePi(root, out) : []),
       { from: path.join(app, 'build/extensions'), to: 'extensions', filter: extensions },
       { from: path.join(app, 'build/filings'), to: 'filings' },
     ],
@@ -168,6 +173,12 @@ if (require.main === module) {
       electronRequire.resolve('electron-builder/cli.js'), '--projectDir', prepared.appDir,
       '--config', prepared.config, '--win', '--x64', '--publish', 'never',
     ], { cwd: root, stdio: 'inherit', env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false' } });
+    if (args.includes('--desk-beta')) {
+      const rootDir = path.join(root, 'dist/windows-v' + prepared.version, 'win-unpacked/resources/pi');
+      for (const file of ['llm-presets.json', 'pi-presets.mjs', 'node_modules/@mariozechner/pi-coding-agent/dist/cli.js']) {
+        if (!fs.statSync(path.join(rootDir, file)).isFile()) throw new Error('Missing packaged runtime file ' + file);
+      }
+    }
   }
 }
 
