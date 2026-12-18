@@ -28,6 +28,12 @@
 
 **Trail · 研迹** 是一款[本地优先](#数据与权限)的 AI 投研工作台。研究者可以回到财报原文核对数字，追踪每次判断的变化。投研 Agent 则在[隔离实验](#评测与验证)里，根据一次次漏查和误判，提出并检验新的取证方法。
 
+<p align="center">
+  <a href="https://ydflow.github.io/Trail/trail-2.0.mp4"><img src="docs/assets/readme-v2/trail-2.0-motion.webp" width="960" alt="点击观看研迹 2.0 宣传片《开发集 8/8，为什么没通过？》" /></a>
+  <br />
+  <a href="https://ydflow.github.io/Trail/trail-2.0.mp4"><strong>▶ 播放研迹 2.0 完整宣传片</strong></a> · 1 分 34 秒 · 1080p · 60 fps
+</p>
+
 ## 受控 RSI
 
 **上次漏查了经销商的付款条款。研究下一家公司时，Agent 怎么知道何时该查、何时该跳过？**
