@@ -4,12 +4,17 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { createRequire } = require('node:module');
 
-function windowsIdentity(source, preview) {
+function windowsIdentity(source, preview, deskBeta = false) {
+  if (deskBeta && preview) throw new Error('Choose one Windows channel.');
+  if (deskBeta) return {
+    appId: source.build.appId + '.beta2', productName: 'Trail Beta',
+    name: 'trail-beta', version: '2.0.0-beta.1', channel: 'beta',
+  };
   return preview
     ? { appId: source.build.appId + '.preview', productName: 'Trail Preview',
         name: 'trail-preview', version: '2.0.0-internal.1', channel: 'internal' }
-    : { appId: source.build.appId, productName: 'Trail',
-        name: 'trail-desktop', version: source.version, channel: source.trail.channel };
+    : { appId: source.build.appId + '.v2', productName: 'Trail 2',
+        name: 'trail-desktop-v2', version: source.version, channel: source.trail.channel };
 }
 
 function checkTree(root) {
@@ -34,15 +39,52 @@ function checkResources(dir) {
   }
 }
 
-function prepare(root, preview) {
+// Install only the locked Pi runtime in a fresh project, outside the monorepo.
+function stagePi(root, out) {
+  const files = path.join(root, 'scripts/windows-pi');
+  const runtime = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'trail-pi-deps-'));
+  for (const file of ['package.json', 'bun.lock']) fs.copyFileSync(path.join(files, file), path.join(runtime, file));
+  // npm's Windows shim is a .cmd file. Use the actual binary without invoking a shell.
+  const npmBun = process.env.APPDATA && path.join(process.env.APPDATA, 'npm/node_modules/bun/bin/bun.exe');
+  const bun = npmBun && fs.existsSync(npmBun) ? npmBun : 'bun';
+  execFileSync(bun, ['install', '--frozen-lockfile', '--production', '--ignore-scripts', '--linker=hoisted'],
+    { cwd: runtime, stdio: ['ignore', 'inherit', 'inherit'] });
+  const pi = path.join(out, 'pi');
+  fs.mkdirSync(pi);
+  for (const file of ['llm-presets.json', 'pi-presets.mjs']) fs.copyFileSync(path.join(files, file), path.join(pi, file));
+  fs.cpSync(path.join(runtime, 'node_modules'), path.join(pi, 'node_modules'), {
+    recursive: true, filter(file) {
+      if (path.basename(file).startsWith('.') || /\.(?:exe|map|d\.ts)$/i.test(file)) return false;
+      if (file.endsWith('koffi.node') && path.basename(path.dirname(file)) !== 'win32_x64') return false;
+      if (fs.lstatSync(file).isSymbolicLink()) throw new Error('Unexpected dependency link.');
+      return true;
+    },
+  });
+  checkResources(pi);
+  const agent = path.join(pi, 'node_modules/@mariozechner/pi-coding-agent');
+  if (require(path.join(agent, 'package.json')).version !== require(path.join(files, 'package.json')).dependencies['@mariozechner/pi-coding-agent']
+      || !fs.statSync(path.join(agent, 'dist/cli.js')).isFile()) throw new Error('Wrong Pi runtime');
+  // electron-builder filters a matcher root's node_modules directory.
+  // Give the runtime its own matcher so its locked transitive dependencies survive.
+  return [
+    { from: pi, to: 'pi', filter: ['llm-presets.json', 'pi-presets.mjs'] },
+    { from: path.join(pi, 'node_modules'), to: 'pi/node_modules' },
+  ];
+}
+
+function prepare(root, preview, deskBeta) {
   const { sha, skills } = checkTree(root);
   const app = path.join(root, 'apps/electron');
   const electronRequire = createRequire(path.join(app, 'package.json'));
   const source = electronRequire('./package.json');
-  const { appId, productName, name, version, channel } = windowsIdentity(source, preview);
+  const { appId, productName, name, version, channel } = windowsIdentity(source, preview, deskBeta);
   const target = preview ? 'Trail-Preview' : 'Trail';
   const artifact = target + '-${version}-windows-${arch}';
   const renderer = path.join(app, 'dist/renderer');
+  const desktop = !preview;
+  if (fs.existsSync(path.join(renderer, 'desk-preview.json')) !== desktop) {
+    throw new Error('Set TRAIL_DESK_V2=1 for Windows stable and beta builds. Unset it for --preview.');
+  }
   const main = ['src/main/index.js', 'src/preload/index.cjs'];
   const extensions = ['finagent/index.js', 'langsmith/index.js'];
   const required = [
@@ -83,7 +125,7 @@ function prepare(root, preview) {
   const pkg = {
     name, version, author: 'ydflow', description: 'Trail · 研迹 — AI investment research desktop',
     type: 'module', main: 'src/main/windows-entry.cjs', private: true,
-    trail: { channel, buildSha: sha, sourceVersion: source.version, packagingRevision: 'windows.2' },
+    trail: { channel, buildSha: sha, sourceVersion: source.version, packagingRevision: 'windows.4' },
   };
   fs.writeFileSync(path.join(appDir, 'package.json'), JSON.stringify(pkg, null, 2));
   fs.copyFileSync(path.join(root, 'scripts/windows-entry.cjs'), path.join(appDir, pkg.main));
@@ -97,6 +139,7 @@ function prepare(root, preview) {
     files: ['package.json', ...main, pkg.main, 'dist/renderer/**/*', '!node_modules/**/*'],
     extraResources: [
       { from: resources, to: 'skills' },
+      ...(desktop ? stagePi(root, out) : []),
       { from: path.join(app, 'build/extensions'), to: 'extensions', filter: extensions },
       { from: path.join(app, 'build/filings'), to: 'filings' },
     ],
@@ -109,7 +152,7 @@ function prepare(root, preview) {
     nsis: {
       oneClick: false, perMachine: false, allowElevation: false, allowToChangeInstallationDirectory: true,
       createDesktopShortcut: false, createStartMenuShortcut: !preview,
-      shortcutName: preview ? productName : 'Trail · 研迹',
+      shortcutName: productName,
       deleteAppDataOnUninstall: false, runAfterFinish: false, artifactName: artifact + '-setup.${ext}',
     },
     portable: { requestExecutionLevel: 'user', artifactName: artifact + '-portable.${ext}' },
@@ -122,8 +165,8 @@ function prepare(root, preview) {
 if (require.main === module) {
   const root = path.resolve(__dirname, '..');
   const args = process.argv.slice(2);
-  if (args.some(arg => !['--preview', '--prepare-only'].includes(arg))) throw new Error('Unknown packaging option');
-  const prepared = prepare(root, args.includes('--preview'));
+  if (args.some(arg => !['--preview', '--desk-beta', '--prepare-only'].includes(arg))) throw new Error('Unknown packaging option');
+  const prepared = prepare(root, args.includes('--preview'), args.includes('--desk-beta'));
   console.log(JSON.stringify(prepared, null, 2));
   if (!args.includes('--prepare-only')) {
     const electronRequire = createRequire(path.join(root, 'apps/electron/package.json'));
@@ -131,6 +174,12 @@ if (require.main === module) {
       electronRequire.resolve('electron-builder/cli.js'), '--projectDir', prepared.appDir,
       '--config', prepared.config, '--win', '--x64', '--publish', 'never',
     ], { cwd: root, stdio: 'inherit', env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false' } });
+    if (!args.includes('--preview')) {
+      const rootDir = path.join(root, 'dist/windows-v' + prepared.version, 'win-unpacked/resources/pi');
+      for (const file of ['llm-presets.json', 'pi-presets.mjs', 'node_modules/@mariozechner/pi-coding-agent/dist/cli.js']) {
+        if (!fs.statSync(path.join(rootDir, file)).isFile()) throw new Error('Missing packaged runtime file ' + file);
+      }
+    }
   }
 }
 

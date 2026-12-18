@@ -90,7 +90,10 @@ export type NavSection =
 const classicSection = persistedAtom<NavSection>('navSection', 'sessions');
 const classicPanel = persistedAtom('agentPanelVisible', true);
 const desktopPanel = persistedAtom('desktopAssistant', true);
-const desktopOptIn = persistedAtom('desktop2', false);
+// Only the dedicated desktop build starts in 2.0. Always respect an explicit choice of shell.
+declare const __TRAIL_DESK_PREVIEW__: boolean;
+export const deskPreview = typeof __TRAIL_DESK_PREVIEW__ !== 'undefined' && __TRAIL_DESK_PREVIEW__;
+const desktopOptIn = persistedAtom('desktop2', deskPreview);
 export const desktopEnabledAtom = atom(
   get => get(desktopOptIn) === true,
   (_get, set, enabled: boolean) => set(desktopOptIn, enabled),

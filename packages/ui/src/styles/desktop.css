@@ -23,6 +23,8 @@
 @import "./desktop-review.css";
 @import "./desktop-tracking.css";
 @import "./desktop-announcements.css";
+@import "./desktop-sample.css";
+@import "./desktop-sample-evidence.css";
 
 .trail-opt-in {
   -webkit-app-region: no-drag;

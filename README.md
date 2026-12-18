@@ -13,7 +13,7 @@
 </p>
 <p align="center">
   <a href="https://github.com/ydflow/Trail/actions/workflows/pr.yml"><img src="https://github.com/ydflow/Trail/actions/workflows/pr.yml/badge.svg?branch=main" alt="Main checks" /></a>
-  <img src="https://img.shields.io/badge/channel-0.4.0--beta.3-0f5749" alt="0.4.0-beta.3 source channel" />
+  <img src="https://img.shields.io/badge/channel-2.0.0--stable-0f5749" alt="2.0.0 stable" />
   <img src="https://img.shields.io/badge/Electron-React%20%2B%20TypeScript-477b74" alt="Electron, React and TypeScript" />
 </p>
 
@@ -25,7 +25,7 @@
 
 **研迹＝研＋迹。研究留下痕迹。** Trail 既是一条研究路径，也是一条能回头核验的证据轨迹。
 
-> 当前为 Beta，提供 Windows x64 安装版与便携版。Trail 提供只读研究与决策支持，不提供下单或自动交易。模型分析与置信度不代表投资收益或正确率保证。
+> 研迹 2.0 提供 Windows x64 安装版与便携版。Trail 提供只读研究与决策支持，不提供下单或自动交易。模型分析与置信度不代表投资收益或正确率保证。
 
 ## 产品预览
 
@@ -179,13 +179,13 @@ flowchart TB
 
 ### Windows 下载
 
-下载 **v0.4.0-beta.3**：[安装版](https://github.com/ydflow/Trail/releases/download/v0.4.0-beta.3-windows/Trail-0.4.0-beta.3-windows-x64-setup.exe) · [便携版](https://github.com/ydflow/Trail/releases/download/v0.4.0-beta.3-windows/Trail-0.4.0-beta.3-windows-x64-portable.exe) · [发布说明与 SHA-256](https://github.com/ydflow/Trail/releases/tag/v0.4.0-beta.3-windows)。
+下载 **v2.0.0** · [安装版](https://github.com/ydflow/Trail/releases/download/v2.0.0-windows/Trail-2.0.0-windows-x64-setup.exe) · [便携版](https://github.com/ydflow/Trail/releases/download/v2.0.0-windows/Trail-2.0.0-windows-x64-portable.exe) · [发布说明与 SHA-256](https://github.com/ydflow/Trail/releases/tag/v2.0.0-windows)。
 
-安装包尚未进行 Windows 数字签名，系统可能显示发布者未知。AI 功能需安装 [Bun](https://bun.sh) 并配置模型；行情需另行安装和授权 Longbridge CLI。桌面程序、13 个技能及 Pi 扩展已打包，首次启动 Pi 可能需要联网下载运行时。详见 [Windows 发布记录](docs/releases/v0.4.0-beta.3-windows.md)。
+打开研究台即可体验离线示例。Windows 版内置 Pi，连接 AI 时请在设置中选择模型并填写自己的密钥。行情与财报数据源可独立配置。
 
 ### 从源码启动
 
-需要 Git、[Bun](https://bun.sh) 和 Node.js（Electron E2E 脚本使用 Node）。当前版本为 `0.4.0-beta.3`；源码运行与安装包均可使用。
+从源码运行 2.0.0 需要 Git、[Bun](https://bun.sh) 和 Node.js。
 
 ```bash
 git clone https://github.com/ydflow/Trail.git
@@ -261,7 +261,7 @@ start-trail.cmd
 - **可恢复执行：** checkpoint 校验和、原子写入、已完成依据复用、配置身份检查及持久预算。远端读取可能重试，不承诺 exactly-once 或所有断电场景的数据恢复。
 - **可观察、可导出：** 流式工具状态、来源检查器、报告导出与可选追踪；追踪默认关闭，隐私级别和密钥单独配置。
 - **诚实的缺口：** 真实研究可能生成部分报告；盘前/延迟/无时间戳报价应结合来源状态理解，不能一概称为实时成交价。模型结构化输出偶尔会触发文本降级，报告语言也受模型输出影响。
-- **交付范围：** 已提供 Windows x64 Beta 安装版与便携版，并完成独立目录安装、本地运行时问答、旧会话读取与便携版重启验证，见 [Windows 发布记录](docs/releases/v0.4.0-beta.3-windows.md)。Windows 包未签名；macOS arm64 仍为打包配置，未提供本版已验收安装包。产品截图证据见[验证记录](docs/screenshots/README.md)。
+- [Windows 2.0 构建与使用说明](docs/releases/v2.0.0-windows.md) · [产品截图记录](docs/screenshots/README.md)
 
 ## 文档与贡献
 

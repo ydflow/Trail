@@ -7,19 +7,41 @@ import { createRequire } from 'node:module';
 
 const load = createRequire(import.meta.url);
 const { windowsIdentity, checkTree, checkResources } = load('./package-windows.cjs');
-const { previewProfile } = load('./windows-entry.cjs');
+const { desktopProfile } = load('./windows-entry.cjs');
+const previewProfile = (root: string) => desktopProfile(root, 'trail-preview');
 const temp = () => mkdtempSync(join(tmpdir(), 'trail-package-'));
 
-it('isolates the preview installer without changing the existing release identity', () => {
+it('uses an independent stable identity and profile for Trail 2', () => {
   const source = load('../apps/electron/package.json');
   const release = windowsIdentity(source, false);
-  expect(release).toEqual({ appId: source.build.appId, productName: 'Trail', name: 'trail-desktop',
-    version: source.version, channel: source.trail.channel });
+  expect(release).toEqual({ appId: source.build.appId + '.v2', productName: 'Trail 2', name: 'trail-desktop-v2',
+    version: load('../package.json').version, channel: 'stable' });
+  expect(release.version).toMatch(/^2\.\d+\.\d+$/);
+  const root = temp();
+  const profile = desktopProfile(root, release.name);
+  expect(profile).toBe(join(root, 'Trail 2', 'profile-v2'));
+  expect(desktopProfile(root, release.name)).toBe(profile);
+  expect(() => desktopProfile(root, 'trail-desktop')).toThrow('Unknown');
   const preview = windowsIdentity(source, true);
   expect(preview.channel).toBe('internal');
   for (const field of ['name', 'version', 'appId', 'productName']) {
     expect(preview[field]).not.toBe(release[field]);
   }
+});
+
+it('keeps the Windows desktop beta separate from the previous release and internal builds', () => {
+  const source = load('../apps/electron/package.json');
+  const beta = windowsIdentity(source, false, true);
+  expect(beta.channel).toBe('beta');
+  expect(beta.version).toMatch(/^2\.0\.0-beta\.\d+$/);
+  expect(() => windowsIdentity(source, true, true)).toThrow();
+  for (const preview of [false, true]) {
+    expect(beta.appId).not.toBe(windowsIdentity(source, preview).appId);
+    expect(beta.productName).not.toBe(windowsIdentity(source, preview).productName);
+  }
+  const root = temp();
+  expect(desktopProfile(root, beta.name)).toBe(join(root, 'Trail Beta', 'profile-v2'));
+  expect(desktopProfile(root, beta.name)).not.toBe(previewProfile(root));
 });
 
 it('rejects missing provenance, untracked sources and ignored secrets in generated output', () => {
@@ -44,7 +66,7 @@ it('reopens its own profile and rejects another format without changing it', () 
   writeFileSync(marker, '{"format":12}');
   expect(() => previewProfile(root)).toThrow('Unsupported');
   expect(readFileSync(marker, 'utf8')).toBe('{"format":12}');
-  expect(() => previewProfile('relative')).toThrow('local preview');
+  expect(() => previewProfile('relative')).toThrow('local profile');
 });
 
 it('never stamps or converts an existing unmarked folder', () => {
