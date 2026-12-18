@@ -8,7 +8,7 @@ import { useCitations } from './citationsContext';
  * evidence records; fabricated ids — or evidence still streaming — render as
  * a muted `?` that is never clickable. Provenance is never invented.
  */
-export const CitationChip: React.FC<{ sourceId: string }> = ({ sourceId }) => {
+export const CitationChip: React.FC<{ sourceId: string; label?: string }> = ({ sourceId, label }) => {
   const { t } = useTranslation();
   const { numbers, sourceIds, onOpenSource } = useCitations();
   const resolved = sourceIds !== null && sourceIds.has(sourceId);
@@ -32,9 +32,9 @@ export const CitationChip: React.FC<{ sourceId: string }> = ({ sourceId }) => {
       type="button"
       data-citation-id={sourceId}
       data-citation-resolved="true"
-      aria-label={t('agent.citation.openSource', { id: sourceId })}
+      aria-label={label ?? t('agent.citation.openSource', { id: sourceId })}
       aria-haspopup="dialog"
-      title={t('agent.citation.open')}
+      title={label ?? t('agent.citation.open')}
       onClick={(event) => {
         event.stopPropagation();
         onOpenSource(sourceId);

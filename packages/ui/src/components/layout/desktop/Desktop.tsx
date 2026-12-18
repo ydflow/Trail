@@ -4,7 +4,7 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { isMainlandStockSymbol } from '@finagent/core';
 import {
-  activeSymbolAtom, agentPanelVisibleAtom, desktopPageAtom, detachResearchAtom, liveTraceAtom, researchContextAtom,
+  activeSymbolAtom, agentPanelVisibleAtom, desktopPageAtom, deskPreview, disclaimersAcceptedAtom, detachResearchAtom, liveTraceAtom, researchContextAtom,
   fetchQuoteAtom, openAssistantAtom, watchlistAtom, watchlistLatestTimestampAtom, workspaceRefreshAtom,
 } from '../../../atoms';
 import { commandPaletteOpenAtom } from '../../../atoms/commandPaletteAtoms';
@@ -16,6 +16,7 @@ import { Announcements } from '../../filings/Announcements';
 import { FilingViewer } from '../../filings/FilingViewer';
 import { ThesisPanel } from '../../thesis/ThesisPanel';
 import { Dialog } from '../../primitives/Dialog';
+import { WelcomeStep } from '../../onboarding/WelcomeStep';
 import { AgentPanel } from '../../agent/AgentPanel';
 import { ErrorBoundary } from '../../primitives/ErrorBoundary';
 import { FinanceWorkspace } from '../../workspace/FinanceWorkspace';
@@ -43,12 +44,20 @@ import { MethodLibrary } from '../../learning/MethodLibrary';
 import { ExpandedWorkspace } from './ExpandedWorkspace';
 import { useResearchIndex, useWatchlist } from './useDesktopData';
 
+import { DeskMode, SourceControl, useDeskMode, useMode } from './DeskMode';
+import { SampleDesk, SampleInspector, sampleDetail } from './SampleDesk';
+import { SampleAssistant } from './SampleAssistant';
+import { isSamplePage, SamplePageView } from './SamplePageView';
+
 const narrowQuery = '(max-width: 1119px)';
+const compactDeskQuery = '(max-width: 959px)';
 
 export function Desktop({ focused }: { focused: boolean }) {
   const [narrow, setNarrow] = useState(() => window.matchMedia(narrowQuery).matches);
+  const [small, setSmall] = useState(() => window.matchMedia(compactDeskQuery).matches);
   const [compact, setCompact] = useState<boolean | null>(null);
   const [page, navigate] = useAtom(desktopPageAtom);
+  const accepted = useAtomValue(disclaimersAcceptedAtom);
   const paletteOpen = useAtomValue(commandPaletteOpenAtom);
   const visible = useAtomValue(agentPanelVisibleAtom);
   const focus = useAtomValue(researchContextAtom);
@@ -64,10 +73,16 @@ export function Desktop({ focused }: { focused: boolean }) {
   const client = useFinagentClient();
   const notes = activeRun && client.research?.control && !detached && chat !== activeRun.id && canSupplement(activeRun);
   const inspecting = !!(detail?.checkId || detail?.lookup || detail?.probe) && detail.reportId === report?.id && focus?.reportId === report.id;
-  const wide = (page === 'research' && !!trace) || page === 'execution' || page === 'entry' || page === 'graph' || page === 'lab' || page === 'replay';
-  const collapsed = compact ?? narrow;
-  const docked = visible && !wide && !narrow;
   const index = useResearchIndex();
+  const mode = useDeskMode(index);
+  const samplePage = mode.sample && (page === 'desk' || isSamplePage(page));
+  const [chatOpen, showChat] = useState(false);
+  const clearSample = useSetAtom(sampleDetail);
+  useEffect(() => { clearSample(null); showChat(false); }, [page, samplePage, clearSample]);
+  const wide = !samplePage && ((page === 'research' && !!trace) || page === 'execution' || page === 'entry' || page === 'graph' || page === 'lab' || page === 'replay');
+  const useOverlay = samplePage && mode.offlineAssistant ? small : narrow;
+  const collapsed = compact ?? useOverlay;
+  const docked = visible && !wide && !useOverlay;
   const watch = useWatchlist();
   const active = useAtomValue(activeSymbolAtom);
   const company = active ?? watch.watchlist.find(isMainlandStockSymbol) ?? index.reports?.[0]?.symbol ?? '';
@@ -97,9 +112,14 @@ export function Desktop({ focused }: { focused: boolean }) {
 
   useEffect(() => {
     const query = window.matchMedia(narrowQuery);
-    const resize = () => { setNarrow(query.matches); setCompact(null); };
+    const smallQuery = window.matchMedia(compactDeskQuery);
+    const resize = () => { setNarrow(query.matches); setSmall(smallQuery.matches); setCompact(null); };
     query.addEventListener('change', resize);
-    return () => query.removeEventListener('change', resize);
+    smallQuery.addEventListener('change', resize);
+    return () => {
+      query.removeEventListener('change', resize);
+      smallQuery.removeEventListener('change', resize);
+    };
   }, []);
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -114,6 +134,8 @@ export function Desktop({ focused }: { focused: boolean }) {
   }, [focused, navigate, paletteOpen]);
 
   function workspace() {
+    if (samplePage && page === 'desk') return <SampleDesk/>;
+    if (samplePage && isSamplePage(page)) return <SamplePageView key={page} page={page}/>;
     switch (page) {
       case 'portfolio': return <HoldingsDesk {...marketProps}/>;
       case 'watchlist': return security && active ? <SecurityStudy key={active} symbol={active} {...marketProps}/> : null;
@@ -148,13 +170,23 @@ export function Desktop({ focused }: { focused: boolean }) {
       default: return null;
     }
   }
+  // Let visitors explore the local example first. Reuse the original notices
+  // before opening connections or a real research request for the first time.
+  if (deskPreview && !accepted && (page === 'settings' || page === 'entry' || page === 'research')) {
+    return <div className="min-h-0 flex-1 overflow-auto" data-testid="desktop-welcome">
+      <div className="mx-auto max-w-2xl space-y-5 p-8">
+        <button className="text-sm text-primary" onClick={() => navigate('desk')}>← 返回研究台</button>
+        <WelcomeStep />
+      </div>
+    </div>;
+  }
   const content = workspace();
-  return <div className="trail-desktop" data-testid="desktop" data-page={page} data-docked={docked}>
+  return <DeskMode.Provider value={mode}><div className="trail-desktop" data-sample={samplePage || undefined} data-testid="desktop" data-page={page} data-docked={docked}>
     <DesktopRail collapsed={collapsed} onToggle={() => setCompact(!collapsed)} index={index} {...watch} />
     <main className={'td-main' + (content ? ' td-page' : ' trail-workspace-center')}>
       <ErrorBoundary key={page}>
         {content ? <>
-          <DesktopBar docked={docked} focusAssistant={wide || narrow} toolbar={page === 'desk' || page === 'graph' || page === 'lab' || page === 'methodTrial' || page === 'rollout' || page === 'methods' || market ? setToolbar : undefined} />
+          <DesktopBar docked={docked} openSample={samplePage && mode.offlineAssistant && useOverlay ? () => showChat(true) : undefined} focusAssistant={wide || useOverlay} toolbar={page === 'desk' || page === 'graph' || page === 'lab' || page === 'methodTrial' || page === 'rollout' || page === 'methods' || market ? setToolbar : undefined} />
           <div className="td-scroll" key={page}>{content}</div>
         </> : <>
           {page === 'research' ? <DesktopBar docked={docked} focusAssistant={narrow || wide} toolbar={setToolbar} /> : <WorkspaceTopbar focusAssistant={narrow} />}
@@ -169,7 +201,13 @@ export function Desktop({ focused }: { focused: boolean }) {
         </>}
       </ErrorBoundary>
     </main>
-    {docked && !focused && (source ? <div className="td-assistant tf-aside"><ErrorBoundary>{source}</ErrorBoundary></div>
+    {samplePage && mode.offlineAssistant && useOverlay && chatOpen && <Dialog open onClose={() => showChat(false)} className="ds-dialog ds-small-chat">
+      <SampleAssistant close={() => showChat(false)}/>
+    </Dialog>}
+    {samplePage && <SampleInspector/>}
+    {docked && !focused && (samplePage ?
+      <div className="td-assistant"><ErrorBoundary>{mode.offlineAssistant ? <SampleAssistant/> : <AgentPanel desktopIntro={<AssistantIntro index={index}/>}/>}</ErrorBoundary></div>
+      : source ? <div className="td-assistant tf-aside"><ErrorBoundary>{source}</ErrorBoundary></div>
       : detail?.filingIndex != null && report && focus?.reportId === report.id && detail.reportId === report.id
       ? <div className="td-assistant tf-aside"><ErrorBoundary>
         <FilingPanel report={report} index={detail.filingIndex} close={() => setDetail(null)} />
@@ -178,10 +216,11 @@ export function Desktop({ focused }: { focused: boolean }) {
       <ErrorBoundary><AgentPanel desktopIntro={<AssistantIntro index={index} />}
         evidence={focus?.evidenceIndex != null && report && <EvidencePanel report={report} index={focus.evidenceIndex} />} /></ErrorBoundary>
     </div>)}
-  </div>;
+  </div></DeskMode.Provider>;
 }
 
-function DesktopBar({ docked, focusAssistant, toolbar }: {
+function DesktopBar({ docked, focusAssistant, toolbar, openSample }: {
+  openSample?: () => void;
   docked: boolean; focusAssistant: boolean; toolbar?: React.Ref<HTMLDivElement>;
 }) {
   const trace = useAtomValue(liveTraceAtom);
@@ -210,10 +249,11 @@ function DesktopBar({ docked, focusAssistant, toolbar }: {
     <div className="td-flex" />
     {toolbar && <div ref={toolbar} className="td-run-toolbar-slot" />}
     {page === 'entry' && <button onClick={() => navigate('archive')}><History size={16} />{t('navigation.quickHistory')}</button>}
+    {(page === 'desk' || isSamplePage(page)) && <SourceControl/>}
     {['desk', 'archive', 'tasks', 'graph'].includes(page) && <Refresh />}
     <DesktopThemeToggle />
     {!docked && <button className="td-icon" data-testid="workspace-agent-toggle" title={t('navigation.openAssistant')}
-      aria-label={t('navigation.openAssistant')} onClick={() => { if (focusAssistant) void openAssistant(client); else setVisible(true); }}>
+      aria-label={t('navigation.openAssistant')} onClick={() => { if (openSample) openSample(); else if (focusAssistant) void openAssistant(client); else setVisible(true); }}>
       <PanelRightOpen size={18} />
     </button>}
   </header>;
@@ -225,7 +265,9 @@ function Refresh() {
   const watchlist = useAtomValue(watchlistAtom);
   const fetchQuote = useSetAtom(fetchQuoteAtom);
   const refresh = useSetAtom(workspaceRefreshAtom);
-  const time = useAtomValue(watchlistLatestTimestampAtom);
+  const mode = useMode();
+  const latest = useAtomValue(watchlistLatestTimestampAtom);
+  const time = mode?.feed?.stamp ?? latest;
   const desk = useAtomValue(desktopPageAtom) === 'desk';
   const [busy, setBusy] = useState(false);
   async function update() {
@@ -240,7 +282,7 @@ function Refresh() {
   return <button type="button" data-testid="workspace-refresh" aria-label={t('navigation.refreshData')}
     title={t('navigation.refreshData')} disabled={busy} onClick={() => void update()}>
     <RefreshCw size={15} className={busy ? 'motion-safe:animate-spin' : ''} />
-    {desk && time && <span>{t('navigation.quoteSnapshot')} · {new Date(time * 1000).toLocaleString(i18n.language, {
+    {desk && !mode?.sample && time && <span>{t('navigation.quoteSnapshot')} · {new Date(time * 1000).toLocaleString(i18n.language, {
       day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit',
     })}</span>}
   </button>;

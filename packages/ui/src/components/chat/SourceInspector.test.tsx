@@ -15,7 +15,10 @@ beforeAll(() => {
   restoreDom = installHappyDom().restore;
 });
 
-afterAll(() => {
+afterAll(async () => {
+  // Radix schedules the dialog's focus restoration on the next task. Keep CustomEvent
+  // and the rest of this DOM alive until that callback has run.
+  await new Promise(resolve => setTimeout(resolve, 0));
   restoreDom?.();
 });
 

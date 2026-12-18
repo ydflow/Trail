@@ -8,8 +8,15 @@ import { fileURLToPath } from 'url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const rootPkg = resolve(__dirname, '../..');
 
+const deskPreview = process.env.TRAIL_DESK_V2 === '1' || process.env.TRAIL_DESK_PREVIEW === '1';
 export default defineConfig({
+  define: { __TRAIL_DESK_PREVIEW__: JSON.stringify(deskPreview) },
   plugins: [react(), tailwindcss(), {
+    name: 'trail-desktop-identity',
+    generateBundle() {
+      if (deskPreview) this.emitFile({ type: 'asset', fileName: 'desk-preview.json', source: '{"desktop":2}' });
+    },
+  }, {
     // build-pdf.mjs copies these assets for file://. In development, let
     // Vite serve only the corresponding files from the installed UI package.
     name: 'trail-pdf-assets',
