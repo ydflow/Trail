@@ -393,7 +393,18 @@ node apps/electron/e2e/windows-package-smoke.mjs "dist/windows-v2.0.0/win-unpack
 - **第一次贡献**　阅读[贡献指南](CONTRIBUTING.md)和[首个 PR 指南](docs/first-pr-guide.md)，从[可认领的入门任务](https://github.com/ydflow/Trail/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+-linked%3Apr)中选择一项，确认无人跟进后评论 `/claim`。
 - **提交复现材料**　请附应用版本、操作系统、数据来源类型、最小复现步骤和预期结果。使用虚构数据，移除账户、持仓、密钥和未授权的财报原件。
 
-感谢[所有贡献者](https://github.com/ydflow/Trail/graphs/contributors)提交代码、核对资料、复现问题和改进文档。
+## 贡献者
+
+**感谢每一位和我们一起打磨 Trail · 研迹的朋友。** 从提交代码、补充文档，到验证修复、复现问题和分享使用反馈，你们的参与让这个研究工作台更可靠，也更好用。
+
+<p>
+  <a href="https://github.com/ydflow/Trail/graphs/contributors">
+    <picture>
+      <source media="(max-width: 600px)" srcset="https://contrib.rocks/image?repo=ydflow/Trail&amp;columns=6" />
+      <img src="https://contrib.rocks/image?repo=ydflow/Trail" alt="Trail · 研迹的 GitHub 贡献者头像墙" />
+    </picture>
+  </a>
+</p>
 
 ---
 
