@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { DisclosurePoint, TrackingSpec, TrackingTrial } from '@finagent/core';
 import { locateFact, type FilingSource } from '../filings/facts.ts';
-import { calculate, decimal } from './recalculation.ts';
+import { calculate, decimal, yuanFactor } from './recalculation.ts';
 import { dealerAmendment } from './probe.ts';
 
 export function parseCondition(query: string): Partial<TrackingSpec> | undefined {
@@ -92,8 +92,9 @@ export function observation(file: FilingSource, field: TrackingSpec['field']): O
       if (fact?.field !== '合同负债' || fact.basis !== 'balance') continue;
       const value = calculate('amount', [fact]);
       const raw = decimal(fact.value);
-      if (value.status !== 'supported' || !value.expected || raw == null) continue;
-      const amount = raw * (fact.unit === '亿元' ? 100000000n : fact.unit === '万元' ? 10000n : 1n);
+      const factor = yuanFactor(fact.unit);
+      if (value.status !== 'supported' || !value.expected || raw == null || !factor) continue;
+      const amount = raw * factor;
       return { point: { ...common, ref, page: row.page, value: value.expected, unit: '亿元' },
         amount, code: fingerprint(field, fact.period, 0n, amount) };
     }

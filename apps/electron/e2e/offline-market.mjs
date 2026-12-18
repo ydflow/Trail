@@ -25,6 +25,10 @@ const names = {
 const study = process.env.TRAIL_OFFLINE_PROBE==='isolated' &&
   existsSync(join(process.env.FINAGENT_USER_DATA_DIR,'market-interval'));
 if (study) names['000300.SH']='沪深 300';
+if (method === 'quote' && process.env.TRAIL_OFFLINE_PROBE === 'isolated' &&
+    existsSync(join(process.env.FINAGENT_USER_DATA_DIR, 'desk-indices'))) {
+  for (const code of ['000001.SH', '000300.SH', '399006.SZ', '399001.SZ']) names[code] = code;
+}
 const timestamp = study ? Date.parse('2026-11-02T15:00:00+08:00')/1000 : 1793607300;
 function intervalBars() {
   if (symbol==='600276.SH') return [];

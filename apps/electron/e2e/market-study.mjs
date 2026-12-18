@@ -74,10 +74,33 @@ await marketSession(profile, async ctx=>{
   await page.locator('.mk thead input').check();
   assert.equal(await page.locator('[data-match=true]').count(),await id('study-result').count());
   await shot('11-discover');
+  // Each accessible chart mark must act on the company/period it describes.
+  const matches = page.locator('[data-testid=study-point][data-match=true]');
+  for (const mark of await matches.all()) {
+    const ticker = (await mark.locator('title').textContent()).split(' · ')[0];
+    const box = page.getByRole('checkbox', { name: ticker, exact: true });
+    assert.ok(await box.isChecked());
+    await mark.press('Space');
+    assert.equal(await box.isChecked(), false, 'Space should deselect ' + ticker);
+    assert.equal(await mark.getAttribute('aria-pressed'), 'false');
+    await mark.press('Enter');
+    assert.ok(await box.isChecked());
+    assert.equal(await mark.getAttribute('aria-pressed'), 'true');
+  }
   await id('study-compare').click();
   await id('trend-point').first().waitFor();
   assert.equal(await id('trend-point').count(),24);
   await shot('12-compare');
+  for (const [index, point] of (await id('trend-point').all()).entries()) {
+    const [ticker, asOf] = (await point.locator('title').textContent()).split(' · ');
+    await point.press(index % 2 ? 'Enter' : 'Space');
+    const source = id('study-source').first();
+    assert.ok((await source.innerText()).startsWith(asOf + ' · '));
+    assert.equal(await source.locator('xpath=../..').locator('b').innerText(), ticker === symbols[0] ? '贵州茅台' : '宁德时代');
+  }
+  await shot('12-chart-source');
+  await id('study-originals').click();
+  assert.equal(await id('study-source').count(), 0);
   await id('study-earn').click();assert.equal(await id('trend-point').count(),0);
   await id('study-custom').click();
   await id('study-trend').click();

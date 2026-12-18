@@ -184,6 +184,7 @@ await run(async ({ page, application, id, nav, button, current, pref, research, 
     const report = await research('getReport', { reportId: run.reportId });
     assert.equal(report.symbol, symbol);
     assert.equal(report.strategyId, 'value');
+    assert.match(report.summary, /正向信号 \d+ 项，负向信号 \d+ 项，无法判断 \d+ 项/);
     assert.equal(report.capabilityRuns.length, 4);
     assert.ok(report.capabilityRuns.every(item => item.status === 'success'));
     reports.push(report.id);
@@ -205,6 +206,21 @@ await run(async ({ page, application, id, nav, button, current, pref, research, 
     assert.equal(await card.evaluate(el => getComputedStyle(el).color), color);
   }
   const rects = await capture('desk-light');
+  const indices = id('desk-indices');
+  assert.equal(await indices.count(), 1, 'index snapshot control missing');
+  writeFileSync(join(profile, 'desk-indices'), '');
+  await indices.press('Enter');
+  await id('desk-index').first().waitFor();
+  assert.deepEqual(await id('desk-index').evaluateAll(cards => cards.map(card => card.dataset.index)),
+    ['000001.SH', '000300.SH', '399006.SZ', '399001.SZ']);
+  assert.equal(await page.locator('.td-market [data-ticker]').count(), 0);
+  assert.equal(await id('desk-index').first().locator('strong').innerText(), '109.00');
+  assert.equal(await id('desk-index').first().getAttribute('data-direction'), 'up');
+  assert.match(await id('workspace-refresh').innerText(), /自选快照/);
+  await capture('01-indices');
+  await indices.click();
+  await page.locator('.td-market [data-ticker="600519.SH"]').waitFor();
+  assert.equal(await id('desk-index').count(), 0);
   assert.deepEqual(rects['.td-rail'], [0, 0, 222, 960]);
   assert.deepEqual(rects['.td-main'], [222, 0, 941, 960]);
   assert.deepEqual(rects['.td-assistant'], [1163, 0, 373, 960]);
@@ -398,6 +414,11 @@ await run(async ({ page, application, id, button, pref, current, capture }) => {
   await page.getByRole('dialog').locator('input').press('Enter');
   await page.locator('[data-ticker="002594.SZ"]').getByText('暂无报价').waitFor();
   await capture('quote-unavailable');
+  await id('desk-indices').click();
+  await id('desk-indices-unavailable').waitFor();
+  assert.equal(await id('desk-index').count(), 0);
+  await capture('01-indices-unavailable');
+  await id('desk-indices').click();
   await application.evaluate(() => { globalThis.offlineQuoteFailure = false; });
   await id('workspace-refresh').click();
   await page.waitForFunction(() => document.querySelectorAll('.td-market .td-spark').length === 4);

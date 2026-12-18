@@ -297,7 +297,8 @@ export class ResearchRunner {
       } : effective;
       synthesis = cp?.synthesis ?? await synthesizer.synthesize(
         { symbol, plannedCapabilities: plannedIds, runs, dataBundle,
-          ...(localPlan ? { plan: localPlan, question: localPlan.request.question, locale: cp?.summary.locale }
+          locale: cp?.summary.locale ?? request.locale,
+          ...(localPlan ? { plan: localPlan, question: localPlan.request.question }
             : request.question ? { question: request.question } : {}),
           ...(cp ? { recovery: {
             runId, attempt: cp.retry.synthesisAttempts,

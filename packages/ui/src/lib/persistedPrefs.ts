@@ -35,13 +35,14 @@ function readValue<T>(storageKey: string, fallback: T): T {
   }
 }
 
-function writeValue<T>(storageKey: string, value: T): void {
+function writeValue<T>(storageKey: string, value: T): boolean {
   const storage = safeLocalStorage();
-  if (!storage) return;
+  if (!storage) return false;
   try {
     storage.setItem(storageKey, JSON.stringify(value));
+    return true;
   } catch {
-    // Non-critical: preference persistence must never break the UI.
+    return false;
   }
 }
 
@@ -50,9 +51,9 @@ export function readPersisted<T>(key: string, fallback: T): T {
   return readValue(`${PREFS_PREFIX}${key}`, fallback);
 }
 
-/** Write a persisted value directly. */
-export function writePersisted<T>(key: string, value: T): void {
-  writeValue(`${PREFS_PREFIX}${key}`, value);
+/** Return false if storage is unavailable or the write fails. */
+export function writePersisted<T>(key: string, value: T): boolean {
+  return writeValue(`${PREFS_PREFIX}${key}`, value);
 }
 
 /**

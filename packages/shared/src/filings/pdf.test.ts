@@ -145,3 +145,22 @@ test('rejects excessive physical page counts', async () => {
   const bytes = makePdf(Array(801).fill(''));
   await expect(parseFilingPdf(bytes)).rejects.toThrow('FILING_PDF_TOO_LARGE');
 });
+
+test('preserves explicit thousand-yuan rows and aligned borderless balances across pages', async () => {
+  const row = (y: number, label: string, value: string, x = 300) =>
+    at(40, y, label) + at(x, y, value) + at(460, y, '9,999');
+  const data = await parseFilingPdf(makePdf([
+    at(40, 730, '单位：万元') + row(710, '营业收入（千元）', '1,000') +
+    at(40, 200, '合并资产负债表') + at(440, 175, '单位：千元') +
+    at(40, 150, '项目') + at(290, 150, '期末余额') + at(450, 150, '期初余额') +
+    at(40, 130, '流动资产：') + row(110, '货币资金', '2,000'),
+    at(40, 700, '流动负债：') + row(680, '合同负债', '3,000') +
+    row(660, '应付账款', '4,000', 360) + at(40, 620, '合并利润表') + row(600, '营业收入', '5,000'),
+  ]));
+  const unit = (value: string) => data.segments.find(s => s.text === value)?.unit;
+  expect(unit('1,000')).toBe('千元');
+  expect(unit('2,000')).toBe('千元');
+  expect(unit('3,000')).toBe('千元');
+  expect(unit('4,000')).toBeUndefined();
+  expect(unit('5,000')).toBeUndefined();
+});

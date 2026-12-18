@@ -36,13 +36,16 @@ async function session(name,check) {
     await capture(key);
     const metric = await page.evaluate(() => {
       const boxes = [...document.querySelectorAll('.td-main,.td-scroll,.td-bar,.mr,.mr-side,.mr-track,.lm-box,.mt-table,.mr-actions,.mt-modal,.td-assistant')];
+      const breadcrumbs = [...document.querySelectorAll('[data-page=rollout] .td-bar > :is(button:first-child, h1)')];
       return {width:innerWidth,height:innerHeight,scale:devicePixelRatio,dark:document.documentElement.classList.contains('dark'),
+        wrapped: breadcrumbs.filter(n => n.clientHeight > parseFloat(getComputedStyle(n).lineHeight) + 1).map(n => n.textContent),
         sizes:boxes.slice(0,6).map(n=>[n.className,n.clientWidth]),
         overflow:boxes.filter(n=>n.clientWidth && n.scrollWidth>n.clientWidth+1).map(n=>n.className)};
     });
     layout[key]=metric; save('layout',layout);
     console.log('Capture',key);
     assert.deepEqual(metric.overflow,[]);
+    assert.deepEqual(metric.wrapped, [], key + ' split breadcrumbs');
     assert.equal(await id('error-boundary-fallback').count(),0);
     assert.doesNotMatch(await page.locator('body').innerText(),/rollout\.[A-Za-z]+/);
   };
@@ -64,7 +67,7 @@ async function session(name,check) {
   } finally { await closeOffline(application); }
 }
 
-await session('start',async ({page,id,shot,read,send,stage,research}) => {
+await session('start',async ({page,id,shot,read,send,stage,research,resize}) => {
   await id('desktop-nav-methods').click();
   await page.locator('[data-testid=method-new]:enabled').waitFor();
   await id('method-new').click();
@@ -124,6 +127,9 @@ await session('start',async ({page,id,shot,read,send,stage,research}) => {
   assert.deepEqual(applied.targets,['settlement']);
   assert.ok(applied.confirmed && applied.added);
   await shot('20-applied');
+  await resize(900,700);
+  await shot('20-narrow-active');
+  await resize(1536,960);
   archived = (await send({action:'report',task:applied.id})).data.report;
   assert.equal(archived.plan.methodPin,frozen);
   await id('release-report').click();
