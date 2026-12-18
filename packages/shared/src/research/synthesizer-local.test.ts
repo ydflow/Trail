@@ -23,6 +23,21 @@ function input(overrides: Partial<ResearchSynthesisInput> = {}): ResearchSynthes
 }
 
 describe('LocalResearchSynthesizer', () => {
+  it('localizes classic desktop runs without changing signals or English summaries', async () => {
+    const data = input({ symbol: '600519.SH', dataBundle: JSON.stringify({
+      'market.quote': { change: 1 }, 'market.kline': [{ close: 102 }, { close: 100 }],
+    }) });
+    const zh = await synthesizer.synthesize({ ...data, locale: 'zh-CN' });
+    const en = await synthesizer.synthesize({ ...data, locale: 'en-US' });
+    expect(zh.summary).toBe('600519.SH 正向信号 1 项，负向信号 1 项，无法判断 1 项。');
+    expect(en.summary).toBe('600519.SH: 1 positive, 1 negative, 1 unavailable signals.');
+    expect(zh.stance).toBe(en.stance);
+    expect(zh.sections.map(s => s.verdict)).toEqual(en.sections.map(s => s.verdict));
+    expect(zh.sections[1].summary).toContain('估值数据不足');
+    expect(zh.bullCase).toEqual(['报价呈正向信号。']);
+    expect(zh.bearCase).toEqual(['日线呈负向信号。']);
+  });
+
   it('derives stance from the majority of available verdicts', async () => {
     const synthesis = await synthesizer.synthesize(input());
     expect(synthesis.stance).toBe('bullish');

@@ -39,17 +39,18 @@ export class LocalResearchSynthesizer implements ResearchSynthesizer {
     });
 
     const stance = majorityStance(verdicts);
-    const { bull, bear } = casePoints(planned, verdicts);
-
-    const sections = planned.map((capabilityId, index) => ({
-      key: capabilityId,
-      title: SECTION_TITLES[capabilityId] ?? capabilityId,
-      verdict: verdicts[index],
-      summary: sectionSummary(capabilityId, verdicts[index], runs.get(capabilityId)),
-    }));
+    const zh = input.locale === 'zh-CN';
+    const bull: string[] = [], bear: string[] = [];
+    const sections = planned.map((key, index) => {
+      const title = (zh ? titles[key] : SECTION_TITLES[key]) ?? key;
+      const verdict = verdicts[index];
+      if (verdict === 'positive') bull.push(zh ? title + '呈正向信号。' : title + ' is favorable.');
+      if (verdict === 'negative') bear.push(zh ? title + '呈负向信号。' : title + ' is unfavorable.');
+      return { key, title, verdict, summary: sectionSummary(title, verdict, zh, runs.get(key)) };
+    });
 
     return {
-      summary: (input.question ? input.question + '\n' : '') + summaryText(input.symbol, verdicts),
+      summary: (input.question ? input.question + '\n' : '') + summaryText(input.symbol, verdicts, zh),
       stance,
       confidence,
       sections,
@@ -76,7 +77,7 @@ const titles: Record<string, string> = {
   'market.capitalFlow': '资金流向', 'market.sentiment': '市场情绪', 'market.status': '交易状态',
   'market.depth': '盘口', 'company.valuation': '估值', 'company.financials': '财报', 'company.profile': '公司概况',
   'company.dividends': '分红', 'company.earnings': '盈利预期', 'company.ratings': '机构评级',
-  'research.news': '新闻', 'research.events': '事件',
+  'research.news': '新闻', 'research.events': '事件', 'portfolio.positions': '持仓', 'portfolio.summary': '组合概览',
 };
 
 /** Only render structured facts. Neither the question nor provider prose belongs in Markdown. */
@@ -225,11 +226,15 @@ function majorityStance(verdicts: ResearchVerdict[]): ResearchStance {
 }
 
 function sectionSummary(
-  capabilityId: string,
+  title: string,
   verdict: ResearchVerdict,
+  zh: boolean,
   run?: { error?: string }
 ): string {
-  const title = SECTION_TITLES[capabilityId] ?? capabilityId;
+  if (zh) {
+    const labels = { positive: '呈正向信号。', negative: '呈负向信号。', neutral: '信号中性。', unavailable: '数据不足，无法判断。' };
+    return title + labels[verdict];
+  }
   switch (verdict) {
     case 'unavailable':
       return run?.error ? `${title} unavailable: ${run.error}` : `${title} data unavailable.`;
@@ -242,24 +247,11 @@ function sectionSummary(
   }
 }
 
-function casePoints(
-  planned: string[],
-  verdicts: ResearchVerdict[]
-): { bull: string[]; bear: string[] } {
-  const bull: string[] = [];
-  const bear: string[] = [];
-  planned.forEach((capabilityId, index) => {
-    const title = SECTION_TITLES[capabilityId] ?? capabilityId;
-    if (verdicts[index] === 'positive') bull.push(`${title} is favorable.`);
-    else if (verdicts[index] === 'negative') bear.push(`${title} is unfavorable.`);
-  });
-  return { bull, bear };
-}
-
-function summaryText(symbol: string, verdicts: ResearchVerdict[]): string {
+function summaryText(symbol: string, verdicts: ResearchVerdict[], zh: boolean): string {
   const positive = verdicts.filter((v) => v === 'positive').length;
   const negative = verdicts.filter((v) => v === 'negative').length;
   const unavailable = verdicts.filter((v) => v === 'unavailable').length;
+  if (zh) return `${symbol} 正向信号 ${positive} 项，负向信号 ${negative} 项，无法判断 ${unavailable} 项。`;
   return `${symbol}: ${positive} positive, ${negative} negative, ${unavailable} unavailable signals.`;
 }
 

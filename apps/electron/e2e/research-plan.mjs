@@ -189,7 +189,17 @@ async function edit({ page, id, research, shot }) {
   assert.equal(await plan.getAttribute('data-plan-id'), initial.id);
   assert.equal(initial.capabilityIds.length, 14);
   assert.equal(await id('plan-mode-debate').getAttribute('aria-pressed'), 'true');
+  async function checkTheme(container) {
+    const before = await container.getAttribute('data-plan-id');
+    const toggle = container.getByTestId('plan-theme-toggle');
+    for (const dark of [true, false]) {
+      await toggle.click();
+      await page.waitForFunction(value => document.documentElement.classList.contains('dark') === value, dark);
+      assert.equal(await container.getAttribute('data-plan-id'), before);
+    }
+  }
   await shot('03-plan');
+  await checkTheme(plan);
   await id('plan-date').click();
   await id('plan-cutoff').fill('2026-10-12T16:00');
   await change(() => id('plan-date-apply').click());
@@ -225,6 +235,8 @@ async function edit({ page, id, research, shot }) {
   assert.ok(await role.locator('option[value="configured"]').isDisabled());
   assert.ok(await id('role-model-research').isDisabled());
   await shot('04-permissions');
+  await checkTheme(permissions);
+  assert.equal(await role.inputValue(), 'local');
   await id('permission-tab-notes').click();
   assert.ok(await id('plan-notes').isDisabled());
   assert.equal(await id('plan-notes').isChecked(), false);

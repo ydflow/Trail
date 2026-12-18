@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronRight, History, Moon, PanelRightOpen, RefreshCw, Sun } from 'lucide-react';
+import { ChevronRight, History, PanelRightOpen, RefreshCw } from 'lucide-react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { isMainlandStockSymbol } from '@finagent/core';
@@ -19,7 +19,7 @@ import { Dialog } from '../../primitives/Dialog';
 import { AgentPanel } from '../../agent/AgentPanel';
 import { ErrorBoundary } from '../../primitives/ErrorBoundary';
 import { FinanceWorkspace } from '../../workspace/FinanceWorkspace';
-import { useTheme } from '../ThemeProvider';
+import { DesktopThemeToggle } from './DesktopThemeToggle';
 import { WorkspaceTopbar } from '../WorkspaceTopbar';
 import { DesktopRail } from './DesktopRail';
 import { HoldingsDesk } from '../../markets/HoldingsDesk';
@@ -119,7 +119,7 @@ export function Desktop({ focused }: { focused: boolean }) {
       case 'watchlist': return security && active ? <SecurityStudy key={active} symbol={active} {...marketProps}/> : null;
       case 'discover': return <StatementStudy {...marketProps}/>;
       case 'compare': return <StudyComparison {...marketProps}/>;
-      case 'desk': return <ResearchDesk index={index} {...watch} />;
+      case 'desk': return <ResearchDesk index={index} {...watch} toolbar={toolbar} />;
       case 'execution': return report?.plan
         ? <ExecutionRecord report={report} onBack={() => select(report.symbol, 'research', report.id)} />
         : <div className="td-content"><ResearchList page="tasks" index={index} names={watch.names} /></div>;
@@ -154,7 +154,7 @@ export function Desktop({ focused }: { focused: boolean }) {
     <main className={'td-main' + (content ? ' td-page' : ' trail-workspace-center')}>
       <ErrorBoundary key={page}>
         {content ? <>
-          <DesktopBar docked={docked} focusAssistant={wide || narrow} toolbar={page === 'graph' || page === 'lab' || page === 'methodTrial' || page === 'rollout' || page === 'methods' || market ? setToolbar : undefined} />
+          <DesktopBar docked={docked} focusAssistant={wide || narrow} toolbar={page === 'desk' || page === 'graph' || page === 'lab' || page === 'methodTrial' || page === 'rollout' || page === 'methods' || market ? setToolbar : undefined} />
           <div className="td-scroll" key={page}>{content}</div>
         </> : <>
           {page === 'research' ? <DesktopBar docked={docked} focusAssistant={narrow || wide} toolbar={setToolbar} /> : <WorkspaceTopbar focusAssistant={narrow} />}
@@ -190,7 +190,6 @@ function DesktopBar({ docked, focusAssistant, toolbar }: {
   const symbol = useAtomValue(activeSymbolAtom);
   const focus = useAtomValue(researchContextAtom);
   const route = focus?.previousReportId ? 'reviews' : focus?.reportId ? 'archive' : 'tasks';
-  const { setMode } = useTheme();
   const client = useFinagentClient();
   const openAssistant = useSetAtom(openAssistantAtom);
   const setVisible = useSetAtom(agentPanelVisibleAtom);
@@ -212,10 +211,7 @@ function DesktopBar({ docked, focusAssistant, toolbar }: {
     {toolbar && <div ref={toolbar} className="td-run-toolbar-slot" />}
     {page === 'entry' && <button onClick={() => navigate('archive')}><History size={16} />{t('navigation.quickHistory')}</button>}
     {['desk', 'archive', 'tasks', 'graph'].includes(page) && <Refresh />}
-    <button type="button" className="td-icon" data-testid="workspace-theme-toggle" aria-label={t('navigation.toggleTheme')}
-      title={t('navigation.toggleTheme')} onClick={() => setMode(document.documentElement.classList.contains('dark') ? 'light' : 'dark')}>
-      <Moon className="trail-theme-moon" size={16} /><Sun className="trail-theme-sun" size={16} />
-    </button>
+    <DesktopThemeToggle />
     {!docked && <button className="td-icon" data-testid="workspace-agent-toggle" title={t('navigation.openAssistant')}
       aria-label={t('navigation.openAssistant')} onClick={() => { if (focusAssistant) void openAssistant(client); else setVisible(true); }}>
       <PanelRightOpen size={18} />

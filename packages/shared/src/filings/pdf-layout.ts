@@ -201,6 +201,44 @@ function locate(lines: Span[][], grids: Grid[], width: number) {
   return parts;
 }
 
+// A borderless balance sheet can be split into several tables by a single
+// empty item or a section heading. Reattach the printed unit only to complete
+// rows aligned with the first pair of amounts. Never infer the currency.
+export function restoreBalanceUnits(segments: FilingSegment[]) {
+  let header: FilingSegment | undefined;
+  let columns: number[] | undefined;
+  let page = 0;
+  const right = (s: FilingSegment) => s.bounds.x + s.bounds.width;
+  const amount = /^[-−]?[\d,]+(?:\.\d+)?$/;
+  for (const [i, label] of segments.entries()) {
+    const text = label.text.replace(/\s/g, '');
+    const current = segments[i + 1], opening = segments[i + 2];
+    if (label.page > page + 1 || (label.kind === 'paragraph' && /(?:^|[^制])单位[:：]/.test(text)) ||
+        /(?:资产负债表|利润表|现金流量表)$/.test(text) || /^(项目|科目)$/.test(text)) {
+      header = undefined;
+      columns = undefined;
+    }
+    page = label.page;
+    if (label.column !== 1 || current?.column !== 2 || opening?.column !== 3 ||
+        [current, opening].some(s => s.page !== page || s.table !== label.table || s.row !== label.row) ||
+        segments[i + 3]?.column === 4) continue;
+    if (text === '项目' && label.row === 1 && label.unit && /^(?:千元|元|万元|亿元)$/.test(label.unit) &&
+        current.text.replace(/\s/g, '') === '期末余额' && opening.text.replace(/\s/g, '') === '期初余额') {
+      header = label;
+      continue;
+    }
+    if (!header || page - header.page > 8 || !amount.test(current.text) || !amount.test(opening.text)) continue;
+    const edges = [label.bounds.x, right(current), right(opening)];
+    if (!columns) {
+      if (page !== header.page || current.bounds.x <= right(header) || right(current) >= opening.bounds.x) continue;
+      columns = edges;
+    }
+    const anchors = columns;
+    if (edges.some((x, j) => Math.abs(x - anchors[j]) > .005)) continue;
+    for (const cell of [label, current, opening]) cell.unit ??= header.unit;
+  }
+}
+
 export async function extractLayout(page: PDFPageProxy, content: TextContent, prior?: Continuation) {
   const view = page.getViewport({ scale: 1, rotation: 0 });
   const { width, height: h } = view;
@@ -229,7 +267,7 @@ export async function extractLayout(page: PDFPageProxy, content: TextContent, pr
   for (const part of parts) {
     if (!part.table) continue;
     const compact = part.text.replace(/\s/g, '');
-    const override = /[（(](元\/股|元|万元|亿元|股|%|％)[）)]/.exec(compact)?.[1];
+    const override = /[（(](元\/股|元|千元|万元|亿元|股|%|％)[）)]/.exec(compact)?.[1];
     if (part.column === 1 && override) rowUnits.set(part.table + '-' + part.row, override);
     if (part.row === 1 && part.column && /[%％]/.test(part.text)) {
       const cols = percentageColumns.get(part.table) ?? [];

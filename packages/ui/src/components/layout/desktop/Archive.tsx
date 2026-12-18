@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowRight, Folder, Search, Sparkle } from 'lucide-react';
-import { useSetAtom } from 'jotai';
+import { useAtomValue, useSetAtom } from 'jotai';
+import { reportBookmarksAtom } from '../../research/reportBookmarks';
 import { openTrackingAtom, openReviewAtom, selectDesktopSymbolAtom, workspaceRefreshAtom } from '../../../atoms';
 import { useFinagentClient } from '../../../client';
 import { ResearchList, type DeskProps } from './ResearchDesk';
@@ -22,13 +23,17 @@ export function Archive({ index, names, aside, company }: Pick<DeskProps, 'index
   const [edit, change] = useState<string>();
   const [target, focus] = useState<string>();
   const [failed, fail] = useState(false);
+  const bookmarks = useAtomValue(reportBookmarksAtom);
   const archive = index.archive ?? [];
   const groups = [...new Set(archive.map(v => v.group).filter(Boolean))];
   const stocks = [...new Set(archive.map(v => v.symbol))];
   const versions = archive.filter(v => {
     const report = index.reports?.find(r => r.symbol === v.symbol);
     const tracked = index.tracking?.rules.some(r => r.reportId === v.id && r.state === 'active');
-    return (!group || v.group === group) && (tab === 'all' || (tab === 'pending' ? v.pending : tracked)) &&
+    if (tab === 'bookmarked' && !bookmarks.has(v.id)) return false;
+    if (tab === 'pending' && !v.pending) return false;
+    if (tab === 'tracked' && !tracked) return false;
+    return (!group || v.group === group) &&
       [v.symbol, names[v.symbol], v.group, v.id, report?.summary].join(' ').toLowerCase().includes(query.trim().toLowerCase());
   });
   if (sort === 'company') versions.sort((a,b) => a.symbol.localeCompare(b.symbol));
@@ -61,7 +66,7 @@ export function Archive({ index, names, aside, company }: Pick<DeskProps, 'index
       {item?.symbol}<input data-testid="archive-name" placeholder={tr('groupHint')} value={edit} maxLength={40} onChange={e => change(e.target.value)}/>
       <button className="td-primary" data-testid="archive-apply">{tr('apply')}</button>
       {failed && <span role="alert">{tr('unavailable')}</span>}</form>}
-    <nav>{['all','pending','tracked'].map(k => <button key={k} aria-pressed={tab === k} data-testid={'archive-'+k}
+    <nav>{['all','pending','tracked','bookmarked'].map(k => <button key={k} aria-pressed={tab === k} data-testid={'archive-'+k}
       onClick={() => { filter(k); change(undefined); }}>{tr(k)} {k === 'pending' && index.reviews}</button>)}
       <select aria-label={tr('sort')} value={sort} onChange={e => order(e.target.value)}>
         {['newest','company'].map(k => <option key={k} value={k}>{tr(k)}</option>)}

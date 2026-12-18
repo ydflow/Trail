@@ -21,8 +21,14 @@ function scale(values: number[], a: number, b: number) {
   return { ticks, at: (v:number) => a+(b-a)*(v/step-left)/count };
 }
 
-export function Scatter({ rows, rules, names, toggle }: {
-  rows: StudyRow[]; rules: Criterion[]; names: Record<string,string>; toggle: (symbol:string) => void;
+function activate(event: React.KeyboardEvent<SVGGElement>, action: () => void) {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  event.preventDefault();
+  if (!event.repeat) action();
+}
+
+export function Scatter({ rows, rules, names, selected, toggle }: {
+  rows: StudyRow[]; rules: Criterion[]; names: Record<string,string>; selected: string[]; toggle: (symbol:string) => void;
 }) {
   const x = rules[0], y = rules[1] ?? x;
   const data = rows.map(row => ({ symbol: row.symbol, x: end(row)[x.key].rate!, y: end(row)[y.key].rate!,
@@ -43,7 +49,8 @@ export function Scatter({ rows, rules, names, toggle }: {
         <text x={sx.at(t)} y="227" textAnchor="middle">{t}%</text></g>)}
       {data.map(p => <g key={p.symbol} data-testid="study-point" data-match={p.match} transform={'translate('+sx.at(p.x)+' '+sy.at(p.y)+')'}
         role={p.match ? 'button' : undefined} tabIndex={p.match ? 0 : undefined} onClick={() => p.match && toggle(p.symbol)}
-        onKeyDown={e => { if (p.match && e.key === 'Enter') toggle(p.symbol); }}>
+        aria-pressed={p.match ? selected.includes(p.symbol) : undefined}
+        onKeyDown={e => p.match && activate(e, () => toggle(p.symbol))}>
         <title>{p.symbol} · {rate(p.x)} / {rate(p.y)}</title>
         <circle r={p.match ? 7 : 5} fill={p.match ? palette[0] : 'var(--foreground-subtle)'} stroke="var(--surface)" strokeWidth="2"/>
         {p.match && data.length <= 12 && <text x={sx.at(p.x)>680?-11:11} y="-6" textAnchor={sx.at(p.x)>680?'end':'start'}
@@ -67,7 +74,7 @@ export function Trend({ rows, field, choose }: {
         const v = p[field].rate, previous = series[i-1]?.[field].rate;
         if (v == null) return null;
         return <g key={symbol+p.period} data-testid="trend-point" tabIndex={0} role="button"
-          onKeyDown={e => { if (e.key === 'Enter') choose(p,symbol); }} onClick={() => choose(p,symbol)}>
+          onKeyDown={e => activate(e, () => choose(p,symbol))} onClick={() => choose(p,symbol)}>
           <title>{symbol} · {p.period} · {rate(v)}</title>
           {previous != null && <path d={'M'+x(i-1)+' '+y.at(previous)+' L'+x(i)+' '+y.at(v)} stroke={palette[index]} strokeWidth="2.2"/>}
           <circle cx={x(i)} cy={y.at(v)} r="3.6" stroke={palette[index]} strokeWidth="1.6" fill="var(--surface)"/>

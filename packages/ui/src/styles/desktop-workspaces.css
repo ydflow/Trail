@@ -9,7 +9,7 @@
 .trail-desktop [data-direction="up"] { color: var(--td-up); }
 .trail-desktop [data-direction="down"] { color: var(--td-down); }
 .trail-desktop [data-direction="flat"] { color: var(--foreground-muted); }
-.td-quote:hover { border-color: currentColor; }
+button.td-quote:hover { border-color: currentColor; }
 .td-quote .td-row { color: var(--foreground); font-size: 13.5px; }
 .td-quote .td-row svg { color: var(--foreground-subtle); }
 .td-quote strong { display: block; font-size: 20px; font-weight: 600; margin: 2px 0 0; }
