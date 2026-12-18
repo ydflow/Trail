@@ -16,6 +16,11 @@ import { Dialog } from '../../primitives/Dialog';
 import { Sparkline } from './Sparkline';
 import { SYMBOL_REGEX, useQuote, type DesktopIndex, type useWatchlist } from './useDesktopData';
 
+import { useMode } from './DeskMode';
+import { archive, examples } from './sampleCases';
+import { sampleDetail } from './SampleDesk';
+import { isSamplePage } from './SamplePageView';
+
 const routes = [
   ['desk', PanelsTopLeft, 'desk'],
   ['discover', ScanSearch, 'discover'],
@@ -38,7 +43,10 @@ interface RailProps extends ReturnType<typeof useWatchlist> {
 
 export function DesktopRail({ collapsed, onToggle, watchlist, names, series, index }: RailProps) {
   const { t } = useTranslation();
+  const mode = useMode();
   const [page, navigate] = useAtom(desktopPageAtom);
+  const sample = mode?.sample && (page === 'desk' || isSamplePage(page));
+  const show = useSetAtom(sampleDetail);
   const returnToClassic = useSetAtom(desktopEnabledAtom);
   const select = useSetAtom(selectDesktopSymbolAtom);
   const active = useAtomValue(activeSymbolAtom);
@@ -70,13 +78,14 @@ export function DesktopRail({ collapsed, onToggle, watchlist, names, series, ind
         {routes.map(([id, Icon, key]) => <div className="td-nav-row" key={id}>
           <button className="td-route" data-testid={'desktop-nav-' + id} title={t('navigation.' + key)}
             aria-label={t('navigation.' + key)} onClick={() => {
-              if (id === 'graph' && !active && index.reports?.[0]) select(index.reports[0].symbol, 'graph');
+              if (sample) navigate(id);
+              else if (id === 'graph' && !active && index.reports?.[0]) select(index.reports[0].symbol, 'graph');
               else if (id === 'thesis' && !active && watchlist[0]) select(watchlist[0], 'thesis');
               else navigate(id);
             }} aria-current={current(id === 'evaluation' && page === 'lab' ? 'lab' : id)}>
             <Icon size={18} />
             {!collapsed && <span>{t('navigation.' + key)}</span>}
-            {!collapsed && id === 'thesis' && !!index.reviews && <small>{index.reviews}</small>}
+            {!collapsed && id === 'thesis' && (sample || !!index.reviews) && <small>{sample ? 3 : index.reviews}</small>}
           </button>
           {id === 'evaluation' && !collapsed && lab}
         </div>)}
@@ -88,19 +97,28 @@ export function DesktopRail({ collapsed, onToggle, watchlist, names, series, ind
           <button className="td-icon" onClick={() => setDialog('watchlist')} data-testid="desktop-watchlist-add"
             title={t('navigation.watchlistAddSymbol')} aria-label={t('navigation.watchlistAddSymbol')}><Plus size={16} /></button>
         </div>
-        {!collapsed && watchlist.map(symbol => <WatchRow key={symbol} symbol={symbol} name={names[symbol]} closes={series[symbol]} />)}
-        {!collapsed && !watchlist.length && <small>{t('navigation.watchlistEmpty')}</small>}
+        {!collapsed && sample && examples.map(v => <div key={v.name} className="td-watch-row ds-watch">
+          <button onClick={() => show(v)}><span>{v.name}</span>
+            <i data-direction={v.change.startsWith('+')?'up':'down'}><Sparkline closes={v.points}/></i>
+            <b data-direction={v.change.startsWith('+')?'up':'down'}>{v.change}</b>
+          </button>
+        </div>)}
+        {!collapsed && !sample && watchlist.map(symbol => <WatchRow key={symbol} symbol={symbol} name={names[symbol]} closes={series[symbol]} />)}
+        {!collapsed && !sample && !watchlist.length && <small>{t('navigation.watchlistEmpty')}</small>}
       </section>
       {!collapsed && <section className="td-rail-section">
         <button className="td-row" onClick={() => navigate('archive')}>
           <span>{t('navigation.recentResearch')}</span><History size={14} />
         </button>
-        {index.reports?.slice(0, 3).map(report =>
+        {sample && archive.map(v => <button key={v.name} className="td-recent" onClick={() => show(v)}>
+          <FileText size={14}/><span>{v.title}</span>
+        </button>)}
+        {!sample && index.reports?.slice(0, 3).map(report =>
           <button className="td-recent" key={report.id} onClick={() => select(report.symbol, 'research', report.id)}
             title={report.symbol + ' · ' + report.summary}>
             <FileText size={14} /><span>{names[report.symbol] || report.symbol} · {t('navigation.latestReport')}</span>
           </button>)}
-        {!index.loading && !index.reports?.length && <small>{t(index.reports && !index.incomplete ? 'navigation.emptyArchive' : 'navigation.loadFailed')}</small>}
+        {!sample && !index.loading && !index.reports?.length && <small>{t(index.reports && !index.incomplete ? 'navigation.emptyArchive' : 'navigation.loadFailed')}</small>}
       </section>}
     </div>
     <footer className="td-rail-footer">
@@ -124,7 +142,7 @@ export function DesktopRail({ collapsed, onToggle, watchlist, names, series, ind
         {tools.map(id => <button key={id} onClick={() => { close(); navigate(id); }}>{t('navigation.' + id)}</button>)}
       </div>}
       {dialog === 'about' && <AboutView />}
-      {dialog === 'watchlist' && <WatchForm watchlist={watchlist} onClose={close} />}
+      {dialog === 'watchlist' && <WatchForm watchlist={watchlist} onClose={() => { if (sample) mode?.setHidden(true); close(); }} />}
     </Dialog>
   </aside>;
 }

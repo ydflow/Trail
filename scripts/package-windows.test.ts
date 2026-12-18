@@ -22,6 +22,21 @@ it('isolates the preview installer without changing the existing release identit
   }
 });
 
+it('keeps the Windows desktop beta separate from the previous release and internal builds', () => {
+  const source = load('../apps/electron/package.json');
+  const beta = windowsIdentity(source, false, true);
+  expect(beta.channel).toBe('beta');
+  expect(beta.version).toMatch(/^2\.0\.0-beta\.\d+$/);
+  expect(() => windowsIdentity(source, true, true)).toThrow();
+  for (const preview of [false, true]) {
+    expect(beta.appId).not.toBe(windowsIdentity(source, preview).appId);
+    expect(beta.productName).not.toBe(windowsIdentity(source, preview).productName);
+  }
+  const root = temp();
+  expect(previewProfile(root, true)).toBe(join(root, 'Trail Beta', 'profile-v2'));
+  expect(previewProfile(root, true)).not.toBe(previewProfile(root));
+});
+
 it('rejects missing provenance, untracked sources and ignored secrets in generated output', () => {
   const dir = temp();
   execFileSync('git', ['init', '--quiet'], { cwd: dir });

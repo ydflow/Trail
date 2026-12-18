@@ -18,13 +18,14 @@ import type { LongBridgeStatus } from '@finagent/core';
 import { useTranslation } from 'react-i18next';
 import { Info } from 'lucide-react';
 import { useAtomValue } from 'jotai';
-import { workspaceRefreshAtom } from '../../atoms';
+import { desktopEnabledAtom, deskPreview, workspaceRefreshAtom } from '../../atoms';
 
 interface AppShellProps {
   client?: FinagentClient;
 }
 
 export const AppShell: React.FC<AppShellProps> = ({ client = fallbackClient }) => {
+  const preview = useAtomValue(desktopEnabledAtom) && deskPreview;
   return (
     <FinagentClientProvider client={client}>
       <I18nProvider>
@@ -33,10 +34,10 @@ export const AppShell: React.FC<AppShellProps> = ({ client = fallbackClient }) =
             <KernelBridge client={client} />
             <div className="mac-app-window flex h-screen flex-col overflow-hidden bg-background text-foreground">
               <TitleBar />
-              <LongBridgeBanner />
+              {!preview && <LongBridgeBanner />}
               <WorkbenchShell />
             </div>
-            <OnboardingOverlay />
+            {!preview && <OnboardingOverlay />}
             <CommandPalette />
             <Toaster closeButton richColors={false} />
           </TooltipProvider>

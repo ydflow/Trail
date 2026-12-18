@@ -3,11 +3,12 @@ import { useAtomValue, useSetAtom, useStore } from 'jotai';
 import { isMainlandStockSymbol, type ResearchReport, type ResearchReportVersion, type ResearchRunSummary } from '@finagent/core';
 import {
   desktopPageAtom, selectedReportAtom, fetchQuoteAtom, isQuoteStaleAtom, quoteCacheAtomFamily,
-  mainlandSourceRevisionAtom,
+  deskPreview, mainlandSourceRevisionAtom,
   watchlistAtom, workspaceRefreshAtom,
 } from '../../../atoms';
 import { TERMINAL_RUN_STATUSES } from '../../../atoms/researchAtoms';
 import { thesesNeedingReview } from '../../../atoms/todayAtoms';
+import { isDeskQuote } from './deskFeed';
 import { useWatchlistNames } from '../../stock/useWatchlistNames';
 import { useFinagentClient } from '../../../client';
 
@@ -130,10 +131,12 @@ export function useWatchlist() {
     for (const symbol of watchlist) {
       if (store.get(isQuoteStaleAtom(symbol))) void fetchQuote({ client, symbol });
     }
-    const interval = setInterval(() => {
+    const refresh = () => {
       for (const symbol of watchlist) void fetchQuote({ client, symbol });
-    }, 30_000);
-    return () => clearInterval(interval);
+    };
+    const interval = setInterval(refresh, 30_000);
+    const unsubscribe = deskPreview ? client.connections?.onChanged(refresh) : undefined;
+    return () => { clearInterval(interval); unsubscribe?.(); };
   }, [client, fetchQuote, store, watchlist]);
 
   // One short daily series per visible ticker, shared by the rail and desk.
@@ -163,7 +166,7 @@ export function useWatchlist() {
 
 export function useQuote(symbol: string) {
   const cache = useAtomValue(quoteCacheAtomFamily(symbol));
-  const quote = cache.isDemo ? null : cache.data;
+  const quote = cache.isDemo || (deskPreview && !isDeskQuote(cache.data, symbol)) ? null : cache.data;
   const value = quote?.changePercent;
   const change = value != null && Number.isFinite(value)
     ? (value > 0 ? '+' : '') + value.toFixed(2) + '%' : '—';

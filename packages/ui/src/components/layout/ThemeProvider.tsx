@@ -1,5 +1,7 @@
 import React, { useLayoutEffect, useState } from 'react';
 
+import { deskPreview } from '../../atoms/workspaceAtoms';
+
 export type ThemeMode = 'system' | 'light' | 'dark';
 const STORAGE_KEY = 'trail.theme';
 
@@ -11,7 +13,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [mode, setMode] = useState<ThemeMode>(() => {
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY);
-      return saved === 'light' || saved === 'dark' ? saved : 'system';
+      return saved === 'light' || saved === 'dark' ? saved : deskPreview ? 'light' : 'system';
     } catch {
       return 'system';
     }
