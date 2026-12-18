@@ -44,7 +44,10 @@ function stagePi(root, out) {
   const files = path.join(root, 'scripts/windows-pi');
   const runtime = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'trail-pi-deps-'));
   for (const file of ['package.json', 'bun.lock']) fs.copyFileSync(path.join(files, file), path.join(runtime, file));
-  execFileSync('bun', ['install', '--frozen-lockfile', '--production', '--ignore-scripts', '--linker=hoisted'],
+  // npm's Windows shim is a .cmd file. Use the actual binary without invoking a shell.
+  const npmBun = process.env.APPDATA && path.join(process.env.APPDATA, 'npm/node_modules/bun/bin/bun.exe');
+  const bun = npmBun && fs.existsSync(npmBun) ? npmBun : 'bun';
+  execFileSync(bun, ['install', '--frozen-lockfile', '--production', '--ignore-scripts', '--linker=hoisted'],
     { cwd: runtime, stdio: ['ignore', 'inherit', 'inherit'] });
   const pi = path.join(out, 'pi');
   fs.mkdirSync(pi);
