@@ -154,7 +154,7 @@
   </tr>
 </table>
 
-[查看 25 个界面与设计规范全景图](docs/assets/readme-v2/concept-overview.png) · [观看经典界面演示（42 秒）](docs/media/trail-introduction.mp4)
+[查看 25 个界面与设计规范全景图](docs/assets/readme-v2/concept-overview.png)
 
 ## 系统架构
 
