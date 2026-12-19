@@ -22,6 +22,11 @@ function quotient(x: bigint, y: bigint) {
   return ((x < 0n) !== (y < 0n) && cents ? '-' : '') + cents / 100n + '.' + String(cents % 100n).padStart(2, '0');
 }
 
+export function yuanInHundredMillions(value: string) {
+  const x = decimal(value);
+  return x === undefined ? undefined : quotient(x, scale * scale);
+}
+
 function result(expected: string, formula: string, unit: string, draft = expected, denominator?: string): Calculation {
   return { expected, draft, unit, formula: formula + ' = ' + expected + ' ' + unit, denominator,
     status: decimal(draft) === decimal(expected) ? 'supported' : 'contradicted' };

@@ -11,6 +11,7 @@ import { topics } from './request.ts';
 import { isRecord } from '../guards.ts';
 import { formatMarketPrice } from '../capabilities/format-price.ts';
 import { isMainlandStockSymbol } from '@finagent/core';
+import { describeStatements, statementSnapshot } from './financial-facts.ts';
 
 /**
  * Deterministic, honest synthesizer backing tests and the LocalRuntime path.
@@ -182,6 +183,11 @@ function summarizeFacts(
       return fact(earnings + (pb === null ? '' : (zh ? '，市净率 ' : ', P/B ') + pb) + (zh ? '。' : '.'));
     }
     if (key === 'company.financials') {
+      if (mainland) {
+        const snapshot = statementSnapshot(item, symbol, question, source.fetchedAt, plan.cutoffMs, zh);
+        if (!snapshot) return fact(zh ? '缺少可核实的合并报表或披露日期。' : 'No dated consolidated statements available.');
+        return fact(describeStatements(snapshot, zh), snapshot.lines.some(s => s.reading) ? 'neutral' : 'unavailable');
+      }
       const statements = isRecord(item) && isRecord(item.statements) ? item.statements : {};
       const count = ['IS', 'BS', 'CF'].filter(k => {
         const s = statements[k];

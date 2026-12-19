@@ -17,6 +17,7 @@ import { calculate, gap, type Operand } from './recalculation.ts';
 import { assessment, describeReview, useful } from './probe.ts';
 import { verifyLiteral } from './claim-verifier.ts';
 import { isMainlandStockSymbol } from '@finagent/core';
+import { describeStatements, statementSnapshot } from './financial-facts.ts';
 
 export type ReadSources = (plan: EffectiveResearchPlan) => Promise<FilingSource[]>;
 
@@ -260,6 +261,27 @@ function interfaceChecks(report: ResearchReport, outcomes: RunOutcome[]) {
       }
     }
     if (key === 'company.financials') {
+      const zh = text.startsWith('合并报表（');
+      if (zh || text.startsWith('Consolidated statements (')) {
+        const snapshot = base?.provider === 'tushare' && report.plan
+          ? statementSnapshot(row, symbol, report.plan.request.question, base.fetchedAt, report.plan.cutoffMs, zh)
+          : undefined;
+        // Verify the whole sentence with only the amounts substituted. Equal
+        // amounts for different fiscal periods, units or labels cannot match.
+        const drafts = Array.from(text.matchAll(/(-?\d+\.\d{2}) (?:亿元|× CNY 100 million)/g), m => m[1]);
+        if (!snapshot || !base || describeStatements(snapshot, zh, drafts) !== text) {
+          add(claim('financial-period', key, [], gap('invalid')));
+        } else {
+          let i = 0;
+          for (const { field, basis, reading } of snapshot.lines) {
+            if (!reading) continue;
+            const op = { ...base, field, basis, period: snapshot.period, published: reading.published,
+              value: reading.value, unit: '元', currency: 'CNY' };
+            add(claim('financial-' + field, field, [op], calculate('amount', [op], drafts[i++])));
+          }
+        }
+      }
+      // Older reports only recorded how many statement types had numeric values.
       const count = /(\d+) (?:类报表|statement types)/.exec(text)?.[1];
       if (count) {
         const statements = row && isRecord(row.statements) ? row.statements : undefined;
