@@ -32,6 +32,26 @@ function collectStatuses(): {
 }
 
 describe('ResearchRunner', () => {
+  it('omits local Tushare trend inputs from generic legacy synthesis', async () => {
+    const accounts = ['NetOperateCashFlow', 'CashReceivedFromSales'].map(field => ({ field }));
+    let bundle = '';
+    const runner = new ResearchRunner({
+      registry: createCapabilityRegistry([{
+        ...fakeCap('company.financials'), async execute() {
+          return { data: { statements: { CF: { indicators: [{ accounts }] } } },
+            provenance: { provider: 'router', providerId: 'tushare', fetchedAt: 1, stale: false } };
+        },
+      }]),
+      synthesizer: { async synthesize(input) {
+        bundle = input.dataBundle;
+        return new LocalResearchSynthesizer().synthesize(input);
+      } },
+    });
+    await runner.run({ symbol: '600519.SH', runId: 'legacy' });
+    expect(bundle).toContain('NetOperateCashFlow');
+    expect(bundle).not.toContain('CashReceivedFromSales');
+  });
+
   it('records the answering provider without guessing a source for unavailable capabilities', async () => {
     const quote = fakeCap('market.quote');
     const runner = new ResearchRunner({

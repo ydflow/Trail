@@ -167,7 +167,7 @@ export const topics: Record<string, RegExp> = {
   'market.status': /开市|休市|market status/i,
   'company.profile': /公司概况|公司简介|主营|上市日期|上市时间|profile|listing date/i,
   'company.valuation': /估值|市盈率|市净率|valuation|\b(?:pe|pb)\b/i,
-  'company.financials': /财务|财报|报表|负债|利润|营收|收入|总资产|资产总|毛利|现金流|收现|financial|revenue|cash flow|profit|total (?:assets|liabilities)/i,
+  'company.financials': /财务|财报|报表|负债|利润|营收|收入|总资产|资产总|毛利|现金流|收现|渠道回款|销售商品.{0,12}收到的现金|financial|revenue|cash flow|profit|total (?:assets|liabilities)|contract liabilities|cash received from sales|sales receipts/i,
   'company.dividends': /分红|股息|派息|dividend/i,
   'company.earnings': /盈利|每股收益|业绩预期|eps|earnings/i,
   'company.ratings': /评级|目标价|rating/i,

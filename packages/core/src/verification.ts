@@ -58,6 +58,8 @@ export interface ReportChecks {
   reportId: string;
   blocked: boolean;
   claims: CheckedClaim[];
+  /** Year-over-year comparisons derived on read from the pinned statement snapshot. */
+  trend?: { periods: string[]; points: CheckedClaim[] };
 }
 export type CheckCommand =
   | { action: 'read'; reportId: string }

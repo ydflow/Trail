@@ -94,3 +94,38 @@
 .td-after { background: color-mix(in srgb, var(--td-green) 9%, var(--surface)); }
 .td-before b { color: var(--td-blocked); }
 .td-after b { color: var(--td-green); }
+
+/* Keep the saved report compact without changing the shared run or review pages. */
+.td-report { padding-top: 25px; }
+.td-report > header .td-title { flex-wrap: nowrap; align-items: flex-start; gap: 9px; }
+.td-report-question, .td-report > header .td-title > h1 { flex: 1; min-width: 0; }
+.td-report-question h1 {
+  font-size: clamp(20px, 3.1cqw, 26px); line-height: 1.4; white-space: pre-wrap; text-wrap: balance; overflow-wrap: anywhere;
+}
+.td-report-question h1[data-expanded="false"] {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.td-report > header .td-document-meta { gap: 4px 13px; margin-top: 7px; font-size: 13px; line-height: 1.55; }
+.td-report > header .td-document-meta + .td-document-meta { margin-top: 5px; }
+.td-report > header .td-document-meta strong { color: var(--foreground); font-weight: 580; }
+.td-report > header .td-document-meta .td-link { margin-left: auto; }
+.td-report > header .td-document-meta svg { flex-shrink: 0; }
+.td-report > header .td-badge { margin: 0; }
+.td-report > header .trail-version-picker { min-width: 0; max-width: 100%; margin: 0; }
+.td-report > header .trail-version-picker > span { display: none; }
+.td-report > header .trail-version-picker select {
+  min-width: 0; font-size: 13px; padding: 4px 8px; background: var(--surface-muted);
+}
+.td-report > header select:focus-visible { outline: 2px solid var(--accent); }
+.td-report > .td-doc-tabs { margin: 8px 0 18px; gap: 3px clamp(13px, 2.8cqw, 25px); }
+.td-report > .td-verdict h2 { align-items: flex-start; line-height: 1.55; font-size: 18px; font-weight: 640; }
+.td-report > .td-verdict h2:only-child { margin-bottom: 0; }
+.td-report > .td-verdict .td-gem { margin-top: 3px; }
+.td-report > .td-verdict .markdown-content { font-size: 15px; line-height: 1.75; }
+@container (max-width: 620px) {
+  .td-report { padding-top: 21px; }
+  .td-report > header .td-document-meta { gap: 5px 10px; }
+  .td-report > .td-doc-tabs > button { padding: 8px 0; font-size: 14px; }
+  .td-report > .td-verdict { padding: 14px 16px; }
+  .td-report > .td-verdict h2 { font-size: 16px; }
+}

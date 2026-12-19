@@ -4,6 +4,30 @@ import { defineCapability } from './define.ts';
 import { createCapabilityTools } from './pi-tools.ts';
 
 describe('createCapabilityTools', () => {
+  it('limits both Pi tool channels to the original Tushare accounts without changing other providers or the source', async () => {
+    const statement = (...fields: string[]) => ({ indicators: [{ accounts: fields.map(field => ({ field })) }] });
+    const data = { statements: {
+      BS: statement('TotalAssets', 'ContractLiabilities'),
+      CF: statement('NetOperateCashFlow', 'CashReceivedFromSales'),
+    } };
+    const original = structuredClone(data);
+    for (const provider of ['tushare', 'longbridge']) {
+      const cap = defineCapability({
+        id: 'company.financials', name: 'Statements', description: 'Statements', toolName: 'get_financials',
+        category: 'company', riskLevel: 'read', auth: 'public', inputSchema: Type.Object({}),
+        async execute() { return { data, provenance: { provider, fetchedAt: 0, stale: false } }; },
+      });
+      const [tool] = createCapabilityTools([cap]);
+      const out = await tool.execute('call', {}, new AbortController().signal);
+      const expected = provider === 'tushare'
+        ? { statements: { BS: statement('TotalAssets'), CF: statement('NetOperateCashFlow') } }
+        : original;
+      expect(out.details).toEqual(expected);
+      expect(out.content[0].text).toContain(JSON.stringify(expected));
+      expect(data).toEqual(original);
+    }
+  });
+
   it('generates one tool per capability with summary + DATA text', async () => {
     const cap = defineCapability({
       id: 'market.quote',

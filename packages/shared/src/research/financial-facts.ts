@@ -1,6 +1,6 @@
-import { isMainlandStockSymbol } from '@finagent/core';
+import { isMainlandStockSymbol, type CheckSource } from '@finagent/core';
 import { isRecord } from '../guards.ts';
-import { yuanInHundredMillions } from './recalculation.ts';
+import { changePercent, yuanInHundredMillions } from './recalculation.ts';
 
 // Tushare's consolidated income and cash-flow series are cumulative. Never
 // infer attributable profit from net profit, or operating revenue from the total.
@@ -15,6 +15,12 @@ const metrics = [
 ] as const;
 
 const day = 86400;
+const originalHint = (zh: boolean) => zh ? '未列出的科目请导入财报原文核对' : 'Import the filing to check unlisted items';
+export const collections = /合同负债|销售收现|渠道回款|销售商品.{0,12}收到的现金|contract liabilities|cash received from sales|sales receipts/i;
+const collectionMetrics = [
+  ['CF', 'CashReceivedFromSales', '销售收现', 'Cash received from sales'],
+  ['BS', 'ContractLiabilities', '合同负债', 'Contract liabilities'],
+] as const;
 const date = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 10);
 const calendarDay = (n: unknown): n is number =>
   typeof n === 'number' && n >= 100_000_000 && n < 10_000_000_000 && n % day === 0;
@@ -29,6 +35,7 @@ interface Line {
   label: string;
   basis: 'balance' | 'ytd';
   reading?: Reading;
+  history: Map<string, Reading | undefined>;
 }
 export interface StatementSnapshot {
   period: string;
@@ -40,6 +47,7 @@ export interface StatementSnapshot {
 // adapter omitted a null and a particular account starts in an older period.
 export function statementSnapshot(
   data: unknown, symbol: string, question: string, fetchedAt: number, cutoffMs: number | undefined, zh: boolean,
+  archivedText?: string,
 ): StatementSnapshot | undefined {
   if (!isMainlandStockSymbol(symbol) || !isRecord(data) || data.symbol !== symbol ||
       (data.source != null && data.source !== 'tushare') ||
@@ -47,10 +55,9 @@ export function statementSnapshot(
   const selected = metrics.filter(m => m[4].test(question));
   // Do not answer questions about sales receipts with net operating cash flow,
   // or contract liabilities with total liabilities.
-  const needsOriginal = /合同负债|销售收现|毛利|contract liabilities|gross profit/i.test(question);
-  const requested = selected.length || needsOriginal ? selected
-    : metrics.filter(m => !['TotalRevenue', 'NetProfit'].includes(m[1]));
-  const found = new Map<string, Reading | undefined>();
+  const history = new Map<string, Line['history']>();
+  const compare = collections.test(question);
+  const candidates = compare ? [...metrics, ...collectionMetrics] : metrics;
   let end = 0;
   for (const kind of ['IS', 'BS', 'CF'] as const) {
     const statement = data.statements[kind];
@@ -62,28 +69,63 @@ export function statementSnapshot(
         for (const row of account.values) {
           if (!isRecord(row)) continue;
           const { fpEnd, announcedAt, value } = row;
-          if (!calendarDay(fpEnd) || fpEnd < end || !calendarDay(announcedAt) || announcedAt < fpEnd ||
+          if (!calendarDay(fpEnd) || !calendarDay(announcedAt) || announcedAt < fpEnd ||
               announcedAt * 1000 > fetchedAt || !/-(03-31|06-30|09-30|12-31)$/.test(date(fpEnd))) continue;
           // Date-only announcements become available at midnight in Shanghai for historical research.
           if (cutoffMs !== undefined && (announcedAt + 16 * 3600) * 1000 > cutoffMs) continue;
-          if (fpEnd > end) {
-            end = fpEnd;
-            found.clear();
-          }
+          end = Math.max(end, fpEnd);
           const field = account.field;
-          if (!requested.some(m => m[0] === kind && m[1] === field)) continue;
+          if (!candidates.some(m => m[0] === kind && m[1] === field)) continue;
+          const readings = history.get(field) ?? new Map<string, Reading | undefined>();
+          history.set(field, readings);
+          const period = date(fpEnd);
           const amount = typeof value === 'number' && Number.isFinite(value) && group.currency === 'CNY'
             ? yuanInHundredMillions(String(value)) : undefined;
-          found.set(field, !found.has(field) && amount !== undefined
+          readings.set(period, !readings.has(period) && amount !== undefined
             ? { amount, value: String(value), published: date(announcedAt) } : undefined);
         }
       }
     }
   }
   if (!end) return;
-  return { period: date(end), needsOriginal, lines: requested.map(([kind, field, cn, en]) => ({
-    field, label: zh ? cn : en, basis: kind === 'BS' ? 'balance' : 'ytd', reading: found.get(field),
-  })) };
+  // Preserve the sentences of archived reports whose adapter never captured these accounts.
+  const paired = compare && collectionMetrics.some(m => history.has(m[1]));
+  // Before the chart, unrecognized aliases such as 渠道回款 produced the
+  // standard statement list. Verification still checks the entire sentence.
+  const oldAlias = archivedText !== undefined && !archivedText.includes(originalHint(zh)) &&
+    !/合同负债|销售收现|contract liabilities/i.test(question);
+  const needsOriginal = /毛利|gross profit/i.test(question) || (compare && !paired && !oldAlias);
+  const requested = paired ? [...collectionMetrics, ...selected] : selected.length || needsOriginal ? selected
+    : metrics.filter(m => !['TotalRevenue', 'NetProfit'].includes(m[1]));
+  const period = date(end);
+  // Match the sentence order when binding draft amounts back to the raw readings.
+  const lines = requested.map(([kind, field, cn, en]): Line => ({
+    field, label: zh ? cn : en, basis: kind === 'BS' ? 'balance' : 'ytd',
+    history: history.get(field) ?? new Map(), reading: history.get(field)?.get(period),
+  })).sort((a, b) => Number(a.basis === 'balance') - Number(b.basis === 'balance'));
+  return { period, needsOriginal, lines };
+}
+
+const yearAgo = (date: string) => (Number(date.slice(0, 4)) - 1) + date.slice(4);
+
+export function statementSeries({ period, lines }: StatementSnapshot, source: Pick<CheckSource, 'version' | 'symbol'>) {
+  const end = new Date(period);
+  const quarter = (offset: number) =>
+    new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1 + offset * 3, 0)).toISOString().slice(0, 10);
+  const periods = Array.from({ length: 8 }, (_, i) => quarter(i - 7));
+  const pairs = lines.filter(line => line.reading).flatMap(({ field, basis, history }) => {
+    function operand(period: string) {
+      const reading = history.get(period);
+      return reading && { ...source, field, basis, period, published: reading.published,
+        value: reading.value, unit: '元', currency: 'CNY' };
+    }
+    return periods.flatMap(period => {
+      const current = operand(period);
+      const prior = operand(yearAgo(period));
+      return current && prior ? [[current, prior]] : [];
+    });
+  });
+  return { periods, pairs };
 }
 
 export function describeStatements(snapshot: StatementSnapshot, zh: boolean, amounts?: string[]) {
@@ -91,15 +133,23 @@ export function describeStatements(snapshot: StatementSnapshot, zh: boolean, amo
   const parts = [];
   let index = 0;
   for (const basis of ['ytd', 'balance']) {
-    const items = lines.filter(s => s.basis === basis && s.reading).map(s =>
-      s.label + ' ' + (amounts ? amounts[index++] : s.reading!.amount) + (zh ? ' 亿元' : ' × CNY 100 million'));
+    const items = lines.filter(s => s.basis === basis && s.reading).map(s => {
+      const amount = s.label + ' ' + (amounts ? amounts[index++] : s.reading!.amount) + (zh ? ' 亿元' : ' × CNY 100 million');
+      if (!collectionMetrics.some(m => m[1] === s.field)) return amount;
+      const prior = s.history.get(yearAgo(period));
+      const rate = prior && changePercent(s.reading!.value, prior.value);
+      if (rate === undefined) return amount;
+      const sign = Number(rate);
+      if (!zh) return amount + ' (' + (sign > 0 ? '+' : '') + rate + '% YoY)';
+      return amount + '，同比' + (sign < 0 ? '下降 ' : sign > 0 ? '增长 ' : '变化 ') + rate.replace('-', '') + '%';
+    });
     if (!items.length) continue;
     const scope = basis === 'ytd' ? (zh ? '年初累计' : 'Year to date') : (zh ? '期末' : 'Period end');
     parts.push(scope + ' · ' + items.join(zh ? '、' : ', '));
   }
   const missing = lines.filter(s => !s.reading).map(s => s.label);
   if (missing.length) parts.push((zh ? '本期缺少可核实的' : 'Unavailable for this period · ') + missing.join(zh ? '、' : ', '));
-  if (snapshot.needsOriginal) parts.push(zh ? '未列出的科目请导入财报原文核对' : 'Import the filing to check unlisted items');
+  if (snapshot.needsOriginal) parts.push(originalHint(zh));
   return (zh ? '合并报表（' + period + '），' : 'Consolidated statements (' + period + '). ') +
     parts.join(zh ? '。' : '. ') + (zh ? '。' : '.');
 }
