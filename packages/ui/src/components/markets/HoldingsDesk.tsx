@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { atom, useAtom, useSetAtom } from 'jotai';
 import { ArrowUpRight, ChevronRight, Eye, EyeOff, FileUp, ScanLine, Sparkles, Undo2 } from 'lucide-react';
@@ -12,6 +12,14 @@ import { percent } from './IntervalSummary';
 import { Allocation, HoldingStress, tone, tones, useHoldingText, valueText, weight } from './HoldingStress';
 
 const focusAtom=atom('');
+// The host serializes requests behind quotes. Keep a local hide request in force
+// across retries and navigation until an explicit reveal succeeds.
+const hideAmountsAtom=atom(false);
+function redacted(valuation?:HoldingValuation): HoldingValuation | undefined {
+  if (!valuation) return;
+  const { total, delta, rows, ...rest } = valuation;
+  return { ...rest, rows: rows.map(({ name, quantity, price, value, ...row }) => row) };
+}
 function Basis({v}:{v:HoldingValuation}) {
   const tr=useHoldingText();
   const currencies=[...new Set(v.rows.map(r=>r.currency+' × '+(r.fx??'—')))];
@@ -53,7 +61,11 @@ function Preview({view,v,send,busy}:{view:HoldingView;v:HoldingValuation;send:(c
 export function HoldingsDesk({aside,toolbar,index,names,series}:MarketProps) {
   const tr=useHoldingText(), m=useMarketText();
   const market=useFinagentClient().market;
-  const [view,update]=useState<HoldingView>();
+  const [snapshot,update]=useState<HoldingView>();
+  const [hideAmounts,hide]=useAtom(hideAmountsAtom);
+  const view=useMemo(()=>snapshot && (hideAmounts || snapshot.hidden) ? {
+    ...snapshot, hidden:true, current:redacted(snapshot.current), preview:redacted(snapshot.preview),
+  } : snapshot,[snapshot,hideAmounts]);
   const [focus,choose]=useAtom(focusAtom);
   const [busy,wait]=useState(false);
   const [error,warn]=useState('');
@@ -64,16 +76,16 @@ export function HoldingsDesk({aside,toolbar,index,names,series}:MarketProps) {
   const start=useSetAtom(supplementAtom);
   const send=useCallback(async (command:HoldingCommand)=>{
     const token=++serial.current;
+    if(command.action==='privacy' && command.hidden) hide(true);
     wait(true);warn('');ask(false);
     const reply=await market.holdings?.(command).catch(()=>null);
     if(token!==serial.current) return;
-    if(reply?.ok) update(reply.data);
-    else {
-      if(command.action==='privacy'&&command.hidden) update(undefined);
-      warn('storage');
-    }
+    if(reply?.ok) {
+      update(reply.data);
+      if(command.action==='privacy' && !command.hidden && !reply.data.hidden) hide(false);
+    } else warn('storage');
     wait(false);
-  },[market]);
+  },[market,hide]);
   useEffect(()=>{void send({action:'read'});return ()=>{serial.current++;};},[send]);
   const v=view?.current;
   useEffect(()=>{

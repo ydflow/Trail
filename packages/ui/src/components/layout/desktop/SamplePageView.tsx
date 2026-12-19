@@ -3,7 +3,7 @@ import { useSetAtom } from 'jotai';
 import { ArrowRight, ArrowUpRight, ChevronRight, CircleCheck, Waypoints } from 'lucide-react';
 import { desktopPageAtom } from '../../../atoms';
 import { archive, examples } from './sampleCases';
-import { Gem, QuarterChart, SampleList, sampleDetail } from './SampleDesk';
+import { Gem, QuarterChart, SampleList, SampleResearchButton, sampleDetail } from './SampleDesk';
 import { useMode } from './DeskMode';
 import { evidence, signed } from './sampleEvidence';
 
@@ -64,7 +64,8 @@ export function SamplePageView({ page }: { page: SamplePage }) {
       </section>}
     <div className="td-actions">
       <button className="td-primary" onClick={() => go('desk')}>返回研究台</button>
-      <button className="td-outline" onClick={() => go('entry')}>新建真实研究<ArrowRight size={15}/></button>
+      {page === 'graph' ? <SampleResearchButton/> :
+        <button className="td-outline" onClick={() => go('entry')}>新建真实研究<ArrowRight size={15}/></button>}
     </div>
   </div>;
 }

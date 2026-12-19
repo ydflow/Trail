@@ -96,7 +96,9 @@ function ReviewRecord({ open }: { open: Open }) {
   </>;
 }
 
-export function SampleEvidenceInspector({ id, open, close }: { id: EvidenceId; open: Open; close: () => void }) {
+export function SampleEvidenceInspector({ id, open, close, action }: {
+  id: EvidenceId; open: Open; close: () => void; action?: React.ReactNode;
+}) {
   const source = evidence[id];
   return <Dialog open onClose={close} title={'依据 ' + source.number + ' · ' + source.title} className="ds-dialog ds-evidence-dialog">
     <div data-testid="sample-evidence" data-source={id}>
@@ -106,6 +108,7 @@ export function SampleEvidenceInspector({ id, open, close }: { id: EvidenceId; o
         <button key={key} aria-current={id === key ? 'true' : undefined} onClick={() => open(key)}>
           <b>{evidence[key].number}</b>{evidence[key].title}
         </button>)}</nav>
+      {action}
     </div>
   </Dialog>;
 }
