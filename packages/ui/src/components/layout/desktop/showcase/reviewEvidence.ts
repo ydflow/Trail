@@ -95,7 +95,9 @@ export function report(c: Controls) {
     opener.focus({ preventScroll: true });
   }
   const expand = () => c.evidence(current ? 'receipts' : 'liability');
-  const { partial, used } = retrieval(c);
+  const { partial, used, cutoff, conference } = retrieval(c);
+  if (cutoff !== '2026.11.02') label(root.querySelector('.meta'), '截至 ' + cutoff);
+  if (!conference) label(root.querySelector('.meta .sym'), '可用资料');
   if (partial) {
     label(root.querySelector('.caption .h2'), '茅台的渠道回款 · 部分报告');
     label(root.querySelector('.meta .sym'), '已核实财报');
@@ -114,11 +116,20 @@ export function report(c: Controls) {
   bind('.meta .sym', (_, i) => i ? go('archive') : partial ? expand() : citations(c));
   bind('.top .but', () => track(c));
   const tabs: Screen[] = ['report', 'graph', 'audit', 'trace', 'rev'];
-  bind('.tab', (_, i) => i ? go(tabs[i]) : select(0));
+  bind('.tab', (_, i) => {
+    if (i) return go(tabs[i]);
+    dialog('研究结论', root.querySelector('.leadpara')!.textContent!, [
+      { label: '核对合同负债', run: () => select(0, facts[0]) },
+      { label: '核对销售收现', run: () => select(1, facts[1]) },
+      { label: '查看反证', run: () => go('debate') },
+    ]);
+  });
   bind('.fact', (el, i) => {
     if (i === 2) {
-      dialog('付款条款 · 待补证', '半年报披露了付款方式，但三季报和业绩说明会都未确认条款是否变化。', [
-        { label: '核对条款原文', run: () => go('trace') }, { label: '设置跟踪', run: () => track(c) },
+      dialog('付款条款 · 待补证', conference ? '半年报披露了付款方式，但三季报和业绩说明会都未确认条款是否变化。'
+        : '半年报披露了付款方式，但三季报未确认条款是否变化。', [
+        { label: '核对条款原文', run: () => { state.values.traceStep = '1'; go('trace'); } },
+        { label: '设置跟踪', run: () => track(c) },
       ]);
     } else select(i, el);
   });
@@ -140,7 +151,17 @@ const sources = [
 
 export function trace(c: Controls) {
   const { root, state, bind, route, go, refresh } = c;
-  const i = Number(state.values.traceStep ?? 1);
+  const { cutoff, conference } = retrieval(c);
+  const rounds = conference ? 3 : 2;
+  const i = Math.min(Number(state.values.traceStep ?? 1), rounds - 1);
+  label(root.querySelector('.meta .sym'), '截至 ' + cutoff);
+  if (!conference) {
+    label(elements(root, '.meta .sym')[1], '可用资料');
+    display(elements(root, '.trBridge')[1], false);
+    display(elements(root, '.trNode')[2], false);
+    label(root.querySelector('.trMapFt'), '只展示本次范围内的两份财报，未采用说明会材料。');
+    label(root.querySelector('.trListHd b'), '财报原文核对');
+  }
   const only = state.values.traceOnly === 'yes';
   const [source, date, title, topic, a, b, page, pages, summary] = sources[i];
   const select = (step: number) => {
@@ -149,7 +170,7 @@ export function trace(c: Controls) {
   };
   const open = () => c.dialog(source + ' · ' + title, topic + '\n' + a + '\n' + b + '\n\n' + summary,
     i === 0 ? [{ label: '查看资产负债表', run: () => showReport(c, 0) }, { label: '查看现金流量表', run: () => showReport(c, 1) }]
-      : [{ label: '核对前后两轮', run: () => select(i === 1 ? 2 : 1) }, { label: '查看补查对比', run: () => go('probe') }]);
+      : [{ label: '核对前后两轮', run: () => select(i === 1 && conference ? 2 : i - 1) }, { label: '查看补查对比', run: () => go('probe') }]);
   if (i !== 1) {
     label(root.querySelector('.pdfgrade b'), source);
     label(root.querySelector('.pdfname .small'), '贵州茅台  ·  ' + date);
@@ -164,7 +185,7 @@ export function trace(c: Controls) {
   elements(root, '.trNode').forEach((el, index) => el.classList.toggle('trN2', index === i));
   elements(root, '.trRow').forEach((el, index) => {
     el.classList.toggle('trR1', index === i);
-    display(el, !only || index === i);
+    display(el, index < rounds && (!only || index === i));
   });
   root.querySelector('.trListHd .switchOn')?.classList.toggle('off', !only);
   route('.trGraph', 'graph');
@@ -180,5 +201,5 @@ export function trace(c: Controls) {
     refresh();
   }, '仅看选中轮次');
   bind('.srchead > .ico:nth-last-child(2), .pager .sym, .trPaper', open, '打开模拟原文');
-  bind('.pager > .ico', (_, j) => select((i + (j === 0 ? 2 : 1)) % 3), '切换取证轮次');
+  bind('.pager > .ico', (_, j) => select((i + (j === 0 ? rounds - 1 : 1)) % rounds), '切换取证轮次');
 }

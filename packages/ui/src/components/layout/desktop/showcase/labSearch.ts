@@ -12,6 +12,12 @@ const variants = [
 ];
 const tokens = (cost: number) => cost.toLocaleString('en-US');
 
+export function openFrozen(c: Controls) {
+  c.state.values.labBudget = '7770';
+  c.state.values.labCombo = 'C07';
+  c.go('combos');
+}
+
 export function experiment(c: Controls) {
   const { bind, go, choose, dialog } = c;
   c.route('.labtop .primary, .crumb .sub', 'evals');
@@ -28,22 +34,29 @@ export function experiment(c: Controls) {
   if (c.page === 'cov') return covariance(c);
 
   bind('.labtitle .but', (_, i) => go(i ? 'release' : 'learning'));
-  bind('.goCard', (_, i) => go((['combos', 'cov', 'evals'] as const)[i]));
+  bind('.goCard', (_, i) => i ? go(i === 1 ? 'cov' : 'evals') : openFrozen(c));
   bind('.labcell', (cell, i) => dialog(cell.firstElementChild!.textContent || '', [
     '入围组命中 37 / 40，相比当前版本多命中 8 题。', '入围组和当前版本均保留了 38 / 40 条正确结论。',
     '每题多用 200 Token，仍在上限 7,770 以内。', '跨权限读取、超截止日资料和题目泄漏均不允许进入候选。',
-  ][i], [{ label: '查看代表组合', run: () => go('combos') }]));
+  ][i], [{ label: '查看代表组合', run: () => openFrozen(c) }]));
   bind('.gateRow', (row, i) => {
     const remaining = [64, 58, 42, 7, 1];
     dialog(row.querySelector('b')!.innerText, `${row.querySelector('.mt')!.textContent}。\n${remaining[i]} 个候选 → ${remaining[i + 1]} 个候选。`, [
-      { label: '查看代表组合', run: () => go('combos') },
+      { label: '查看代表组合', run: () => openFrozen(c) },
     ]);
   });
-  bind('.evoplot > svg', () => choose('查看每代入围策略', rounds.map((r, i) => `第 ${i + 1} 代 · ${r}%`), (_, i) => {
+  function inspect(i: number) {
     dialog('第 ' + (i + 1) + ' 代', `应补查题命中 ${Math.round(rounds[i] * .4)} / 40。开发题会反复使用，不能据此判断独立表现。`, [
       { label: '查看独立评测', run: () => go('evals') },
     ]);
-  }), '查看各代召回率');
+  }
+  const names = rounds.map((r, i) => `第 ${i + 1} 代 · ${r}%`);
+  bind('.evoplot > svg', () => choose('查看每代入围策略', names, (_, i) => inspect(i)), '查看各代召回率');
+  c.root.querySelector('.evoplot circle[r="10"]')?.setAttribute('pointer-events', 'none');
+  c.root.querySelectorAll('.evoplot circle:not([r="10"])').forEach((dot, i) => {
+    c.on(dot, () => inspect(i), names[i]);
+    c.on(dot.previousElementSibling, () => inspect(i), names[i]);
+  });
 }
 
 function combinations(c: Controls) {
@@ -53,6 +66,8 @@ function combinations(c: Controls) {
   const eligible = variants.filter(row => row.cost <= budget && row.kept >= 38 && row.id !== 'v2.3').sort(rank);
   const winner = eligible[0];
   const selected = variants.find(row => row.id === values.labCombo) || winner;
+  if (selected.id !== 'C07') label(root.querySelector('.labtabs .version'),
+    selected.id === 'v2.3' ? '当前 v2.3 ' : '试算 ' + selected.id + ' ');
   const order = ['按选择顺序', '按补查命中', '按成本升序'];
   const rows = variants.slice();
   if (values.labOrder === '1') rows.sort(rank);
@@ -62,7 +77,7 @@ function combinations(c: Controls) {
     refresh();
   }
   const status = (row: typeof selected) => row.id === 'v2.3' ? '基线'
-    : row.cost > budget ? '超预算' : row === winner ? '入围' : '备选';
+    : row.cost > budget ? '超预算' : row === winner ? '入围' : row.kept < 38 ? '保留不足' : '备选';
   root.querySelectorAll<HTMLElement>('.crow:not(.blockhead)').forEach((row, i) => {
     const v = rows[i];
     const data = [v.id, v.search, v.flow, v.hits + ' / 40', v.kept + ' / 40', tokens(v.cost)];
@@ -96,7 +111,14 @@ function combinations(c: Controls) {
   limit.setAttribute('x', String(x + 6));
   limit.textContent = '上限 ' + tokens(budget);
   scatter.querySelectorAll('circle:not([r="12"])').forEach((point, i) => {
-    c.on(point, () => select(variants[i].id), '选择 ' + variants[i].id);
+    const v = variants[i];
+    const color = v.id === 'v2.3' ? '#414050' : v === winner ? '#7941cb' : v.cost > budget ? '#d28943' : '#a193bc';
+    const text = point.nextElementSibling!;
+    point.setAttribute('r', v === winner ? '6.5' : '5.6');
+    point.setAttribute('fill', color);
+    text.setAttribute('fill', color);
+    c.on(point, () => select(v.id), '选择 ' + v.id);
+    c.on(text, () => select(v.id), '切换到组合 ' + v.id);
     if (variants[i] === selected) {
       const halo = scatter.querySelector('circle[r="12"]')!;
       halo.setAttribute('cx', point.getAttribute('cx')!);
@@ -121,7 +143,10 @@ function combinations(c: Controls) {
     '从原始报表提取数字，再对照上期与当期口径。', selected.search === 'SAG2' ? '沿原表、附注和说明会逐层补查。' : '只使用关键词匹配。',
     selected.flow + '，保留了 ' + selected.kept + ' / 40 条正确结论。', '固定推理模型，所有成本来自离线示例，不调用在线模型。',
   ][i]));
-  c.route('.labtitle .but', 'cov');
+  bind('.labtitle .but', () => {
+    go('cov');
+    if (selected.id !== 'C07' || budget !== 7770) c.toast('连续调参只回放原实验中冻结的 C07。');
+  });
   c.route('.cbdecision .act', 'lab');
 }
 
@@ -134,10 +159,19 @@ function covariance(c: Controls) {
   const a = Math.floor(selected / 4), b = selected % 4;
   const [matrixFoot, chartFoot] = Array.from(root.querySelectorAll('.cxfoot'));
   const cells = matrix.querySelectorAll('rect[width="90"]');
+  let association = 0;
   cells.forEach((cell, i) => {
     const x = Math.floor(i / 4), y = i % 4;
     const focus = (a === x && b === y) || (a === y && b === x);
     const text = cell.nextElementSibling!;
+    // The first seven frames are illustrative interpolations from an
+    // uncorrelated starting point to the reference matrix at generation 8.
+    const final = Number(text.textContent!.replace('−', '-'));
+    const start = x === y ? 1 : 0;
+    const value = start + (final - start) * generation / 8;
+    text.textContent = value.toFixed(Math.abs(value) < .005 ? 3 : 2).replace('-', '−');
+    cell.setAttribute('fill-opacity', String(.06 + .84 * Math.abs(value)));
+    text.setAttribute('fill', value > .62 ? 'white' : value < 0 ? '#744218' : '#432468');
     text.setAttribute('pointer-events', 'none');
     cell.setAttribute('stroke', focus ? '#c98234' : 'none');
     text.setAttribute('font-weight', focus ? '665' : '560');
@@ -148,47 +182,68 @@ function covariance(c: Controls) {
     if (!focus || i !== selected) return;
     matrixFoot.querySelector('b')!.textContent = params[a] + ' × ' + params[b];
     matrixFoot.querySelector('.tag')!.textContent = text.textContent;
-    const value = Number(text.textContent?.replace('−', '-'));
+    association = value;
     matrixFoot.querySelector('.tag')!.classList.toggle('honey', value < 0);
     matrixFoot.querySelector('.tag')!.classList.toggle('lav', value >= 0);
     if (selected !== 3) label(chartFoot, a === b
       ? '对角线表示该参数的搜索方差。右图保留门槛和反证预留的示例。'
-      : '选中项' + (value < 0 ? '反向' : '同向') + '变化。右图固定展示门槛和反证预留。');
+      : '模拟搜索中，两项参数倾向' + (value < 0 ? '反向' : '同向') + '变化。');
   });
   bind('.cxfoot', (_, i) => dialog(i ? '两项参数的搜索范围' : '标准化参数空间',
     i ? '紫色点是试验参数，椭圆标出搜索范围。降低门槛会纳入更多材料，需要留出额外预算检查反例。'
       : '对角线是各参数的方差。其他格子表示联动方向，负值表示一增一减，不代表实际效果提升。'));
-  c.on(root.querySelector('.labtitle .but'), () => c.go('combos'));
+  c.on(root.querySelector('.labtitle .but'), () => openFrozen(c));
   const gen = root.querySelectorAll('.labtitle .but')[1];
   c.on(gen, () => choose('回放连续参数搜索', rounds.map((_, i) => '第 ' + (i + 1) + ' 代'), (_, i) => {
     values.labGeneration = String(i + 1);
     refresh();
   }));
-  if (generation !== 8) {
-    // Replay example centres between the initial and final points. Keep the
-    // reference matrix and the equal-budget comparison fixed at generation 8.
-    const t = generation / 8;
-    const threshold = .67 - .12 * t;
-    const reserve = 22 + 7 * t;
-    const dx = (.55 - threshold) * -460 / .6, dy = (29 - reserve) * 6.8;
-    label(gen, '第 ' + generation + ' 代 / 8 ');
-    root.querySelector('.cxbox .labhead .mt')!.textContent = '第 8 代 · 标准化参数空间';
-    root.querySelectorAll('.cxbox .lableg')[1].lastChild!.textContent = '第 ' + generation + ' 代';
-    const shift = `translate(${dx} ${dy})`;
+  label(gen, '第 ' + generation + ' 代 / 8 ');
+  if (generation !== 8) root.querySelector('.cxbox .labhead .mt')!.textContent = '第 ' + generation + ' 代 · 模拟回放';
+  label(root.querySelectorAll('.cxbox .lableg')[1], '第 ' + generation + ' 代');
+  // Each mirrored pair shares a projection. A diagonal cell describes a
+  // single variance, so keep the original pair on the right for context.
+  const h = a === b ? 0 : Math.min(a, b);
+  const v = a === b ? 3 : Math.max(a, b);
+  const first = [67, 44, 60, 22];
+  const last = [55, 48, 54, 29];
+  const centre = (k: number) => first[k] + (last[k] - first[k]) * generation / 8;
+  const fmt = (k: number, n: number) => k > 1 ? Math.round(n) + '%' : (n / 100).toFixed(2);
+  const low = [0, 30, 40, 10][v];
+  const left = h === 1 ? 20 : 30;
+  const x = (n: number) => 70 + 460 * (n - left) / 60;
+  const y = (n: number) => 246 - (n - low) * 6.8;
+  // The original chart uses a horizontal scale from 0.30 to 0.90.
+  const originalX = (n: number) => 70 + 460 * (n - 30) / 60;
+  const cx = x(centre(h)), cy = y(centre(v));
+  const valuesLabel = (data: number[]) => params[h] + ' ' + fmt(h, data[h]) + '，' + params[v] + ' ' + fmt(v, data[v]);
+  if (h !== 0 || v !== 3 || generation !== 8) {
+    cloud.querySelector('text[x="8"]')!.textContent = params[v] + ' ↑';
+    cloud.querySelector('text[x="531"]')!.textContent = params[h] + ' →';
+    cloud.querySelectorAll('text[x="57"]').forEach((el, i) => { el.textContent = fmt(v, low + 10 * i); });
+    cloud.querySelectorAll('text[y="269"]').forEach((el, i) => { el.textContent = fmt(h, left + 10 * i); });
+    const tilt = a === b ? 20 * generation / 8 : -20 * association / .51;
+    const move = `translate(${cx - originalX(55)} ${cy - 116.8}) rotate(${tilt - 20} ${originalX(55)} 116.8)`;
     cloud.querySelectorAll('ellipse:not(:first-of-type), circle:not([fill="#a39aae"])').forEach(el => {
-      el.setAttribute('transform', shift + ' ' + (el.getAttribute('transform') || ''));
+      el.setAttribute('transform', move + ' ' + (el.getAttribute('transform') || ''));
     });
+    const offset = `translate(${x(first[h]) - originalX(67)} ${y(first[v]) - 164.4})`;
+    cloud.querySelectorAll('ellipse:first-of-type, circle[fill="#a39aae"], text:last-child').forEach(el => el.setAttribute('transform', offset));
     const marker = cloud.querySelector('line[stroke="#8656c4"]')!;
-    marker.setAttribute('x1', String(70 + 460 * (threshold - .3) / .6));
-    marker.setAttribute('x2', marker.getAttribute('x1')!);
-    marker.setAttribute('y1', String(237 - (reserve - 10) * 6.8));
+    marker.setAttribute('x1', String(cx));
+    marker.setAttribute('x2', String(cx));
+    marker.setAttribute('y1', String(cy - 9));
     const tag = cloud.querySelector('rect')!;
-    tag.setAttribute('transform', `translate(${dx} 0)`);
+    tag.setAttribute('transform', `translate(${cx - originalX(55)} 0)`);
     const caption = tag.nextElementSibling!;
-    caption.setAttribute('transform', `translate(${dx} 0)`);
-    caption.textContent = `第 ${generation} 代　${threshold.toFixed(2)} / ${Math.round(reserve)}%`;
-    label(chartFoot, '模拟回放 · 搜索中心从初始参数逐代移向第 8 代。');
+    caption.setAttribute('transform', `translate(${cx - originalX(55)} 0)`);
+    caption.textContent = `第 ${generation} 代　${fmt(h, centre(h))} / ${fmt(v, centre(v))}`;
   }
+  c.on(cloud, () => dialog('第 ' + generation + ' 代 · 搜索中心',
+    '初始值：' + valuesLabel(first) + '。\n当前值：' + valuesLabel(first.map((_, k) => centre(k))) +
+    '。\n紫色散点展示本代尝试的参数组合，模拟搜索不会修改原始策略。', [
+      { label: generation === 8 ? '回到第 1 代' : '下一代', run: () => { values.labGeneration = String(generation % 8 + 1); refresh(); } },
+    ]), '查看本代搜索中心');
   bind('.cxresult', el => dialog(el.firstElementChild!.textContent || '', el.innerText + '\n在相同预算下各重复 5 次。完整协方差仅比固定参数提高 0.5 个百分点，低于跨次波动。'));
   c.route('.cxdecision .act', 'lab');
 }

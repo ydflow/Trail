@@ -1,7 +1,7 @@
 import { signed } from '../sampleEvidence';
 import type { Controls } from './controls';
 import {
-  all, brief, companies, compare, label, one, periods, positions, setting, stock, watchlist,
+  all, brief, companies, compare, financials, label, one, periods, positions, setting, stock, watchlist,
 } from './marketData';
 import { comparison } from './marketComparison';
 import { security } from './marketStock';
@@ -31,7 +31,8 @@ function discover(c: Controls) {
   const filters = values.marketFilters ?? '01';
   const hits = available.filter(s => (!filters.includes('0') || s.liability[q] < 0) &&
     (!filters.includes('1') || s.receipts[q] > 0) && (!filters.includes('2') || s.operating > 0));
-  const selected = hits.filter(s => (values.marketSelection ?? '贵州茅台,海天味业').split(',').includes(s.name));
+  const selection = (values.marketSelection ?? '贵州茅台,海天味业').split(',');
+  const selected = hits.filter(s => selection.includes(s.name));
   const tags = all(c, '.scrtags .but');
   const setFilter = (i: number) => {
     const key = String(i);
@@ -55,16 +56,23 @@ function discover(c: Controls) {
     else el.remove();
   });
   c.bind('.screenmode .top .but', () => {
-    values.marketSaved = [period, group, filters].join('/');
+    const saved = c.state.market.filters;
+    const conditions = filters.split('').sort().join('');
+    if (!saved.some(f => f.period === period && f.group === group && f.conditions === conditions)) {
+      saved.unshift({ period, group, conditions });
+    }
     c.toast('已保存到本次演示的筛选历史。');
   });
   c.bind('.screenmode .top .sym', () => {
-    const [p, g, f] = (values.marketSaved ?? '0/0/01').split('/');
-    c.dialog(values.marketSaved ? '上次保存的筛选' : '默认筛选', [groupLabels[+g], periods[+p],
-      ...Array.from(f, i => conditions[+i])].join('\n'), [{ label: '应用筛选', run: () => {
-        Object.assign(values, { marketGroup: g, marketPeriod: p, marketFilters: f });
+    const saved = c.state.market.filters;
+    const entries = saved.length ? saved : [{ period: 0, group: 0, conditions: '01' }];
+    c.dialog(saved.length ? '筛选历史' : '默认筛选', '点击一组条件重新筛选。', entries.map(entry => ({
+      label: [groupLabels[entry.group], periods[entry.period], ...Array.from(entry.conditions, i => conditions[+i])].join(' · '),
+      run: () => {
+        Object.assign(values, { marketGroup: String(entry.group), marketPeriod: String(entry.period), marketFilters: entry.conditions });
         c.refresh();
-      } }]);
+      },
+    })));
   });
 
   // All points, rows and the explanatory text share the same filtered snapshot.
@@ -73,7 +81,10 @@ function discover(c: Controls) {
   if (!current) {
     const descriptions = Array.from(filters, i => conditions[+i]);
     one(c, '.scrTitle b').textContent = descriptions.join('、') || '查看所有可比公司';
-    one(c, '.scrtags').style.flexWrap = 'wrap';
+    if (filters.length === 3) {
+      one(c, '.scrtags').style.gap = '5px';
+      all(c, '.scrtags .but').forEach(el => el.style.padding = '0 6px');
+    }
     one(c, '.scrChart .scrhead b').textContent = hits.length + ' 家公司符合当前筛选';
     label(one(c, '.scrChart .scrhead'), '符合条件 ' + hits.length);
     label(one(c, '.scrChart .scrhead'), '其他 ' + (available.length - hits.length), 1);
@@ -117,7 +128,15 @@ function discover(c: Controls) {
     box.setAttribute('aria-pressed', String(checked));
   }
   mark(head, selected.length > 0 && selected.length === hits.length, selected.length > 0 && selected.length < hits.length);
-  c.on(head, () => choose(selected.length === hits.length ? [] : hits), '全选筛选结果');
+  c.on(head, () => {
+    if (!hits.length) return c.toast('没有符合条件的公司。');
+    if (selected.length === hits.length) return choose([]);
+    if (hits.length <= 3) return choose(hits);
+    c.dialog('对比研究最多选择 3 家', '选择前三家，或清空后逐一勾选。', [
+      { label: '选择前三家', run: () => choose(hits.slice(0, 3)) },
+      { label: '清空选择', run: () => choose([]) },
+    ]);
+  }, '选择筛选结果');
   one(c, '.resultbox .scrhead .small').textContent = '已选 ' + selected.length + ' 家';
   table.style.maxHeight = '290px';
   table.style.overflowY = 'auto';
@@ -128,7 +147,8 @@ function discover(c: Controls) {
     table.append(row);
     const cells = row.querySelectorAll<HTMLElement>('span');
     mark(cells[0], checked);
-    const change = () => choose(checked ? selected.filter(s => s !== item) : [...selected, item]);
+    const change = () => !checked && selected.length === 3 ? c.toast('对比研究最多选择 3 家，请先取消一家。') :
+      choose(checked ? selected.filter(s => s !== item) : [...selected, item]);
     c.on(cells[0], change, '选择' + item.name);
     cells[1].textContent = item.name;
     cells[2].textContent = signed(item.liability[q]);
@@ -158,16 +178,20 @@ function archive(c: Controls) {
   ];
   const filter = Number(values.marketArchive || 0);
   const search = values.marketSearch || '';
-  const saved = values.marketSavedPair;
+  const { folders, comparisons } = c.state.market;
   const tracked = (values.marketTracked || '贵州茅台,宁德时代').split(',');
+  // Newly followed companies may not have a preloaded archive.
+  for (const name of tracked) {
+    if (!records.some(row => row[0] === name)) records.unshift([name, '收现与预收款变动', 'v1', '已跟踪', '11.02']);
+  }
   const visible = records.filter(([name, topic, , status]) => {
     const item = companies.find(s => s.name === name)!;
     return [name, topic, item.code].some(t => t.toUpperCase().includes(search.toUpperCase())) &&
-      [true, status === '待复核', tracked.includes(name), values.marketMembers?.split(',').includes(name)][filter];
+      (filter > 2 ? folders[filter - 3]?.members.includes(name) :
+        [true, status === '待复核', tracked.includes(name)][filter]);
   });
   if (values.marketAlpha) visible.sort((a,b) => a[0].localeCompare(b[0], 'zh-CN'));
-  const groups = ['全部','待复核','已跟踪'];
-  if (values.marketFolder) groups.push(values.marketFolder);
+  const groups = ['全部','待复核','已跟踪', ...folders.map(f => f.name)];
   function show(i: number) {
     values.marketSearch = '';
     setting(c, 'marketArchive', String(i));
@@ -177,22 +201,24 @@ function archive(c: Controls) {
       values.marketArchive = '0';
       setting(c, 'marketSearch', term.trim());
     }));
-  c.bind('.archiveview .widehead .but', () => c.edit('为当前筛选结果新建分组', '', name => {
-    if (!name.trim() || !visible.length) return c.toast('请输入分组名称，并至少选择一家有档案的公司。');
-    values.marketFolder = name.trim().slice(0, 12);
-    values.marketMembers = visible.map(r => r[0]).join(',');
-    show(3);
+  c.bind('.archiveview .widehead .but', () => c.edit('为当前 ' + visible.length + ' 家公司新建分组', '', name => {
+    const title = name.trim();
+    if (!title || title.length > 12 || !visible.length) return c.toast('请在有结果时输入 1 至 12 字的分组名称。');
+    if (groups.includes(title)) return c.toast('已有同名分组，请使用其他名称。');
+    folders.push({ name: title, members: visible.map(r => r[0]) });
+    show(2 + folders.length);
   }));
-  if (values.marketFolder) {
+  for (const folder of folders) {
     const group = one(c, '.archfilters .rounded').cloneNode() as HTMLElement;
-    group.textContent = values.marketFolder;
+    group.textContent = folder.name;
     one(c, '.archfilters .space').before(group);
   }
+  Object.assign(one(c, '.archfilters').style, { whiteSpace: 'nowrap', overflowX: 'auto', scrollbarWidth: 'thin' });
   all(c, '.archfilters .rounded').forEach((el, i) => {
     el.classList.toggle('active', i === filter);
     c.on(el, () => show(i));
   });
-  if (search) one(c, '.archiveview .widehead > .mut').textContent = '搜索“' + search.slice(0, 10) + '” · ' + visible.length + ' 家';
+  one(c, '.archiveview .widehead > .mut').textContent = (search ? '搜索“' + search.slice(0, 10) + '” · ' : '') + visible.length + ' 家公司';
   if (values.marketAlpha) one(c, '.archfilters .mut').textContent = '按公司名称';
   c.bind('.archfilters > .mut, .archfilters > .ico', () => setting(c, 'marketAlpha', values.marketAlpha ? '' : '1'), '切换排序');
   const rows = all(c, '.arow:not(.arhead)');
@@ -212,6 +238,7 @@ function archive(c: Controls) {
     const row = rows[status === '待复核' ? 0 : status === '研究中' ? 3 : 1].cloneNode(true) as HTMLElement;
     label(row.querySelector('.acomp')!, name);
     row.querySelector('.atopic')!.textContent = topic;
+    row.querySelector('.astat .pill')!.textContent = status;
     row.querySelector('.aver .tag')!.textContent = version;
     row.querySelector('.adate')!.textContent = date;
     if (grid) {
@@ -228,17 +255,45 @@ function archive(c: Controls) {
     });
   }
   if (!visible.length) results.append('没有符合条件的档案。点击“全部”清除筛选。');
-  if (saved) {
+  const saved = comparisons.filter(entry => !filter && entry.title.includes(search));
+  if (saved.length) {
     const button = document.createElement('button');
-    button.textContent = '已保存对比 · ' + saved.split(',').join(' / ');
+    button.textContent = '已保存对比 · ' + saved[0].title + (saved.length > 1 ? '（共 ' + saved.length + ' 份）' : '');
     Object.assign(button.style, { padding: '6px 10px', marginBottom: '6px', borderRadius: '6px', background: '#f5f0fb', color: 'var(--p)', fontSize: '14px' });
     table.querySelector('.rtitle')!.after(button);
-    c.on(button, () => { values.marketPair = saved; c.go('compare'); });
+    function restore(i: number) {
+      const { pair, period, tab } = saved[i];
+      Object.assign(values, { marketPair: pair, marketPeriod: String(period), marketTab: String(tab) });
+      c.go('compare');
+    }
+    c.on(button, () => saved.length === 1 ? restore(0) :
+      c.choose('选择已保存的对比', saved.map(s => s.title), (_, i) => restore(i)));
   }
   all(c, '.rtitle .ico').forEach((el, i) => {
     el.style.color = !!i === grid ? 'var(--p)' : 'var(--muted)';
     c.on(el, () => setting(c, 'marketGrid', i ? '1' : ''), i ? '网格视图' : '列表视图');
   });
+  if (!visible.some(row => row[0] === positions[0].name)) {
+    // A search hit must never inherit the featured company's version history or citations.
+    one(c, '.memorychart').remove();
+    const selected = companies.find(s => s.name === visible[0]?.[0]);
+    one(c, '.onchat .bubble').textContent = selected ? selected.name + '的最新研究有哪些线索？' : '没有匹配的研究档案';
+    const paragraphs = all(c, '.onchat .para');
+    paragraphs[0].textContent = selected ? financials(selected) : '换一个证券代码或名称，也可以清除筛选。';
+    paragraphs[0].style.whiteSpace = 'pre-line';
+    paragraphs[1].textContent = selected ? '示例数据仅用来演示核对流程。' : '';
+    one(c, '.highlink').remove();
+    label(one(c, '.askctx'), selected ? selected.name + ' · 研究档案' : '研究档案');
+    const picks = all(c, '.onchat .pick');
+    label(picks[0], '清除筛选');
+    c.on(picks[0], () => show(0));
+    if (!selected) picks[1].remove();
+    else {
+      label(picks[1], '打开' + selected.name + '摘要');
+      c.on(picks[1], () => brief(c, selected));
+    }
+    return;
+  }
   c.bind('.archname .act, .archops .but, .highlink, .versionBlock', el => {
     c.state.company = positions[0].name;
     if (el.matches('.v0, .v1')) return c.dialog('贵州茅台 · 旧版判断', el.textContent || '', [

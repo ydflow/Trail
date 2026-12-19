@@ -2,6 +2,14 @@ import React from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, AtSign, BookOpenCheck, CalendarClock, ChevronRight, CircleOff, Coins, Copy, CopyCheck, GitPullRequest, Globe2, History, ListChecks, ListFilter, LockKeyhole, Mic, PanelRight, PencilLine, Plus, RotateCw, Scale, ScanSearch, Search, ShieldCheck, SquarePen, TextQuote, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { Gem } from './Gem';
 
+export const original = [
+  '合同负债下降时，先核对打款方式',
+  '消费品公司合同负债下降，研究问题涉及终端需求。',
+  '对照同期销售收现，再查找经销商付款政策和回款时点的变化。',
+  '只查数值或已有充分的终端销量证据时，跳过补查。',
+  '把需求变化列为待核实，并说明还需要哪些材料。',
+];
+
 export function LearningView() {
   return <>
     <div className="col main library">
@@ -24,7 +32,7 @@ export function LearningView() {
         <div className="methodCard">
           <div className="row methodtitle">
             <Gem size={23} />
-            <b>合同负债下降时，先核对打款方式</b>
+            <b>{original[0]}</b>
             <span className="pill honey">待评测</span>
             <span className="space" />
             <PencilLine className="ico mt" size={16} strokeWidth={1.7} />
@@ -41,22 +49,22 @@ export function LearningView() {
             <div className="row rule">
               <ScanSearch className="ico violet" size={17} strokeWidth={1.7} />
               <b>何时使用</b>
-              <div className="ruletxt">消费品公司合同负债下降，研究问题涉及终端需求。</div>
+              <div className="ruletxt">{original[1]}</div>
             </div>
             <div className="row rule">
               <ListChecks className="ico violet" size={17} strokeWidth={1.7} />
               <b>需要补查</b>
-              <div className="ruletxt">对照同期销售收现，再查找经销商付款政策和回款时点的变化。</div>
+              <div className="ruletxt">{original[2]}</div>
             </div>
             <div className="row rule">
               <CircleOff className="ico violet" size={17} strokeWidth={1.7} />
               <b>何时跳过</b>
-              <div className="ruletxt">只查数值或已有充分的终端销量证据时，跳过补查。</div>
+              <div className="ruletxt">{original[3]}</div>
             </div>
             <div className="row rule">
               <ShieldCheck className="ico violet" size={17} strokeWidth={1.7} />
               <b>证据不足时</b>
-              <div className="ruletxt">把需求变化列为待核实，并说明还需要哪些材料。</div>
+              <div className="ruletxt">{original[4]}</div>
             </div>
           </div>
           <div className="row qlaunch">

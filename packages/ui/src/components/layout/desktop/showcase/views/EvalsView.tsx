@@ -23,7 +23,7 @@ export function EvalsView() {
         <div className="row meta">
           候选 v2.4 · C07
           <span className="sep" />
-          120 道题 × 3 组
+          <span className="caseCount">120 道题 × 3 组</span>
           <span className="sep" />
           固定模型与资料快照
           <span className="space" />

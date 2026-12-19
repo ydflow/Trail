@@ -55,6 +55,7 @@ function brush(c: Controls, original: boolean, start: number, end: number) {
   else if (!original || start !== last - 10 || end !== last) paint(start, end);
   plot.onpointerdown = e => {
     if (e.button !== 0 || !e.isPrimary) return;
+    if (e.target instanceof Element && e.target.closest('[data-market-event]')) return;
     anchor = day(e);
     plot.setPointerCapture(e.pointerId);
   };
@@ -193,13 +194,24 @@ export function security(c: Controls) {
     [{ label: '选择区间', run: chooseRange }]), '查看收盘明细');
   c.bind('.klegend > span:last-child', () => c.dialog('前复权', '示例区间没有分红和拆股，复权和未复权收盘价一致。'));
   const announcements = !!values.marketNotices;
-  if (announcements) {
-    one(c, '.evRow').style.display = 'none';
-    label(one(c, '.evBody .sym'), '全部事件');
+  if (announcements) label(one(c, '.evBody .sym'), '全部事件');
+  const events = all(c, '.evRow');
+  const dates = events.map(row => days.indexOf(row.querySelector('.small')!.textContent!.trim()));
+  const inRange = (day: number) => start < 0 || (day >= start && day <= end);
+  events.forEach((row, i) => {
+    if (!inRange(dates[i]) || (announcements && !i)) row.style.display = 'none';
+  });
+  if (events.every(row => row.style.display === 'none')) {
+    const empty = document.createElement('p');
+    empty.className = 'mut';
+    empty.textContent = announcements ? '所选区间没有公司公告，可切换到全部事件。' : '所选区间没有示例事件，可重新拖选日期。';
+    one(c, '.evBody').append(empty);
   }
   c.bind('.evBody .act', () => setting(c, 'marketNotices', announcements ? '' : '1'));
-  c.bind('.evRow, .evRow .cite', el => el.closest('.evRow') === one(c, '.evRow') ?
-    c.dialog('行业调研', '10 月 23 日，' + item.sector + '调研更新，部分地区价格出现波动。') : details());
+  const eventDetails = (i: number) => !i ?
+    c.dialog('行业调研', '10 月 23 日，' + item.sector + '调研更新，部分地区价格出现波动。') : details();
+  c.bind('.evRow, .evRow .cite', el => eventDetails(events.indexOf(el.closest('.evRow')!)));
+  all(c, '[data-market-event]').forEach((el, i) => c.on(el, () => eventDetails(i), el.dataset.marketEvent));
   c.bind('.kchat .cite', details);
   const movement = (a: number, b: number) => +(100 * (daily[b] / daily[a] - 1)).toFixed(2);
   const before = movement(last - 10, last - 1);

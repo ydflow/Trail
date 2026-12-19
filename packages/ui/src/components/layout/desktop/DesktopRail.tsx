@@ -21,8 +21,8 @@ import { archive, examples } from './sampleCases';
 import { sampleDetail } from './SampleDesk';
 import { isSamplePage } from './SamplePageView';
 import { showcase } from '../../../atoms';
-import { openTour, tourSession } from './showcase/session';
-import { watchlist as demoWatchlist } from './showcase/marketData';
+import { openTour, pendingReviews, tourSession } from './showcase/session';
+import { companies, watchlist as demoWatchlist } from './showcase/marketData';
 
 const routes = [
   ['desk', PanelsTopLeft, 'desk'],
@@ -56,6 +56,8 @@ export function DesktopRail({ collapsed, onToggle, watchlist, names, series, ind
     }) : examples;
   const [page, navigate] = useAtom(desktopPageAtom);
   const sample = mode?.sample && (page === 'desk' || isSamplePage(page));
+  const demo = showcase && sample;
+  const available = demo && companies.filter(item => !demoRows.some(row => row.name === item.name));
   const show = useSetAtom(sampleDetail);
   const returnToClassic = useSetAtom(desktopEnabledAtom);
   const select = useSetAtom(selectDesktopSymbolAtom);
@@ -95,7 +97,7 @@ export function DesktopRail({ collapsed, onToggle, watchlist, names, series, ind
             }} aria-current={current(id === 'evaluation' && page === 'lab' ? 'lab' : id)}>
             <Icon size={18} />
             {!collapsed && <span>{t('navigation.' + key)}</span>}
-            {!collapsed && id === 'thesis' && (sample || !!index.reviews) && <small>{sample ? 3 : index.reviews}</small>}
+            {!collapsed && id === 'thesis' && (sample || !!index.reviews) && <small>{demo ? pendingReviews(session) : sample ? 3 : index.reviews}</small>}
           </button>
           {id === 'evaluation' && !collapsed && lab}
         </div>)}
@@ -104,7 +106,7 @@ export function DesktopRail({ collapsed, onToggle, watchlist, names, series, ind
       <section className="td-rail-section">
         <div className="td-row">
           {!collapsed && <h3>{t('navigation.following')}</h3>}
-          <button className="td-icon" onClick={() => showcase && sample ? launch('discover') : setDialog('watchlist')} data-testid="desktop-watchlist-add"
+          <button className="td-icon" onClick={() => setDialog('watchlist')} data-testid="desktop-watchlist-add"
             title={t('navigation.watchlistAddSymbol')} aria-label={t('navigation.watchlistAddSymbol')}><Plus size={16} /></button>
         </div>
         {!collapsed && sample && demoRows.map(v => <div key={v.name} className="td-watch-row ds-watch">
@@ -150,10 +152,22 @@ export function DesktopRail({ collapsed, onToggle, watchlist, names, series, ind
     <Dialog open={!!dialog} onClose={close} title={t(dialog === 'about' ? 'navigation.aboutTitle'
       : dialog === 'watchlist' ? 'navigation.watchlistAddSymbol' : 'navigation.globalMore')}>
       {dialog === 'tools' && <div className="td-tools">
-        {tools.map(id => <button key={id} onClick={() => { close(); navigate(id); }}>{t('navigation.' + id)}</button>)}
+        {tools.map(id => <button key={id} onClick={() => {
+          close();
+          if (!demo) return navigate(id);
+          if (id === 'profile') return setDialog('about');
+          launch(({ today: 'watch', research: 'entry', compare: 'compare', alerts: 'watch',
+            events: 'audit', skills: 'learning', settings: 'roles' } as const)[id]);
+        }}>{t('navigation.' + id)}</button>)}
       </div>}
       {dialog === 'about' && <AboutView />}
-      {dialog === 'watchlist' && <WatchForm watchlist={watchlist} onClose={() => { if (sample) mode?.setHidden(true); close(); }} />}
+      {dialog === 'watchlist' && (available ? <div className="td-tools">
+        {available.length === 0 && <p>模拟证券已全部加入自选。</p>}
+        {available.map(item => <button key={item.name} onClick={() => {
+          session.values.marketWatch = [...demoRows.map(row => row.name), item.name].join(',');
+          close();
+        }}>{item.name} · {item.code}</button>)}
+      </div> : <WatchForm watchlist={watchlist} onClose={() => { if (sample) mode?.setHidden(true); close(); }} />)}
     </Dialog>
   </aside>;
 }

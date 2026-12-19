@@ -63,7 +63,15 @@ function plot(container: HTMLElement, items: Company[], metric: Metric, end: num
       title.textContent = items[j].name + ' · ' + quarters[i] + ' · ' + v + metric.unit;
       point.append(title);
     });
-    draw('text', { x: 325, y: y(series[end]) + 4, fill: stroke, 'font-size': 12 }, series[end] + metric.unit);
+  });
+  // Similar values share an endpoint. Separate the labels without moving the data.
+  const ends = data.map((series, i) => ({ value: series[end], fill: colors[i] })).sort((a, b) => b.value - a.value);
+  let next = 12;
+  ends.forEach(({ value, fill }, i) => {
+    const top = Math.min(141 - (ends.length - i - 1) * 14, Math.max(next, y(value)));
+    if (top !== y(value)) draw('line', { x1: 318, x2: 324, y1: y(value), y2: top, stroke: fill });
+    draw('text', { x: 325, y: top + 4, fill, 'font-size': 12 }, value + metric.unit);
+    next = top + 14;
   });
 }
 
@@ -75,6 +83,7 @@ export function comparison(c: Controls) {
   const tab = +(values.marketTab || 0);
   const metrics = measures[tab];
   const names = items.map(s => s.name).join(' + ');
+  const tabs = all(c, '.comparemode .tab');
   const chips = all(c, '.comparelist .selectname');
   const add = one(c, '.comparelist .but');
   const update = (next: Company[]) => setting(c, 'marketPair', next.map(s => s.name).join(','));
@@ -90,8 +99,15 @@ export function comparison(c: Controls) {
   c.bind('.comparemode .top .sym', () => c.choose('编辑对比项', items.map(s => '替换' + s.name).concat('添加公司'), (_, i) =>
     choose(i < items.length ? i : undefined)));
   c.bind('.comparemode .top .but', () => {
-    values.marketSavedPair = items.map(s => s.name).join(',');
-    c.dialog('已存入研究档案', names, [{ label: '打开档案', run: () => c.go('archive') }]);
+    const pair = items.map(s => s.name).join(',');
+    const title = pair.split(',').join(' / ') + ' · ' + periods[period] + ' · ' + tabs[tab].textContent;
+    const saved = c.state.market.comparisons;
+    if (!saved.some(entry => entry.title === title)) saved.unshift({ pair, period, tab, title });
+    c.dialog('已存入研究档案', title, [{ label: '打开档案', run: () => {
+      values.marketArchive = '0';
+      values.marketSearch = '';
+      c.go('archive');
+    } }]);
   });
   c.route('.comparemode .crumb .sub', 'discover');
   if (items.length === 3) {
@@ -112,7 +128,6 @@ export function comparison(c: Controls) {
   });
   label(one(c, '.comparelist .sym'), periods[period]);
   c.bind('.comparelist .sym', () => c.choose('比较期间', periods, (_, i) => setting(c, 'marketPeriod', String(i))));
-  const tabs = all(c, '.comparemode .tab');
   const select = (i: number) => setting(c, 'marketTab', String(i));
   tabs.forEach((el, i) => {
     el.classList.toggle('tabon', tab === i);
@@ -127,8 +142,21 @@ export function comparison(c: Controls) {
     values.marketSearch = '';
     c.dialog('已加入持续跟踪', names + '\n本次演示中可在研究档案查看。', [{ label: '查看已跟踪', run: () => c.go('archive') }]);
   });
-  const statements = () => c.dialog(periods[period] + ' · 模拟报表', items.map(item => item.name + '\n' + financials(item, end)).join('\n\n'));
-  c.bind('.compevh .sym, .ctr:not(.ctr0)', statements);
+  const statements = () => {
+    const body = items.map(item => {
+      const detail = tab ? metrics.map(metric => metric.label + '（' + metric.note + '）　' +
+        metric.values(item)[end] + metric.unit).join('\n') : financials(item, end);
+      return item.name + '\n' + detail;
+    }).join('\n\n');
+    c.dialog(periods[period] + (tab ? ' · 模拟指标明细' : ' · 模拟报表'), body);
+  };
+  if (tab) label(one(c, '.compevh .sym'), '查看指标明细');
+  c.bind('.compevh .sym, .ctr:not(.ctr0, .ctr4)', statements);
+  c.bind('.ctr4', () => c.dialog('付款条款变化 · ' + periods[period],
+    names + '的示例报表未披露付款条款变化。合同负债和销售收现不能单独说明付款周期是否改变。', [
+      { label: '查看报表', run: statements },
+      { label: '比较回款周期', run: () => select(3) },
+    ]));
   c.bind('.multiplot', (_, i) => c.dialog(metrics[i].label,
     items.map(s => s.name + '\n' + metrics[i].values(s).slice(0, end + 1).map((v, j) => quarters[j] + '　' + v + metrics[i].unit).join('　')).join('\n\n')));
   if (names === '贵州茅台 + 海天味业' && !period && !tab) return;
@@ -154,6 +182,7 @@ export function comparison(c: Controls) {
         const v = metric.values(s)[end];
         cell.textContent = tab ? v + metric.unit : signed(v);
       } else if (i === 3) cell.textContent = (s.receipts[end] - s.liability[end]) + ' 个百分点';
+      else if (i === 4) cell.textContent = '未确认';
     });
     if (extra) row.querySelectorAll<HTMLElement>(':scope > span').forEach(el => el.style.width = '20%');
   });
