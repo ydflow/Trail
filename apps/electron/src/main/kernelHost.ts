@@ -78,6 +78,7 @@ import { DEFAULT_INSTRUMENT_CATALOG, DEFAULT_WATCHLIST_SYMBOLS, InstrumentResolv
 import { isLocalePreference } from '@finagent/i18n';
 import { createAppPreferencesService, type AppPreferencesService } from './app-preferences.ts';
 import { accessDialog, researchModel } from './researchAccess.ts';
+import { createCapabilityTools, isPublicMarketTool } from '@finagent/shared/capabilities';
 import { createMem0Memory } from './mem0-memory.ts';
 import { buildImpactPrompt, buildRiskSummaryPrompt, buildSynthesisPrompt } from './research-prompts.ts';
 import {
@@ -570,6 +571,7 @@ export class AgentKernelHost {
       synthesizer: provider === 'local' ? defaultPortfolioRiskSynthesizer : this.runRiskSummary,
     });
 
+    const marketTools = createCapabilityTools(this.registry.list().filter(cap => cap.auth === 'public' && cap.riskLevel === 'read'));
     this.kernel = new AgentKernel({
       searchFilings: input => this.filings.search(input),
       storageDir: join(userData, 'store'),
@@ -583,6 +585,12 @@ export class AgentKernelHost {
         cwd: getPiCwd(),
         requiredEnvKeys: readRequiredLlmEnvKeys(),
         env: () => this.buildRuntimeEnv(),
+        publicMarketTool: async ({ id, toolName, args }, signal) => {
+          const tool = marketTools.find(item => item.name === toolName);
+          if (!tool || !isPublicMarketTool(toolName, args)) throw new Error('Not a public market read');
+          if (!(await this.tushare.status()).enabled) return null;
+          return tool.execute(id, args, signal);
+        },
       },
     });
 

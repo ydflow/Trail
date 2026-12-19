@@ -76,10 +76,13 @@ async function openDesk(demo) {
   }
   Object.assign(process.env, {
     FINAGENT_FORCE_PROD_LOAD: '1', FINAGENT_USER_DATA_DIR: profile,
-    FINAGENT_AGENT_PROVIDER: demo ? 'local' : process.env.FINAGENT_AGENT_PROVIDER || 'local',
     FINAGENT_ENV_FILE: join(profile, demo ? 'demo.env' : 'trail.env'),
     PI_CODING_AGENT_DIR: join(profile, 'pi'),
   });
+  // Personal connections are selected in trail.env, after shell overrides.
+  // Neither mode should silently fill a missing market result with sample prices.
+  if (demo) process.env.FINAGENT_AGENT_PROVIDER = 'local';
+  process.env.FINAGENT_DEMO_DATA = '0';
   app.commandLine.appendSwitch(demo ? 'trail-showcase' : 'trail-workspace');
   process.chdir(root);
   await import(pathToFileURL(entry).href);

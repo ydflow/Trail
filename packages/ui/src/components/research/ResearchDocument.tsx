@@ -15,7 +15,8 @@ import { semanticCapabilityLabelKey } from '../../lib/agentPresentation';
 import { MarkdownContent } from '../chat/MarkdownContent';
 import { reportBookmarksAtom } from './reportBookmarks';
 import { ExportMenu } from './ExportMenu';
-import { CheckSummary, NumberReview, useChecks } from './NumberReview';
+import { CheckSummary, NumberReview, useChecks, useReportChecks } from './NumberReview';
+import { TushareClose } from '../workspace/TushareData';
 import { ResearchReportView } from './ResearchReportView';
 import { strategyNameKey } from './StrategyPicker';
 
@@ -187,9 +188,25 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
 export function EvidencePanel({ report, index }: { report: ResearchReport; index: number }) {
   const { t, i18n } = useTranslation();
   const setDetail = useSetAtom(researchDetailAtom);
+  const checks = useReportChecks(report);
   const ref = report.sections.flatMap(section => section.evidence)[index];
   if (!ref) return null;
   const source = report.capabilityRuns.find(item => item.runId === ref.runId && item.capabilityId === ref.capabilityId);
+  const material = report.materials?.find(item => item.runId === ref.runId);
+  // Use the archived operands, never the draft, a live quote, or another
+  // capability's inputs to a derived metric (e.g. a P/E calculation).
+  const facts = checks && material && source?.status === 'success' ? checks.claims.flatMap(check => {
+    if (check.section == null || !report.sections[check.section]?.evidence.includes(ref)) return [];
+    const field = check.sources.find(s => s.field === check.field && s.symbol === report.symbol &&
+      s.runId === ref.runId && s.version === material.digest && s.provider === source.provider &&
+      s.fetchedAt === ref.fetchedAt && s.value && Number.isFinite(Number(s.value)) && s.unit);
+    if (!field) return [];
+    // Ratio and statement periods default to the retrieval time in CheckSource.
+    const at = field.basis === 'spot' ? Date.parse(field.period) : source.marketTime;
+    return [{ field, at, status: check.status }];
+  }) : [];
+  const daily = source?.provider === 'tushare' &&
+    ['market.quote', 'market.kline', 'company.valuation'].includes(ref.capabilityId);
   return <section className="td-evidence" data-testid="evidence-panel" tabIndex={-1}
     onKeyDown={event => { if (event.key === 'Escape') setDetail(null); }}>
     <div className="td-row">
@@ -204,6 +221,17 @@ export function EvidencePanel({ report, index }: { report: ResearchReport; index
     <article>
       <h3>{t('research.reference', { number: index + 1 })}</h3>
       <p>{ref.claim}</p>
+      {!!facts.length && <h3>{t('checks.snapshot')}</h3>}
+      {facts.map(({ field, at, status }, i) => <div key={i} data-testid="evidence-snapshot">
+        {at != null && at > 0 && Number.isFinite(new Date(at).getTime()) && at !== facts[i - 1]?.at &&
+          (daily ? <TushareClose timestamp={at / 1000} /> :
+            <small>{t('agent.blocks.asOf', { time: new Date(at).toLocaleString(i18n.language) })}</small>)}
+        <div className="td-row">
+          <span>{t('checks.' + (daily && field.field === 'lastPrice' ? 'close' : field.field))}</span>
+          <strong>{field.value} {field.unit}</strong>
+        </div>
+        {status === 'contradicted' && <small role="alert">{t('checks.mismatch')}</small>}
+      </div>)}
       {ref.summary && <><h3>{t('research.result')}</h3><p>{ref.summary}</p></>}
     </article>
     <dl>

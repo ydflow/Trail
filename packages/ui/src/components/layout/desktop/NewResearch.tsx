@@ -21,7 +21,7 @@ import { sourceLabels } from '../../research/ResearchRequest';
 import { useFinagentClient } from '../../../client';
 import { Dialog } from '../../primitives/Dialog';
 import { TrailLogo } from '../../brand/TrailIdentity';
-import { AttachmentPicker, ListingPicker, VoiceInput } from './EntryTools';
+import { AttachmentPicker, ListingPicker, normalizeListing, VoiceInput } from './EntryTools';
 import { useMode, useOpenSettings } from './DeskMode';
 import { FilingManager } from '../../filings/FilingManager';
 import { FilingReferences } from '../../filings/FilingReferences';
@@ -121,7 +121,8 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
     return () => { alive.current = false; };
   }, []);
   const ticker = draft.symbol ?? active ?? '';
-  const symbol = ticker.trim().toUpperCase();
+  const symbol = normalizeListing(ticker);
+  const searchByName = /\p{Script=Han}/u.test(ticker);
   const ownStock = isMainlandStockSymbol(symbol);
   const name = names[symbol] || draft.name;
   const prompt = [question.trim(), attachment].filter(Boolean).join('\n\n');
@@ -159,6 +160,10 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
   async function submit(assistant = false) {
     if (creating || (assistant && (local || locked))) return;
     setError('');
+    if (searchByName) {
+      setDialog('picker');
+      return;
+    }
     if (draft.fromExample && !ownStock) {
       setError(t('entry.chooseMainland'));
       return;
@@ -251,7 +256,8 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
       {Array.from({ length: 26 }, (_, i) =>
         <path key={i} d={`M-20 ${94 + i * 4} C190 ${10 + i * 6} 280 300 490 235 S790 ${32 + i * 6} 964 ${184 + i * 3} S1160 ${200 - i * 3} 1340 163`} />)}
     </svg>
-    {dialog === 'picker' && <ListingPicker watchlist={watchlist} names={names} mainlandOnly={draft.fromExample} close={() => setDialog(undefined)}
+    {dialog === 'picker' && <ListingPicker watchlist={watchlist} names={names} mainlandOnly={draft.fromExample}
+      initialQuery={searchByName ? ticker.trim() : ''} close={() => setDialog(undefined)}
       onPick={stock => { edit({ symbol: stock.symbol, name: stock.name }); setDialog(undefined); }} />}
     {dialog === 'attachment' && <AttachmentPicker room={1000 - question.length - (question ? 2 : 0)}
       filings={client.filings && (() => setDialog('filings'))}
@@ -275,10 +281,10 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
       <form className="td-entry-form" onSubmit={event => { event.preventDefault(); void submit(); }}>
         <div className="td-question">
           <div className="td-ticker">
-            <button type="button" disabled={creating} aria-label={t('navigation.following')} title={t('entry.pickTitle')}
+            <button type="button" disabled={creating} aria-label={t('entry.pickTitle')} title={t('entry.pickTitle')}
               data-testid="entry-picker" onClick={() => setDialog('picker')}><AtSign size={16} /></button>
             <label className="td-entry-symbol" title={ticker}>
-              <input autoComplete="off" placeholder="600519.SH" value={ticker} aria-label={t('navigation.ticker')}
+              <input autoComplete="off" placeholder={t('entry.ticker')} value={ticker} aria-label={t('entry.search')}
                 disabled={creating} data-testid="entry-ticker" onChange={event => {
                   const value = event.target.value;
                   if (value === '@') setDialog('picker');

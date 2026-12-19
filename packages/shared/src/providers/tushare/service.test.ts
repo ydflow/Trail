@@ -132,6 +132,20 @@ test('manual directory survives restart and failed refresh; profiles can reuse c
   expect(await create().stocks(false)).toEqual(saved);
 });
 
+test('reads legacy stock directories offline and persists both names on the next manual update', async () => {
+  const { store, service, create, context, enable } = await setup();
+  const legacy = { updatedAt: 1, items: [{ symbol, name: 'XD示例科' }] };
+  await store.write('stocks.json', legacy);
+  expect(await service.stocks(false)).toEqual(legacy);
+  expect(context.calls).toEqual([]);
+  await enable();
+  context.reply = async () => [{ ...stock, name: 'XD示例科', fullname: '示例科技股份有限公司' }];
+  await service.stocks(true);
+  const saved = await create().stocks(false);
+  expect(saved.items[0]).toMatchObject({ symbol, name: 'XD示例科', fullName: '示例科技股份有限公司' });
+  expect(context.calls).toEqual(['stock_basic']);
+});
+
 test('simultaneous quote and K-line calls share a request but testing probes the transport', async () => {
   const { enable, service, fetchers, context } = await setup();
   await enable();
