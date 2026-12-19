@@ -34,6 +34,35 @@ const assistantMessage: Message = {
 };
 
 describe('TurnCard', () => {
+  it('explains live and saved model balance failures without exposing provider identifiers', async () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const failure = '402 Insufficient Balance (request_id: synthetic-request-123)';
+    async function show(content: string, role: Message['role'] = 'assistant', locale: 'en-US' | 'zh-CN' = 'zh-CN') {
+      await act(async () => {
+        root.render(<I18nextProvider i18n={makeTestI18n(locale)}>
+          <TurnCard message={{ id: 'turn', role, timestamp: 1, content }} />
+        </I18nextProvider>);
+      });
+      return container.textContent;
+    }
+    try {
+      for (const raw of [failure, 'Error: ' + failure, '402 Insufficient Balance']) {
+        const text = await show(raw);
+        expect(text).toContain('余额不足');
+        expect(text).toContain('切换');
+        expect(text).toContain('重新发送');
+        expect(text).not.toMatch(/402|Insufficient Balance|request_id|synthetic-request/);
+      }
+      expect(await show(failure, 'assistant', 'en-US')).toContain('another model');
+      expect(await show(failure, 'user')).toContain(failure);
+      expect(await show(failure, 'tool')).toContain(failure);
+      expect(await show('402 Insufficient Balance 是什么？')).toContain('402 Insufficient Balance 是什么？');
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
   it('shows one assistant identity above a full multi-section answer, and none on user turns', async () => {
     const container = document.createElement('div');
     const root = createRoot(container);
