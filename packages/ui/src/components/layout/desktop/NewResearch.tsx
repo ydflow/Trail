@@ -10,7 +10,7 @@ import {
   desktopEnabledAtom, desktopPageAtom, selectDesktopSymbolAtom, sessionDraftAtomFamily, sessionInteractionLockedAtom,
 } from '../../../atoms';
 import {
-  STRATEGY_IDS, type EffectiveResearchPlan, type ResearchReport, type ResearchRequestV1, type ResearchSource,
+  isMainlandStockSymbol, STRATEGY_IDS, type EffectiveResearchPlan, type ResearchReport, type ResearchRequestV1, type ResearchSource,
 } from '@finagent/core';
 import { focusedRunIdAtom } from '../../../atoms/workspaceAtoms';
 import { researchRunsAtom } from '../../../atoms/researchAtoms';
@@ -22,6 +22,7 @@ import { useFinagentClient } from '../../../client';
 import { Dialog } from '../../primitives/Dialog';
 import { TrailLogo } from '../../brand/TrailIdentity';
 import { AttachmentPicker, ListingPicker, VoiceInput } from './EntryTools';
+import { useOpenSettings } from './DeskMode';
 import { FilingManager } from '../../filings/FilingManager';
 import { FilingReferences } from '../../filings/FilingReferences';
 import { requestError, toggleReference, updateScope } from '../../filings/filings';
@@ -37,6 +38,7 @@ const defaults: Settings = {
 
 // Preserve the unfinished question across workspace changes, never on disk.
 interface Draft {
+  fromExample?: boolean;
   symbol?: string;
   name?: string;
   question: string;
@@ -46,6 +48,19 @@ interface Draft {
 }
 const empty: Draft = { question: '', attachment: '', automatic: true, settings: defaults };
 const entryDraft = atom(empty);
+
+// A sample supplies a question only. In particular, never fall back to the
+// example's active ticker, source references, cutoff or permissions.
+export const sampleResearchAtom = atom(
+  get => get(entryDraft) !== empty,
+  (get, set, question: string) => {
+    if (get(entryDraft) === empty) {
+      set(entryDraft, { ...empty, fromExample: true, symbol: '', question,
+        settings: { ...defaults, allowedSources: ['company'] } });
+    }
+    set(desktopPageAtom, 'entry');
+  },
+);
 
 export const supplementAtom = atom(null, (get, set, symbol: string, question: string,
   scope?: Pick<Settings,'cutoff'|'filingRefs'>) => {
@@ -84,6 +99,7 @@ export function resetAccess(settings: Settings, keepTools = false): Settings {
 
 export function NewResearch({ index, names, watchlist }: DeskProps) {
   const { t, i18n } = useTranslation();
+  const openSettings = useOpenSettings();
   const client = useFinagentClient();
   const store = useStore();
   const navigate = useSetAtom(desktopPageAtom);
@@ -106,6 +122,7 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
   }, []);
   const ticker = draft.symbol ?? active ?? '';
   const symbol = ticker.trim().toUpperCase();
+  const ownStock = isMainlandStockSymbol(symbol);
   const name = names[symbol] || draft.name;
   const prompt = [question.trim(), attachment].filter(Boolean).join('\n\n');
   const refs = settings.filingRefs ?? [];
@@ -142,6 +159,10 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
   async function submit(assistant = false) {
     if (creating || (assistant && (local || locked))) return;
     setError('');
+    if (draft.fromExample && !ownStock) {
+      setError(t('entry.chooseMainland'));
+      return;
+    }
     if (!/^(?:\d{6}\.(?:SH|SZ)|[A-Z0-9]{1,6}\.(?:US|HK|SG|HAS))$/.test(symbol)) {
       setError(t('navigation.invalidSymbol'));
       return;
@@ -229,7 +250,7 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
       {Array.from({ length: 26 }, (_, i) =>
         <path key={i} d={`M-20 ${94 + i * 4} C190 ${10 + i * 6} 280 300 490 235 S790 ${32 + i * 6} 964 ${184 + i * 3} S1160 ${200 - i * 3} 1340 163`} />)}
     </svg>
-    {dialog === 'picker' && <ListingPicker watchlist={watchlist} names={names} close={() => setDialog(undefined)}
+    {dialog === 'picker' && <ListingPicker watchlist={watchlist} names={names} mainlandOnly={draft.fromExample} close={() => setDialog(undefined)}
       onPick={stock => { edit({ symbol: stock.symbol, name: stock.name }); setDialog(undefined); }} />}
     {dialog === 'attachment' && <AttachmentPicker room={1000 - question.length - (question ? 2 : 0)}
       filings={client.filings && (() => setDialog('filings'))}
@@ -267,7 +288,7 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
             {ticker && <button type="button" disabled={creating} aria-label={t('navigation.clearTicker')}
               data-testid="entry-clear" onClick={() => edit({ symbol: '', name: undefined })}><X size={14} /></button>}
           </div>
-          <textarea rows={2} ref={input} maxLength={room} value={question}
+          <textarea rows={draft.fromExample ? 3 : 2} ref={input} maxLength={room} value={question}
             placeholder={t('navigation.entryQuestion')} disabled={creating}
             data-testid="entry-question" aria-label={t('navigation.entryQuestion')}
             onKeyDown={e => {
@@ -366,12 +387,31 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
           {t('research.previewPlan')}<ChevronRight size={15} /></button>
           : <button className="td-link" onClick={() => navigate('tasks')}>{t('navigation.tasks')}<ChevronRight size={15} /></button>}
       </div>
-      <div className="td-shortcuts">
+      {draft.fromExample ? <section className="td-entry-guide" data-testid="entry-guide">
+        <div>
+          <b>{t(!ownStock ? 'entry.chooseMainland' : refs.length ? 'entry.checkEvidence' : 'entry.chooseEvidence')}</b>
+          <p>{t('entry.exampleScope')}</p>
+        </div>
+        <div className="td-actions">
+          <button type="button" className={ownStock ? 'td-link' : 'td-outline'} disabled={creating}
+            data-testid="entry-choose-stock" onClick={() => setDialog('picker')}><AtSign size={16}/>{t('entry.pickTitle')}</button>
+          {client.filings && <button type="button" className="td-outline" disabled={creating || !ownStock}
+            data-testid="entry-own-filings" onClick={() => {
+              if (!settings.allowedSources.includes('company')) { setPanel('sources'); setError(t('filings.scope')); return; }
+              setDialog('filings');
+            }}><Files size={16}/>{t('filings.library')}</button>}
+          <button type="button" className="td-link" disabled={creating} data-testid="entry-connections"
+            onClick={() => openSettings('connections')}>{t('entry.connectData')}<ChevronRight size={15}/></button>
+          <button type="button" className="td-icon" disabled={creating} data-testid="entry-end-guide"
+            title={t('entry.endGuide')} aria-label={t('entry.endGuide')}
+            onClick={() => setDraft({ ...draft, fromExample: false })}><X size={16}/></button>
+        </div>
+      </section> : <div className="td-shortcuts">
         <button type="button" disabled={creating} data-testid="entry-financials" onClick={() => append(t('entry.prompt'))}>
           <BookOpenText size={17} />{t('entry.financials')}</button>
         <button onClick={() => navigate('compare')}><ChartNoAxesColumn size={17} />{t('navigation.quickCompare')}</button>
         <button onClick={() => navigate('thesis')}><ListRestart size={17} />{t('navigation.quickThesis')}</button>
-      </div>
+      </div>}
       <section className="td-entry-history" data-testid="desktop-list-archive">
         <div className="td-row">
           <h3>{t('navigation.continueResearch')}</h3>

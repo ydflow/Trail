@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FileText, Mic, MicOff, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { TushareStock } from '@finagent/core';
+import { isMainlandStockSymbol, type TushareStock } from '@finagent/core';
 import { useFinagentClient } from '../../../client';
 import { addStockCommands } from '../../command/stockCommands';
 import { Dialog } from '../../primitives/Dialog';
@@ -19,7 +19,8 @@ export function searchListings(query: string, watchlist: string[], names: Record
   return addStockCommands([], directory, needle, '').flatMap(item => item.stock ? [item.stock] : []);
 }
 
-export function ListingPicker({ names, watchlist, onPick, close }: {
+export function ListingPicker({ names, watchlist, onPick, close, mainlandOnly }: {
+  mainlandOnly?: boolean;
   names: Record<string, string>; watchlist: string[]; onPick: (stock: TushareStock) => void; close: () => void;
 }) {
   const { t } = useTranslation();
@@ -35,7 +36,8 @@ export function ListingPicker({ names, watchlist, onPick, close }: {
     }).catch(() => { if (!disposed) setStocks([]); });
     return () => { disposed = true; };
   }, [tushare]);
-  const matches = searchListings(query, watchlist, names, stocks ?? []);
+  const matches = searchListings(query, watchlist, names, stocks ?? [])
+    .filter(stock => !mainlandOnly || isMainlandStockSymbol(stock.symbol));
   const list = useRef<HTMLDivElement>(null);
   function move(index: number) {
     const items = list.current?.querySelectorAll('button');
