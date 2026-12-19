@@ -10,6 +10,8 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
   ({ id, label, error, className, ...props }, ref) => {
     const generatedId = React.useId();
     const inputId = id ?? (label ? generatedId : undefined);
+    const errorId = error ? `${inputId ?? generatedId}-error` : undefined;
+    const describedBy = [props['aria-describedby'], errorId].filter(Boolean).join(' ') || undefined;
     return (
       <div className="flex flex-col gap-1.5">
         {label && (
@@ -28,9 +30,11 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           )}
           ref={ref}
           {...props}
+          aria-invalid={error ? true : props['aria-invalid']}
+          aria-describedby={describedBy}
         />
         {error && (
-          <span className="text-sm text-destructive">{error}</span>
+          <span id={errorId} className="text-sm text-destructive">{error}</span>
         )}
       </div>
     );
