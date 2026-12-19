@@ -399,8 +399,7 @@ export class ResearchService {
       if (input.action === 'retry') {
         if (!saved || !cp.summary.retryable || cp.retriedFrom ||
             !['partial', 'failed'].includes(cp.summary.status) || !cp.outcomes.some(retryable)) invalidControl();
-        if (sensitive(saved.request)) await this.preview(saved.request);
-        const plan = await this.confirm(saved.request, saved.id);
+        const plan = await this.confirmRerun(saved);
         return this.startNew(summary.symbol, summary.strategyId, summary.locale, plan, cp);
       }
       const approval = cp.summary.approval;
@@ -441,12 +440,19 @@ export class ResearchService {
     });
   }
 
+  private async confirmRerun(saved: EffectiveResearchPlan) {
+    // Grants are single-use. Recheck the saved plan ID and ask for consent
+    // again before replacing the old task or spending any new budget.
+    if (sensitive(saved.request)) await this.preview(saved.request);
+    return this.confirm(saved.request, saved.id);
+  }
+
   restart(runId: string): Promise<ResearchRunSummary> {
     return this.command(async () => {
       const summary = await this.getRun(runId);
       if (!summary) throw createCodeError('RESEARCH_RUN_NOT_FOUND', 'Research run not found.');
       this.assertInactive(summary.symbol, runId);
-      const plan = summary.plan && await this.confirm(summary.plan.request, summary.plan.id);
+      const plan = summary.plan && await this.confirmRerun(summary.plan);
       await this.discardRun(runId);
       return this.startNew(plan?.request.symbol ?? summary.symbol, plan?.request.strategyId ?? summary.strategyId, summary.locale, plan);
     });

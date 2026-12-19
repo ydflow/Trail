@@ -128,4 +128,31 @@ await marketSession(profile, async ({ id, nav, page, resize, application, resear
     assert.equal(await id('research-report').getAttribute('data-report-id'), reportId);
     console.log('PASS source keyboard round trip and verification close/reopen', width);
   }
+
+  // A selected source is a draft even before the user types a question.
+  await nav('entry');
+  await id('entry-ticker').fill(symbol);
+  assert.equal(await id('entry-question').inputValue(), '');
+  await id('entry-attachment').click();
+  await id('entry-filings').click();
+  await id('filing-open').click();
+  await id('filing-search').fill('销售收现');
+  await id('filing-segment').click();
+  await id('filing-toggle').click();
+  await id('filing-close').click();
+  const draft = id('entry-filing-ref');
+  const draftId = await draft.getAttribute('data-segment-id');
+  assert.notEqual(draftId, segmentId);
+  const resume = id('entry-continue-' + reportId);
+  await resume.press('Enter');
+  await id('entry-confirm-resume').waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  assert.equal(await draft.getAttribute('data-segment-id'), draftId);
+  assert.equal(await id('entry-question').inputValue(), '');
+  await resume.click();
+  await id('entry-confirm-resume').click();
+  assert.equal(await draft.getAttribute('data-segment-id'), segmentId);
+  assert.equal(await id('entry-question').inputValue(), edited);
+  console.log('PASS filing-only draft preserved on Escape and replaced on confirmation');
 });
