@@ -3,6 +3,11 @@ import { parseCriteria, quarterEnd, type Criterion } from '@finagent/core';
 import { persistedAtom } from '../../lib/persistedPrefs';
 
 export const shanghaiDay = () => new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+export function validStudyCutoff(period: string, cutoff: string) {
+  if (!cutoff || cutoff < period || cutoff > shanghaiDay()) return false;
+  const date = new Date(cutoff + 'T00:00Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === cutoff;
+}
 export function periods() {
   const day = shanghaiDay();
   return Array.from({ length: 40 }, (_,i) => quarterEnd(Number(day.slice(0,4)),Math.ceil(Number(day.slice(5,7))/3)-i))

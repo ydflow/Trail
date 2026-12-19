@@ -13,7 +13,7 @@ import { CompareWorkspace } from '../compare/CompareWorkspace';
 import { MarketSide, type MarketProps, useMarketText } from './MarketSide';
 import { end, palette, rate, spread, Trend } from './StudyCharts';
 import { StudyDates, useStudy } from './StatementStudy';
-import { comparisonsAtom, comparingAtom, prepend, screenAtom } from './studyState';
+import { comparisonsAtom, comparingAtom, prepend, screenAtom, validStudyCutoff } from './studyState';
 
 function Track({symbol,reportId}: {symbol:string; reportId?:string}) {
   const { pair } = usePair(reportId);
@@ -61,6 +61,7 @@ export function StudyComparison({ aside, toolbar, watchlist, names, index }: Mar
   const symbols = companies.filter(isMainlandStockSymbol);
   const { rows,issue,cutoffMs,refresh } = useStudy(symbols,period,cutoff);
   const context = companies.join(' + ')+' · '+period+' / '+cutoff+' · '+fields.map(tr).join(' / ');
+  const cutoffValid = validStudyCutoff(period,cutoff);
   const foreign = companies.length!==symbols.length;
   function change(symbol:string, insert:boolean) {
     if (!isMainlandStockSymbol(symbol) && insert) { say(tr('pick')); return; }
@@ -68,6 +69,7 @@ export function StudyComparison({ aside, toolbar, watchlist, names, index }: Mar
     say('');showAdd(false);write('');choose(undefined);
   }
   function start(symbol:string) {
+    if (!validStudyCutoff(period,cutoff)) return;
     const row = rows.find(r=>r.symbol===symbol);
     const refs = row && fields.flatMap(k => {
       const cell = end(row)[k];
@@ -84,7 +86,7 @@ export function StudyComparison({ aside, toolbar, watchlist, names, index }: Mar
   const actions = (symbol:string) => {
     const report = index.reports?.find(r=>r.symbol===symbol);
     return <div className="mk-divider" key={symbol}><b>{names[symbol]||symbol}</b>
-      <div className="td-row"><button className="td-link" data-testid="study-start" onClick={()=>start(symbol)}>{tr('start')}</button>
+      <div className="td-row"><button className="td-link" data-testid="study-start" disabled={!cutoffValid} onClick={()=>start(symbol)}>{tr('start')}</button>
         <Track symbol={symbol} reportId={report?.id}/></div></div>;
   };
   return <div className="mk mk-compare" data-testid="compare-workspace">
