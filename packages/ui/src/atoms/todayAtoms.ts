@@ -38,14 +38,56 @@ export function topMovers(quotes: Quote[], limit: number = MOVER_LIMIT): Watchli
     }))
 }
 
-/** Movers derived from the watchlist + the quote cache (no fetch here). */
-export const watchlistMoversAtom = atom<WatchlistMover[]>((get) => {
+function finiteQuotes(quotes: Quote[]): Quote[] {
+  return quotes.filter((quote) => quote != null && Number.isFinite(quote.changePercent))
+}
+
+function toMover(quote: Quote): WatchlistMover {
+  return {
+    symbol: quote.symbol,
+    lastPrice: Number.isFinite(quote.lastPrice) ? quote.lastPrice : undefined,
+    changePercent: quote.changePercent,
+  }
+}
+
+/**
+ * Largest positive change % among all quotes (zero counts as flat, so it is
+ * excluded). Selected independently of `topMovers`, so a loser outside the
+ * absolute-movers list still appears here.
+ */
+export function topGainers(quotes: Quote[], limit: number = 2): WatchlistMover[] {
+  return finiteQuotes(quotes)
+    .filter((quote) => quote.changePercent > 0)
+    .sort((a, b) => b.changePercent - a.changePercent)
+    .slice(0, limit)
+    .map(toMover)
+}
+
+/** Most negative change % among all quotes (zero counts as flat, so it is excluded). */
+export function topLosers(quotes: Quote[], limit: number = 2): WatchlistMover[] {
+  return finiteQuotes(quotes)
+    .filter((quote) => quote.changePercent < 0)
+    .sort((a, b) => a.changePercent - b.changePercent)
+    .slice(0, limit)
+    .map(toMover)
+}
+
+/** Quotes for the watchlist symbols that currently have a cached quote. */
+const watchlistQuotesAtom = atom<Quote[]>((get) => {
   const symbols = get(watchlistAtom)
-  const quotes = symbols
+  return symbols
     .map((symbol) => get(quoteCacheAtomFamily(symbol)).data)
     .filter((quote): quote is Quote => quote != null)
-  return topMovers(quotes)
 })
+
+/** Movers derived from the watchlist + the quote cache (no fetch here). */
+export const watchlistMoversAtom = atom<WatchlistMover[]>((get) => topMovers(get(watchlistQuotesAtom)))
+
+/** Top gainers across the whole watchlist (not limited to the movers list). */
+export const watchlistGainersAtom = atom<WatchlistMover[]>((get) => topGainers(get(watchlistQuotesAtom)))
+
+/** Top losers across the whole watchlist (not limited to the movers list). */
+export const watchlistLosersAtom = atom<WatchlistMover[]>((get) => topLosers(get(watchlistQuotesAtom)))
 
 /**
  * Theses that need a fresh review. The core `InvestmentThesis` contract has no

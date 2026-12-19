@@ -17,7 +17,7 @@ import {
   watchlistAtom,
 } from '../../atoms'
 import { researchOriginAtom } from '../../atoms/discoverAtoms'
-import { watchlistMoversAtom, mapUpcomingEvents, thesesNeedingReview } from '../../atoms/todayAtoms'
+import { watchlistMoversAtom, watchlistGainersAtom, watchlistLosersAtom, mapUpcomingEvents, thesesNeedingReview } from '../../atoms/todayAtoms'
 import { watchlistQuotesAreDemoAtom } from '../../atoms/quoteAtoms'
 import { demoCalendarEvents } from '../../demo/demoData'
 import { DemoBadge } from '../primitives/DemoBadge'
@@ -75,6 +75,8 @@ export const TodayView: React.FC = () => {
   const client = useFinagentClient()
   const watchlist = useAtomValue(watchlistAtom)
   const movers = useAtomValue(watchlistMoversAtom)
+  const gainers = useAtomValue(watchlistGainersAtom)
+  const losers = useAtomValue(watchlistLosersAtom)
   const portfolioView = useAtomValue(portfolioViewAtom)
   const portfolioCache = useAtomValue(portfolioCacheAtom)
   const alertState = useAtomValue(alertStateAtom)
@@ -345,8 +347,8 @@ export const TodayView: React.FC = () => {
             </div>
             {portfolioContent}
             <div className="trail-today-mover-columns mt-5 grid grid-cols-2 gap-4 border-t border-border pt-4">
-              <div><h3>{t('today.topGainers')}</h3>{movers.length > 0 ? movers.filter((item) => (item.changePercent ?? 0) >= 0).slice(0, 2).map((item) => <div className="trail-today-mini-row" key={item.symbol}><span>{item.symbol}</span><strong className="text-positive">{formatPercent(item.changePercent)}</strong></div>) : <div className="trail-today-muted">{DASH}</div>}</div>
-              <div className="border-l border-border pl-4"><h3>{t('today.topLosers')}</h3>{movers.length > 0 ? movers.filter((item) => (item.changePercent ?? 0) < 0).slice(0, 2).map((item) => <div className="trail-today-mini-row" key={item.symbol}><span>{item.symbol}</span><strong className="text-negative">{formatPercent(item.changePercent)}</strong></div>) : <div className="trail-today-muted">{DASH}</div>}</div>
+              <div><h3>{t('today.topGainers')}</h3>{gainers.length > 0 ? gainers.map((item) => <div className="trail-today-mini-row" key={item.symbol}><span>{item.symbol}</span><strong className="text-positive">{formatPercent(item.changePercent)}</strong></div>) : <div className="trail-today-muted">{DASH}</div>}</div>
+              <div className="border-l border-border pl-4"><h3>{t('today.topLosers')}</h3>{losers.length > 0 ? losers.map((item) => <div className="trail-today-mini-row" key={item.symbol}><span>{item.symbol}</span><strong className="text-negative">{formatPercent(item.changePercent)}</strong></div>) : <div className="trail-today-muted">{DASH}</div>}</div>
             </div>
           </section>
 
