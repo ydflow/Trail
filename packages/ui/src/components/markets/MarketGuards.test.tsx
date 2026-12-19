@@ -41,11 +41,12 @@ async function mount(store: ReturnType<typeof createStore>, client: FinagentClie
   } };
 }
 
-it.each(['valid', 'missing', 'failed'])('guards a restored interval until its dates are verified (%s)', async state => {
+it.each(['valid', 'missing', 'failed', 'missing event', 'reselect'])('guards a restored interval until its dates are verified (%s)', async state => {
   const { SecurityStudy } = await import('./SecurityStudy');
   const store = createStore();
   store.set(activeSymbolAtom, symbol);
-  store.set(returnRangeAtom, { symbol, start: '2025-11-03', end: '2025-11-05', basis: 'none' });
+  store.set(returnRangeAtom, { symbol, start: '2025-11-03', end: '2025-11-05', basis: 'none',
+    event: state === 'missing event' ? 'unavailable' : undefined });
   const setter = spyOn(store, 'set');
   const pending = gate();
   const bars: Kline[] = [10, 11, 12].map((close, i) => ({
@@ -57,7 +58,7 @@ it.each(['valid', 'missing', 'failed'])('guards a restored interval until its da
     getNews: async () => ok([]), getKline: async () => {
       await pending.wait;
       if (state === 'failed') throw Error('Unavailable');
-      return ok(state === 'missing' ? bars.slice(1) : bars);
+      return ok(state === 'missing' || state === 'reselect' ? bars.slice(1) : bars);
     },
   } };
   const { button, click, close } = await mount(store, client, <SecurityStudy {...props} symbol={symbol} toolbar={null} />);
@@ -71,14 +72,21 @@ it.each(['valid', 'missing', 'failed'])('guards a restored interval until its da
       expect(button('interval-start').disabled).toBe(true);
       await click('interval-start');
       expect(drafts()).toHaveLength(0);
-      await click('interval-clear');
+      if (state === 'reselect') {
+        await act(async () => {
+          const start = button('range-start');
+          start.value = '2025-11-04';
+          start.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+      } else await click('interval-clear');
     }
     expect(button('interval-start').disabled).toBe(false);
     await click('interval-start');
     expect(store.get(desktopPageAtom)).toBe('entry');
-    expect(drafts()[0].slice(1)).toEqual([symbol, state === 'valid' ?
-      expect.stringContaining('2025-11-03 · 2025-11-05') : expect.not.stringContaining('2025-11-03'),
-      { cutoff: state === 'valid' ? '2025-11-06T00:00' : undefined }]);
+    const start = state === 'valid' ? '2025-11-03' : state === 'reselect' ? '2025-11-04' : undefined;
+    expect(drafts()[0].slice(1)).toEqual([symbol, start ?
+      expect.stringContaining(start + ' · 2025-11-05') : expect.not.stringContaining('2025-11-03'),
+      { cutoff: start ? '2025-11-06T00:00' : undefined }]);
   } finally { await close(); }
 });
 
