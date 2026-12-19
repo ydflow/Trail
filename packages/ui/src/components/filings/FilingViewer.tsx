@@ -101,13 +101,14 @@ export function FilingViewer({ documentId, segmentId, symbol, cutoffMs, editing,
   const doc = reply?.document;
   const actual = reply?.page;
   const physical = reply?.pages?.find(item => item.page === actual);
-  const selected = reply?.segments?.find(segment => segment.id === picked);
+  const query = search.trim().toLowerCase();
+  const visible = reply?.segments?.filter(segment => segment.text.toLowerCase().includes(query)) ?? [];
+  // A hidden selection cannot be cited or highlighted. Clearing the filter restores it.
+  const selected = visible.find(segment => segment.id === picked);
   const heading = selected && rowHeading(selected, reply?.segments);
   const target = selected && { documentId, segmentId: selected.id };
   const included = target && editing?.refs.some(item => sameReference(item, target));
   const full = !included && editing && editing.refs.length >= referenceLimit;
-  const query = search.trim().toLowerCase();
-  const visible = reply?.segments?.filter(segment => segment.text.toLowerCase().includes(query)) ?? [];
   const scope = { symbol, ...(cutoffMs != null && { cutoffMs }) };
   // First open resolves the immutable ID through the main process. Each page
   // change re-checks the same scope. Bytes live only while this view is open.
@@ -174,7 +175,10 @@ export function FilingViewer({ documentId, segmentId, symbol, cutoffMs, editing,
     <button type="button" className="td-icon" disabled={pending || edit || actual >= doc.pageCount} data-testid="filing-next"
       aria-label={t('filings.next')} onClick={() => setPage(actual + 1)}><ChevronRight size={16} /></button>
     {segmentId && !selected && <button type="button" className="td-link" disabled={pending}
-      onClick={() => setPage(undefined)}>{t('filings.return')}</button>}
+      onClick={() => {
+        if (page !== undefined) setPage(undefined);
+        else { setSearch(''); pick(segmentId); }
+      }}>{t('filings.return')}</button>}
     <button type="button" className="td-link" data-testid="filing-zoom" disabled={edit || pending}
       onClick={() => zoom(true)}><Maximize2 size={15} />{t('filings.expand')}</button>
   </form>;

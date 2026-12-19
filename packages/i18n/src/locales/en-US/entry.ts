@@ -1,4 +1,13 @@
 export const entry = {
+  tryOwn: 'Try with my stock',
+  continueDraft: 'Continue my draft',
+  exampleQuestion: 'Compare contract liabilities and cash received from sales with the same period last year using disclosed statements. Show units, year-over-year calculations and sources. What evidence is missing to assess demand?',
+  chooseMainland: 'Choose a Shanghai or Shenzhen A-share, or enter its full ticker',
+  chooseEvidence: 'Import filings or connect a data source, then preview your research plan',
+  checkEvidence: 'Check the selected passages and cutoff before previewing the plan',
+  endGuide: 'End the guide and keep my draft',
+  exampleScope: 'Only the example question was copied. Choose your own sources and confirm the plan to start.',
+  connectData: 'Connect financial data',
   pickTitle: 'Choose a security',
   search: 'Search by name or ticker, e.g. 600519.SH',
   chooseCode: 'Multiple matches. Check the exchange and ticker before choosing.',

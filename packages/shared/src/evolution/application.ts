@@ -3,7 +3,7 @@ import { matchMethod, type ResearchRequestV1, type RolloutTask, type ReleaseVers
 import { createCapabilityRegistry } from '../capabilities/index.ts';
 import { createCompanyProfileCapability } from '../capabilities/manifests/company-profile.ts';
 import { buildSamples, hash } from '../evaluation/drill-data.ts';
-import { decide } from '../evaluation/drill-runner.ts';
+import { decide, ranker } from '../evaluation/drill-runner.ts';
 import { ResearchReportRepository } from '../research/repository.ts';
 import { ResearchService } from '../research/service.ts';
 import { LocalResearchSynthesizer } from '../research/synthesizer-local.ts';
@@ -62,7 +62,7 @@ export async function runApplication(store: JsonFileStore, task: RolloutTask, pa
           plan.request.filingRefs[0].documentId !== file.document.id || plan.model.config !== hash(file)) throw Error('scope');
     },
     readSources:async () => [file],
-    replaySearch:{ rankerId:'fts5-dice-v1', omitProbes:false, lanes:task.pin ? ['B'] : ['A','B'],
+    replaySearch:{ rankerId:ranker, omitProbes:false, lanes:task.pin ? ['B'] : ['A','B'],
       decide:(q,rows) => decide(q,rows,false) },
     methods:{ async resolve(input) {
       const version = await authorize();

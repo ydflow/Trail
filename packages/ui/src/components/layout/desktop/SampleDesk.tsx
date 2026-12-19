@@ -1,5 +1,6 @@
 import React, { useId, useState } from 'react';
 import { atom, useAtom, useSetAtom } from 'jotai';
+import { useTranslation } from 'react-i18next';
 import { ArrowRight, ArrowUpRight, ChevronRight, CircleCheck, Cpu, FolderClosed, Globe2, LoaderCircle, Waypoints } from 'lucide-react';
 import { desktopPageAtom } from '../../../atoms';
 import { Dialog } from '../../primitives/Dialog';
@@ -7,6 +8,7 @@ import { Sparkline } from './Sparkline';
 import { archive, benchmarks, examples, tasks } from './sampleCases';
 import { metrics, quarters, receiptsChange, type EvidenceId } from './sampleEvidence';
 import { SampleCitations, SampleEvidenceInspector } from './SampleEvidenceView';
+import { sampleResearchAtom } from './NewResearch';
 
 type Story = typeof examples[number];
 type Index = typeof benchmarks[number];
@@ -82,6 +84,15 @@ export function SampleList({ jobs = false, full = false }: { jobs?: boolean; ful
   </section>;
 }
 
+export function SampleResearchButton() {
+  const { t } = useTranslation();
+  const [occupied, open] = useAtom(sampleResearchAtom);
+  return <button type="button" className="td-outline" data-testid="sample-to-research"
+    onClick={() => open(t('entry.exampleQuestion'))}>
+    {t(occupied ? 'entry.continueDraft' : 'entry.tryOwn')}<ArrowUpRight size={15}/>
+  </button>;
+}
+
 export function SampleDesk() {
   const navigate = useSetAtom(desktopPageAtom);
   const show = useSetAtom(sampleDetail);
@@ -90,7 +101,10 @@ export function SampleDesk() {
     <section className="td-card td-focus">
       <div className="td-row">
         <h2><Gem/>今日关注<small className="ds-count">3 条更新</small></h2>
-        <button className="td-link" onClick={() => navigate('thesis')}>待复核的判断<ChevronRight size={15}/></button>
+        <div className="td-actions">
+          <button className="td-link" onClick={() => navigate('thesis')}>待复核的判断<ChevronRight size={15}/></button>
+          <SampleResearchButton/>
+        </div>
       </div>
       <div className="td-highlight">
         <div><div className="td-meta"><b>贵州茅台</b>三季报 · 11 月 2 日复核</div>
@@ -119,7 +133,7 @@ export function SampleInspector() {
   const navigate = useSetAtom(desktopPageAtom);
   if (!detail) return null;
   if (typeof detail === 'string' && detail !== 'compare') {
-    return <SampleEvidenceInspector id={detail} open={show} close={() => show(null)}/>;
+    return <SampleEvidenceInspector id={detail} open={show} close={() => show(null)} action={<SampleResearchButton/>}/>;
   }
   const title = detail === 'compare' ? '茅台的渠道回款' : 'title' in detail ? detail.title : detail.name;
   return <Dialog open title={title} onClose={() => show(null)} className="ds-dialog">
@@ -133,7 +147,10 @@ export function SampleInspector() {
         <Sparkline closes={detail.points}/>
         {'note' in detail ? <p>{detail.note}</p> : <p>这里展示的是模拟日内走势。连接行情源后，研究台将展示自选证券的真实报价。</p>}
       </div>}
-      {typeof detail === 'string' && <button className="td-link" onClick={() => { show(null); navigate('graph'); }}>查看判断图谱<ArrowUpRight size={16}/></button>}
+      {typeof detail === 'string' && <div className="td-actions">
+        <button className="td-link" onClick={() => { show(null); navigate('graph'); }}>查看判断图谱<ArrowUpRight size={16}/></button>
+        <SampleResearchButton/>
+      </div>}
     </div>
   </Dialog>;
 }

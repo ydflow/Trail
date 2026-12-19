@@ -3,16 +3,40 @@ import type { FilingHit, FilingQuery, FilingSegment, KeywordSearch } from '@fina
 import type { FilingSource } from '../filings/facts.ts';
 import { validateMetadata, visibleFrom } from '../filings/validation.ts';
 
-// Query expansion is only for discovery. No alias is sent to the calculator.
+const normalize = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+// Only these abbreviations identify a specific financial statement line.
+// Nearby concepts (e.g. 预收款项 and 合同负债) remain discovery hints only.
+const accounts = [
+  { short: '营收', fields: ['营业收入'] },
+  { short: '销售收现', fields: ['销售商品、提供劳务收到的现金'] },
+  { short: '经营现金流', fields: ['经营活动产生的现金流量净额'] },
+  { short: '归母净利润', fields: ['归属于上市公司股东的净利润', '归属于母公司股东的净利润'] },
+];
+
+/** Only a single, current amount. Comparisons, growth, other periods and
+ * compound questions can still be searched, but can't use a literal answer. */
+export function directAmount(query: string) {
+  const text = normalize(query);
+  const subject = text
+    .replace(/^(?:请问|请|仅查|查询|查|列出|读取|给出|这份|原始|财务|报表|财报|披露|现金流量表|利润表|中|的|本报告期|本期|当期|本年度|本年|年度)+/u, '')
+    .replace(/(?:请)?(?:按|根据)原表(?:抄录|列出|回答)$/u, '')
+    .replace(/(?:金额|数值|列示|一共|多少|的|是|为|元)+$/u, '');
+  const account = accounts.find(a => a.short === subject || a.fields.some(field => normalize(field) === subject));
+  if (account) return { ...account, annual: /本年|年度/.test(text), yuan: text.includes('元') };
+}
+
+function containsTerm(text: string, term: string) {
+  // 营收 can straddle two words in 经营收益 or 主营收入.
+  return term === '营收' ? /(?<![经主自联兼代])营收(?![益入])/.test(text) : text.includes(term);
+}
+
 const vocabulary = [
-  ['营业收入', '营收'], ['合同负债', '预收款项', '预收款'], ['营业成本'], ['销售费用'],
+  ...accounts.map(({ short, fields }) => [normalize(fields[0]), short, ...fields.slice(1).map(normalize)]),
+  ['合同负债', '预收款项', '预收款'], ['营业成本'], ['销售费用'],
   ['存货', '库存'], ['应收账款'], ['应付账款'], ['货币资金'], ['合同资产'], ['研发费用'],
-  ['归属于上市公司股东的净利润', '归母净利润', '归属于母公司股东的净利润'],
-  ['销售商品提供劳务收到的现金', '销售收现'], ['经营活动产生的现金流量净额', '经营现金流'],
   ['净利润'], ['数字营销平台', '营销平台'], ['付款条件'], ['资产负债率'], ['毛利率'],
 ];
 const segmenter = new Intl.Segmenter('zh-CN', { granularity: 'word' });
-const normalize = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const words = (text: string) => [...segmenter.segment(text)].filter(x => x.isWordLike)
   .map(x => normalize(x.segment)).filter(w => w.length > 1 && w.length <= 48 && /\p{L}/u.test(w));
 const unique = (list: string[]) => [...new Set(list)];
@@ -38,7 +62,7 @@ function analyze(request: FilingQuery, files: FilingSource[]) {
   if (!text && normalize(request.query)) return { terms: [...companies], expanded: [] };
   const terms: string[] = [], expanded: string[] = [];
   for (const group of vocabulary) {
-    const matched = group.filter(term => text.includes(term) &&
+    const matched = group.filter(term => containsTerm(text, term) &&
       !group.some(longer => longer !== term && longer.includes(term) && text.includes(longer)));
     if (!matched.length) continue;
     for (const term of matched) text = text.replaceAll(term, '');
@@ -137,8 +161,8 @@ export function rank(request: FilingQuery, sources: FilingSource[], bridge?: Bri
         const key = [cell.table && document.period, cell.unit, heading, text.normalize('NFKC').replace(/\s/g, '')].join('|');
         if (seen.has(key)) continue;
         seen.add(key);
-        const direct = terms.filter(t => normalized.includes(t) || (bridge?.note && !!cell.table && !!excerpt));
-        const related = expanded.filter(t => normalized.includes(t));
+        const direct = terms.filter(t => containsTerm(normalized, t) || (bridge?.note && !!cell.table && !!excerpt));
+        const related = expanded.filter(t => containsTerm(normalized, t));
         const { page, table, row, column, unit, manual } = cell;
         rows.push({ ref: { documentId: document.id, segmentId: cell.id }, period: document.period,
           version, published: document.published, page, table, row, column, unit, manual, note,

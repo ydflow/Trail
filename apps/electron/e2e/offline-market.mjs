@@ -4,6 +4,10 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 const [, , method, symbol] = process.argv;
+if (method === 'quote' && process.env.TRAIL_OFFLINE_PROBE === 'isolated' &&
+    existsSync(join(process.env.FINAGENT_USER_DATA_DIR, 'no-quotes'))) {
+  throw new Error('No quote source configured for the sample desk');
+}
 
 // The flow test holds one CLI response until the UI has cancelled its run.
 // Only the isolated fixture process observes these test-profile markers.

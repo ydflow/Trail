@@ -1,4 +1,13 @@
 export const entry = {
+  tryOwn: '用我的股票试一次',
+  continueDraft: '继续我的草稿',
+  exampleQuestion: '请根据已披露的财报，核对本期和上年同期的合同负债与销售收现，列出单位、同比算式和可核验的出处。判断需求变化还缺哪些证据？',
+  chooseMainland: '选择一只沪深 A 股，或输入完整代码',
+  chooseEvidence: '导入本地财报或连接数据源，再预览研究计划',
+  checkEvidence: '核对已选原文和截止时间，再预览研究计划',
+  endGuide: '结束引导，保留草稿',
+  exampleScope: '只沿用示例问题。请使用自己的资料，确认计划后才会开始研究。',
+  connectData: '连接行情与财报',
   pickTitle: '选择研究证券',
   search: '输入名称或代码，如茅台、600519.SH',
   chooseCode: '有多个匹配结果，请核对交易所和代码后选择。',

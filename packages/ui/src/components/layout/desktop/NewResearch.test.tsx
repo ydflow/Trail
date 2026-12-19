@@ -10,6 +10,37 @@ let restore: () => void;
 beforeAll(() => { restore = installHappyDom().restore; });
 afterAll(() => restore());
 
+it('resumes an existing time-limited draft without replacing its ticker, question or cutoff with the example', async () => {
+  const { createRoot } = await import('react-dom/client');
+  const { NewResearch, sampleResearchAtom, supplementAtom } = await import('./NewResearch');
+  const store = createStore();
+  const cutoff = '2025-11-06T15:00';
+  const question = '核对当时已经披露的原文';
+  expect(store.set(supplementAtom, '600519.SH', question, { cutoff })).toBe(true);
+  expect(store.get(sampleResearchAtom)).toBe(true);
+  store.set(sampleResearchAtom, '示例问题');
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const field = (id: string) => container.querySelector<HTMLInputElement>('[data-testid="entry-' + id + '"]')!;
+  try {
+    await act(async () => root.render(withI18n(<Provider store={store}>
+      <FinagentClientProvider client={fallbackClient}>
+        <NewResearch index={{ reports: [], runs: [], versions: [], reviews: 0, loading: false, incomplete: false }}
+          names={{}} watchlist={[]} series={{}} />
+      </FinagentClientProvider>
+    </Provider>, 'zh-CN')));
+    expect(!!field('guide')).toBe(false);
+    expect(field('ticker').value).toBe('600519.SH');
+    expect(field('question').value).toBe(question);
+    await act(async () => field('date').click());
+    expect(field('cutoff').value).toBe(cutoff);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
 it('opens offline input tools, refuses an empty ticker and previews the suggested mode without starting a run', async () => {
   const { createRoot } = await import('react-dom/client');
   const { NewResearch } = await import('./NewResearch');
