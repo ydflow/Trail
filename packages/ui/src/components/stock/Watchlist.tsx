@@ -16,13 +16,13 @@ import {
 } from '../../atoms';
 import { useFinagentClient } from '../../client';
 import { useWatchlistNames } from './useWatchlistNames';
+import { isValidWatchlistSymbol } from './watchlistSymbol';
 import { beijingDate, mainlandChangeColor } from '../workspace/TushareData';
 import { Input } from '../primitives/Input';
 import { Button } from '../primitives/Button';
 import { DataFreshness } from '../primitives/DataFreshness';
 import { DemoBadge } from '../primitives/DemoBadge';
 
-const SYMBOL_REGEX = /^[A-Z0-9]{1,6}\.(US|HK|SG|SH|SZ|HAS)$/;
 const DASH = '\u2014';
 
 const formatPrice = (symbol: string, value: number): string =>
@@ -49,7 +49,7 @@ export const Watchlist: React.FC<{ showHeader?: boolean }> = ({ showHeader = tru
     const symbol = newSymbol.trim().toUpperCase();
     if (!symbol) return;
 
-    if (!SYMBOL_REGEX.test(symbol)) {
+    if (!isValidWatchlistSymbol(symbol)) {
       setError(t('navigation.invalidSymbol'));
       return;
     }

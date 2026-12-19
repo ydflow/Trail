@@ -12,8 +12,6 @@ import { isDeskQuote } from './deskFeed';
 import { useWatchlistNames } from '../../stock/useWatchlistNames';
 import { useFinagentClient } from '../../../client';
 
-export const SYMBOL_REGEX = /^[A-Z0-9]{1,6}\.(US|HK|SG|SH|SZ|HAS)$/;
-
 // Keep the desk preview light. The archive uses the version index, not these previews.
 export function latestBySymbol<T extends { symbol: string }>(items: T[], time: (item: T) => number): T[] {
   const latest = new Map<string, T>();
