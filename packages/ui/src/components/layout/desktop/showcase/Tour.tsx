@@ -17,7 +17,7 @@ import { lab } from './lab';
 import './artwork.css';
 import './tour.css';
 
-type Sheet = { title: string; text: string; actions?: Choice[]; save?: (value: string) => void };
+type Sheet = { title: string; text: string; actions?: Choice[]; save?: (value: string) => void; submit?: string };
 function Prompt({ sheet, close }: { sheet: Sheet; close: () => void }) {
   const { title, text, actions, save } = sheet;
   const [value, setValue] = useState(text);
@@ -34,7 +34,7 @@ function Prompt({ sheet, close }: { sheet: Sheet; close: () => void }) {
         } }}/>
       <div className="tour-actions">
         <button type="button" onClick={close}>取消</button>
-        <button type="submit" disabled={!value.trim()}>保存</button>
+        <button type="submit" disabled={!value.trim()}>{sheet.submit ?? '保存'}</button>
       </div>
     </form> : <>
       {text && <p>{text}</p>}
@@ -51,7 +51,8 @@ export default function Tour({ start }: { start: Slide }) {
   const navigate = useSetAtom(desktopPageAtom);
   const [route, setRoute] = useState({ page: start, revision: 0 });
   const { page, revision } = route;
-  const history = useRef<Slide[]>([]);
+  const history = useRef<{ page: Slide; focus?: string }[]>([]);
+  const restore = useRef<string>();
   const canvas = useRef<HTMLDivElement>(null);
   const [sheet, showSheet] = useState<Sheet>();
   const [source, showSource] = useState<EvidenceId>();
@@ -83,7 +84,21 @@ export default function Tour({ start }: { start: Slide }) {
   useLayoutEffect(() => {
     const root = canvas.current!;
     const handlers = interactions(root);
+    // A choice sheet temporarily owns focus, so retain the opener inside the canvas.
+    let focus: string | undefined;
+    function rememberFocus(e: FocusEvent) {
+      let node = e.target as Element;
+      const path = [];
+      while (node !== root && node.parentElement) {
+        const index = Array.from(node.parentElement.children).indexOf(node);
+        path.unshift(node.localName + ':nth-child(' + (index + 1) + ')');
+        node = node.parentElement;
+      }
+      focus = path.length ? ':scope > ' + path.join(' > ') : undefined;
+    }
+    root.addEventListener('focusin', rememberFocus);
     function visit(next: Screen, remember = true) {
+      if (next !== page) notify('');
       showSource(undefined);
       showSheet(undefined);
       if (next === 'desk') {
@@ -91,16 +106,21 @@ export default function Tour({ start }: { start: Slide }) {
         navigate('desk');
         return;
       }
-      if (remember && next !== page) history.current.push(page);
+      if (remember && next !== page) history.current.push({ page, focus });
+      if (next === page) restore.current = focus;
       setRoute({ page: next, revision: revision + 1 });
     }
-    const back = () => visit(history.current.pop() ?? 'desk', false);
+    const back = () => {
+      const previous = history.current.pop();
+      restore.current = previous?.focus;
+      visit(previous?.page ?? 'desk', false);
+    };
     const control: Controls = {
       root, state, page, go: next => visit(next), back,
       refresh: () => visit(page), toast: notify, evidence: showSource,
       ...handlers, route: (selector, next, label) => handlers.bind(selector, () => visit(next), label),
       dialog: (title, text, actions) => showSheet({ title, text, actions }),
-      edit: (title, text, save) => showSheet({ title, text, save }),
+      edit: (title, text, save, submit) => showSheet({ title, text, save, submit }),
       choose: (title, options, select) => showSheet({
         title, text: '', actions: options.map((label, i) => ({ label, run: () => select(label, i) })),
       }),
@@ -126,11 +146,17 @@ export default function Tour({ start }: { start: Slide }) {
       lab(control);
       handlers.on(root.querySelector('.brand .lucide-panel-left'), () => collapse(true), '收起导航');
       handlers.on(root.querySelector('.top .lucide-maximize'), () => expand(v => !v), '切换原始尺寸');
+      if (restore.current) {
+        const target = root.querySelector<HTMLElement>(restore.current);
+        restore.current = undefined;
+        if (target?.matches('[data-action],button,input,textarea,select')) target.focus({ preventScroll: true });
+      }
       if (!root.contains(document.activeElement)) root.focus({ preventScroll: true });
       root.dataset.ready = 'true';
     });
     return () => {
       disposed = true;
+      root.removeEventListener('focusin', rememberFocus);
       handlers.dispose();
       window.removeEventListener('keydown', key);
     };

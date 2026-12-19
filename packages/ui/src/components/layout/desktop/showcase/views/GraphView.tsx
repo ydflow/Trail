@@ -34,7 +34,7 @@ export function GraphView() {
         <div className="row gmeta">
           贵州茅台  600519.SH
           <span className="sep" />
-          2026.11.02
+          <span className="cutoff">2026.11.02</span>
           <span className="sep" />
           新增 1 份财报
           <span className="sep" />

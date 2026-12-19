@@ -1,5 +1,5 @@
 import type { Controls } from './controls';
-import { citations, display, elements, label, retrieval, showReport } from './reviewCommon';
+import { citations, display, elements, label, retrieval, savedPlan, showReport } from './reviewCommon';
 import { firstQuestion } from './session';
 import { companies, stock } from './marketData';
 
@@ -12,6 +12,14 @@ const settings = [
 ];
 const localSources = ['公开资料', '仅用财报', '公开资料与示例笔记'];
 const models = ['本地决策模型', '通用模型 A', '检索模型 B', '推理模型 C'];
+const roles = ['文档取证', '财务分析', '公告检索', '渠道研究', '反证与裁决', '报告生成'];
+
+function capturePlan(c: Controls) {
+  const { question, depth, values } = c.state;
+  const settings = Object.fromEntries(Object.entries(values).filter(([key]) => /^(plan|permit|approve|role)/.test(key)));
+  settings.planVersion = values.labRelease === '生效中' ? 'v2.4' : 'v2.3';
+  return { question, depth, settings };
+}
 
 function reset(c: Controls) {
   for (const key of Object.keys(c.state.values)) {
@@ -70,15 +78,20 @@ function entry(c: Controls) {
     if (i) stock(c, companies[i]); else input.focus();
   }));
   const setPrompt = (value: string) => {
+    if (value.length > input.maxLength) {
+      input.focus();
+      return c.toast('问题超过 160 字，请先精简。已保留原文。');
+    }
     state.question = input.value = value;
     input.focus();
   };
   c.bind('.qtools .lucide-mic', () => {
-    setPrompt('经销商推迟打款，能解释合同负债下降吗？');
     c.toast('已填入示例语音转写，未启用麦克风。');
+    const previous = input.value.trim();
+    setPrompt((previous && previous !== firstQuestion ? previous + ' ' : '') + '经销商推迟打款，能解释合同负债下降吗？');
   }, '体验语音输入');
   c.bind('.qtools .lucide-circle-plus', () => choose('引用示例材料', ['三季报', '资产负债表', '现金流量表', '渠道调研'], material => {
-    setPrompt('结合' + material + '核对，' + firstQuestion);
+    setPrompt('结合' + material + '核对，' + (input.value.trim() || firstQuestion));
   }), '添加示例材料');
   label(root.querySelector('.qtools .but'), v.planDepth || '自动选择');
   c.bind('.qtools .but', () => choose('研究深度', depths, value => selectDepth(c, value)));
@@ -101,10 +114,11 @@ function plan(c: Controls) {
   const { root, state, go, choose } = c;
   const v = state.values;
   const fields = ['planDate', 'planSearch', 'planBudget', 'planLimit'];
-  c.route('.roleLink, .titleplan .but', 'roles');
+  c.route('.roleLink', 'roles');
   c.route('.flowstart', 'trace');
   c.route('.flowend', 'probe');
   c.route('.methodline', 'learning');
+  if (v.labRelease === '生效中') label(root.querySelector('.methodline span'), '沿用经验库 v2.4');
   c.route('.top .sym', 'archive');
   c.route('.crumb .sub, .h2', 'entry');
   c.bind('.explain', el => {
@@ -114,16 +128,23 @@ function plan(c: Controls) {
     el.textContent = folded ? '展开' : '收起';
     el.setAttribute('aria-expanded', String(!folded));
   });
-  c.bind('.nbox', el => {
+  const nodes = elements(root, '.nbox');
+  const editTask = (el: HTMLElement) => {
     const description = el.querySelector('.nodepara')!;
     c.edit(el.querySelector('b')!.textContent + ' · 取证要求', description.textContent!, text => {
-      v['planTask' + el.querySelector('b')!.textContent] = text.slice(0, 40);
+      v['planTask' + el.querySelector('b')!.textContent] = text;
       c.refresh();
     });
-  });
-  for (const el of elements(root, '.nbox')) {
+  };
+  c.bind('.titleplan .but', () => choose('编辑计划 · 选择取证环节',
+    nodes.map(el => el.querySelector('b')!.textContent!), (_, i) => editTask(nodes[i])));
+  c.bind('.nbox', editTask);
+  for (const el of nodes) {
     const task = v['planTask' + el.querySelector('b')!.textContent];
-    if (task) el.querySelector('.nodepara')!.textContent = task;
+    if (task) {
+      el.querySelector('.nodepara')!.textContent = task;
+      el.title = task;
+    }
   }
   label(root.querySelector('.routetitle b'), '建议用' + state.depth);
   label(root.querySelector('.sets .sethint'), [
@@ -140,13 +161,19 @@ function plan(c: Controls) {
   });
   elements(root, '.togplan .switchOn').forEach((el, i) =>
     toggle(c, el, i ? 'permit2' : 'planProbe', !i, i ? '使用示例笔记' : '证据不足时补查'));
-  label(root.querySelector('.meta .sym:last-child'), v.permit2 === 'on' ? '公开资料与示例笔记' :
-    v.permit1 === 'off' ? '仅用财报' : '仅用公开资料');
+  const scope = v.permit0 === 'off' ? '未授权财报' : v.permit1 === 'off' ?
+    (v.permit2 === 'on' ? '财报与示例笔记' : '仅用财报') : v.permit2 === 'on' ? '公开资料与示例笔记' : '仅用公开资料';
+  label(root.querySelector('.meta .sym:last-child'), scope);
+  c.route('.meta .sym:has(.lucide-lock-keyhole)', 'roles');
+  c.bind('.meta .sym:has(.lucide-calendar-days)', () =>
+    choose('截止日期', settings[0].slice(1), date => { v.planDate = date; c.refresh(); }));
   c.bind('.configtitle .sym', () => reset(c));
+  if (v.planLimit) label(root.querySelector('.actionbottom .sym'), '最长 ' + v.planLimit);
   c.bind('.actionbottom .primary', () => {
     if (v.permit0 === 'off') return c.dialog('需要公开财报', '没有财报就无法核对本案例的两项数字。请允许读取模拟财报后再开始。', [
       { label: '检查权限', run: () => go('roles') },
     ]);
+    state.run = capturePlan(c);
     v.runState = 'running';
     v.statement = '0';
     go('run');
@@ -221,18 +248,19 @@ function permissions(c: Controls) {
 function task(c: Controls) {
   const { root, state, go, bind } = c;
   const v = state.values;
-  const { limit: budget, used } = retrieval(c);
+  const settings = savedPlan(c);
+  const { limit: budget, used, conference, reportsOnly } = retrieval(c);
   const paused = v.runState === 'paused';
   const done = v.runState === 'done';
   const blocked = v.runState === 'blocked';
-  const partial = v.planProbe === 'off' || v.permit1 === 'off';
+  const partial = settings.planProbe === 'off' || reportsOnly || (done && budget < 9);
   const finish = () => {
     v.runState = 'done';
     c.refresh();
   };
   const retry = () => c.dialog('示例检索预算已用完', '已保留财报和公告。可授权追加 6 次模拟检索，仅重试付款条款补查，或直接查看已核实的资料。', [
     { label: '追加预算并重试', run: () => {
-      v.planBudget = '12 次'; v.runState = 'running'; c.refresh(); c.toast('已保留前两步，仅重试补查。');
+      settings.planBudget = '12 次'; v.runState = 'running'; c.refresh(); c.toast('已保留前两步，仅重试补查。');
     } },
     { label: '查看部分报告', run: () => { v.runState = 'done'; go('report'); } },
   ]);
@@ -254,8 +282,25 @@ function task(c: Controls) {
   description.textContent = '已用 ' + used + ' / ' + budget + ' 次检索';
   elements(root, '.worker .insight').forEach((el, i) => {
     const key = ['财务分析', '渠道研究'][i];
-    if (key && v['planTask' + key]) el.textContent = v['planTask' + key];
+    if (i === 1 && reportsOnly) el.textContent = '半年报未披露付款条件变化，仍需核实打款时间。';
+    if (key && settings['planTask' + key]) el.title = el.textContent = settings['planTask' + key];
   });
+  if (state.run) label(root.querySelector('.crumb b'), state.run.depth);
+  if (!conference) {
+    elements(root, '.worker .chip')[3]?.remove();
+    label(root.querySelector('.tabs .nt'), '2 轮');
+    label(root.querySelector('.meta .sym:has(.lucide-files)'), '可用资料');
+    label(elements(root, '.tl .step.done .stepLead b')[1], reportsOnly ? '核对财报原文' : '核对截至当日的公开资料');
+    root.querySelector('.sec .logos')?.remove();
+    label(root.querySelector('.sec span'), reportsOnly ? '三季报与半年报 · 查看检索路径' : '按资料范围过滤 · 查看检索路径');
+  }
+  if (partial) {
+    label(root.querySelector('.step.going .stepLead b'), '核对财报，汇总现有证据');
+    root.querySelector('.response')!.textContent = reportsOnly ? '已按计划限定为财报，不使用公告或调研材料。' :
+      settings.planProbe === 'off' ? '本次未开启补查，报告会标明待核实的判断。' : '本次检索预算已用完，部分报告中已标出未完成的补查。';
+    root.querySelector('.planh')?.parentElement?.remove();
+    live.textContent = '正在核对财报…';
+  }
   if (paused || blocked || done) {
     status.textContent = done ? '已完成' : paused ? '已暂停' : '待确认';
     action.textContent = done ? '查看报告' : paused ? '继续研究' : '失败重试';
@@ -289,12 +334,24 @@ function task(c: Controls) {
   });
   c.on(last, done ? () => go('report') : blocked ? retry : advance);
   c.route('.execution-link', 'audit');
+  const showPlan = () => c.dialog('本次研究计划', [
+    state.run!.question, state.run!.depth + ' · 截至 ' + (settings.planDate || '2026.11.02'),
+    (settings.planSearch || 'SAG2 多跳') + ' · 最多 ' + budget + ' 次 · 最长 ' + (settings.planLimit || '5 分钟'),
+    '经验库 ' + settings.planVersion,
+    ...roles.flatMap((name, i) => settings['role' + i] ? [name + '　' + settings['role' + i]] : []),
+    ...Object.entries(settings).filter(([key]) => key.startsWith('planTask')).map(([key, text]) => key.slice(8) + '　' + text),
+  ].join('\n'), [{ label: '查看执行记录', run: () => go('audit') }]);
+  c.bind('.meta .sym:has(.lucide-calendar-days), .top .sym:has(.lucide-clock-3)', showPlan);
   c.route('.crumb .sub', 'plan');
   c.route('.sec', 'trace');
   c.route('.checknote', 'probe');
   c.bind('.meta .sym:has(.lucide-files)', () => citations(c));
   c.bind('.worker', (_, i) => go((['report', 'trace', 'debate'] as const)[i]));
-  c.bind('.worker .chip', (_, i) => i < 2 ? showReport(c, i) : go('trace'));
+  c.bind('.worker .chip', (_, i) => {
+    if (i < 2) return showReport(c, i);
+    v.traceStep = String(i - 1);
+    go('trace');
+  });
   c.bind('.tab', (_, i) => {
     if (i === 0) return c.toast('当前正在查看本次研究进展。');
     go((['run', 'trace', 'debate', 'report', 'probe'] as const)[i]);
@@ -305,16 +362,21 @@ function task(c: Controls) {
     rows.forEach(row => display(row, !folded));
     label(el, folded ? '展开已完成' : '收起已完成');
   });
-  c.bind('.step.done .stepLead', (_, i) => go(i === 0 ? 'plan' : i === 1 ? 'trace' : 'report'));
+  c.bind('.step.done .stepLead', (_, i) => i === 0 ? showPlan() : go(i === 1 ? 'trace' : 'report'));
 }
 
 export function research(c: Controls) {
   if (c.page === 'entry') return entry(c);
   if (c.page === 'roles') return permissions(c);
   if (c.page !== 'plan' && c.page !== 'run') return;
-  const { question, values } = c.state;
+  // Opening the sample task directly must not attach an unrelated unsent draft.
+  if (c.page === 'run' && !c.state.run) {
+    c.state.run = { question: firstQuestion, depth: depths[2], settings: { planVersion: 'v2.3' } };
+  }
+  const question = (c.page === 'run' && c.state.run?.question) || c.state.question;
+  const values = c.page === 'run' ? savedPlan(c) : c.state.values;
   const title = c.root.querySelector<HTMLElement>('.h2')!;
-  if (question !== firstQuestion) {
+  if (question) {
     title.textContent = question;
     title.title = question;
     Object.assign(title.style, { whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' });

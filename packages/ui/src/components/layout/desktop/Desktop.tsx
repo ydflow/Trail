@@ -235,6 +235,8 @@ function DesktopBar({ docked, focusAssistant, toolbar, openSample }: {
   docked: boolean; focusAssistant: boolean; toolbar?: React.Ref<HTMLDivElement>;
 }) {
   const trace = useAtomValue(liveTraceAtom);
+  const mode = useMode();
+  const date = showcase && mode?.sample ? new Date(2026, 10, 2) : new Date();
   const { t, i18n } = useTranslation();
   const [page, navigate] = useAtom(desktopPageAtom);
   const symbol = useAtomValue(activeSymbolAtom);
@@ -253,7 +255,7 @@ function DesktopBar({ docked, focusAssistant, toolbar, openSample }: {
       <button onClick={() => navigate(route === 'reviews' ? 'thesis' : route)}>{t('navigation.' + route)}</button>
       <ChevronRight size={15} /><h1>{focus.runId ? t('research.deepResearch') : symbol}</h1>
     </> : <h1>{t('navigation.' + (page === 'thesis' ? 'reviews' : page))}</h1>}
-    {page === 'desk' && <span className="td-date">{new Date().toLocaleDateString(i18n.language, {
+    {page === 'desk' && <span className="td-date">{date.toLocaleDateString(i18n.language, {
       month: 'long', day: 'numeric', weekday: 'long',
     })}</span>}
     {page === 'graph' && symbol && <><ChevronRight size={14} /><strong>{symbol}</strong></>}
@@ -283,7 +285,14 @@ function Refresh() {
   const time = mode?.feed?.stamp ?? latest;
   const desk = useAtomValue(desktopPageAtom) === 'desk';
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState(0);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(0), 2800);
+    return () => clearTimeout(timer);
+  }, [notice]);
   async function update() {
+    if (desk && showcase && mode?.sample) return setNotice(value => value + 1);
     setBusy(true);
     try {
       if (desk && !mode?.sample) await Promise.all(watchlist.map(symbol => fetchQuote({ client, symbol })));
@@ -295,6 +304,7 @@ function Refresh() {
   return <button type="button" data-testid="workspace-refresh" aria-label={t('navigation.refreshData')}
     title={t('navigation.refreshData')} disabled={busy} onClick={() => void update()}>
     <RefreshCw size={15} className={busy ? 'motion-safe:animate-spin' : ''} />
+    {notice > 0 && <span role="status">离线快照 · 暂无更新</span>}
     {desk && !mode?.sample && time && <span>{t('navigation.quoteSnapshot')} · {new Date(time * 1000).toLocaleString(i18n.language, {
       day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit',
     })}</span>}

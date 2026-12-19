@@ -1,6 +1,16 @@
 import { evidence, signed } from '../sampleEvidence';
 import { examples } from '../sampleCases';
-import type { Controls, Session } from './controls';
+import type { Choice, Controls, Session } from './controls';
+
+export interface MarketState {
+  filters: { period: number; group: number; conditions: string }[];
+  comparisons: { pair: string; period: number; tab: number; title: string }[];
+  folders: { name: string; members: string[] }[];
+}
+
+export function newMarketState(): MarketState {
+  return { filters: [], comparisons: [], folders: [] };
+}
 
 // Fictional examples. The two unavailable series must never be read as zeros.
 export interface Company {
@@ -90,4 +100,50 @@ export function label(el: Element, value: string, index = 0) {
 export function setting(c: Controls, key: string, value: string) {
   c.state.values[key] = value;
   c.refresh();
+}
+
+// Answer from the current screen, including the selected period and any live slider edits.
+export function marketAnswer(c: Controls, mode: string | undefined): { body: string; actions: Choice[] } | undefined {
+  const { values } = c.state;
+  const text = (selector: string) => c.root.querySelector(selector)?.textContent?.trim() ?? '';
+  const quick = mode === '快查';
+  const stockAction = (item: Company) => ({ label: '查看' + item.name, run: () => stock(c, item) });
+  if (c.page === 'compare') {
+    const items = namesToCompanies(values.marketPair || '贵州茅台,海天味业');
+    const rows = all(c, '.ctr:not(.ctr0)').slice(0, quick ? 1 : mode === '深研' ? 4 : 2);
+    const details = items.map((item, i) => item.name + '　' + rows.map(row =>
+      row.children[0].textContent + ' ' + row.children[i+1].textContent).join('，'));
+    const title = text('.comparelist .sym') + ' · ' + text('.comparemode .tabon');
+    if (mode === '深研') details.push(text('.cfoot'));
+    return { body: [title, ...details].join('\n\n'), actions: items.map(stockAction) };
+  }
+  if (c.page === 'archive' && !c.root.querySelector('.memorychart')) {
+    const name = text('.arow:not(.arhead) .acomp');
+    const item = companies.find(s => s.name === name);
+    if (!item) return {
+      body: '当前筛选没有匹配的公司档案。可以先清除筛选，再查找研究主题。',
+      actions: [{ label: '清除筛选', run: () => {
+        values.marketSearch = '';
+        setting(c, 'marketArchive', '0');
+      } }],
+    };
+    const title = name + ' · ' + text('.arow:not(.arhead) .atopic');
+    const note = examples.find(e => e.name === name)?.note;
+    const body = [title, quick ? note ?? financials(item) : financials(item), mode === '深研' && note];
+    return { body: body.filter(Boolean).join('\n\n'), actions: [stockAction(item)] };
+  }
+  if (c.page === 'holding') {
+    if (values.marketHidden) return {
+      body: '模拟持仓金额已隐藏，显示后可以查看压力测试结果。',
+      actions: [{ label: '显示金额', run: () => setting(c, 'marketHidden', '') }],
+    };
+    const lines = [text('.scnval span') + '波动 ' + text('.scnval b') + '，模拟组合变动 ' + text('.scnend b') + '。'];
+    if (!quick) lines.push(text('.scnexpr'), text('.conc') + '。其余持仓、汇率和现金余额保持不变。');
+    if (mode === '深研') lines.push(text('.explainpos'));
+    const multi = Number(values.marketScenario) === positions.length;
+    return { body: lines.join('\n\n'), actions: [{
+      label: multi ? '切换到单只持仓' : '模拟前三大持仓同时波动',
+      run: () => setting(c, 'marketScenario', multi ? '0' : String(positions.length)),
+    }] };
+  }
 }

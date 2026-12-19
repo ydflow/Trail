@@ -19,11 +19,19 @@ export const unchanged = [
   '合同负债按报告期末列示', '销售收现采用年初至期末累计口径', '现金流量表未分列各地区终端销量',
 ];
 
+export function savedPlan(c: Controls) {
+  return c.state.run?.settings ?? c.state.values;
+}
+
 export function retrieval(c: Controls) {
-  const v = c.state.values;
+  const v = savedPlan(c);
   const limit = parseInt(v.planBudget || '12');
-  const used = v.planProbe === 'off' || v.permit1 === 'off' ? 5 : Math.min(9, limit);
-  return { limit, used, partial: used < 9 && !!v.runState };
+  const reportsOnly = v.permit1 === 'off';
+  const used = v.planProbe === 'off' || reportsOnly ? 5 : Math.min(9, limit);
+  const partial = used < 9 && !!c.state.values.runState;
+  const cutoff = v.planDate || '2026.11.02';
+  const conference = !reportsOnly && !partial && cutoff >= '2026.11.01';
+  return { limit, used, partial, cutoff, conference, reportsOnly };
 }
 
 export function showReport(c: Controls, index: number) {
@@ -37,12 +45,15 @@ export function track(c: Controls, inventory = false) {
 }
 
 export function citations(c: Controls) {
-  c.choose('核对研究资料', [
+  const { conference, reportsOnly } = retrieval(c);
+  const items = [
     '三季报 · 资产负债表 p.12', '三季报 · 现金流量表 p.16', '半年报附注 p.35',
-    '业绩说明会 · 第 6 问', '经销商调研摘要 · 同源报道',
-  ], (_, i) => {
+    ...(conference ? ['业绩说明会 · 第 6 问'] : []),
+    ...(reportsOnly ? [] : ['经销商调研摘要 · 同源报道']),
+  ];
+  c.choose('核对研究资料', items, (name, i) => {
     if (i < 2) return c.evidence(i ? 'receipts' : 'liability');
-    if (i === 4) return channel(c);
+    if (name.startsWith('经销商')) return channel(c);
     c.state.values.traceStep = String(i - 1);
     c.go('trace');
   });

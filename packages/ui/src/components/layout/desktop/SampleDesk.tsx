@@ -1,5 +1,5 @@
 import React, { useId, useState } from 'react';
-import { atom, useAtom, useSetAtom } from 'jotai';
+import { atom, useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, ArrowUpRight, ChevronRight, CircleCheck, Cpu, FolderClosed, Globe2, LoaderCircle, Waypoints } from 'lucide-react';
 import { desktopPageAtom, showcase } from '../../../atoms';
@@ -9,7 +9,7 @@ import { archive, benchmarks, examples, tasks } from './sampleCases';
 import { metrics, quarters, receiptsChange, type EvidenceId } from './sampleEvidence';
 import { SampleCitations, SampleEvidenceInspector } from './SampleEvidenceView';
 import { sampleResearchAtom } from './NewResearch';
-import { openTour } from './showcase/session';
+import { openTour, pendingReviews, tourSession } from './showcase/session';
 import { useMode } from './DeskMode';
 
 type Story = typeof examples[number];
@@ -67,24 +67,37 @@ function Benchmarks() {
   </section>;
 }
 
+const taskStates: Record<string, string> = { paused: '已暂停', blocked: '待确认', done: '已完成' };
+
 export function SampleList({ jobs = false, full = false }: { jobs?: boolean; full?: boolean }) {
+  const session = useAtomValue(tourSession);
+  const run = showcase && jobs ? session.run : undefined;
+  const status = run ? taskStates[session.values.runState] || '研究中' : '演示中';
   const launch = useSetAtom(openTour);
   const navigate = useSetAtom(desktopPageAtom);
   const show = useSetAtom(sampleDetail);
   return <section className="td-card td-list">
     <div className="td-row"><h2>{jobs ? '研究任务' : '研究档案'}</h2>
       {!full && <button className="td-link" onClick={() => navigate(jobs ? 'tasks' : 'archive')}>全部<ChevronRight size={15}/></button>}</div>
-    {(jobs ? tasks : full ? [...archive, examples[2], examples[4]] : archive).map((v,i) =>
-      <button className="td-item" key={v.name} onClick={() => showcase
-        ? launch(v === examples[0] ? (jobs ? 'audit' : 'report') : 'stock', v.name) : show(v)}>
+    {(jobs ? tasks : full ? [...archive, examples[2], examples[4]] : archive).map((v,i) => {
+      const current = i === 0 ? run : undefined;
+      const completed = i > 0 || status === '已完成';
+      const open = () => {
+        if (!showcase) return show(v);
+        if (current) return launch('run');
+        launch(v === examples[0] ? (jobs ? 'audit' : 'report') : 'stock', v.name);
+      };
+      return <button className="td-item" key={v.name} onClick={open} title={current?.question}>
         {!jobs && <FolderClosed size={18}/>}
-        <div><strong>{jobs ? v.title : v.name}{!jobs && <small>{v.version}</small>}</strong>
-          <span>{jobs && <b className="td-badge" data-status={i ? 'completed':'running'}>{i ? '已完成' : '演示中'}</b>}
-            {jobs ? ['对比近三期财报','12 份资料','8 份资料'][i] : v.summary}</span>
+        <div><strong>{current?.question ?? (jobs ? v.title : v.name)}{!jobs && <small>{v.version}</small>}</strong>
+          <span>{jobs && <b className="td-badge" data-status={completed ? 'completed':'running'}>{completed ? '已完成' : status}</b>}
+            {current?.depth ?? (jobs ? ['对比近三期财报','12 份资料','8 份资料'][i] : v.summary)}</span>
         </div>
-        {jobs ? (i ? <CircleCheck className="td-done" size={16}/> : <LoaderCircle size={16} className="ds-progress"/>)
-          : <time>{v.time}</time>}
-      </button>)}
+        {!jobs && <time>{v.time}</time>}
+        {jobs && completed && <CircleCheck className="td-done" size={16}/>}
+        {jobs && !completed && (!run || status === '研究中') && <LoaderCircle size={16} className="ds-progress"/>}
+      </button>;
+    })}
   </section>;
 }
 
@@ -99,10 +112,12 @@ export function SampleResearchButton() {
 }
 
 export function SampleDesk() {
+  const session = useAtomValue(tourSession);
+  const reviewed = showcase && !pendingReviews(session);
   const navigate = useSetAtom(desktopPageAtom);
   const launch = useSetAtom(openTour);
   const show = useSetAtom(sampleDetail);
-  const reviews = <button className="td-link" onClick={() => navigate('thesis')}>待复核的判断<ChevronRight size={15}/></button>;
+  const reviews = <button className="td-link" onClick={() => navigate('thesis')}>{reviewed ? '查看复核记录' : '待复核的判断'}<ChevronRight size={15}/></button>;
   return <div className="td-content td-desk ds-home" data-testid="sample-desk">
     <Benchmarks/>
     <section className="td-card td-focus">
@@ -114,7 +129,7 @@ export function SampleDesk() {
         <div><div className="td-meta"><b>贵州茅台</b>三季报 · 11 月 2 日复核</div>
           <h2>需求走弱的判断，还成立吗？</h2>
           <p>合同负债下降<SampleCitations ids={['liability']} open={show}/>，销售收现仍在增长<SampleCitations ids={['receipts']} open={show}/>。</p>
-          <p>结合现金流量表，重新核对终端需求。</p>
+          <p>{reviewed ? '已保存两条判断的复核结果。' : '结合现金流量表，重新核对终端需求。'}</p>
           <div className="td-actions">
             <button className="td-primary" onClick={() => navigate('graph')}><Waypoints size={16}/>查看判断图谱</button>
             <button className="td-outline" onClick={() => showcase ? launch('rev') : show('compare')}>对比新旧判断<ArrowRight size={15}/></button>
