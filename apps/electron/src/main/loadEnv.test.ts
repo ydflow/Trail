@@ -14,6 +14,31 @@ afterEach(() => {
 });
 
 describe('loadFinagentEnv', () => {
+  it('defaults the Windows workspace to local only after loading the selected profile', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'trail-workspace-'));
+    const provider = () => process.env.FINAGENT_AGENT_PROVIDER;
+    const original = { ...process.env };
+    try {
+      const file = join(dir, 'trail.env');
+      process.env.FINAGENT_ENV_FILE = file;
+      delete process.env.FINAGENT_AGENT_PROVIDER;
+      loadFinagentEnv({ workspace: true });
+      expect(provider()).toBe('local');
+      writeFileSync(file, 'FINAGENT_AGENT_PROVIDER=pi-runtime\n');
+      loadFinagentEnv({ workspace: true });
+      expect(provider()).toBe('local');
+      delete process.env.FINAGENT_AGENT_PROVIDER;
+      loadFinagentEnv({ workspace: true });
+      expect(provider()).toBe('pi-runtime');
+    } finally {
+      for (const key of ['FINAGENT_AGENT_PROVIDER', 'FINAGENT_ENV_FILE']) {
+        if (original[key] === undefined) delete process.env[key];
+        else process.env[key] = original[key];
+      }
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('loads .env.local values without overriding shell-provided env', () => {
     const dir = mkdtempSync(join(tmpdir(), 'finagent-env-'));
     touchedKeys.add('FINAGENT_TEST_ENV_KEY');

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { getDefaultStore, useAtomValue, useSetAtom } from 'jotai'
 import type { TushareStock } from '@finagent/core'
 import { useFinagentClient } from '../../client'
-import { addStockCommands } from './stockCommands'
+import { addStockCommands, matchingFullName } from './stockCommands'
 import {
   activeSymbolAtom,
   activeViewAtom,
@@ -202,7 +202,10 @@ export const CommandPalette: React.FC = () => {
                 onSelect={() => execute(command)}
                 className="flex w-full items-center justify-between gap-3 px-4 py-2 text-left text-[13px] text-foreground/78 outline-none aria-selected:bg-surface-hover aria-selected:text-foreground"
               >
-                <span className="truncate">{command.stock ? `${command.stock.name} · ${command.stock.symbol}` : command.label}</span>
+                <span className="truncate" title={command.stock?.fullName}>{command.stock ? <>
+                  {command.stock.name} · {command.stock.symbol}
+                  <small className="block truncate text-text-muted empty:hidden">{matchingFullName(command.stock, query)}</small>
+                </> : command.label}</span>
                 {command.hint && <span className="shrink-0 text-[11px] text-foreground/38">{command.hint}</span>}
               </CommandPrimitive.Item>
             ))

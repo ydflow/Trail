@@ -133,8 +133,10 @@ export async function reviewPlan(
     }
     const prompt = [
       INJECTION_DEFENSE_RULES,
-      'Assess the question against these facts. Return only JSON with "focus" (one exact fact key) and ' +
-      '"assessment" ("supports", "challenges" or "insufficient"). Do not infer causation.',
+      'Assess the question using only these facts. Do not infer causation. Return a JSON object with exactly two string fields.',
+      'For "focus" copy ONE of these top-level keys exactly, without a field name, array index or prefix: ' +
+        JSON.stringify([...facts.keys()]),
+      'For "assessment" copy one of ["supports","challenges","insufficient"]. Never translate these identifiers.',
       JSON.stringify({ symbol, question, timeZone, cutoff, facts: Object.fromEntries(facts) }),
     ].join('\n');
     signal?.throwIfAborted();

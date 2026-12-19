@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useSetAtom } from 'jotai';
+import { atom, useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ArrowRight, ArrowRightLeft, Calculator, CheckCircle2, Database, LockKeyhole, RotateCw, X } from 'lucide-react';
 import type { CheckCommand, CheckedClaim, ReportChecks, ResearchReport } from '@finagent/core';
@@ -10,9 +10,19 @@ import { FilingViewer } from '../filings/FilingViewer';
 import { returnForEvidence } from '../layout/desktop/NewResearch';
 import { RunSlots } from './RunProgress';
 
+// The docked citation panel is a sibling of the document. Share its verified
+// snapshot for this mount only, without reopening the checkpoint or local PDFs.
+const openChecks = atom<ReportChecks | undefined>(undefined);
+
+export function useReportChecks(report: ResearchReport) {
+  const checks = useAtomValue(openChecks);
+  return report.verification && checks?.reportId === report.id ? checks : undefined;
+}
+
 export function useChecks(report: ResearchReport, onRevision: (id: string) => void) {
   const { research } = useFinagentClient();
-  const [checks, update] = useState<ReportChecks>();
+  const checks = useReportChecks(report);
+  const update = useSetAtom(openChecks);
   const [busy, wait] = useState(false);
   const [error, fail] = useState(false);
   const seq = useRef(0);
@@ -34,9 +44,9 @@ export function useChecks(report: ResearchReport, onRevision: (id: string) => vo
   useEffect(() => {
     if (!report.verification) return;
     reload();
-    return () => { seq.current++; };
-  }, [report.id, research]);
-  return { checks: checks?.reportId === report.id ? checks : undefined, reload, busy, error, run };
+    return () => { seq.current++; update(undefined); };
+  }, [report.id, research, update]);
+  return { checks, reload, busy, error, run };
 }
 type Props = { report: ResearchReport; audit: ReturnType<typeof useChecks>; selected?: string;
   select: (id: string) => void };

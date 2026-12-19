@@ -22,6 +22,7 @@ if (process.env.FINAGENT_USER_DATA_DIR) {
 
 loadFinagentEnv({
   roots: [runtimeRoot, appRoot],
+  workspace: app.commandLine.hasSwitch('trail-workspace'),
 });
 // Only one main process may reconcile/write checkpoints in a userData profile.
 if (!app.requestSingleInstanceLock()) app.exit(0);

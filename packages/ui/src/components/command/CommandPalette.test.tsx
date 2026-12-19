@@ -47,6 +47,7 @@ it('searches one local directory per open, merges duplicate matches and opens a 
           { symbol: '600519.SH', name: '贵州茅台' },
           { symbol: '000001.SZ', name: '平安银行' },
           { symbol: '601398.SH', name: '工商银行' },
+          { symbol: '600123.SH', name: 'XD示例科', fullName: '示例科技股份有限公司' },
           { symbol: '600519.SH', name: '贵州茅台' },
         ] } }
       },
@@ -72,6 +73,14 @@ it('searches one local directory per open, merges duplicate matches and opens a 
     await search('600519.sh')
     expect(container.querySelectorAll('[role="option"]')).toHaveLength(1)
     expect(container.textContent).toContain('贵州茅台')
+    for (const query of ['xd示例', '示例科技', '例科技', '示例科技股份有限公司']) {
+      await search(query)
+      const options = container.querySelectorAll('[data-testid="tushare-stock"]')
+      expect(options).toHaveLength(1)
+      expect(options[0].textContent).toContain('XD示例科')
+      expect(options[0].textContent).toContain('600123.SH')
+      if (query !== 'xd示例') expect(options[0].textContent).toContain('示例科技股份有限公司')
+    }
     await search('银行')
     await act(async () => {
       container.querySelector('input')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
