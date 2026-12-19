@@ -48,6 +48,7 @@ interface Draft {
 }
 const empty: Draft = { question: '', attachment: '', automatic: true, settings: defaults };
 const entryDraft = atom(empty);
+const hasDraftContent = (draft: Draft) => !!(draft.question || draft.attachment || draft.settings.filingRefs?.length);
 
 // A sample supplies a question only. In particular, never fall back to the
 // example's active ticker, source references, cutoff or permissions.
@@ -64,8 +65,7 @@ export const sampleResearchAtom = atom(
 
 export const supplementAtom = atom(null, (get, set, symbol: string, question: string,
   scope?: Pick<Settings,'cutoff'|'filingRefs'>) => {
-  const current = get(entryDraft);
-  if (current.question || current.attachment || current.settings.filingRefs?.length) return false;
+  if (hasDraftContent(get(entryDraft))) return false;
   set(entryDraft, { ...empty, symbol, question: question.slice(0, 500), settings: { ...defaults, ...scope } });
   set(selectDesktopSymbolAtom, symbol, 'entry');
   return true;
@@ -73,8 +73,7 @@ export const supplementAtom = atom(null, (get, set, symbol: string, question: st
 
 export const returnForEvidence = atom(null, (get, set, request: ResearchRequestV1) => {
   const { symbol, question, ...settings } = request;
-  const current = get(entryDraft);
-  if (current.question || current.attachment || current.settings.filingRefs?.length) return false;
+  if (hasDraftContent(get(entryDraft))) return false;
   delete settings.filingRefs;
   set(entryDraft, { ...empty, symbol, question, settings: resetAccess(settings), automatic: false });
   return true;
@@ -425,7 +424,7 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
           const open = () => select(report.symbol, 'research', report.id);
           return <div key={report.id} className="td-entry-recent">
             <button type="button" disabled={creating} data-testid={'entry-continue-' + report.id}
-              onClick={() => canResume ? (prompt ? setDialog(report) : resume(report)) : open()}>
+              onClick={() => canResume ? (hasDraftContent(draft) ? setDialog(report) : resume(report)) : open()}>
               <ChartNoAxesColumn size={18} /><b>{names[report.symbol] || report.symbol}</b>
               <span>{canResume ? prior.question : report.summary}</span>
               <small className="td-badge" data-status={report.runStatus}>{t('research.runStatus.' + report.runStatus)}</small>
