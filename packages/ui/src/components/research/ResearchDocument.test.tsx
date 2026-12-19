@@ -55,7 +55,19 @@ function fact(section: number, field: string, value: string, unit: string, perio
       basis: field === 'statements' || field === 'pe' ? 'ratio' : 'spot', field, period, value, unit }] };
 }
 
-for (const locale of ['zh-CN', 'en-US'] as const) it(`keeps the date of each archived close and omits the ratio label for statement counts in ${locale}`, async () => {
+function statement(field: string, basis: 'ytd' | 'balance', period: string, published: string,
+  yuan: string, amount: string): CheckedClaim {
+  const check = fact(3, field, yuan, '元', period);
+  return { ...check, draft: amount, expected: amount, unit: '亿元',
+    sources: [{ ...check.sources[0], basis, published, currency: 'CNY' }] };
+}
+
+const statements = [
+  statement('NetOperateCashFlow', 'ytd', '2024-09-30', '2024-10-27', '-1234567890.12', '-12.35'),
+  statement('TotalLiability', 'balance', '2024-12-31', '2025-02-27', '0', '0.00'),
+];
+
+for (const locale of ['zh-CN', 'en-US'] as const) it(`keeps archived trading dates, financial periods and statement counts distinct in ${locale}`, async () => {
   dom.window.happyDOM.setViewport({ width: 900, height: 960 });
   const previous = i18nCurrentLocale();
   const i18n = createSyncI18n({ locale });
@@ -69,6 +81,7 @@ for (const locale of ['zh-CN', 'en-US'] as const) it(`keeps the date of each arc
     fact(4, 'netAmount', '12000', '元', trade),
     fact(0, 'volume', '51000', '股', trade),
     fact(0, 'change', '-0.15', '元', 'invalid'),
+    ...statements,
   ] };
   const client = { ...fallbackClient, research: { ...fallbackClient.research!,
     checkReport: async () => ({ ok: true as const, data }) } };
@@ -76,11 +89,16 @@ for (const locale of ['zh-CN', 'en-US'] as const) it(`keeps the date of each arc
   document.body.appendChild(container);
   const root = createRoot(container);
   const row = (id: string) => container.querySelector<HTMLButtonElement>(`[data-testid="check-row"][data-id="${id}"]`)!;
-  try {
-    await act(async () => root.render(<I18nextProvider i18n={i18n}><Provider><FinagentClientProvider client={client}>
+  const { RunSlots } = await import('./RunProgress');
+  const dock = document.createElement('aside');
+  document.body.appendChild(dock);
+  const mount = (aside: HTMLElement | null) => act(async () => root.render(
+    <I18nextProvider i18n={i18n}><Provider><FinagentClientProvider client={client}><RunSlots.Provider value={{ aside }}>
       <documentViews.ResearchDocument report={report} picker={null} comparison={null} save={null}
         onConfigure={() => {}} onRevision={() => {}} />
-    </FinagentClientProvider></Provider></I18nextProvider>));
+    </RunSlots.Provider></FinagentClientProvider></Provider></I18nextProvider>));
+  try {
+    await mount(null);
     expect(row('close0').textContent).toContain(i18n.t('checks.close') + ' · 2025-02-10');
     expect(row('close1').textContent).toContain(i18n.t('checks.close') + ' · 2025-03-06');
     expect(row('volume').textContent).toContain('2025-03-06');
@@ -92,6 +110,34 @@ for (const locale of ['zh-CN', 'en-US'] as const) it(`keeps the date of each arc
     expect(container.querySelector('[data-testid="check-aside"]')?.textContent).not.toContain(i18n.t('checks.ratio'));
     await act(async () => row('close0').click());
     expect(container.querySelector('.tv-original')?.textContent).toContain('2025-02-10');
+    for (const item of statements) {
+      await mount(null);
+      const source = item.sources[0];
+      const metric = i18n.t('security.tushare.metrics.' + item.field);
+      expect(row(item.id).textContent).toContain(metric);
+      expect(row(item.id).textContent).toContain(source.period);
+      expect(row(item.id).textContent).toContain(i18n.t('checks.' + source.basis));
+      expect(row(item.id).textContent).toContain(item.draft + ' 亿元');
+      await act(async () => { row(item.id).focus(); row(item.id).click(); });
+      // Desktop gets the sidebar ref one render after selecting the claim.
+      if (locale === 'zh-CN') await mount(dock);
+      const host = locale === 'zh-CN' ? dock : container;
+      const drawer = host.querySelector<HTMLElement>('[data-testid="check-aside"]')!;
+      expect(document.activeElement === drawer).toBe(true);
+      const original = host.querySelector('.tv-original')?.textContent;
+      expect(original).toContain(metric);
+      expect(original?.replaceAll(',', '')).toContain(source.value + ' 元');
+      expect(original).toContain(source.period);
+      expect(original).toContain(i18n.t('security.tushare.disclosed') + ' ' + source.published);
+      expect(original).not.toContain(item.draft + ' 亿元');
+      const question = drawer.querySelector<HTMLInputElement>('[data-testid="check-question"]')!;
+      await act(async () => {
+        question.focus();
+        question.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+      expect(host.querySelector('[data-testid="check-aside"]')).toBeNull();
+      expect(document.activeElement === row(item.id)).toBe(true);
+    }
     const citations = container.querySelectorAll<HTMLButtonElement>('[data-testid="report-evidence"] button');
     await act(async () => citations[2].click());
     const dates = () => Array.from(container.querySelectorAll('[data-testid="evidence-snapshot"]'), node => node.textContent);
@@ -104,8 +150,22 @@ for (const locale of ['zh-CN', 'en-US'] as const) it(`keeps the date of each arc
     expect(dates()[0]).toContain('51000 股');
     expect(dates()[1]).toContain(i18n.t('research.noTime'));
     expect(dates()[1]).not.toContain('2025-03-06');
+    await act(async () => citations[3].click());
+    const archived = dates().slice(1);
+    expect(archived).toHaveLength(2);
+    for (const [index, item] of statements.entries()) {
+      const source = item.sources[0];
+      expect(archived[index]).toContain(i18n.t('security.tushare.metrics.' + item.field));
+      expect(archived[index]).toContain(source.period);
+      expect(archived[index]).toContain(i18n.t('checks.' + source.basis));
+      expect(archived[index]).toContain(i18n.t('security.tushare.disclosed') + ' ' + source.published);
+      expect(archived[index].replaceAll(',', '')).toContain(source.value + ' 元');
+      expect(archived[index]).not.toContain('2025-03-06');
+      expect(archived[index]).not.toContain(statements[1 - index].sources[0].period);
+    }
   } finally {
     await act(async () => root.unmount());
+    dock.remove();
     container.remove();
     i18nSetCurrentLocale(previous);
   }
@@ -121,10 +181,12 @@ for (const width of [1536, 900]) it(`reuses the archived check and returns to th
   dom.window.happyDOM.setViewport({ width, height: 960 });
   const docked = width === 1536;
   const calls: CheckCommand[] = [];
+  const revenue = statement('OperatingRevenue', 'ytd', '2024-12-31', '2025-02-26', '126000000', '1.26');
+  const data = { ...checks, claims: [...checks.claims, revenue] };
   const client = { ...fallbackClient, research: { ...fallbackClient.research!,
     checkReport: async (request: CheckCommand) => {
       calls.push(request);
-      return { ok: true as const, data: checks };
+      return { ok: true as const, data };
     },
   } };
   const container = document.createElement('div');
@@ -158,13 +220,31 @@ for (const width of [1536, 900]) it(`reuses the archived check and returns to th
     expect(snapshot()).toContain('2025-03-06 15:00');
     expect(snapshot()).not.toContain('12.34');
     if (docked) {
+      await render({ ...report, materials: [{ runId: 'company.valuation', digest: 'different' }] });
+      expect(snapshot()).toBeUndefined();
+      await render(report);
+    }
+    await act(async () => buttons[3].click());
+    expect(snapshot()).toContain('126,000,000 元');
+    expect(snapshot()).toContain('2025-02-26');
+    expect(snapshot()).not.toContain('2025-03-06');
+    if (docked) {
       await render({ ...report, id: 'other-version' });
       expect(snapshot()).toBeUndefined();
-      await render({ ...report, materials: [{ runId: 'company.valuation', digest: 'different' }] });
+      await render({ ...report, materials: [{ runId: 'company.financials', digest: 'different' }] });
       expect(snapshot()).toBeUndefined();
       await render({ ...report, verification: undefined });
       expect(snapshot()).toBeUndefined();
+      await render(report);
     }
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="open-checks"]')!.click());
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="checks-all"]')!.click());
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-id="OperatingRevenue"]')!.click());
+    const comparison = container.querySelector('[data-testid="check-comparison"]')?.textContent;
+    expect(comparison).toContain('2024-12-31');
+    expect(comparison).toContain('1.26 亿元');
+    expect(container.querySelector('.tv-original')?.textContent).toContain('126,000,000 元');
+    expect(container.querySelector('.tv-original')?.textContent).toContain('2025-02-26');
     expect(calls).toEqual([{ action: 'read', reportId: 'saved' }]);
   } finally {
     await act(async () => root.unmount());
