@@ -296,7 +296,9 @@ async function searchComponents() {
     assert.ok(result.ok);
     const nominated = result.data.versions[0];
     assert.equal(nominated.sourceId,run.id+'/C03');
-    assert.deepEqual(nominated.regression.failed,['R6']);
+    assert.equal(nominated.regression.checks.keep,true);
+    assert.deepEqual(nominated.regression.failed,[]);
+    assert.equal(nominated.holdout,undefined);
     assert.equal(nominated.freeze,undefined);
     save('nomination',result.data);
     await shot('20-nominated');

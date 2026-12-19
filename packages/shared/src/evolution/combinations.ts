@@ -1,6 +1,6 @@
 import { matchMethod, type LabCandidate, type LabComponents, type LabConfig, type LabTrace, type MethodRecipe } from '@finagent/core';
 import { hash, type Sample } from '../evaluation/drill-data.ts';
-import { combinationBudget, model } from '../evaluation/drill-runner.ts';
+import { combinationBudget, cosineRanker, model } from '../evaluation/drill-runner.ts';
 import { scorer } from '../evaluation/drill-score.ts';
 import { probeTopics } from '../research/probe.ts';
 import { compare, control, proposal, shuffled, type Feedback } from './search.ts';
@@ -66,7 +66,7 @@ export function auditCombination(sample: Sample, r: LabTrace, config: LabConfig,
       r.strategy !== 'value' || r.method !== (match === 'match' ? hash(rule) : undefined) ||
       e?.trigger !== config.trigger || e?.target !== config.target || e?.verdict !== match || e?.retrieval !== config.tool ||
       e.method !== (judged > 1 ? 'sag2-v1' : 'decision-v1') ||
-      r.model !== (config.ranker === 'cosine' ? 'local-research-v1/fts5-cosine-v1' : model) ||
+      r.model !== (config.ranker === 'cosine' ? 'local-research-v1/' + cosineRanker : model) ||
       initial < 1 || initial > (config.tool === 'multi' ? 3 : 1) || r.targets.join() !== expected.join() ||
       lanes.join() !== expected.map(t => t === 'receipts' ? 'A' : 'B').join() ||
       r.steps.some(s => s.called && !s.scores?.length)) failures.push('strategy');

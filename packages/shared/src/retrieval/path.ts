@@ -5,7 +5,7 @@ import type {
 import type { FilingSource } from '../filings/facts.ts';
 import { createCodeError } from '../agent/errors.ts';
 import { localDecision, decisionModel, type Decide } from './decisions.ts';
-import { eligible, type Bridge } from './search.ts';
+import { directAmount, eligible, type Bridge } from './search.ts';
 import { search } from './index.ts';
 
 export type Ledger = DecisionLedger;
@@ -130,7 +130,11 @@ export async function retrieve(input: FilingQuery, sources: FilingSource[], opts
       if (step.called && decide) {
         signal?.throwIfAborted();
         try {
-          const question = [input.query, ...terms].join(' ');
+          // Carry exact account names through reranking too. Keep the original
+          // query, passage, candidate identity and stored scores intact for replay.
+          const amount = !hint && directAmount(input.query);
+          const names = amount && terms.includes(amount.short) ? amount.fields : [];
+          const question = [input.query, ...terms, ...names].join(' ');
           const scores = await decide(question, hits.map(h => [bridge && via?.bridge.note?.heading,
             h.excerpt, h.note].filter(Boolean).join(' ')), signal, { lane, query: input.query });
           signal?.throwIfAborted();

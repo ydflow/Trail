@@ -84,8 +84,10 @@ await session('start',async ({page,id,shot,read,send,stage,research,resize}) => 
   await id('release-evaluate').click();
   await stage('blocked');
   const draft = (await read()).versions[0];
-  assert.equal(draft.regression.checks.keep,false);
-  assert.ok(draft.regression.failed.includes('R6'));
+  assert.equal(draft.regression.checks.keep,true);
+  assert.deepEqual(draft.regression.failed,[]);
+  assert.equal(draft.freeze,undefined);
+  assert.equal(draft.holdout,undefined);
   await id('release-regression').scrollIntoViewIfNeeded();
   await shot('20-block');
   for (const [i,decision] of ['reject','approve'].entries()) {
