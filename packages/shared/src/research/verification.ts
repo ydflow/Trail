@@ -17,7 +17,7 @@ import { calculate, gap, type Operand } from './recalculation.ts';
 import { assessment, describeReview, useful } from './probe.ts';
 import { verifyLiteral } from './claim-verifier.ts';
 import { isMainlandStockSymbol } from '@finagent/core';
-import { describeStatements, statementSnapshot } from './financial-facts.ts';
+import { describeStatements, statementSeries, statementSnapshot } from './financial-facts.ts';
 
 export type ReadSources = (plan: EffectiveResearchPlan) => Promise<FilingSource[]>;
 
@@ -181,6 +181,7 @@ const patterns = {
 function interfaceChecks(report: ResearchReport, outcomes: RunOutcome[]) {
   const { symbol, sections, summary } = report;
   const checks: CheckedClaim[] = [];
+  let trend: ReportChecks['trend'];
   const digests = materialDigests(outcomes);
   function read(key: string) {
     const ref = sections.find(s => s.key === key)?.evidence[0];
@@ -264,7 +265,7 @@ function interfaceChecks(report: ResearchReport, outcomes: RunOutcome[]) {
       const zh = text.startsWith('合并报表（');
       if (zh || text.startsWith('Consolidated statements (')) {
         const snapshot = base?.provider === 'tushare' && report.plan
-          ? statementSnapshot(row, symbol, report.plan.request.question, base.fetchedAt, report.plan.cutoffMs, zh)
+          ? statementSnapshot(row, symbol, report.plan.request.question, base.fetchedAt, report.plan.cutoffMs, zh, text)
           : undefined;
         // Verify the whole sentence with only the amounts substituted. Equal
         // amounts for different fiscal periods, units or labels cannot match.
@@ -278,6 +279,16 @@ function interfaceChecks(report: ResearchReport, outcomes: RunOutcome[]) {
             const op = { ...base, field, basis, period: snapshot.period, published: reading.published,
               value: reading.value, unit: '元', currency: 'CNY' };
             add(claim('financial-' + field, field, [op], calculate('amount', [op], drafts[i++])));
+          }
+          if (summary.includes(text)) {
+            const { periods, pairs } = statementSeries(snapshot, base);
+            const points = pairs.flatMap(inputs => {
+              const calc = calculate('change', inputs);
+              if (calc.status !== 'supported') return [];
+              const { field, period } = inputs[0];
+              return [claim('yoy-' + field + '-' + period, field, inputs, calc, 'change')];
+            });
+            if (new Set(points.map(c => c.sources[0].period)).size >= 2) trend = { periods, points };
           }
         }
       }
@@ -302,14 +313,15 @@ function interfaceChecks(report: ResearchReport, outcomes: RunOutcome[]) {
       add({ ...claim('section-' + index, key, sources, gap('unsupported')), cited: !!base && /\d/.test(text) });
     }
   }
-  return checks;
+  return { checks, trend };
 }
 
 export function verifyReport(report: ResearchReport, outcomes: RunOutcome[], files: FilingSource[]): ReportChecks {
-  const claims = [...filingChecks(report, files), ...interfaceChecks(report, outcomes)];
+  const { checks, trend } = interfaceChecks(report, outcomes);
+  const claims = [...filingChecks(report, files), ...checks];
   const blocked = claims.some(c => c.status === 'contradicted' || (c.status === 'insufficient_evidence' &&
     (c.reason === 'version' || c.reason === 'zero' || c.reason === 'invalid' || c.section != null && c.reason !== 'unsupported')));
-  return { reportId: report.id, blocked, claims };
+  return { reportId: report.id, blocked, claims, ...(!blocked && trend && { trend }) };
 }
 
 /** Replace one bound field, never all occurrences of a decimal across the report. */

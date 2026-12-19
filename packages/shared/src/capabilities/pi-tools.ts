@@ -1,6 +1,7 @@
 import type { FinanceCapability, NewsItem } from '@finagent/core';
 import { isMainlandStockSymbol } from '@finagent/core';
 import { validateInput } from './validate.ts';
+import { dataForModel } from './model-data.ts';
 import { sanitizeNewsItem, sanitizeUntrustedText } from '../research/sanitize.ts';
 
 /** Keep a stalled provider call from holding the Pi agent turn forever. */
@@ -52,7 +53,7 @@ export function createCapabilityTools(
         // Security (defense in depth): external-text payloads such as news are
         // sanitized again at the LLM boundary. The capability manifest already
         // sanitizes at ingestion; this wrapper covers any provider that does not.
-        const data = isNewsItemList(result.data) ? result.data.map(sanitizeNewsItem) : result.data;
+        const data = isNewsItemList(result.data) ? result.data.map(sanitizeNewsItem) : dataForModel(cap.id, result);
         const summary = result.summary ? sanitizeUntrustedText(result.summary).text : undefined;
         const json = JSON.stringify(data);
         const base = summary ? `${summary}\n\nDATA: ${json}` : `DATA: ${json}`;

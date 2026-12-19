@@ -101,7 +101,8 @@ export function reportToMarkdown(report: ResearchReport, options: MarkdownOption
     if (checks && checks.reportId === report.id && !checks.blocked) {
       lines.push('', 'Report ' + report.id + ' · ' + report.runStatus)
       // Do not export the local PDF, snippets, names, paths, queries or user annotations.
-      for (const [index, check] of checks.claims.entries()) {
+      const citations = [...checks.claims, ...(checks.trend?.points ?? [])]
+      for (const [index, check] of citations.entries()) {
         if (!check.cited) continue
         const locations = check.sources.map(s => s.ref
           ? [s.period, s.basis, 'p.' + s.page, 'T' + s.table, 'R' + s.row, 'C' + s.column, s.currency, s.version].join(' ')

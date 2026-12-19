@@ -1,7 +1,9 @@
 import type { EffectiveResearchPlan, ResearchRole, ResearchSynthesis, SupportedLocale } from '@finagent/core';
 import type { RunOutcome } from '../capabilities/executor.ts';
+import { dataForModel } from '../capabilities/model-data.ts';
 import { isRecord } from '../guards.ts';
 import { configuredRoles, topics } from './request.ts';
+import { collections } from './financial-facts.ts';
 import { INJECTION_DEFENSE_RULES, sanitizeUntrustedText } from './sanitize.ts';
 import { createCodeError } from '../agent/errors.ts';
 
@@ -107,7 +109,10 @@ export async function reviewPlan(
   const { symbol, question, timeZone, cutoff, permissions } = plan.request;
   const zh = locale === 'zh-CN';
   const lines = [synthesis.summary];
-  if (plan.request.mode === 'debate') {
+  if (plan.request.mode === 'debate' && collections.test(question) && /需求|demand/i.test(question)) {
+    lines.push(zh ? '还需对照实际销量、渠道库存和结算条款。'
+      : 'Check actual sales volumes, channel inventories and payment terms.');
+  } else if (plan.request.mode === 'debate') {
     const positive = synthesis.sections.filter(s => s.verdict === 'positive').map(s => s.title);
     const negative = synthesis.sections.filter(s => s.verdict === 'negative').map(s => s.title);
     lines.push(zh
@@ -123,7 +128,7 @@ export async function reviewPlan(
       const key = record.capabilityId;
       if (!plan.capabilityIds.includes(key) || (role !== 'report' && !key.startsWith(role + '.')) ||
           record.status !== 'success' || !result || result.provenance.stale || record.provenance?.stale) continue;
-      const values = excerpt(key, result.data, symbol);
+      const values = excerpt(key, dataForModel(key, result), symbol);
       if (values.length) facts.set(key, values);
     }
     const title = zh ? roleTitles[role] : role;

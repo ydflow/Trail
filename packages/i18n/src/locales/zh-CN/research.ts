@@ -152,6 +152,8 @@ export const research = {
   fetched: '取数时间',
   result: '取数摘要',
   conclusion: '研究结论',
+  expandQuestion: '展开完整问题',
+  collapseQuestion: '收起问题',
   basis: '判断依据',
   record: '研究过程',
   fullReport: '完整报告',

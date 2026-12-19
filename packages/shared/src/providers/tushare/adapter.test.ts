@@ -257,6 +257,27 @@ describe('Tushare consolidated statements', () => {
     expect(CF!.indicators[0].accounts.map(account => account.values[0].value)).toEqual([22.5, -4, 6, 40]);
   });
 
+  test('requests contract liabilities and sales receipts without filling gaps or dropping zero amounts', async () => {
+    const { provider, calls } = fixture(async api => [
+      { ...quarter, ...numbers[api as keyof typeof numbers], contract_liab: '0', c_fr_sale_sg: '82.35' },
+      { ...quarter, end_date: '20241231', contract_liab: null, c_fr_sale_sg: ' ' },
+      { ...quarter, end_date: '20240331', contract_liab: '14.52', c_fr_sale_sg: 0 },
+    ]);
+    const result = await provider.execute<FinancialReport>('company.financials', { symbol });
+    if (!result.ok) throw result.error;
+    expect(calls.find(call => call.api === 'balancesheet')!.fields.at(-1)).toBe('contract_liab');
+    expect(calls.find(call => call.api === 'cashflow')!.fields.at(-1)).toBe('c_fr_sale_sg');
+    const { BS, CF } = result.data.statements;
+    expect(BS!.indicators[0].accounts.at(-1)).toMatchObject({
+      field: 'ContractLiabilities', name: '合同负债',
+      values: [{ period: 'Q1 2025', value: 0, yoy: '-100' }, { period: 'Q1 2024', value: 14.52 }],
+    });
+    expect(CF!.indicators[0].accounts.at(-1)).toMatchObject({
+      field: 'CashReceivedFromSales', name: '销售商品、提供劳务收到的现金',
+      values: [{ period: 'Q1 2025', value: 82.35, yoy: undefined }, { period: 'Q1 2024', value: 0 }],
+    });
+  });
+
   test('deduplicates corrected periods before extracting accounts, excludes parent-only and single-quarter rows, and compares like periods', async () => {
     const { provider, calls } = fixture(async () => [
       { ...quarter, update_flag: '0', revenue: 2, total_profit: 3 },

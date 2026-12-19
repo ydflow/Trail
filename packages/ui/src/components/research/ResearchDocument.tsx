@@ -2,12 +2,12 @@ import React, { useState } from 'react';
 import { useAtom, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowLeft, ArrowUpRight, Bookmark, BookOpenCheck, CircleAlert, Clock3,
-  FileText, GitCompare, ListChecks, Sparkle, X,
+  ArrowLeft, ArrowUpRight, Bookmark, BookOpenCheck, CalendarDays, CircleAlert, Clock3,
+  FileText, GitCompare, ListChecks, LockKeyhole, Sparkle, X,
 } from 'lucide-react';
 import type { ResearchReport, ResearchReportVersion, ResearchRunSummary } from '@finagent/core';
 import { ProbeReview } from './ProbeReview';
-import { RequestContext } from './ResearchRequest';
+import { sourceLabels } from './ResearchRequest';
 import { DocumentSearch } from '../filings/DocumentSearch';
 import { FilingPanel, FilingReferences } from '../filings/FilingReferences';
 import { openTrackingAtom, openReviewAtom, agentPanelVisibleAtom, desktopPageAtom, researchDetailAtom, selectDesktopSymbolAtom } from '../../atoms';
@@ -19,6 +19,40 @@ import { CheckSummary, NumberReview, isStatementSource, spotTime, StatementSnaps
 import { TushareClose } from '../workspace/TushareData';
 import { ResearchReportView } from './ResearchReportView';
 import { strategyNameKey } from './StrategyPicker';
+
+function ReportQuestion({ question }: { question: string }) {
+  const { t } = useTranslation();
+  const title = React.useRef<HTMLHeadingElement>(null);
+  const id = React.useId();
+  const [expanded, setExpanded] = useState(false);
+  const [clipped, setClipped] = useState(false);
+  React.useLayoutEffect(() => {
+    const node = title.current!;
+    if (expanded) return;
+    const measure = () => setClipped(node.scrollHeight > node.clientHeight + 1);
+    measure();
+    const observer = new window.ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [question, expanded]);
+  return <div className="td-report-question">
+    <h1 id={id} ref={title} data-expanded={expanded}>{question}</h1>
+    {clipped && <button type="button" className="td-link" aria-expanded={expanded} aria-controls={id}
+      onClick={() => setExpanded(!expanded)}>{t(expanded ? 'research.collapseQuestion' : 'research.expandQuestion')}</button>}
+  </div>;
+}
+
+// A local report starts with prose. Leave Markdown headings, links, lists and
+// emphasis to the existing renderer rather than cutting through their syntax.
+function leadSentence(report: ResearchReport) {
+  if (!report.plan) return '';
+  const sentences = new Intl.Segmenter(report.locale, { granularity: 'sentence' });
+  for (const { segment } of sentences.segment(report.summary)) {
+    if (/^(?:[-+]|\d+[.)])?\s/.test(segment) || /[*_`<>#|~\\[\]&@]|https?:|www\./i.test(segment)) return '';
+    return segment.trimEnd();
+  }
+  return '';
+}
 
 export function ResearchDocument({ report, previous, run, picker, comparison, save, onConfigure, onRevision }: {
   onRevision: (id: string) => void;
@@ -89,29 +123,36 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
   if (focus?.verification && audit.checks) return <NumberReview report={report} picker={picker}
     audit={audit} selected={focus.checkId} back={back} select={id => inspect(id, true)}
     closeSource={focus.checkClosed ? undefined : () => setDetail({ ...focus, checkClosed: true })} />;
-  return <article className="td-document" data-testid="research-report" data-report-id={report.id}>
-    <div className="td-title">
-      <h1>{report.symbol} · {t(reviewing ? 'navigation.reviews' : 'navigation.reports')}</h1>
-      {picker}
-      {!reviewing && <button className="td-icon" type="button" data-testid="report-bookmark"
-        title={bookmarkLabel} aria-label={bookmarkLabel} aria-pressed={bookmarked}
-        onClick={() => setSaveError(toggleBookmark(report.id) ? undefined : report.id)}>
-        <Bookmark size={18} fill={bookmarked ? 'currentColor' : 'none'} aria-hidden="true" />
-      </button>}
-      {!full && !reviewing && !blocked && <ExportMenu report={report} />}
-    </div>
-    {saveError === report.id && <p role="alert">{t('decisions.bookmarkFailed')}</p>}
-    <div className="td-document-meta">
-      <span>{t(strategyNameKey(report.strategyId ?? run?.strategyId))}</span>
-      <span><Clock3 size={15} />{new Date(report.generatedAt).toLocaleString(i18n.language)}</span>
-      <span><FileText size={15} />{t('research.evidenceSourceCount', { count: rows.length })}</span>
-      <b data-status={report.runStatus} className="td-badge">{t('research.runStatus.' + report.runStatus)}</b>
-    </div>
-    {report.plan && <RequestContext plan={report.plan}>
-      <button className="td-link" data-testid="open-execution" onClick={() => navigate('execution')}>
-        <ListChecks size={16} />{t('research.executionTitle')}
-      </button>
-    </RequestContext>}
+  const request = report.plan?.request;
+  const lead = leadSentence(report);
+  return <article className="td-document td-report" data-testid="research-report" data-report-id={report.id}>
+    <header data-testid={request ? 'request-context' : undefined}>
+      <div className="td-title">
+        {request ? <ReportQuestion key={report.id} question={request.question} /> :
+          <h1>{report.symbol} · {t(reviewing ? 'navigation.reviews' : 'navigation.reports')}</h1>}
+        {!reviewing && <button className="td-icon" type="button" data-testid="report-bookmark"
+          title={bookmarkLabel} aria-label={bookmarkLabel} aria-pressed={bookmarked}
+          onClick={() => setSaveError(toggleBookmark(report.id) ? undefined : report.id)}>
+          <Bookmark size={18} fill={bookmarked ? 'currentColor' : 'none'} aria-hidden="true" />
+        </button>}
+        {!full && !reviewing && !blocked && <ExportMenu report={report} />}
+      </div>
+      {saveError === report.id && <p role="alert">{t('decisions.bookmarkFailed')}</p>}
+      <div className="td-document-meta">
+        {request && <strong>{report.symbol}</strong>}
+        {picker || <span><Clock3 size={15} />{new Date(report.generatedAt).toLocaleString(i18n.language)}</span>}
+        <span>{t(strategyNameKey(report.strategyId ?? run?.strategyId))}</span>
+        <span><FileText size={15} />{t('research.evidenceSourceCount', { count: rows.length })}</span>
+        <b data-status={report.runStatus} className="td-badge">{t('research.runStatus.' + report.runStatus)}</b>
+      </div>
+      {request && <div className="td-document-meta">
+        <span><CalendarDays size={15} />{request.cutoff?.replace('T', ' ') ?? t('research.planNow')} · {request.timeZone}</span>
+        <span><LockKeyhole size={15} />{request.allowedSources.map(source => t(sourceLabels[source])).join(' · ')}</span>
+        <button className="td-link" data-testid="open-execution" onClick={() => navigate('execution')}>
+          <ListChecks size={16} />{t('research.executionTitle')}
+        </button>
+      </div>}
+    </header>
     {reviewing ? <>
       <div className="td-doc-tabs">
         <strong>{t('research.compareVersions')}</strong>
@@ -145,10 +186,10 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
       </div>
       {full ? <ResearchReportView report={report} embedded /> : <>
         <section className="td-verdict">
-          <h2><Sparkle className="td-gem" size={21} />{report.plan ? t('research.planSynthesis') : <>
+          <h2><Sparkle className="td-gem" size={21} />{report.plan ? lead || t('research.conclusion') : <>
             {t('research.stance.' + report.stance)}
             <span>{t('research.confidence')} {Math.round(report.confidence * 100)}%</span></>}</h2>
-          <MarkdownContent content={report.summary} />
+          {lead.length < report.summary.length && <MarkdownContent content={report.summary.slice(lead.length)} />}
         </section>
         {report.verification && <CheckSummary report={report} audit={audit} selected={focus?.checkId}
           select={inspect} close={back} />}
@@ -161,7 +202,7 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
             <FilingPanel report={report} index={focus.filingIndex} close={() => setDetail(null)} />
           </div>}
         </section>}
-        <h2>{t('research.basis')}</h2>
+        <h2>{t(report.verification ? 'checks.original' : 'research.basis')}</h2>
         <div className="td-claims" data-testid="report-evidence">
           {rows.map(({ ref, section }, index) => <button key={index} aria-pressed={index === evidenceIndex} onClick={() => openSource({ evidenceIndex: index })}>
             <span>{index + 1}</span><strong>{t(semanticCapabilityLabelKey(ref.capabilityId))}</strong>
@@ -172,6 +213,7 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
         {inline && evidenceIndex != null && <div className="td-inline-evidence"><EvidencePanel report={report} index={evidenceIndex} /></div>}
         <details className="td-activity">
           <summary>{t('research.record')} · {t('research.capabilityCalls', { count: report.capabilityRuns.length })}</summary>
+          {request && <p>{t('research.planSynthesis')} · {new Date(report.generatedAt).toLocaleString(i18n.language)}</p>}
           {run && <p>{t('research.runId')} · {run.id}</p>}
           <p>{t('research.reportId')} · {report.id}</p>
           {report.capabilityRuns.map(item => <p key={item.runId}>
