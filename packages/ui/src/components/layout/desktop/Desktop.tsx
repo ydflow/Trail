@@ -72,7 +72,8 @@ export function Desktop({ focused }: { focused: boolean }) {
   const [chat, setChat] = useState<string>();
   const client = useFinagentClient();
   const notes = activeRun && client.research?.control && !detached && chat !== activeRun.id && canSupplement(activeRun);
-  const inspecting = !!(detail?.checkId || detail?.lookup || detail?.probe) && detail.reportId === report?.id && focus?.reportId === report.id;
+  const inspecting = !!(detail?.checkId || detail?.lookup || detail?.probe) && !detail.checkClosed &&
+    detail.reportId === report?.id && focus?.reportId === report.id;
   const index = useResearchIndex();
   const mode = useDeskMode(index);
   const samplePage = mode.sample && (page === 'desk' || isSamplePage(page));
