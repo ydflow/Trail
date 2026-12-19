@@ -158,6 +158,36 @@ describe('buildDiff', () => {
     })
   })
 
+  it('separates ratings target price from quote price in any evidence order', () => {
+    const prevRatings = evidence('company.ratings', 'rprev', 'Ratings for NVDA.US: consensus buy target $140.00.')
+    const curRatings = evidence('company.ratings', 'rcur', 'Ratings for NVDA.US: consensus buy target $150.00.')
+    const prevQuote = evidence('market.quote', 'qprev', '[up] NVDA.US: $120.00')
+    const curQuote = evidence('market.quote', 'qcur', '[up] NVDA.US: $126.00')
+    const buildReport = (id: string, refs: EvidenceRef[]) =>
+      report(id, { sections: [section('market', 'neutral', 'Market', 'summary', refs)] })
+    for (const { prev, cur, hasPrice } of [
+      { prev: [prevRatings], cur: [curRatings], hasPrice: false },
+      { prev: [prevRatings, prevQuote], cur: [curRatings, curQuote], hasPrice: true },
+      { prev: [prevQuote, prevRatings], cur: [curQuote, curRatings], hasPrice: true },
+    ]) {
+      const diff = buildDiff(buildReport('prev', prev), buildReport('cur', cur))
+      expect(findChange(diff, (c) => c.label === 'Target price')).toMatchObject({
+        before: 140,
+        after: 150,
+        evidence: [expect.stringContaining('capability:company.ratings run:rcur')],
+      })
+      if (hasPrice) {
+        expect(findChange(diff, (c) => c.label === 'Price')).toMatchObject({
+          before: 120,
+          after: 126,
+          evidence: [expect.stringContaining('capability:market.quote run:qcur')],
+        })
+      } else {
+        expect(diff.changes.find((c) => c.label === 'Price')).toBeUndefined()
+      }
+    }
+  })
+
   it('flags a 5% price move as material via the Price change', () => {
     const { previous, current } = fixturePair()
     const diff = buildDiff(previous, current)
