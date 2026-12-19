@@ -10,14 +10,14 @@ import { DiscoverView } from '../discover/DiscoverView';
 import { FilingManager } from '../filings/FilingManager';
 import { MarketSide, type MarketProps, useMarketText } from './MarketSide';
 import { end, rate, Scatter, shortPeriod, spread } from './StudyCharts';
-import { historyAtom, periods, prepend, screenAtom, screensAtom, shanghaiDay, type Screen } from './studyState';
+import { historyAtom, periods, prepend, screenAtom, screensAtom, shanghaiDay, validStudyCutoff, type Screen } from './studyState';
 
 export function useStudy(symbols: string[], period:string, cutoff:string) {
   const { filings } = useFinagentClient();
   const [revision, reload] = useState(0);
   const key = JSON.stringify([symbols,period,cutoff,revision]);
   const [result, set] = useState<{ key:string; rows?:StudyRow[]; cutoffMs: number }>();
-  const valid = !!symbols.length && symbols.length<=50 && cutoff >= period && cutoff<=shanghaiDay();
+  const valid = !!symbols.length && symbols.length<=50 && validStudyCutoff(period,cutoff);
   useEffect(() => {
     if (!valid) return;
     let disposed = false;
