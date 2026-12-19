@@ -58,20 +58,24 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
   const rows = report.sections.flatMap(section => section.evidence.map(ref => ({ ref, section })));
   const evidenceIndex = focus?.evidenceIndex;
   const refs = report.plan?.request.symbol === report.symbol ? report.plan.request.filingRefs : undefined;
-  const openFiling = (index: number) => {
+  // The same source can be mounted inline or in the desktop sidebar. Remember
+  // the actual opener (including the toolbar shortcut) for this report only.
+  const opener = React.useRef<HTMLElement | null>(null);
+  const openSource = (source: { filingIndex: number } | { evidenceIndex: number }) => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     showPanel(true);
-    setDetail({ reportId: report.id, filingIndex: index });
-    if (inline) requestAnimationFrame(() => {
-      document.querySelector<HTMLElement>('.td-inline-evidence [data-testid="filing-viewer"]')?.focus();
-    });
+    setDetail({ reportId: report.id, ...source });
   };
-  const open = (index: number) => {
-    showPanel(true);
-    setDetail({ reportId: report.id, evidenceIndex: index });
-    if (inline) requestAnimationFrame(() => {
-      document.querySelector<HTMLElement>('.td-inline-evidence [data-testid="evidence-panel"]')?.focus();
-    });
-  };
+  React.useLayoutEffect(() => {
+    if (!opener.current) return;
+    if (focus?.filingIndex != null || focus?.evidenceIndex != null) {
+      const panel = focus.filingIndex != null ? 'filing-viewer' : 'evidence-panel';
+      document.querySelector<HTMLElement>(`${inline ? '.td-inline-evidence' : '.td-assistant'} [data-testid="${panel}"]`)?.focus();
+    } else {
+      if (!detail && document.activeElement === document.body) opener.current.focus();
+      opener.current = null;
+    }
+  }, [focus, detail, inline]);
   const back = () => { setFull(false); setDetail(null); };
   const showProbe = (probe: 'compare' | 'review') => {
     setFull(false); showPanel(true); setDetail({ reportId: report.id, probe });
@@ -82,7 +86,8 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
   if (focus?.lookup && report.retrieval) return <DocumentSearch key={report.id} symbol={report.symbol}
     report={report} claims={audit.checks?.claims} close={back} inspect={id => inspect(id)} />;
   if (focus?.verification && audit.checks) return <NumberReview report={report} picker={picker}
-    audit={audit} selected={focus.checkId} back={back} select={id => inspect(id, true)} />;
+    audit={audit} selected={focus.checkId} back={back} select={id => inspect(id, true)}
+    closeSource={focus.checkClosed ? undefined : () => setDetail({ ...focus, checkClosed: true })} />;
   return <article className="td-document" data-testid="research-report" data-report-id={report.id}>
     <div className="td-title">
       <h1>{report.symbol} · {t(reviewing ? 'navigation.reviews' : 'navigation.reports')}</h1>
@@ -133,7 +138,7 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
         {previous && <button data-testid="open-comparison" onClick={() => setDetail({ reportId: report.id, previousReportId: previous.id })}>
           <GitCompare size={16} />{t('research.compareVersions')}
         </button>}
-        {!full && rows.length > 0 && <button className="td-link" onClick={() => open(evidenceIndex ?? 0)}>
+        {!full && rows.length > 0 && <button className="td-link" onClick={() => openSource({ evidenceIndex: evidenceIndex ?? 0 })}>
           <BookOpenCheck size={16} />{t('research.sourceCheck')}
         </button>}
       </div>
@@ -150,14 +155,14 @@ export function ResearchDocument({ report, previous, run, picker, comparison, sa
           <h2><BookOpenCheck size={18} />{t('filings.attached', { count: refs.length })}</h2>
           <p className="tf-hint">{t('filings.boundary')}</p>
           <FilingReferences context="report" symbol={report.symbol} cutoffMs={report.plan?.cutoffMs}
-            refs={refs} open={openFiling} selected={focus?.filingIndex} />
+            refs={refs} open={filingIndex => openSource({ filingIndex })} selected={focus?.filingIndex} />
           {inline && focus?.filingIndex != null && <div className="td-inline-evidence">
             <FilingPanel report={report} index={focus.filingIndex} close={() => setDetail(null)} />
           </div>}
         </section>}
         <h2>{t('research.basis')}</h2>
         <div className="td-claims" data-testid="report-evidence">
-          {rows.map(({ ref, section }, index) => <button key={index} aria-pressed={index === evidenceIndex} onClick={() => open(index)}>
+          {rows.map(({ ref, section }, index) => <button key={index} aria-pressed={index === evidenceIndex} onClick={() => openSource({ evidenceIndex: index })}>
             <span>{index + 1}</span><strong>{t(semanticCapabilityLabelKey(ref.capabilityId))}</strong>
             <span>{ref.claim || section.summary}</span><ArrowUpRight size={16} />
           </button>)}
@@ -185,7 +190,8 @@ export function EvidencePanel({ report, index }: { report: ResearchReport; index
   const ref = report.sections.flatMap(section => section.evidence)[index];
   if (!ref) return null;
   const source = report.capabilityRuns.find(item => item.runId === ref.runId && item.capabilityId === ref.capabilityId);
-  return <section className="td-evidence" data-testid="evidence-panel" tabIndex={-1}>
+  return <section className="td-evidence" data-testid="evidence-panel" tabIndex={-1}
+    onKeyDown={event => { if (event.key === 'Escape') setDetail(null); }}>
     <div className="td-row">
       <h2><BookOpenCheck size={19} />{t('research.sourceCheck')}</h2>
       <button className="td-icon" aria-label={t('common.close')} onClick={() => setDetail(null)}><X size={17} /></button>
