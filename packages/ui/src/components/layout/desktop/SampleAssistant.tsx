@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { atom, useAtom, useSetAtom } from 'jotai';
 import { ArrowUp, ArrowUpRight, AtSign, PanelRight, RefreshCw, Settings2, SquarePen } from 'lucide-react';
-import { agentPanelVisibleAtom } from '../../../atoms';
+import { agentPanelVisibleAtom, showcase } from '../../../atoms';
+import { openTour } from './showcase/session';
 import { Gem, sampleDetail } from './SampleDesk';
 import { useOpenSettings } from './DeskMode';
 import { questions } from './sampleEvidence';
@@ -21,6 +22,7 @@ export function SampleAssistant({ close }: { close?: () => void }) {
   const visible = useSetAtom(agentPanelVisibleAtom);
   const show = useSetAtom(sampleDetail);
   const settings = useOpenSettings();
+  const launch = useSetAtom(openTour);
   function sendDraft() {
     if (!draft.trim()) return;
     setTurns(previous => [...previous, draft.trim()]);
@@ -33,7 +35,7 @@ export function SampleAssistant({ close }: { close?: () => void }) {
       <button className="td-icon" title="收起助手" aria-label="收起助手" onClick={() => close ? close() : visible(false)}><PanelRight size={17}/></button>
     </header>
     <div className="ds-chat-scroll" ref={panel}>
-      <button className="ds-chat-note" onClick={() => show('compare')}>
+      <button className="ds-chat-note" onClick={() => showcase ? launch('rev') : show('compare')}>
         <strong><Gem/><span>今天有 3 条判断待复核</span><span className="td-flex"/><ArrowUpRight size={16}/></strong>
         <p>茅台三季报影响了 2 条判断，另外 6 条暂时无需改动。</p>
         <span className="td-row">茅台的渠道回款<b>v2 → v3</b></span>
@@ -50,7 +52,7 @@ export function SampleAssistant({ close }: { close?: () => void }) {
         onChange={e => setDraft(e.target.value)} onKeyDown={e => {
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendDraft(); }
         }}/>
-      <div><button type="button" className="ds-connect" onClick={() => { close?.(); settings('llm'); }}><Settings2 size={15}/>连接 AI 模型</button>
+      <div><button type="button" className="ds-connect" onClick={() => { close?.(); showcase ? launch('roles') : settings('llm'); }}><Settings2 size={15}/>连接 AI 模型</button>
         <button disabled={!draft.trim()} aria-label="发送" className="ds-send"><ArrowUp size={19}/></button></div>
     </form>
     <footer>离线演示 · 示例问答仅在本机运行</footer>

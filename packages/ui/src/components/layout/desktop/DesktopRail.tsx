@@ -20,6 +20,9 @@ import { useMode } from './DeskMode';
 import { archive, examples } from './sampleCases';
 import { sampleDetail } from './SampleDesk';
 import { isSamplePage } from './SamplePageView';
+import { showcase } from '../../../atoms';
+import { openTour, tourSession } from './showcase/session';
+import { watchlist as demoWatchlist } from './showcase/marketData';
 
 const routes = [
   ['desk', PanelsTopLeft, 'desk'],
@@ -44,6 +47,13 @@ interface RailProps extends ReturnType<typeof useWatchlist> {
 export function DesktopRail({ collapsed, onToggle, watchlist, names, series, index }: RailProps) {
   const { t } = useTranslation();
   const mode = useMode();
+  const launch = useSetAtom(openTour);
+  const session = useAtomValue(tourSession);
+  const demoRows = showcase && session.values.marketWatch != null ?
+    demoWatchlist(session).map(item => examples.find(v => v.name === item.name) ?? {
+      ...examples[0], name: item.name, change: (item.change > 0 ? '+' : '−') + Math.abs(item.change).toFixed(2) + '%',
+      points: [],
+    }) : examples;
   const [page, navigate] = useAtom(desktopPageAtom);
   const sample = mode?.sample && (page === 'desk' || isSamplePage(page));
   const show = useSetAtom(sampleDetail);
@@ -94,12 +104,12 @@ export function DesktopRail({ collapsed, onToggle, watchlist, names, series, ind
       <section className="td-rail-section">
         <div className="td-row">
           {!collapsed && <h3>{t('navigation.following')}</h3>}
-          <button className="td-icon" onClick={() => setDialog('watchlist')} data-testid="desktop-watchlist-add"
+          <button className="td-icon" onClick={() => showcase && sample ? launch('discover') : setDialog('watchlist')} data-testid="desktop-watchlist-add"
             title={t('navigation.watchlistAddSymbol')} aria-label={t('navigation.watchlistAddSymbol')}><Plus size={16} /></button>
         </div>
-        {!collapsed && sample && examples.map(v => <div key={v.name} className="td-watch-row ds-watch">
-          <button onClick={() => show(v)}><span>{v.name}</span>
-            <i data-direction={v.change.startsWith('+')?'up':'down'}><Sparkline closes={v.points}/></i>
+        {!collapsed && sample && demoRows.map(v => <div key={v.name} className="td-watch-row ds-watch">
+          <button onClick={() => showcase ? launch('stock', v.name) : show(v)}><span>{v.name}</span>
+            <i data-direction={v.change.startsWith('+')?'up':'down'}>{v.points.length > 1 && <Sparkline closes={v.points}/>}</i>
             <b data-direction={v.change.startsWith('+')?'up':'down'}>{v.change}</b>
           </button>
         </div>)}
@@ -110,7 +120,8 @@ export function DesktopRail({ collapsed, onToggle, watchlist, names, series, ind
         <button className="td-row" onClick={() => navigate('archive')}>
           <span>{t('navigation.recentResearch')}</span><History size={14} />
         </button>
-        {sample && archive.map(v => <button key={v.name} className="td-recent" onClick={() => show(v)}>
+        {sample && archive.map(v => <button key={v.name} className="td-recent" onClick={() => showcase
+          ? launch(v === examples[0] ? 'report' : 'stock', v.name) : show(v)}>
           <FileText size={14}/><span>{v.title}</span>
         </button>)}
         {!sample && index.reports?.slice(0, 3).map(report =>
@@ -127,13 +138,13 @@ export function DesktopRail({ collapsed, onToggle, watchlist, names, series, ind
         <ArrowLeft size={16} />{!collapsed && t('navigation.classic')}
       </button>
       <div className="td-profile">
-        {!collapsed && <button onClick={() => navigate('profile')} title={t('navigation.profile')}>
+        {!collapsed && <button onClick={() => showcase && sample ? setDialog('about') : navigate('profile')} title={t('navigation.profile')}>
           <span><UserRound size={16} /></span>{t('navigation.localProfile')}
         </button>}
         <button className="td-icon" aria-label={t('navigation.globalMore')} title={t('navigation.globalMore')}
           onClick={() => setDialog('tools')} data-testid="desktop-more"><Ellipsis size={17} /></button>
         <button className="td-icon" aria-label={t('navigation.settings')} title={t('navigation.settings')}
-          data-testid="desktop-nav-settings" onClick={() => navigate('settings')}><Settings2 size={17} /></button>
+          data-testid="desktop-nav-settings" onClick={() => showcase && sample ? launch('roles') : navigate('settings')}><Settings2 size={17} /></button>
       </div>
     </footer>
     <Dialog open={!!dialog} onClose={close} title={t(dialog === 'about' ? 'navigation.aboutTitle'
