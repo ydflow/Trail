@@ -435,6 +435,11 @@ export interface AgentBackend {
 
 export type WorkspaceView = 'overview' | 'chart' | 'financials' | 'news' | 'portfolio';
 
+/** Public security-level data offered by the Tushare Pro adapter. */
+export const TUSHARE_CAPABILITIES: readonly string[] = [
+  'market.quote', 'market.kline', 'company.profile', 'company.valuation', 'company.financials', 'market.capitalFlow',
+];
+
 export interface TushareStatus {
   configured: boolean;
   enabled: boolean;
@@ -443,6 +448,8 @@ export interface TushareStatus {
 export interface TushareStock {
   symbol: string;
   name: string;
+  /** Company name, independent of a shortened trading name (e.g. on an ex-dividend date). */
+  fullName?: string;
   industry?: string;
   area?: string;
   listDate?: string;

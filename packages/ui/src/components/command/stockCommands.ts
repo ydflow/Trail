@@ -3,6 +3,14 @@ import type { PaletteCommand } from '../../atoms/commandPaletteAtoms'
 
 type StockCommand = PaletteCommand & { stock?: TushareStock }
 
+/** Show why a result matched when the current trading name is abbreviated. */
+export function matchingFullName(stock: TushareStock, query: string) {
+  const needle = query.trim().toUpperCase()
+  if (needle && !stock.name.toUpperCase().includes(needle) && stock.fullName?.toUpperCase().includes(needle)) {
+    return stock.fullName
+  }
+}
+
 /** Keep existing actions and enrich watchlist / fully qualified ticker matches in place. */
 export function addStockCommands(
   commands: PaletteCommand[],
@@ -35,9 +43,10 @@ export function addStockCommands(
     const { symbol } = stock
     if (seen.has(symbol)) continue
     const name = stock.name.toUpperCase()
-    if (name === needle || symbol.slice(0, 6) === needle) exact.push(stock)
-    else if (name.startsWith(needle) || symbol.startsWith(needle)) prefixes.push(stock)
-    else if (name.includes(needle) || (needle.length >= 3 && symbol.includes(needle))) fragments.push(stock)
+    const fullName = stock.fullName?.toUpperCase()
+    if (name === needle || fullName === needle || symbol.slice(0, 6) === needle) exact.push(stock)
+    else if (name.startsWith(needle) || symbol.startsWith(needle) || fullName?.startsWith(needle)) prefixes.push(stock)
+    else if (name.includes(needle) || fullName?.includes(needle) || (needle.length >= 3 && symbol.includes(needle))) fragments.push(stock)
   }
 
   // A ticker in “Start research on …” should not take precedence over opening the stock.

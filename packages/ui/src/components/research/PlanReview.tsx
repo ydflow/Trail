@@ -7,10 +7,12 @@ import {
   RotateCcw, ShieldCheck, SlidersHorizontal, Sparkle, Store,
 } from 'lucide-react';
 import type { EffectiveResearchPlan, ResearchRequestV1, ResearchRole, ResearchSource } from '@finagent/core';
+import { isMainlandStockSymbol, TUSHARE_CAPABILITIES } from '@finagent/core';
 import { desktopPageAtom } from '../../atoms';
 import { useFinagentClient } from '../../client';
 import { semanticCapabilityLabelKey } from '../../lib/agentPresentation';
 import { Dialog } from '../primitives/Dialog';
+import { useMode } from '../layout/desktop/DeskMode';
 import { DesktopThemeToggle } from '../layout/desktop/DesktopThemeToggle';
 import { PlanIdentity, RequestContext, sourceLabels } from './ResearchRequest';
 import { FilingReferences } from '../filings/FilingReferences';
@@ -79,6 +81,7 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
 }) {
   const { t } = useTranslation();
   const client = useFinagentClient();
+  const sample = useMode()?.sample;
   const navigate = useSetAtom(desktopPageAtom);
   const [initial] = useState(plan.request);
   const [permissions, showPermissions] = useState(false);
@@ -93,6 +96,16 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
   const locked = busy || checking;
   const { request, capabilityIds: selected, availableTools = selected, availableModel } = plan;
   const { budget, mode, options, permissions: access } = request;
+  const [tushareOn, setTushareOn] = useState(false);
+  const eligible = !sample && isMainlandStockSymbol(request.symbol);
+  React.useEffect(() => {
+    let current = true;
+    if (eligible) void client.tushare?.status().then(result => {
+      if (current) setTushareOn(result.ok && result.data.enabled);
+    }).catch(() => { if (current) setTushareOn(false); });
+    return () => { current = false; };
+  }, [client.tushare, eligible]);
+  const supported = selected.filter(key => TUSHARE_CAPABILITIES.includes(key));
   const hasRole = (role: ResearchRole) => role === 'report' || selected.some(id => id.startsWith(role + '.'));
   const label = (id: string) => t(semanticCapabilityLabelKey(id));
   function switchPage(value: boolean) {
@@ -121,8 +134,16 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
     void review({ ...next, budget: { ...next.budget, modelCalls: 1 + models + decisions + (next.options?.probe ? 2 : 0) },
       permissions: { ...next.permissions, externalModel: models > 0 } });
   }
+  function setRoleModel(role: ResearchRole, configured: boolean) {
+    const assignments = { ...options?.roles };
+    if (configured) assignments[role] = 'configured';
+    else delete assignments[role];
+    update({ ...request, options: { ...options, roles: assignments } });
+  }
   function toggleTool(id: string) {
-    const tools = availableTools.filter(key => key === id ? !selected.includes(id) : selected.includes(key));
+    changeTools(availableTools.filter(key => key === id ? !selected.includes(id) : selected.includes(key)));
+  }
+  function changeTools(tools: string[]) {
     const assignments = { ...options?.roles };
     for (const role of sources) if (!tools.some(key => key.startsWith(role + '.'))) delete assignments[role];
     update({ ...request, options: { ...options, tools, roles: Object.keys(assignments).length ? assignments : undefined } });
@@ -211,12 +232,7 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
       {roles.map(role => <div key={role}>
         <Role role={role} />
         <select data-testid={'role-model-' + role} aria-label={t('plan.' + role)} disabled={locked || !hasRole(role)}
-          value={options?.roles?.[role] ?? 'local'} onChange={e => {
-            const assignments = { ...options?.roles };
-            if (e.target.value === 'configured') assignments[role] = 'configured';
-            else delete assignments[role];
-            update({ ...request, options: { ...options, roles: assignments } });
-          }}>
+          value={options?.roles?.[role] ?? 'local'} onChange={e => setRoleModel(role, e.target.value === 'configured')}>
           <option value="local">{t('plan.local')}</option>
           <option value="configured" disabled={!availableModel}>{availableModel
             ? availableModel.provider + ' · ' + availableModel.model : t('plan.none')}</option>
@@ -277,7 +293,10 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
           <button className="td-link" aria-expanded={expanded} onClick={() => expand(!expanded)}>
             {t(expanded ? 'plan.less' : 'plan.more')}</button>
         </div>
-        <div className="td-row tp-title"><h3>{t('research.planPath')}</h3>
+        <div className="td-row tp-title flex-wrap"><h3>{t('research.planPath')}</h3>
+          {eligible && tushareOn && supported.length > 0 && supported.length < selected.length &&
+            <button type="button" className="td-link ml-auto" disabled={locked} data-testid="plan-tushare"
+              onClick={() => changeTools(supported)}>{t('plan.tushare', { count: supported.length })}</button>}
           <button className="td-outline" data-testid={editing ? 'plan-save' : 'plan-edit'} disabled={locked}
             onClick={() => edit(!editing)}><PencilLine size={14} />{t(editing ? 'plan.save' : 'plan.edit')}</button></div>
         {editing ? tools : <PlanPath plan={plan} />}
@@ -346,6 +365,12 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
         </label>
         {note}
         <hr />
+        {availableModel && !sample && <label className="td-row tp-toggle">
+          <span><strong>{t('plan.reviewReport', { model: availableModel.model })}</strong>
+            <small>{t('plan.reviewReportScope')}</small></span>
+          <input type="checkbox" data-testid="plan-review-report" disabled={locked}
+            checked={options?.roles?.report === 'configured'} onChange={e => setRoleModel('report', e.target.checked)} />
+        </label>}
         <button className="td-link" data-testid="plan-permissions" disabled={locked} onClick={() => switchPage(true)}>
           <Cpu size={17} />{t('research.planModel')}<span className="td-flex" /><ChevronRight size={15} />
         </button>

@@ -211,10 +211,14 @@ describe('Tushare EOD data', () => {
 
   test('manual directory refresh excludes non-mainland listings, duplicates and unwanted fields', async () => {
     const { provider, calls } = fixture(async () => [
-      company, { ...company, extra: 'ignored' }, { ...company, ts_code: '000001.SZ' }, { ...company, ts_code: '920001.BJ' },
+      company, { ...company, name: 'XD示例科', fullname: ' 示例科技股份有限公司 ', extra: 'ignored' },
+      { ...company, ts_code: '000001.SZ', fullname: null }, { ...company, ts_code: '920001.BJ' },
     ]);
     const list = await provider.stocks();
     expect(list.map(item => item.symbol)).toEqual([symbol, '000001.SZ']);
+    expect(calls[0].fields).toContain('fullname');
+    expect(list[0]).toMatchObject({ name: 'XD示例科', fullName: '示例科技股份有限公司' });
+    expect(list[1].fullName).toBeUndefined();
     expect(list[0]).not.toHaveProperty('extra');
     expect(calls[0].params).toEqual({ list_status: 'L' });
   });

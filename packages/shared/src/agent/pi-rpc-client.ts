@@ -46,6 +46,7 @@ export interface PiRpcClientOptions {
   now?: () => number;
   spawnProcess?: SpawnFn;
   onLog?: (log: PiRuntimeLog) => void;
+  publicMarketTool?: (call: ToolCallRecord, signal: AbortSignal) => Promise<unknown>;
 }
 
 export interface PiPromptResult {
@@ -88,6 +89,7 @@ interface PendingPrompt {
   toolCalls: ToolCallRecord[];
   trace: AgentTraceEvent[];
   toolTimeouts: Map<string, ReturnType<typeof setTimeout>>;
+  marketReads: Map<string, AbortController>;
   timeout: ReturnType<typeof setTimeout>;
   abortRequested: boolean;
   onEvent?: (event: Record<string, unknown>) => void;
@@ -104,6 +106,7 @@ interface PendingControl {
 
 export class PiRpcClient {
   private readonly command: string;
+  private readonly publicMarketTool?: PiRpcClientOptions['publicMarketTool'];
   private args: string[];
   private readonly env?: NodeJS.ProcessEnv | (() => NodeJS.ProcessEnv | Promise<NodeJS.ProcessEnv>);
   private readonly cwd?: string;
@@ -145,6 +148,7 @@ export class PiRpcClient {
     );
     this.cwd = options.cwd ?? process.cwd();
     this.env = options.env;
+    this.publicMarketTool = options.publicMarketTool;
     this.sessionDir = options.sessionDir;
     this.requestTimeoutMs = options.requestTimeoutMs ?? 60_000;
     this.healthTimeoutMs = options.healthTimeoutMs ?? 5_000;
@@ -273,6 +277,7 @@ export class PiRpcClient {
     if (!pending) return;
     if (pending.abortRequested) return;
     pending.abortRequested = true;
+    for (const read of pending.marketReads.values()) read.abort();
     try {
       await this.sendControl<unknown>({ type: 'abort' }, this.healthTimeoutMs);
     } catch {
@@ -325,6 +330,7 @@ export class PiRpcClient {
       toolCalls: [],
       trace: [],
       toolTimeouts: new Map(),
+      marketReads: new Map(),
       timeout,
       abortRequested: false,
       onEvent: (event) => push({ kind: 'event', event }),
@@ -388,6 +394,7 @@ export class PiRpcClient {
         toolCalls: [],
         trace: [],
         toolTimeouts: new Map(),
+        marketReads: new Map(),
         timeout,
         abortRequested: false,
         resolve,
@@ -404,6 +411,7 @@ export class PiRpcClient {
 
     for (const pending of this.pendingPrompts.values()) {
       clearTimeout(pending.timeout);
+      for (const read of pending.marketReads.values()) read.abort();
       for (const timeout of pending.toolTimeouts.values()) {
         clearTimeout(timeout);
       }
@@ -460,9 +468,10 @@ export class PiRpcClient {
   private async ensureStarted(): Promise<SpawnProcess> {
     if (this.process && !this.exited) return this.process;
 
-    const env = {
+    const env: NodeJS.ProcessEnv = {
       ...process.env,
       ...(typeof this.env === 'function' ? await this.env() : this.env),
+      FINAGENT_MARKET_RPC: this.publicMarketTool ? '1' : undefined,
     };
     const missingEnvKeys = this.requiredEnvKeys.filter((key) => !env[key]);
     if (missingEnvKeys.length > 0) {
@@ -589,6 +598,14 @@ export class PiRpcClient {
       return;
     }
 
+    // Pi's bidirectional extension RPC shares stdin/stdout with the active turn.
+    // Resolve only an already-started tool by id. Never accept replacement arguments
+    // or pass through credential material, prompts or arbitrary UI requests.
+    if (this.publicMarketTool && event.type === 'extension_ui_request' &&
+        event.method === 'input' && event.title === 'trail:public-market:v1' && typeof event.id === 'string') {
+      void this.replyMarketTool(event.id, event.placeholder);
+      return;
+    }
     const control = this.findControl(event);
     if (control) {
       clearTimeout(control.timeout);
@@ -663,6 +680,28 @@ export class PiRpcClient {
     }
   }
 
+  private async replyMarketTool(id: string, toolId: unknown) {
+    const proc = this.process;
+    if (!proc || !this.publicMarketTool) return;
+    const pending = this.pendingPrompts.size === 1 ? this.activePrompt() : undefined;
+    const call = pending?.toolCalls.find(item => item.id === toolId);
+    let value: string | undefined;
+    if (pending && !pending.abortRequested && call && pending.toolTimeouts.has(call.id) && !pending.marketReads.has(call.id)) {
+      const controller = new AbortController();
+      pending.marketReads.set(call.id, controller);
+      try {
+        const result = await this.publicMarketTool(call, controller.signal);
+        if (!controller.signal.aborted) value = JSON.stringify(result);
+      } catch { /* The host must not expose an upstream error to the extension. */ }
+    }
+    if (proc !== this.process) return;
+    try {
+      this.writeJson(proc, { type: 'extension_ui_response', id, ...(value === undefined ? { cancelled: true } : { value }) });
+    } catch (error) {
+      if (pending) this.finishPrompt(pending, error);
+    }
+  }
+
   private recordToolEvent(pending: PendingPrompt, event: Record<string, unknown>) {
     if (event.type !== 'tool_execution_start' && event.type !== 'tool_execution_end') return;
 
@@ -696,6 +735,7 @@ export class PiRpcClient {
     }
 
     if (existing) {
+      pending.marketReads.get(toolId)?.abort();
       const toolTimeout = pending.toolTimeouts.get(toolId);
       if (toolTimeout) {
         clearTimeout(toolTimeout);
@@ -729,6 +769,7 @@ export class PiRpcClient {
 
   private finishPrompt(pending: PendingPrompt, error?: unknown) {
     if (!this.pendingPrompts.delete(pending.id)) return;
+    for (const read of pending.marketReads.values()) read.abort();
     clearTimeout(pending.timeout);
     for (const timeout of pending.toolTimeouts.values()) {
       clearTimeout(timeout);
@@ -761,6 +802,7 @@ export class PiRpcClient {
 
   private rejectAll(error: unknown) {
     for (const pending of this.pendingPrompts.values()) {
+      for (const read of pending.marketReads.values()) read.abort();
       clearTimeout(pending.timeout);
       for (const timeout of pending.toolTimeouts.values()) {
         clearTimeout(timeout);

@@ -111,6 +111,8 @@ describe('editable research plan and read-only role boundaries', () => {
     expect(calls).toEqual([...plan.capabilityIds, 'notes:' + request.symbol]);
     expect(prompts.size).toBe(3);
     expect(prompts.get('market')).toContain('1200.15');
+    expect(prompts.get('market')).toContain('prefix: ["market.quote"');
+    expect(prompts.get('market')).not.toContain('company.valuation');
     expect(prompts.get('market')).not.toContain('22.22');
     expect(prompts.get('company')).toContain('22.22');
     expect(prompts.get('company')).not.toContain('1200.15');

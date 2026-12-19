@@ -1,4 +1,5 @@
 export const plan = {
+  tushare: "Keep only the {{count}} data tools supported by Tushare",
   debate: "Deep debate",
   quick: "Quick",
   standard: "Standard",
@@ -27,6 +28,8 @@ export const plan = {
   market: "Market data",
   research: "News and events",
   report: "Report analysis",
+  reviewReport: "Ask {{model}} to review this report",
+  reviewReportScope: "Requires separate confirmation for this run. Charges may apply. The model receives your full question (including inserted text), ticker, cutoff and public data such as metrics and news headlines. Filings and personal notes stay local.",
   role: "Role",
   scope: "Readable data",
   model: "Model",

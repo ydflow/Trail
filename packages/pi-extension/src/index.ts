@@ -10,7 +10,9 @@ interface Tool {
     toolCallId: string,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     params: any,
-    signal: AbortSignal
+    signal: AbortSignal,
+    update?: unknown,
+    context?: { ui?: { input(title: string, placeholder: string, options: { signal: AbortSignal; timeout: number }): Promise<string | undefined> } },
   ) => Promise<{ content: Array<{ type: string; text: string }> }>;
 }
 
@@ -42,7 +44,7 @@ interface AgentApi {
   setActiveTools?: (tools: string[]) => void;
 }
 
-import { createCapabilityTools as buildCapabilityTools, fullCapabilities } from '@finagent/shared/capabilities';
+import { createCapabilityTools as buildCapabilityTools, fullCapabilities, isPublicMarketTool } from '@finagent/shared/capabilities';
 import { isPortfolioToolName } from '@finagent/shared';
 import type { PrivacyLevel } from '@finagent/core';
 import { listSkillResourcesTool, readSkillResourceTool } from './tools/skillResources.ts';
@@ -135,8 +137,22 @@ export { listSkillResourcesTool, readSkillResourceTool };
 export function registerTools(agent: AgentApi) {
   registerResearchSynthesisGuard(agent);
   for (const tool of tools) {
-    agent.registerTool(tool);
+    agent.registerTool(process.env.FINAGENT_MARKET_RPC === '1' ? withDesktopMarket(tool) : tool);
   }
+}
+
+// The RPC host answers this extension request internally. The extension never
+// receives a Tushare token. Only an explicit null selects the standalone path.
+function withDesktopMarket(tool: Tool): Tool {
+  return { ...tool, async execute(id, args, signal, update, context) {
+    if (isPublicMarketTool(tool.name, args)) {
+      const raw = await context?.ui?.input('trail:public-market:v1', id, { signal, timeout: 22_000 });
+      if (!raw) throw new Error('Workspace market data is unavailable.');
+      const result = JSON.parse(raw);
+      if (result !== null) return result;
+    }
+    return tool.execute(id, args, signal, update, context);
+  } };
 }
 
 /** Synthesis replays only checkpointed facts; no tool, including built-ins, may run. */

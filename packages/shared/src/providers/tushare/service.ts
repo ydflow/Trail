@@ -24,6 +24,7 @@ const stockList = z.object({
   items: z.array(z.object({
     symbol: z.string().refine(isMainlandStockSymbol),
     name: z.string().min(1).max(100),
+    fullName: z.string().min(1).max(256).optional(),
     industry: z.string().optional(), area: z.string().optional(), listDate: z.string().optional(),
   })).max(15000),
 });
