@@ -16,6 +16,7 @@ import { materialDigests } from './checkpoint.ts';
 import { calculate, gap, type Operand } from './recalculation.ts';
 import { assessment, describeReview, useful } from './probe.ts';
 import { verifyLiteral } from './claim-verifier.ts';
+import { isMainlandStockSymbol } from '@finagent/core';
 
 export type ReadSources = (plan: EffectiveResearchPlan) => Promise<FilingSource[]>;
 
@@ -172,6 +173,8 @@ const patterns = {
   pe: /(?:市盈率 |P\/E )([+-]?\d+(?:\.\d+)?)/,
   pb: /(?:市净率 |P\/B )([+-]?\d+(?:\.\d+)?)/,
   peTtm: /PE-TTM ([+-]?\d+(?:\.\d+)?)/,
+  volume: /(?:成交量 |Volume )([+-]?[\d,]+) (?:股|shares)/,
+  netAmount: /(?:资金净额 |Net flow )([+-]?[\d,]+(?:\.\d+)?) (?:元|CNY)/,
 };
 
 function interfaceChecks(report: ResearchReport, outcomes: RunOutcome[]) {
@@ -237,6 +240,23 @@ function interfaceChecks(report: ResearchReport, outcomes: RunOutcome[]) {
           : [];
         const calc = calculate('peTtm', ops, ttm);
         add({ ...claim('peTtm', 'peTtm', ops, calc, 'peTtm'), editable: !!calc.expected });
+      }
+    }
+    if (key === 'market.quote' || key === 'market.capitalFlow') {
+      const shares = key === 'market.quote';
+      const field = shares ? 'volume' : 'netAmount';
+      const draft = patterns[field].exec(text)?.[1];
+      if (draft !== undefined) {
+        const value = row?.[field];
+        const time = typeof row?.timestamp === 'number' ? row.timestamp * 1000 : NaN;
+        const valid = typeof value === 'number' && Number.isFinite(value) &&
+          (shares ? Number.isSafeInteger(value) && value >= 0 : Math.abs(value) <= Number.MAX_SAFE_INTEGER);
+        const op: Operand | undefined = base?.provider === 'tushare' && isMainlandStockSymbol(symbol) &&
+          valid && !row?.timestampUnverified && time > 0 && time <= base.fetchedAt &&
+          time <= (report.plan?.cutoffMs ?? report.generatedAt)
+          ? { ...base, field, period: new Date(time).toISOString(), basis: 'spot', currency: shares ? '1' : 'CNY',
+              unit: shares ? '股' : '元', value: shares ? String(value) : value.toFixed(2) } : undefined;
+        add(claim(field, field, op ? [op] : [], op ? calculate('value', [op], draft) : gap()));
       }
     }
     if (key === 'company.financials') {

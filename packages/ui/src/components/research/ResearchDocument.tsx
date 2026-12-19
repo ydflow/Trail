@@ -15,7 +15,7 @@ import { semanticCapabilityLabelKey } from '../../lib/agentPresentation';
 import { MarkdownContent } from '../chat/MarkdownContent';
 import { reportBookmarksAtom } from './reportBookmarks';
 import { ExportMenu } from './ExportMenu';
-import { CheckSummary, NumberReview, useChecks, useReportChecks } from './NumberReview';
+import { CheckSummary, NumberReview, spotTime, useChecks, useReportChecks } from './NumberReview';
 import { TushareClose } from '../workspace/TushareData';
 import { ResearchReportView } from './ResearchReportView';
 import { strategyNameKey } from './StrategyPicker';
@@ -202,11 +202,11 @@ export function EvidencePanel({ report, index }: { report: ResearchReport; index
       s.fetchedAt === ref.fetchedAt && s.value && Number.isFinite(Number(s.value)) && s.unit);
     if (!field) return [];
     // Ratio and statement periods default to the retrieval time in CheckSource.
-    const at = field.basis === 'spot' ? Date.parse(field.period) : source.marketTime;
+    const at = field.basis === 'spot' ? spotTime(field) : source.marketTime;
     return [{ field, at, status: check.status }];
   }) : [];
   const daily = source?.provider === 'tushare' &&
-    ['market.quote', 'market.kline', 'company.valuation'].includes(ref.capabilityId);
+    ['market.quote', 'market.kline', 'market.capitalFlow', 'company.valuation'].includes(ref.capabilityId);
   return <section className="td-evidence" data-testid="evidence-panel" tabIndex={-1}
     onKeyDown={event => { if (event.key === 'Escape') setDetail(null); }}>
     <div className="td-row">
@@ -223,9 +223,12 @@ export function EvidencePanel({ report, index }: { report: ResearchReport; index
       <p>{ref.claim}</p>
       {!!facts.length && <h3>{t('checks.snapshot')}</h3>}
       {facts.map(({ field, at, status }, i) => <div key={i} data-testid="evidence-snapshot">
+        {field.basis === 'spot' && at == null && <small>{t('research.noTime')}</small>}
         {at != null && at > 0 && Number.isFinite(new Date(at).getTime()) && at !== facts[i - 1]?.at &&
           (daily ? <TushareClose timestamp={at / 1000} /> :
-            <small>{t('agent.blocks.asOf', { time: new Date(at).toLocaleString(i18n.language) })}</small>)}
+            <small>{t('agent.blocks.asOf', {
+              time: new Date(at).toLocaleString(i18n.language, { timeZone: report.plan?.request.timeZone ?? 'UTC' }),
+            })}</small>)}
         <div className="td-row">
           <span>{t('checks.' + (daily && field.field === 'lastPrice' ? 'close' : field.field))}</span>
           <strong>{field.value} {field.unit}</strong>

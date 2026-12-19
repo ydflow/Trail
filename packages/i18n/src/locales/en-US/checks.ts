@@ -21,6 +21,8 @@ export const checks = {
   pe: 'P/E',
   pb: 'P/B',
   lastPrice: 'Last price',
+  volume: 'Volume',
+  netAmount: 'Net flow',
   change: 'Price change',
   close: 'Close',
   epsTtm: 'EPS (TTM)',
