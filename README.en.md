@@ -169,6 +169,8 @@ Get **v2.0.0** · [Installer](https://github.com/ydflow/Trail/releases/download/
 
 Start with the offline example or configure your own model and data sources in Settings. The Windows packages include Pi.
 
+In a desktop build from current source, select **Try with my stock** in the offline example. Only the editable question carries over. Choose a Shanghai or Shenzhen A-share, add your own sources and review the plan before starting. **Continue my draft** reopens an existing draft without replacing it.
+
 ### Run from source
 
 Install Git, [Bun](https://bun.sh) and Node.js to run 2.0.0 from source.
