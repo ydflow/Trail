@@ -38,7 +38,7 @@ export const AssetPieChart: React.FC<AssetPieChartProps> = ({ view }) => {
     ...view.holdings.map((h, i) => ({
       name: h.symbol,
       value: h.marketValueBase ?? h.marketValue ?? 0,
-      currency: h.currency,
+      currency: h.marketValueBase != null ? view.baseCurrency : h.currency,
       color: COLORS[i % COLORS.length],
     })),
   ].filter((item) => item.value > 0);
