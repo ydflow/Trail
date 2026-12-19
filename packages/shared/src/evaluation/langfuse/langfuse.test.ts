@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'bun:test';
-import type { EvaluationScore, ResearchReport } from '@finagent/core';
+import type { EvaluationScore, ResearchReport, ToolCallRecord } from '@finagent/core';
 import { NoopEvaluationBackend } from '../backend.ts';
 import { TraceCorrelationService } from '../correlation.ts';
 import { EvaluationStore } from '../store.ts';
@@ -270,6 +270,29 @@ describe('langfuse scores', () => {
     const mapped = scoresFromEvaluation(input);
     expect(mapped.some((score) => score.name === 'groundedness' && score.value === 0.8)).toBe(true);
     expect(mapped.some((score) => score.name === 'task_completion')).toBe(true);
+  });
+
+  it('uses successful calls, not tool selection scores, for evaluation retrieval success', () => {
+    const scores: EvaluationScore[] = [
+      { metric: 'tool_recall', metricVersion: '1.0.0', score: 1 },
+      { metric: 'tool_precision', metricVersion: '1.0.0', score: 0 },
+    ];
+    const failed: ToolCallRecord = {
+      id: 'quote', toolName: 'get_quote', args: { symbol: 'AAPL.US' }, startedAt: 1, status: 'error',
+    };
+    const succeeded: ToolCallRecord = {
+      id: 'market', toolName: 'get_market_status', args: {}, startedAt: 2, status: 'success',
+    };
+    const retrieval = (calls?: ToolCallRecord[]) =>
+      scoresFromEvaluation(scores, calls).filter((score) => score.name === 'tool_retrieval_success');
+
+    expect(retrieval([failed, succeeded])).toEqual([
+      { name: 'tool_retrieval_success', value: 0.5, comment: '1/2 tools succeeded' },
+    ]);
+    expect(retrieval([succeeded])[0]?.value).toBe(1);
+    expect(retrieval([failed])[0]?.value).toBe(0);
+    expect(retrieval([])[0]?.value).toBe(0);
+    expect(retrieval()).toEqual([]);
   });
 
   it('writes tool success and completion scores for agent runs', () => {
