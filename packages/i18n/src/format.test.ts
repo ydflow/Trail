@@ -40,6 +40,28 @@ describe('formatters (spec §52–59)', () => {
     expect(formatPercentRatio(0.5, 'en-US')).toBe('50%');
   });
 
+  it('renders zero without a sign, including negative zero', () => {
+    expect(formatNumber(-0, 'en-US')).toBe('0');
+    expect(formatNumber(-0.001, 'en-US')).toBe('0');
+    expect(formatPercent(-0, 'en-US')).toBe('0%');
+    expect(formatPercent(0, 'en-US')).toBe('0%');
+    expect(formatPercent(-0.004, 'en-US')).toBe('0%');
+    expect(formatPercentRatio(-0, 'en-US')).toBe('0%');
+    expect(formatCurrency(-0, 'USD', 'en-US')).toBe('$0.00');
+    expect(formatSignedCurrency(-0, 'USD', 'en-US')).toBe('$0.00');
+  });
+
+  it('adds the percent sign only when the rounded value is nonzero', () => {
+    expect(formatPercent(0.004, 'en-US')).toBe('0%');
+    expect(formatPercent(-0.004, 'en-US')).toBe('0%');
+    expect(formatPercent(0.005, 'en-US')).toBe('+0.01%');
+    expect(formatPercent(-0.005, 'en-US')).toBe('-0.01%');
+    expect(formatPercent(23.5, 'en-US')).toBe('+23.5%');
+    expect(formatPercent(-5, 'en-US')).toBe('-5%');
+    expect(formatSignedCurrency(-3, 'USD', 'en-US')).toBe('-$3.00');
+    expect(formatSignedCurrency(3, 'USD', 'en-US')).toBe('+$3.00');
+  });
+
   it('compact numbers are locale-aware (en 1.2B / zh 亿)', () => {
     const en = formatCompactNumber(1_200_000_000, 'en-US');
     expect(en).toMatch(/1\.2\s*B/);
