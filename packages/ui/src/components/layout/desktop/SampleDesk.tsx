@@ -2,7 +2,7 @@ import React, { useId, useState } from 'react';
 import { atom, useAtom, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, ArrowUpRight, ChevronRight, CircleCheck, Cpu, FolderClosed, Globe2, LoaderCircle, Waypoints } from 'lucide-react';
-import { desktopPageAtom } from '../../../atoms';
+import { desktopPageAtom, showcase } from '../../../atoms';
 import { Dialog } from '../../primitives/Dialog';
 import { Sparkline } from './Sparkline';
 import { archive, benchmarks, examples, tasks } from './sampleCases';
@@ -96,15 +96,13 @@ export function SampleResearchButton() {
 export function SampleDesk() {
   const navigate = useSetAtom(desktopPageAtom);
   const show = useSetAtom(sampleDetail);
+  const reviews = <button className="td-link" onClick={() => navigate('thesis')}>待复核的判断<ChevronRight size={15}/></button>;
   return <div className="td-content td-desk ds-home" data-testid="sample-desk">
     <Benchmarks/>
     <section className="td-card td-focus">
       <div className="td-row">
         <h2><Gem/>今日关注<small className="ds-count">3 条更新</small></h2>
-        <div className="td-actions">
-          <button className="td-link" onClick={() => navigate('thesis')}>待复核的判断<ChevronRight size={15}/></button>
-          <SampleResearchButton/>
-        </div>
+        {showcase ? reviews : <div className="td-actions">{reviews}<SampleResearchButton/></div>}
       </div>
       <div className="td-highlight">
         <div><div className="td-meta"><b>贵州茅台</b>三季报 · 11 月 2 日复核</div>

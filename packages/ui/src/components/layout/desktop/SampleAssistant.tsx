@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useSetAtom } from 'jotai';
+import { atom, useAtom, useSetAtom } from 'jotai';
 import { ArrowUp, ArrowUpRight, AtSign, PanelRight, RefreshCw, Settings2, SquarePen } from 'lucide-react';
 import { agentPanelVisibleAtom } from '../../../atoms';
 import { Gem, sampleDetail } from './SampleDesk';
@@ -7,18 +7,23 @@ import { useOpenSettings } from './DeskMode';
 import { questions } from './sampleEvidence';
 import { SampleAnswer } from './SampleEvidenceView';
 
+// Keep example questions across panel collapse and small-window dialogs.
+// Never attach them to a real conversation or persist them to disk.
+const sampleDraft = atom('');
+const sampleTurns = atom<string[]>([]);
+
 export function SampleAssistant({ close }: { close?: () => void }) {
   const [group, setGroup] = useState(0);
-  const [draft, setDraft] = useState('');
-  const [turns, setTurns] = useState<string[]>([]);
+  const [draft, setDraft] = useAtom(sampleDraft);
+  const [turns, setTurns] = useAtom(sampleTurns);
   const panel = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const visible = useSetAtom(agentPanelVisibleAtom);
   const show = useSetAtom(sampleDetail);
   const settings = useOpenSettings();
-  function ask(text: string) {
-    if (!text.trim()) return;
-    setTurns(previous => [...previous, text.trim()]);
+  function sendDraft() {
+    if (!draft.trim()) return;
+    setTurns(previous => [...previous, draft.trim()]);
     setDraft('');
   }
   useEffect(() => { if (panel.current) panel.current.scrollTop = panel.current.scrollHeight; }, [turns]);
@@ -36,14 +41,14 @@ export function SampleAssistant({ close }: { close?: () => void }) {
       {!turns.length && <><div className="td-row ds-ask">接着问研迹
         <button className="td-icon" title="换一组" aria-label="换一组" onClick={() => setGroup(v => 1-v)}><RefreshCw size={15}/></button>
       </div>
-      {questions.slice(group*3,group*3+3).map(({ question: q }) => <button key={q} className="ds-question" onClick={() => ask(q)}>{q}<ArrowUpRight size={15}/></button>)}</>}
+      {questions.slice(group*3,group*3+3).map(({ question: q }) => <button key={q} className="ds-question" onClick={() => setTurns([q])}>{q}<ArrowUpRight size={15}/></button>)}</>}
       <div aria-live="polite">{turns.map((turn,i) => <div key={i} className="ds-turn"><p>{turn}</p><div><Gem/><SampleAnswer prompt={turn} open={show}/></div></div>)}</div>
     </div>
-    <form onSubmit={e => { e.preventDefault(); ask(draft); }} className="ds-compose">
+    <form onSubmit={e => { e.preventDefault(); sendDraft(); }} className="ds-compose">
       <span><AtSign size={13}/> 研究台 · 今日关注</span>
       <textarea ref={input} rows={2} maxLength={500} placeholder="追问今天的研究变化…" value={draft}
         onChange={e => setDraft(e.target.value)} onKeyDown={e => {
-          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(draft); }
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendDraft(); }
         }}/>
       <div><button type="button" className="ds-connect" onClick={() => { close?.(); settings('llm'); }}><Settings2 size={15}/>连接 AI 模型</button>
         <button disabled={!draft.trim()} aria-label="发送" className="ds-send"><ArrowUp size={19}/></button></div>

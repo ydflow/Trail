@@ -22,7 +22,7 @@ import { useFinagentClient } from '../../../client';
 import { Dialog } from '../../primitives/Dialog';
 import { TrailLogo } from '../../brand/TrailIdentity';
 import { AttachmentPicker, ListingPicker, VoiceInput } from './EntryTools';
-import { useOpenSettings } from './DeskMode';
+import { useMode, useOpenSettings } from './DeskMode';
 import { FilingManager } from '../../filings/FilingManager';
 import { FilingReferences } from '../../filings/FilingReferences';
 import { requestError, toggleReference, updateScope } from '../../filings/filings';
@@ -99,6 +99,7 @@ export function resetAccess(settings: Settings, keepTools = false): Settings {
 export function NewResearch({ index, names, watchlist }: DeskProps) {
   const { t, i18n } = useTranslation();
   const openSettings = useOpenSettings();
+  const deskMode = useMode();
   const client = useFinagentClient();
   const store = useStore();
   const navigate = useSetAtom(desktopPageAtom);
@@ -209,6 +210,7 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
         return;
       }
       const run = result.data;
+      if (deskMode?.sample) deskMode.setHidden(true);
       store.set(researchRunsAtom, current => current.some(item => item.id === run.id) ? current : mergeRun(current, run));
       setDraft(empty);
       select(run.symbol, 'research');

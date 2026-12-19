@@ -81,7 +81,8 @@
 .ds-turn > p { padding: 9px 15px; background: var(--td-soft); border-radius: 15px 15px 2px 15px; justify-self: end; }
 .ds-turn > div { align-items: flex-start; }
 .ds-compose { margin: 9px 18px 0; padding: 14px 15px 11px; flex: none; border-radius: 18px; border: 1px solid var(--border-strong); background: var(--surface); box-shadow: 0 4px 15px #29163d09; }
-.ds-compose:focus-within { outline: 2px solid var(--td-active); }
+.ds-compose:focus-within { outline: 2px solid var(--td-active); border-color: var(--ds-purple); }
+.trail-desktop .ds-compose textarea:focus-visible { outline: none; }
 .ds-compose > span { display: inline-flex; border-radius: 7px; gap: 4px; }
 .trail-desktop .ds-compose textarea { resize: none; display: block; background: transparent; width: 100%; padding: 9px 0; font: inherit; outline: none; }
 .ds-compose > div { justify-content: space-between; }

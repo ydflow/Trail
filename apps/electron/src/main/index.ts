@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell, powerMonitor, systemPreferences } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell, powerMonitor, screen, systemPreferences } from 'electron';
 import { holdingsBook, pickHoldings } from './holdings.ts';
 import { dictateOnce } from './offlineDictation.ts';
 import { dirname, join } from 'path';
@@ -51,9 +51,13 @@ function createWindow() {
   //   - FINAGENT_E2E_VISIBLE=1 (manual debugging): force visible
   const windowVisible =
     process.env.FINAGENT_E2E_VISIBLE === '1' || process.env.FINAGENT_E2E_HIDDEN !== '1';
+  const showcase = app.commandLine.hasSwitch('trail-showcase');
+  const area = screen.getPrimaryDisplay().workAreaSize;
   mainWindow = new BrowserWindow({
-    width: 1200,
-    height: 800,
+    width: showcase ? Math.min(1536, area.width - 32) : 1200,
+    height: showcase ? Math.min(960, area.height - 64) : 800,
+    useContentSize: showcase,
+    autoHideMenuBar: showcase,
     minWidth: 900,
     minHeight: 600,
     titleBarStyle: 'hiddenInset',
@@ -71,12 +75,12 @@ function createWindow() {
 
   // Load the app
   if (devRenderer) {
-    mainWindow.loadURL('http://localhost:5173');
+    mainWindow.loadURL('http://localhost:5173' + (showcase ? '/#showcase' : ''));
     if (process.env.FINAGENT_OPEN_DEVTOOLS === '1') {
       mainWindow.webContents.openDevTools();
     }
   } else {
-    mainWindow.loadFile(rendererFile);
+    mainWindow.loadFile(rendererFile, showcase ? { hash: 'showcase' } : {});
   }
 
   mainWindow.on('hide', cancelDictation);

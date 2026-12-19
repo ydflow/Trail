@@ -154,6 +154,7 @@ export const agent = {
     level: { HIGH: 'High', MED: 'Medium', LOW: 'Low' },
   },
   chat: {
+    insufficientBalance: 'Your model provider reported a low balance. Switch to another model or check your provider balance, then resend your question.',
     noMessages: 'No messages yet. Start the conversation!',
     expandFull: 'Expand full answer',
     collapseFull: 'Collapse answer',

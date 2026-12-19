@@ -17,6 +17,10 @@ interface TurnCardProps {
   sessionId?: string;
 }
 
+// Live failures have an "Error:" prefix, saved turns only the provider text.
+// Match the whole message so ordinary answers discussing HTTP errors stay intact.
+const modelBalanceError = /^(?:Error:\s*)?402\s+Insufficient Balance(?:\s*\(request[_ ]id:[^)]+\))?$/i;
+
 export const TurnCard = React.memo(function TurnCard({ message, sessionId = '' }: TurnCardProps) {
   const { t } = useTranslation();
   const isUser = message.role === 'user';
@@ -84,7 +88,8 @@ export const TurnCard = React.memo(function TurnCard({ message, sessionId = '' }
               id={collapse.contentId}>
               <div ref={collapse.contentRef} className="trail-answer-content">
                 <AnswerContent
-                  content={message.content}
+                  content={isAssistant && modelBalanceError.test(message.content.trim())
+                    ? t('agent.chat.insufficientBalance') : message.content}
                   message={isAssistant ? message : undefined}
                   onOpenSource={isAssistant ? (sourceId) => openInspector(sourceId) : undefined}
                 />

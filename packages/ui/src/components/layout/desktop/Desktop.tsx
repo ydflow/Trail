@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { isMainlandStockSymbol } from '@finagent/core';
 import {
   activeSymbolAtom, agentPanelVisibleAtom, desktopPageAtom, deskPreview, disclaimersAcceptedAtom, detachResearchAtom, liveTraceAtom, researchContextAtom,
-  fetchQuoteAtom, openAssistantAtom, watchlistAtom, watchlistLatestTimestampAtom, workspaceRefreshAtom,
+  fetchQuoteAtom, openAssistantAtom, showcase, watchlistAtom, watchlistLatestTimestampAtom, workspaceRefreshAtom,
 } from '../../../atoms';
 import { commandPaletteOpenAtom } from '../../../atoms/commandPaletteAtoms';
 import { useFinagentClient } from '../../../client';
@@ -45,7 +45,7 @@ import { ExpandedWorkspace } from './ExpandedWorkspace';
 import { useResearchIndex, useWatchlist } from './useDesktopData';
 
 import { DeskMode, SourceControl, useDeskMode, useMode } from './DeskMode';
-import { SampleDesk, SampleInspector, sampleDetail } from './SampleDesk';
+import { SampleDesk, SampleInspector, SampleResearchButton, sampleDetail } from './SampleDesk';
 import { SampleAssistant } from './SampleAssistant';
 import { isSamplePage, SamplePageView } from './SamplePageView';
 
@@ -81,10 +81,10 @@ export function Desktop({ focused }: { focused: boolean }) {
   const clearSample = useSetAtom(sampleDetail);
   useEffect(() => { clearSample(null); showChat(false); }, [page, samplePage, clearSample]);
   const wide = !samplePage && ((page === 'research' && !!trace) || page === 'execution' || page === 'entry' || page === 'graph' || page === 'lab' || page === 'replay');
-  const useOverlay = samplePage && mode.offlineAssistant ? small : narrow;
+  const useOverlay = samplePage ? small : narrow;
   const collapsed = compact ?? useOverlay;
   const docked = visible && !wide && !useOverlay;
-  const watch = useWatchlist();
+  const watch = useWatchlist(showcase && samplePage);
   const active = useAtomValue(activeSymbolAtom);
   const company = active ?? watch.watchlist.find(isMainlandStockSymbol) ?? index.reports?.[0]?.symbol ?? '';
   const [original, setOriginal] = useState<{ page: string; symbol: string; documentId: string }>();
@@ -187,7 +187,7 @@ export function Desktop({ focused }: { focused: boolean }) {
     <main className={'td-main' + (content ? ' td-page' : ' trail-workspace-center')}>
       <ErrorBoundary key={page}>
         {content ? <>
-          <DesktopBar docked={docked} openSample={samplePage && mode.offlineAssistant && useOverlay ? () => showChat(true) : undefined} focusAssistant={wide || useOverlay} toolbar={page === 'desk' || page === 'graph' || page === 'lab' || page === 'methodTrial' || page === 'rollout' || page === 'methods' || market ? setToolbar : undefined} />
+          <DesktopBar docked={docked} openSample={samplePage && useOverlay ? () => showChat(true) : undefined} focusAssistant={wide || useOverlay} toolbar={page === 'desk' || page === 'graph' || page === 'lab' || page === 'methodTrial' || page === 'rollout' || page === 'methods' || market ? setToolbar : undefined} />
           <div className="td-scroll" key={page}>{content}</div>
         </> : <>
           {page === 'research' ? <DesktopBar docked={docked} focusAssistant={narrow || wide} toolbar={setToolbar} /> : <WorkspaceTopbar focusAssistant={narrow} />}
@@ -202,12 +202,12 @@ export function Desktop({ focused }: { focused: boolean }) {
         </>}
       </ErrorBoundary>
     </main>
-    {samplePage && mode.offlineAssistant && useOverlay && chatOpen && <Dialog open onClose={() => showChat(false)} className="ds-dialog ds-small-chat">
+    {samplePage && useOverlay && chatOpen && <Dialog open onClose={() => showChat(false)} className="ds-dialog ds-small-chat">
       <SampleAssistant close={() => showChat(false)}/>
     </Dialog>}
     {samplePage && <SampleInspector/>}
     {docked && !focused && (samplePage ?
-      <div className="td-assistant"><ErrorBoundary>{mode.offlineAssistant ? <SampleAssistant/> : <AgentPanel desktopIntro={<AssistantIntro index={index}/>}/>}</ErrorBoundary></div>
+      <div className="td-assistant"><ErrorBoundary><SampleAssistant/></ErrorBoundary></div>
       : source ? <div className="td-assistant tf-aside"><ErrorBoundary>{source}</ErrorBoundary></div>
       : detail?.filingIndex != null && report && focus?.reportId === report.id && detail.reportId === report.id
       ? <div className="td-assistant tf-aside"><ErrorBoundary>
@@ -250,7 +250,9 @@ function DesktopBar({ docked, focusAssistant, toolbar, openSample }: {
     <div className="td-flex" />
     {toolbar && <div ref={toolbar} className="td-run-toolbar-slot" />}
     {page === 'entry' && <button onClick={() => navigate('archive')}><History size={16} />{t('navigation.quickHistory')}</button>}
-    {(page === 'desk' || isSamplePage(page)) && <SourceControl/>}
+    {(page === 'desk' || isSamplePage(page)) && <SourceControl>
+      {showcase && page === 'desk' && <SampleResearchButton/>}
+    </SourceControl>}
     {['desk', 'archive', 'tasks', 'graph'].includes(page) && <Refresh />}
     <DesktopThemeToggle />
     {!docked && <button className="td-icon" data-testid="workspace-agent-toggle" title={t('navigation.openAssistant')}
@@ -274,7 +276,7 @@ function Refresh() {
   async function update() {
     setBusy(true);
     try {
-      if (desk) await Promise.all(watchlist.map(symbol => fetchQuote({ client, symbol })));
+      if (desk && !mode?.sample) await Promise.all(watchlist.map(symbol => fetchQuote({ client, symbol })));
       refresh(value => value + 1);
     } finally {
       setBusy(false);
