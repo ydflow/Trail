@@ -119,12 +119,18 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImp
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 if (file) handleFile(file);
+                event.target.value = '';
               }}
             />
             <Button variant="secondary" disabled title={t('portfolio.import.screenshotComingSoon')}>
               {t('portfolio.import.screenshotComingSoon')}
             </Button>
           </div>
+          {error && (
+            <div className="rounded-[10px] bg-[var(--mac-red)]/12 px-3 py-2 text-[12px] text-foreground/80">
+              {error}
+            </div>
+          )}
         </div>
       )}
 

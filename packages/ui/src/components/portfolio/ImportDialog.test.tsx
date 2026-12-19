@@ -6,14 +6,14 @@ import { installHappyDom } from '../../test/setupHappyDom';
 import { withI18n } from '../../test/i18n';
 import { ImportDialog } from './ImportDialog';
 
-let restoreDom: (() => void) | undefined;
+let dom: ReturnType<typeof installHappyDom>;
 
 beforeAll(() => {
-  restoreDom = installHappyDom().restore;
+  dom = installHappyDom();
 });
 
 afterAll(() => {
-  restoreDom?.();
+  dom.restore();
 });
 
 function row(overrides: Partial<PortfolioImportRow>): PortfolioImportRow {
@@ -89,6 +89,31 @@ describe('ImportDialog', () => {
     const buttons = Array.from(container.querySelectorAll('button'));
     const screenshot = buttons.find((button) => button.textContent?.includes('Screenshot'));
     expect((screenshot as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('shows an empty CSV error on the source picker and resets the file input', async () => {
+    stubApi();
+    const { container, root } = await render();
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const transfer = new window.DataTransfer();
+    transfer.items.add(new window.File([], 'empty.csv', { type: 'text/csv' }));
+    input.files = transfer.files;
+
+    const previousReader = globalThis.FileReader;
+    globalThis.FileReader = window.FileReader;
+    try {
+      await act(async () => {
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        await dom.window.happyDOM.waitUntilComplete();
+      });
+      expect(container.textContent).toContain('Import CSV file');
+      expect(container.textContent).toContain('The file is empty.');
+      expect(input.value).toBe('');
+    } finally {
+      if (previousReader) globalThis.FileReader = previousReader;
+      else Reflect.deleteProperty(globalThis, 'FileReader');
+      await act(async () => root.unmount());
+    }
   });
 
   it('runs the full paste → review → confirm flow through the stubbed client', async () => {
