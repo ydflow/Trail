@@ -138,6 +138,7 @@ export interface GateEvaluation {
 const DEFAULT_TIMEOUT_MS = 120_000;
 /** Grace margin on top of the runtime budget before the runner gives up waiting. */
 const TERMINAL_GRACE_MS = 30_000;
+export const MAX_EVALUATION_TIMEOUT_MS = 2_147_483_647 - TERMINAL_GRACE_MS;
 /** Bounded wait for the runtime to finish terminal persistence after a settle. */
 const RUNTIME_TEARDOWN_MS = 10_000;
 
