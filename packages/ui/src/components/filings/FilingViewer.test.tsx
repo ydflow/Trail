@@ -10,7 +10,7 @@ let restore: () => void;
 beforeAll(() => { restore = installHappyDom().restore; });
 afterAll(() => restore());
 
-it('only allows adding or removing a citation when the selected segment is visible', async () => {
+async function mountViewer(segmentId?: string) {
   const { createRoot } = await import('react-dom/client');
   const { FilingViewer } = await import('./FilingViewer');
   const symbol = '600519.SH', documentId = 'quarter';
@@ -37,12 +37,20 @@ it('only allows adding or removing a citation when the selected segment is visib
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
+  const first = { documentId, segmentId: '0' };
+  await act(async () => root.render(withI18n(<FinagentClientProvider client={client}>
+    <FilingViewer documentId={documentId} symbol={symbol} close={() => {}} segmentId={segmentId}
+      inspect={!!segmentId} editing={segmentId ? undefined : { refs: [first], toggle: ref => changes.push(ref) }} />
+  </FinagentClientProvider>, 'zh-CN')));
+  return { container, documentId, button, search, changes, close: async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  } };
+}
+
+it('only allows adding or removing a citation when the selected segment is visible', async () => {
+  const { documentId, button, search, changes, close } = await mountViewer();
   try {
-    const first = { documentId, segmentId: '0' };
-    await act(async () => root.render(withI18n(<FinagentClientProvider client={client}>
-      <FilingViewer documentId={documentId} symbol={symbol} close={() => {}}
-        editing={{ refs: [first], toggle: ref => changes.push(ref) }} />
-    </FinagentClientProvider>, 'zh-CN')));
     await search('营业');
     expect(button('toggle')?.getAttribute('aria-pressed')).toBe('true');
     await search('合同');
@@ -57,8 +65,20 @@ it('only allows adding or removing a citation when the selected segment is visib
     await search('');
     expect(button('location')?.textContent).toContain('合同负债');
     expect(button('segment')?.getAttribute('aria-pressed')).toBe('false');
-  } finally {
-    await act(async () => root.unmount());
-    container.remove();
-  }
+  } finally { await close(); }
+});
+
+it('can return to an original citation hidden by the filter without changing pages', async () => {
+  const { container, button, search, close } = await mountViewer('1');
+  try {
+    expect(button('location')?.textContent).toContain('合同负债');
+    await search('营业');
+    expect(!!button('location')).toBe(false);
+    const back = Array.from(container.querySelectorAll('button')).find(b => b.textContent === '回到引用');
+    expect(!!back).toBe(true);
+    await act(async () => back!.click());
+    expect(button('viewer')?.getAttribute('data-segment-id')).toBe('1');
+    expect(button('location')?.textContent).toContain('合同负债');
+    expect(!!button('toggle')).toBe(false);
+  } finally { await close(); }
 });

@@ -175,7 +175,10 @@ export function FilingViewer({ documentId, segmentId, symbol, cutoffMs, editing,
     <button type="button" className="td-icon" disabled={pending || edit || actual >= doc.pageCount} data-testid="filing-next"
       aria-label={t('filings.next')} onClick={() => setPage(actual + 1)}><ChevronRight size={16} /></button>
     {segmentId && !selected && <button type="button" className="td-link" disabled={pending}
-      onClick={() => setPage(undefined)}>{t('filings.return')}</button>}
+      onClick={() => {
+        if (page !== undefined) setPage(undefined);
+        else { setSearch(''); pick(segmentId); }
+      }}>{t('filings.return')}</button>}
     <button type="button" className="td-link" data-testid="filing-zoom" disabled={edit || pending}
       onClick={() => zoom(true)}><Maximize2 size={15} />{t('filings.expand')}</button>
   </form>;
