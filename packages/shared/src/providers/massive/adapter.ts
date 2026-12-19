@@ -231,10 +231,10 @@ export class MassiveFinancialDataProvider implements FinancialDataProvider {
       }
       case 'market.kline': {
         const { count, timespan } = readKlineOptions(input)
-        const { from, to } = klineRange(count)
+        const { from, to, queryLimit } = klineQuery(count, timespan)
         const path = `/v2/aggs/ticker/${encodeURIComponent(ticker)}/range/1/${timespan}/${from}/${to}`
-        const payload = await getJson(buildAggsUrl(path, count), apiKey, signal, endpoint)
-        const klines = mapKlines(symbol, payload)
+        const payload = await getJson(buildAggsUrl(path, queryLimit), apiKey, signal, endpoint)
+        const klines = mapKlines(symbol, payload, count)
         // Kline timestamps are epoch SECONDS; provenance.marketTime is MS.
         const marketTime = klines.length > 0 ? klines[klines.length - 1].timestamp * 1000 : undefined
         return { ok: true, data: klines, provenance: provenance(marketTime) }
@@ -335,11 +335,11 @@ function buildUrl(base: string, path: string, apiKey: string, scheme: AuthScheme
 }
 
 /** Builds the aggs URL with the non-auth query params (auth is added later). */
-function buildAggsUrl(path: string, count: number): string {
+function buildAggsUrl(path: string, limit: number): string {
   const url = new URL(MASSIVE_HOST + path)
   url.searchParams.set('adjusted', 'true')
   url.searchParams.set('sort', 'desc')
-  url.searchParams.set('limit', String(count))
+  url.searchParams.set('limit', String(limit))
   return url.pathname + url.search
 }
 
@@ -399,10 +399,37 @@ function readKlineOptions(input: unknown): KlineOptions {
   return { count, timespan: period === '1w' ? 'week' : 'day' }
 }
 
-function klineRange(count: number): { from: string; to: string } {
+const DAY_MS = 24 * 60 * 60 * 1000
+const MASSIVE_MAX_AGG_LIMIT = 50_000
+const WEEKLY_BUFFER_WEEKS = 2
+
+interface KlineQuery {
+  from: string
+  to: string
+  queryLimit: number
+}
+
+function klineQuery(count: number, timespan: KlineOptions['timespan']): KlineQuery {
   const to = new Date()
-  const from = new Date(to.getTime() - count * 2 * 24 * 60 * 60 * 1000)
-  return { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) }
+  if (timespan === 'week') {
+    // Massive builds weekly candles from daily base aggregates and applies `limit`
+    // to those base aggregates, not the returned weekly bars. Query enough calendar
+    // weeks (plus a small buffer for partial/holiday weeks) and enough base aggregates
+    // to cover the full window, then trim to the most recent `count` weekly candles.
+    const lookbackDays = (count + WEEKLY_BUFFER_WEEKS) * 7
+    const from = new Date(to.getTime() - lookbackDays * DAY_MS)
+    return {
+      from: from.toISOString().slice(0, 10),
+      to: to.toISOString().slice(0, 10),
+      queryLimit: Math.min(lookbackDays + 1, MASSIVE_MAX_AGG_LIMIT),
+    }
+  }
+  const from = new Date(to.getTime() - count * 2 * DAY_MS)
+  return {
+    from: from.toISOString().slice(0, 10),
+    to: to.toISOString().slice(0, 10),
+    queryLimit: count,
+  }
 }
 
 function toFinite(value: unknown): number | undefined {
@@ -452,11 +479,12 @@ function mapQuote(symbol: string, payload: unknown): Quote {
   return { symbol, lastPrice, change, changePercent, volume, timestamp, high, low, open, prevClose }
 }
 
-function mapKlines(symbol: string, payload: unknown): Kline[] {
+function mapKlines(symbol: string, payload: unknown, limit?: number): Kline[] {
   const root = isRecord(payload) ? payload : {}
   const results = Array.isArray(root.results) ? root.results : []
-  // Requested with sort=desc (most recent first); reverse to ascending.
-  return results
+  // Requested with sort=desc (most recent first); normalize to ascending chronological order
+  // and keep up to the most recent `limit` candles when the wider query returns extra bars.
+  const klines = results
     .filter(isRecord)
     .map((bar) => ({
       symbol,
@@ -467,7 +495,8 @@ function mapKlines(symbol: string, payload: unknown): Kline[] {
       close: toFinite(bar.c) ?? 0,
       volume: toFinite(bar.v) ?? 0,
     }))
-    .reverse()
+    .sort((a, b) => a.timestamp - b.timestamp)
+  return limit !== undefined && klines.length > limit ? klines.slice(-limit) : klines
 }
 
 /**
