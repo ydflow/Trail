@@ -859,7 +859,7 @@ export class ExperimentService {
     const traceId = run.traceRef?.traceId;
     if (!traceId || !this.backend.submitScores) return;
     try {
-      const mapped = scoresFromEvaluation(scores);
+      const mapped = scoresFromEvaluation(scores, run.toolCalls);
       if (typeof run.latencyMs === 'number' && !mapped.some((score) => score.name === 'latency_ms')) {
         mapped.push({ name: 'latency_ms', value: run.latencyMs });
       }

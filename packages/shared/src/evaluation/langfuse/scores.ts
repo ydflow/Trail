@@ -8,7 +8,19 @@ export const LANGFUSE_SCORE_TASK_COMPLETION = 'task_completion';
 export const LANGFUSE_SCORE_TOOL_RETRIEVAL = 'tool_retrieval_success';
 export const LANGFUSE_SCORE_LATENCY_MS = 'latency_ms';
 
-export function scoresFromEvaluation(scores: EvaluationScore[]): LangfuseScoreInput[] {
+function toolRetrievalScore(toolCalls: ToolCallRecord[]): LangfuseScoreInput {
+  const success = toolCalls.filter((call) => call.status === 'success').length;
+  return {
+    name: LANGFUSE_SCORE_TOOL_RETRIEVAL,
+    value: toolCalls.length === 0 ? 0 : clamp01(success / toolCalls.length),
+    comment: `${success}/${toolCalls.length} tools succeeded`,
+  };
+}
+
+export function scoresFromEvaluation(
+  scores: EvaluationScore[],
+  toolCalls?: ToolCallRecord[]
+): LangfuseScoreInput[] {
   const out: LangfuseScoreInput[] = [];
   for (const score of scores) {
     if (score.score === null || Number.isNaN(score.score)) continue;
@@ -33,17 +45,11 @@ export function scoresFromEvaluation(scores: EvaluationScore[]): LangfuseScoreIn
         comment: score.reason,
       });
     }
-    if (score.metric === 'tool_recall' || score.metric === 'tool_precision') {
-      out.push({
-        name: LANGFUSE_SCORE_TOOL_RETRIEVAL,
-        value: clamp01(score.score),
-        comment: `${score.metric}: ${score.reason ?? ''}`.trim(),
-      });
-    }
     if (score.metric === 'latency' && typeof score.value === 'number') {
       out.push({ name: LANGFUSE_SCORE_LATENCY_MS, value: score.value, comment: score.reason });
     }
   }
+  if (toolCalls) out.push(toolRetrievalScore(toolCalls));
   return dedupeByName(out);
 }
 
@@ -81,12 +87,7 @@ export function scoresFromResearchReport(
       comment: `runStatus=${report.runStatus}`,
     });
   } else if (toolCalls) {
-    const success = toolCalls.filter((call) => call.status === 'success').length;
-    out.push({
-      name: LANGFUSE_SCORE_TOOL_RETRIEVAL,
-      value: toolCalls.length === 0 ? 0 : clamp01(success / toolCalls.length),
-      comment: `${success}/${toolCalls.length} tools succeeded`,
-    });
+    out.push(toolRetrievalScore(toolCalls));
   }
   if (typeof latencyMs === 'number') {
     out.push({ name: LANGFUSE_SCORE_LATENCY_MS, value: Math.max(0, latencyMs) });
