@@ -321,11 +321,15 @@ export function StockView() {
             <rect x="792" y="29.139500000000105" height="22" width="65" rx="4" fill="#d9574a" />
             <text x="824" y="44.139500000000105" fill="white" textAnchor="middle" fontWeight="600" fontSize="12.3">1,439.10</text>
             <line x1="711.83" x2="711.83" y1="120.51583442006907" y2="234" stroke="#b399da" strokeWidth="1" strokeDasharray="2 4" />
-            <circle cx="711.83" cy="245" r="10.5" fill="#f4edff" stroke="#b28be5" />
-            <text x="711.83" y="249" fill="#7642bf" textAnchor="middle" fontWeight="650" fontSize="12">1</text>
+            <g data-market-event="行业调研">
+              <circle cx="711.83" cy="245" r="10.5" fill="#f4edff" stroke="#b28be5" />
+              <text x="711.83" y="249" fill="#7642bf" textAnchor="middle" fontWeight="650" fontSize="12">1</text>
+            </g>
             <line x1="764.28" x2="764.28" y1="76.84042365736619" y2="234" stroke="#b399da" strokeWidth="1" strokeDasharray="2 4" />
-            <circle cx="764.28" cy="245" r="10.5" fill="#f4edff" stroke="#b28be5" />
-            <text x="764.28" y="249" fill="#7642bf" textAnchor="middle" fontWeight="650" fontSize="12">2</text>
+            <g data-market-event="公司公告">
+              <circle cx="764.28" cy="245" r="10.5" fill="#f4edff" stroke="#b28be5" />
+              <text x="764.28" y="249" fill="#7642bf" textAnchor="middle" fontWeight="650" fontSize="12">2</text>
+            </g>
           </svg>
           <div className="row floatbar">
             <Gem size={19} />

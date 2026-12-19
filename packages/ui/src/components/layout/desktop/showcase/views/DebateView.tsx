@@ -23,7 +23,7 @@ export function DebateView() {
         <div className="row meta">
           贵州茅台  600519.SH
           <span className="sep" />
-          争议深研
+          <span className="depth">争议深研</span>
           <span className="sep" />
           <div className="row sym"><Files className="ico" size={15} strokeWidth={1.7} />12 份资料</div>
           <span className="space" />

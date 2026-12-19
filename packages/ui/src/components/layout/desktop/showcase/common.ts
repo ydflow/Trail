@@ -1,8 +1,8 @@
 import { answerFor } from '../sampleEvidence';
 import { archive } from '../sampleCases';
-import { brief, companies, financials, stock, watchlist } from './marketData';
+import { brief, companies, financials, marketAnswer, stock, watchlist } from './marketData';
 import type { Choice, Controls, Screen } from './controls';
-import { entryPoints, newSession } from './session';
+import { entryPoints, newSession, pendingReviews } from './session';
 
 const nav = ['entry', 'desk', 'discover', 'archive', 'tasks', 'graph', 'thesis', 'portfolio', 'methods', 'evaluation'] as const;
 const sections: Partial<Record<Screen, Screen>> = {
@@ -14,6 +14,9 @@ const sections: Partial<Record<Screen, Screen>> = {
 function navigation(c: Controls) {
   const { root, state, go, on } = c;
   const active = sections[c.page] ?? c.page;
+  const count = root.querySelector('.rail .count');
+  if (count) count.textContent = String(pendingReviews(state));
+  if (state.values.runState && state.values.runState !== 'running') root.querySelector('.rail .runicon')?.remove();
   root.querySelectorAll('.rail .navitem').forEach((el, i) => {
     const target = entryPoints[nav[i]] ?? 'desk';
     el.classList.toggle('active', target === active);
@@ -63,22 +66,34 @@ function navigation(c: Controls) {
 function answer(c: Controls, text: string) {
   if (!text.trim()) return c.toast('请输入想核对的问题。');
   const claims = answerFor(text);
+  const mode = c.state.values.askMode;
+  const context = !c.state.values['detached.' + c.page];
   const actions: Choice[] = [];
   const seen = new Set(claims.flatMap(item => item.sources));
   const captions = { liability: '资产负债表', receipts: '现金流量表', review: '复核记录' };
   for (const key of seen) actions.push({ label: captions[key], run: () => c.evidence(key) });
-  const item = companies.find(co => text.includes(co.name)) ??
-    (c.page === 'stock' ? companies.find(co => co.name === c.state.company) : undefined);
+  const explicit = companies.find(co => text.includes(co.name));
+  const market = context && !explicit && marketAnswer(c, mode);
+  const item = explicit ??
+    (context && c.page === 'stock' ? companies.find(co => co.name === c.state.company) : undefined);
   let body = claims.map(item => item.text).join('');
-  if (item && item !== companies[0]) {
-    body = item.name + ' · 模拟三季报\n' + financials(item);
+  if (market) {
+    body = market.body;
+    actions.splice(0, actions.length, ...market.actions);
+  } else if (item && item !== companies[0]) {
+    const info = financials(item);
+    body = item.name + ' · 模拟三季报\n' + (mode === '快查' ? info.split('\n\n')[0] : info);
+    if (mode === '深研') body += '\n\n' + (archive.find(row => row.name === item.name)?.note || '可在证券工作台对比各季财报，核实增长来源。');
     actions.splice(0, actions.length, { label: '证券工作台', run: () => stock(c, item) });
   } else if (!seen.size) {
-    const facts = c.root.querySelector('.response, .insight, .leadtext, .reasontext')?.textContent;
-    if (facts) body = '当前资料能确认的是\n' + facts.trim() + '\n\n如需验证其他判断，请查看原文或调整研究问题。';
     actions.push({ label: '查看报告', run: () => c.go('report') });
+  } else if (mode === '快查') {
+    body = claims.find(claim => claim.kind === '判断')?.text || body.split('。')[0] + '。';
+  } else if (mode === '深研') {
+    body = body + '\n\n交叉核对\n把 9 月末预收余额和前 9 个月的销售收现分开看。再对照经销商的约定账期、实际付款日和渠道库存，区分回款时点与终端需求。';
+    actions.push({ label: '核对判断图谱', run: () => c.go('graph') });
   }
-  actions.push({ label: '继续追问', run: () => c.edit('继续追问', '', value => answer(c, value)) });
+  actions.push({ label: '继续追问', run: () => c.edit('继续追问', '', value => answer(c, value), '发送') });
   c.dialog(text.slice(0, 70), body, actions);
 }
 
@@ -98,6 +113,7 @@ function assistant(c: Controls) {
   function send() {
     if (!field.value.trim()) return field.focus();
     answer(c, field.value.trim());
+    resetContext();
     state.values[draft] = field.value = '';
   }
   field.onkeydown = e => {
@@ -106,21 +122,55 @@ function assistant(c: Controls) {
   };
   c.bind('.asktools .send', send, '发送');
   c.bind('.pick', el => answer(c, el.textContent?.trim() ?? ''));
-  c.bind('.askctx .lucide-x', () => root.querySelector('.askctx')?.remove(), '移除上下文');
-  c.bind('.asktools .modes', el => c.choose('提问模式', ['自动', '快查', '深研'], value => {
-    state.values.askMode = value;
-    el.textContent = value;
-  }));
-  c.bind('.asktools .lucide-plus', () => c.choose('引用示例材料', ['合同负债', '销售收现', '复核记录'], value => {
-    state.values[draft] = field.value = '请核对' + value + '的依据';
+  const context = root.querySelector<HTMLElement>('.askctx');
+  const key = 'detached.' + c.page;
+  const resetContext = () => {
+    delete state.values[key];
+    if (context) context.style.display = '';
+  };
+  if (context && state.values[key]) context.style.display = 'none';
+  c.bind('.askctx .lucide-x', () => {
+    state.values[key] = '1';
+    if (context) context.style.display = 'none';
+    c.toast('下一次提问不附带当前页面。');
     field.focus();
+  }, '移除上下文');
+  const modes = root.querySelector('.asktools .modes');
+  if (modes) {
+    const choices = ['自动', '快查', '深研'].map(mode => {
+      const el = document.createElement('span');
+      el.textContent = mode;
+      c.on(el, () => { state.values.askMode = mode; paint(); });
+      return el;
+    });
+    function paint() {
+      for (const el of choices) {
+        const selected = el.textContent === (state.values.askMode || '自动');
+        el.classList.toggle('on', selected);
+        el.setAttribute('aria-pressed', String(selected));
+      }
+    }
+    modes.replaceChildren(...choices);
+    paint();
+  }
+  function append(text: string) {
+    const next = [field.value, text].filter(Boolean).join(' ');
+    if (next.length > field.maxLength) return c.toast('超过 500 字，已保留原文。');
+    state.values[draft] = field.value = next;
+    field.focus();
+    field.setSelectionRange(next.length, next.length);
+  }
+  c.bind('.asktools .lucide-plus', () => c.choose('引用示例材料', ['合同负债', '销售收现', '复核记录'], value => {
+    append('请核对' + value + '的依据');
   }), '引用材料');
   c.bind('.asktools .lucide-mic', () => {
-    state.values[draft] = field.value = '最大的风险是什么？';
-    field.focus();
     c.toast('已填入示例语音转写，未启用麦克风。');
+    append('最大的风险是什么？');
   }, '体验语音输入');
-  c.bind('.chatTop .lucide-square-pen', () => c.edit('新对话', '', q => answer(c, q)), '新对话');
+  c.bind('.chatTop .lucide-square-pen', () => c.edit('新对话', '', q => {
+    answer(c, q);
+    resetContext();
+  }, '发送'), '新对话');
   c.bind('.chatTop .lucide-panel-right', () => {
     const panel = root.querySelector<HTMLElement>('.advisor');
     if (!panel) return;
@@ -128,7 +178,7 @@ function assistant(c: Controls) {
     const restore = document.createElement('button');
     restore.className = 'but';
     restore.textContent = '展开侧栏';
-    root.querySelector('.top')?.append(restore);
+    (root.querySelector('.top') ?? root).append(restore);
     c.on(restore, () => { panel.style.display = ''; restore.remove(); });
   }, '收起侧栏');
 }
@@ -147,20 +197,34 @@ export function common(c: Controls) {
     catch { c.dialog('选取并复制', content); }
   };
   c.bind('.miniActions .lucide-copy', () => void copy(c.root.querySelector<HTMLElement>('.response')?.innerText ?? text()), '复制回答');
-  c.bind('.miniActions .lucide-thumbs-up, .miniActions .lucide-thumbs-down', el => {
-    values['feedback.' + c.page] = el.classList.contains('lucide-thumbs-up') ? '有帮助' : '需要改进';
-    c.toast('本次演示已标记为“' + values['feedback.' + c.page] + '”。');
-  }, '评价回答');
+  const feedback = 'feedback.' + c.page;
+  const votes = Array.from(c.root.querySelectorAll('.miniActions .lucide-thumbs-up, .miniActions .lucide-thumbs-down'));
+  for (const el of votes) {
+    const title = el.classList.contains('lucide-thumbs-up') ? '有帮助' : '需要改进';
+    el.setAttribute('aria-pressed', String(values[feedback] === title));
+    c.on(el, () => {
+      values[feedback] = values[feedback] === title ? '' : title;
+      votes.forEach(icon => icon.setAttribute('aria-pressed', String(icon.getAttribute('aria-label') === values[feedback])));
+      c.toast(values[feedback] ? '已标记为“' + title + '”。' : '已撤销评价。');
+    }, title);
+  }
   c.bind('.miniActions .lucide-rotate-cw', () => answer(c, c.root.querySelector('.bubble')?.textContent ?? '有什么依据？'), '重新核对');
   c.bind('.top .lucide-share', () => c.dialog('分享预览', text(), [
     { label: '复制示例内容', run: () => void copy(text()) },
   ]), '分享预览');
-  c.bind('.top .lucide-bookmark', el => {
-    const key = 'bookmark.' + c.page;
-    values[key] = values[key] ? '' : '1';
-    el.style.fill = values[key] ? 'currentColor' : 'none';
-    c.toast(values[key] ? '已加入本次演示的收藏。' : '已移除收藏。');
-  }, '收藏');
+  for (const el of Array.from(c.root.querySelectorAll<SVGElement>('.top .lucide-bookmark'))) {
+    const key = 'bookmark.' + c.page + (c.page === 'stock' ? c.state.company : '');
+    const paint = () => {
+      el.style.fill = values[key] ? 'currentColor' : 'none';
+      el.setAttribute('aria-pressed', String(!!values[key]));
+    };
+    paint();
+    c.on(el, () => {
+      values[key] = values[key] ? '' : '1';
+      paint();
+      c.toast(values[key] ? '已加入本次演示的收藏。' : '已移除收藏。');
+    }, '收藏');
+  }
   c.bind('.top .lucide-ellipsis', () => c.dialog('更多操作', '当前位于离线演示中。', [
     { label: '上一页', run: c.back }, { label: '复制当前页', run: () => void copy(text()) },
     { label: '查看档案', run: () => c.go('archive') },

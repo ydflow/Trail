@@ -11,14 +11,15 @@ const allocations = [
 export function holding(c: Controls) {
   const { values } = c.state;
   const account = allocations[+(values.marketAccount || 0)];
-  const weights = values.marketWeights?.split(',').map(Number) || account.weights;
+  // The presets are shared across visits. Only edit a copy for this simulation.
+  const weights = values.marketWeights ? values.marketWeights.split(',').map(Number) : [...account.weights];
   const cash = 100 - weights.reduce((sum, w) => sum + w, 0);
   const order = weights.map((_, i) => i).sort((a,b) => weights[b] - weights[a]);
   const top = order.slice(0, 3).reduce((sum, i) => sum + weights[i], 0);
   const hidden = !!values.marketHidden;
   const show = (n: number) => hidden ? '•••' : n + '%';
   const load = (index: number) => {
-    values.marketWeights = '';
+    delete values.marketWeights;
     values.marketShock = '-10';
     values.marketScenario = '0';
     setting(c, 'marketAccount', String(index));
@@ -35,7 +36,10 @@ export function holding(c: Controls) {
   label(one(c, '.askctx'), (values.marketWeights ? '模拟调仓' : account.name) + ' · 5 只证券');
 
   const weightAlert = Number(values.marketAlert);
-  const alertText = () => positions.filter((_, i) => weights[i] >= weightAlert).map(s => s.name).join('、') || '暂无持仓';
+  const alertText = () => {
+    const names = positions.filter((_, i) => weights[i] >= weightAlert).map(s => s.name).join('、');
+    return (names ? names + '达到 ' : '暂无持仓达到 ') + weightAlert + '% 的权重阈值。';
+  };
   const adjust = (i: number) => {
     if (hidden) return c.toast('请先显示金额。');
     const cap = cash + weights[i];
@@ -44,7 +48,7 @@ export function holding(c: Controls) {
       if (!Number.isInteger(n) || n < 1 || n > cap) return c.toast('请输入 1 至 ' + cap + ' 的整数，增减部分由现金补足。');
       weights[i] = n;
       setting(c, 'marketWeights', weights.join(','));
-      if (weightAlert) c.toast(alertText() + '达到 ' + weightAlert + '% 的权重阈值。');
+      if (weightAlert) c.toast(alertText());
     });
   };
   const rebalance = () => c.choose('模拟调仓 · 从现金增减', positions.map(s => s.name), (_, i) => adjust(i));
@@ -70,10 +74,10 @@ export function holding(c: Controls) {
   });
   ring.querySelector('text:last-child')!.textContent = show(100 - cash);
   one(c, '.conc b').textContent = show(top);
-  if (order[0] !== 0 || values.marketWeights || values.marketAccount) {
-    one(c, '.explainpos').textContent = positions[order[0]].name + '等三大持仓共同影响组合波动，可在右侧模拟不同情景。';
+  if (order[0] !== 0 || values.marketWeights || account !== allocations[0]) {
+    one(c, '.explainpos').textContent = order.slice(0,3).map(i => positions[i].name).join('、') + '可在右侧一起模拟波动。';
   }
-  if (weightAlert && !hidden) one(c, '.explainpos').textContent = alertText() + '达到 ' + weightAlert + '% 的权重阈值。';
+  if (weightAlert && !hidden) one(c, '.explainpos').textContent = alertText();
   const open = (page: 'report' | 'rev') => {
     c.state.company = '贵州茅台';
     c.go(page);

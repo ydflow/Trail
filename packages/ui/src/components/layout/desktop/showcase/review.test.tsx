@@ -16,6 +16,9 @@ it('traces the same figures across report, evidence, review and tracking without
   const state = newSession();
   let destination: Screen | undefined;
   let dialog: Choice[] = [];
+  let save: Parameters<Controls['edit']>[2];
+  let choose: Parameters<Controls['choose']>[2];
+  let choices: string[] = [];
   let source = '';
   let revision = 0;
   let controls = interactions(root);
@@ -27,7 +30,9 @@ it('traces the same figures across report, evidence, review and tracking without
     controls = interactions(root);
     review({
       ...controls, root, state, page, go,
-      refresh() {}, back() {}, toast() {}, edit() {}, choose() {},
+      refresh() {}, back() {}, toast() {},
+      edit: (_, __, apply) => { save = apply; },
+      choose: (_, items, apply) => { choices = items; choose = apply; },
       route: (sel, next) => controls.bind(sel, () => go(next)),
       evidence: key => { source = key; },
       dialog: (_, __, actions) => { dialog = actions || []; },
@@ -73,12 +78,45 @@ it('traces the same figures across report, evidence, review and tracking without
     await render('graph');
     expect(find('.gmeta b').textContent).toBe('已复核 2 条判断');
     expect(find('.gdecision .pill', 1).textContent).toBe('保留原判断');
+    press('.gdecision');
+    await render('rev');
+    press('.choose .sym');
+    save!('等渠道库存披露后判断终端需求。');
+    await render('rev');
+    press('.footrev .primary');
+    press('.choose .sym');
+    save!('尚未保存的修改');
+    await render('graph');
+    expect(find('.gdecision .gdtext').textContent).toBe('等渠道库存披露后判断终端需求。');
+    expect(find('.gdecision .gdtext', 1).textContent).toContain('说明经销商推迟打款');
+    press('.gdecision .gdnext');
+    expect(dialog[0].label).toBe('继续复核');
     await render('report');
     expect(find('.top .but').textContent).toContain('管理跟踪');
     expect(find('.factshead .mut').textContent).toContain('已保存复核结果');
     await render('watch');
+    const original = state.values.activeWatch;
+    press('.wtopic .but');
+    save!('只在公司确认渠道库存变化后提醒');
+    await render('watch');
+    press('.wbtm > .ico', 3);
+    choose!('仅记录', 2);
+    await render('watch');
+    expect(find('.wbtm .primary').textContent).toBe('应用修改');
+    press('.wtestlabel .sym');
+    expect(state.values.watchTest).toContain('仅记录　公司披露库存天数从 38 天变为 45 天');
+    expect(state.values.watchTest).not.toContain('预付比例');
+    expect(find('.wpreview').textContent).toContain('+7 天');
+    press('.wbtm .but');
+    expect(state.values.activeWatch).toEqual(original);
+    press('.wbtm .primary');
+    expect(state.values.activeWatch).toContain('渠道库存');
+    await render('watch');
     press('.wbtm .primary');
     expect(state.tracking).toBe(false);
+    press('.watchchat .pick');
+    await render('watch');
+    expect(find('.wtopic').textContent).not.toContain('库存');
     await render('probe');
     press('.pbB .chip', 1);
     expect(destination).toBe('trace');
@@ -111,6 +149,32 @@ it('traces the same figures across report, evidence, review and tracking without
     expect(find('.measure b', 1).textContent).toBe('5');
     await render('probe');
     expect(find('.crumb b').textContent).toContain('完整示例');
+    // An edited draft plan must not rewrite a completed run or reveal later material.
+    state.run = { question: state.question, depth: '标准研究', settings: { planDate: '2026.10.31', planBudget: '12 次' } };
+    await render('audit');
+    expect(find('.measure b', 1).textContent).toBe('9');
+    expect(find('.retry .stoptxt').textContent).toContain('2026.10.31');
+    press('.logitem', 1);
+    expect(dialog[0].label).toBe('查看重试结果');
+    press('.eventlog .sym');
+    choose!('只看已完成', 2);
+    press('.eventlog .act');
+    choose!(choices[0], 0);
+    expect(find('.logsel').style.display).not.toBe('none');
+    press('.chatTop > .ico', 1);
+    expect(document.activeElement === find('.logsel')).toBe(true);
+    state.values.traceStep = '2';
+    await render('trace');
+    expect(find('.meta').textContent).toContain('2026.10.31');
+    expect(find('.trNode', 2).style.display).toBe('none');
+    expect(find('.trPaper').textContent).toContain('财务报表附注');
+    press('.meta .sym', 1);
+    expect(choices.join()).not.toContain('说明会');
+    press('.pager > .ico', 1);
+    expect(state.values.traceStep).toBe('0');
+    await render('report');
+    expect(find('.meta').textContent).toContain('2026.10.31');
+    expect(find('.caption').textContent).not.toContain('部分报告');
     expect(newSession().tracking).toBe(false);
     expect(newSession().values).toEqual({});
   } finally {

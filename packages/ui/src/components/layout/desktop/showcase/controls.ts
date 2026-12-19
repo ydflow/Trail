@@ -1,3 +1,5 @@
+import type { MarketState } from './marketData';
+
 export const screens = [
   'desk', 'entry', 'plan', 'roles', 'run', 'debate', 'report', 'graph', 'rev', 'watch',
   'discover', 'compare', 'stock', 'archive', 'holding', 'audit', 'guard', 'learning',
@@ -5,6 +7,8 @@ export const screens = [
 ] as const;
 export type Screen = typeof screens[number];
 export interface Session {
+  market: MarketState;
+  run?: { question: string; depth: string; settings: Record<string, string> };
   question: string;
   company: string;
   depth: string;
@@ -27,7 +31,7 @@ export interface Controls {
   // A modal showing text (newlines preserved) and optional actions. Selecting an action closes it first.
   dialog: (title: string, text: string, actions?: Choice[]) => void;
   // Modal with editable text and save/cancel.
-  edit: (title: string, value: string, save: (value: string) => void) => void;
+  edit: (title: string, value: string, save: (value: string) => void, submit?: string) => void;
   // Select one item in a modal.
   choose: (title: string, items: string[], select: (value: string, index: number) => void) => void;
   // Activate matching controls by mouse or keyboard. Later bindings replace earlier ones.

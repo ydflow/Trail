@@ -182,7 +182,7 @@ export function CompareView() {
             贵州茅台 + 海天味业
             <X className="ico" size={16} strokeWidth={1.7} />
           </div>
-          <div className="asktxt">继续比较这两家公司…</div>
+          <div className="asktxt">继续追问所选公司…</div>
           <div className="row asktools">
             <Plus className="ico" size={17} strokeWidth={1.7} />
             <span className="sep" />

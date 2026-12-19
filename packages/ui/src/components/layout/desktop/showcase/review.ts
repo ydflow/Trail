@@ -7,6 +7,9 @@ import { revisions, watch } from './reviewTracking';
 
 function debate(c: Controls) {
   const { root, state, go, bind, route, dialog } = c;
+  const { reportsOnly, conference } = retrieval(c);
+  if (state.run) label(root.querySelector('.meta .depth'), state.run.depth);
+  if (!conference) label(root.querySelector('.meta .sym'), '查看研究资料');
   const second = !!state.values.debateSecond;
   if (second) {
     label(root.querySelector('.h2'), '经销商是否改变了付款时间？');
@@ -26,14 +29,30 @@ function debate(c: Controls) {
     state.values.debateSecond = second ? '' : 'yes';
     c.refresh();
   }, '切换分歧');
-  bind('.evpart', (_, i) => i === 2 ? channel(c) : showReport(c, i));
-  bind('.rolerefs', (_, i) => i ? channel(c) : showReport(c, 0));
+  if (reportsOnly) {
+    root.querySelector('.evinspect .guardnote')?.remove();
+    label(elements(root, '.rp')[1], '仅凭财报无法判断终端销量和经销商实际打款日，需另行补证。');
+    label(elements(root, '.rolerefs .chip')[1], '半年报 p.35');
+    const item = elements(root, '.evpart')[2];
+    label(item.querySelector('b'), '半年报附注');
+    label(item.querySelector('.grade'), 'A 级');
+    label(item.querySelector('.small'), '半年报　·　2026.08.28');
+    label(item.querySelector('.evnote'), '经销商按合同支付预付款。');
+    label(item.querySelector('.evcheck'), '尚未确认条款变化');
+  }
+  const third = () => {
+    if (!reportsOnly) return channel(c);
+    state.values.traceStep = '1';
+    go('trace');
+  };
+  bind('.evpart', (_, i) => i === 2 ? third() : showReport(c, i));
+  bind('.rolerefs', (_, i) => i ? third() : showReport(c, 0));
   bind('.cite', el => {
     const n = Number(el.textContent);
-    if (n === 3) channel(c);
+    if (n === 3) third();
     else showReport(c, n - 1);
   });
-  bind('.counter .sym', () => dialog('如何排除其他解释？',
+  bind('.counter .sym, .counter .tag', () => dialog('如何排除其他解释？',
     '先核实销售收现，再检查合同条款和终端出货。仅有两张报表无法判断经销商是否推迟打款。', [
       { label: '核对现金流', run: () => showReport(c, 1) }, { label: '检查付款条款', run: () => go('trace') },
     ]));
@@ -51,6 +70,7 @@ function graph(c: Controls) {
   const context = root.querySelector<HTMLElement>('.gctx')!;
   const info = root.querySelector('.gdeskbottom');
   const saved = [state.values.savedDecision0, state.values.savedDecision1];
+  label(root.querySelector('.gmeta .cutoff'), retrieval(c).cutoff);
   if (state.values.savedDecisions) {
     const pending = saved.filter(v => !v).length;
     label(root.querySelector('.gmeta b'), pending ? '1 条判断待复核' : '已复核 2 条判断');
@@ -58,10 +78,14 @@ function graph(c: Controls) {
       if (!saved[i]) return;
       label(card.querySelector('.pill'), saved[i]);
       label(card.querySelector('.gdnext'), '查看复核记录');
-      if (saved[i] === '保留原判断') {
-        label(card.querySelector('.gdnext'), '查看保留的判断');
-        card.querySelector('.gdtext')!.textContent = i ? '保留原判断，仍需核实打款时点。' : '保留终端需求走弱的判断，等待渠道数据。';
-      }
+      const text = card.querySelector<HTMLElement>('.gdtext')!;
+      text.textContent = state.values['savedText' + i];
+      text.title = text.textContent;
+      Object.assign(text.style, { display: '-webkit-box', webkitBoxOrient: 'vertical', webkitLineClamp: '2',
+        overflow: 'hidden', overflowWrap: 'anywhere' });
+      c.on(card.querySelector('.gdnext'), () => dialog('已保存的复核记录', state.values.savedDecisions, [
+        { label: '继续复核', run: () => { state.values.reviewIndex = String(i); go('rev'); } },
+      ]));
     });
   }
   if (state.tracking) label(root.querySelector('.gact.gsecond .but'), '管理跟踪');
@@ -117,17 +141,26 @@ function graph(c: Controls) {
   });
   bind('.ge1, .ge2', (_, i) => showReport(c, i));
   bind('.gcard .cite', (_, i) => showReport(c, i));
-  bind('.gefact, .gdech, .gnexth', (_, i) => select(i));
+  bind('.gefact, .gdech, .gnexth', (_, i) => {
+    if (selection !== i) return select(i);
+    if (i < 2) return showReport(c, i);
+    send();
+  });
   bind('.gdeskbottom .sym, .gctx', () => c.choose('选择节点追问', names, (_, i) => select(i)));
   bind('.gctx .lucide-x', () => select(-1), '移除节点');
   bind('.gmod > span', (_, i) => {
     filter(0);
     if (i) dialog('全部关系 · 8 条判断', '本次受影响　终端需求、经销商结算政策\n\n未受影响\n' + unchanged.join('\n'));
+    else c.choose('查看影响路径', ['终端需求', '经销商结算政策'], (_, j) => { filter(j + 1); select(j + 2); });
   });
   bind('.gother', () => dialog('未受影响的判断', unchanged.join('\n'), [{ label: '查看复核记录', run: () => go('rev') }]));
   elements(root, '.gdeskbottom > .ico').forEach((el, i) =>
-    c.on(el, () => scale(i === 0 ? zoom - 10 : i === 1 ? zoom + 10 : 100), ['缩小图谱', '放大图谱', '恢复原始大小'][i]));
-  bind('.gmeta .sym', () => { filter(0); scale(100); select(1); });
+    c.on(el, () => {
+      const before = zoom;
+      scale(i === 0 ? zoom - 10 : i === 1 ? zoom + 10 : 100);
+      if (before === zoom) c.toast(i === 2 ? '图谱已是原始大小。' : '已达到缩放上限或下限。');
+    }, ['缩小图谱', '放大图谱', '恢复原始大小'][i]));
+  bind('.gmeta .sym', () => { filter(0); scale(100); select(1); c.toast('已恢复完整图谱。'); });
   bind('.gtell, .gdockinside > .lucide-mic', () => c.edit('追问当前判断 · 本地文字演示', question.textContent!, q => {
     if (q.length > 34) return c.toast('请将追问缩短到 34 个字以内。');
     question.textContent = q;
@@ -138,8 +171,13 @@ function graph(c: Controls) {
 
 function probe(c: Controls) {
   const { root, bind, route, go } = c;
-  const { limit, partial } = retrieval(c);
+  const { limit, partial, conference, cutoff } = retrieval(c);
   const budget = partial || limit < 9 ? 12 : limit;
+  label(root.querySelector('.meta .sym'), '截至 ' + cutoff);
+  if (!conference) {
+    label(elements(root, '.meta .sym')[1], '可用资料');
+    label(elements(root, '.pbB .chip')[1], '三季报');
+  }
   if (partial) {
     label(root.querySelector('.crumb b'), '补查对比 · 完整示例');
     label(root.querySelector('.pbUsage b'), '示例检索');
@@ -158,14 +196,14 @@ function probe(c: Controls) {
   bind('.pbCue .cite', () => showReport(c, 0));
   bind('.pbA .chip, .pbFacts .col', (_, i) => showReport(c, i % 2));
   bind('.pbB .chip, .pbTerm', (_, i) => {
-    c.state.values.traceStep = String(1 + i % 2);
+    c.state.values.traceStep = i % 2 && !conference ? '0' : String(1 + i % 2);
     go('trace');
   });
   bind('.pbSave', () => extract(c));
   bind('.pbWatch', () => track(c));
   bind('.pbCost', (el, i) => c.dialog(el.textContent!, [
     '财报与渠道材料各自核查，首轮检索 5 次。', '核对合同负债和销售收现，检索 2 次。',
-    '核对半年报附注与业绩说明会原文，检索 2 次。', '总预算 ' + budget + ' 次，已使用 9 次，剩余 ' + (budget - 9) + ' 次。',
+    '核对半年报附注与' + (conference ? '业绩说明会' : '三季报') + '原文，检索 2 次。', '总预算 ' + budget + ' 次，已使用 9 次，剩余 ' + (budget - 9) + ' 次。',
   ][i], [{ label: '查看执行记录', run: () => go('audit') }]));
   if (c.state.savedMethod) label(root.querySelector('.pbSave'), '查看已提炼经验');
 }

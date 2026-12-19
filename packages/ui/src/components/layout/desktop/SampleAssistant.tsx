@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { atom, useAtom, useSetAtom } from 'jotai';
+import { atom, useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { ArrowUp, ArrowUpRight, AtSign, PanelRight, RefreshCw, Settings2, SquarePen } from 'lucide-react';
 import { agentPanelVisibleAtom, showcase } from '../../../atoms';
-import { openTour } from './showcase/session';
+import { openTour, pendingReviews, tourSession } from './showcase/session';
 import { Gem, sampleDetail } from './SampleDesk';
 import { useOpenSettings } from './DeskMode';
 import { questions } from './sampleEvidence';
@@ -23,6 +23,8 @@ export function SampleAssistant({ close }: { close?: () => void }) {
   const show = useSetAtom(sampleDetail);
   const settings = useOpenSettings();
   const launch = useSetAtom(openTour);
+  const session = useAtomValue(tourSession);
+  const pending = showcase ? pendingReviews(session) : 3;
   function sendDraft() {
     if (!draft.trim()) return;
     setTurns(previous => [...previous, draft.trim()]);
@@ -36,8 +38,8 @@ export function SampleAssistant({ close }: { close?: () => void }) {
     </header>
     <div className="ds-chat-scroll" ref={panel}>
       <button className="ds-chat-note" onClick={() => showcase ? launch('rev') : show('compare')}>
-        <strong><Gem/><span>今天有 3 条判断待复核</span><span className="td-flex"/><ArrowUpRight size={16}/></strong>
-        <p>茅台三季报影响了 2 条判断，另外 6 条暂时无需改动。</p>
+        <strong><Gem/><span>{pending ? '今天有 ' + pending + ' 条判断待复核' : '今日复核已完成'}</span><span className="td-flex"/><ArrowUpRight size={16}/></strong>
+        <p>{pending < 2 ? '茅台三季报影响的 2 条判断已复核 ' + (2 - pending) + ' 条，点击查看记录。' : '茅台三季报影响了 2 条判断，另外 6 条暂时无需改动。'}</p>
         <span className="td-row">茅台的渠道回款<b>v2 → v3</b></span>
       </button>
       {!turns.length && <><div className="td-row ds-ask">接着问研迹
