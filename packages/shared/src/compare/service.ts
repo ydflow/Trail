@@ -6,6 +6,7 @@ import {
   type ComparisonRow,
 } from '@finagent/core';
 import { CapabilityExecutor, type RunAllSpec } from '../capabilities/executor.ts';
+import { extractFinancialMetrics } from '../screening/strategies.ts';
 import { isRecord, toFiniteNumber } from '../guards.ts';
 
 const DASH = '\u2014';
@@ -192,10 +193,16 @@ function row(metric: string): ComparisonRow {
 
 function extractFinancials(data: unknown): FinancialReportData {
   if (!isRecord(data)) return {};
-  return {
+  const flat = {
     revenueGrowth: toFiniteNumber(data.revenueGrowth),
     grossMargin: toFiniteNumber(data.grossMargin),
     roe: toFiniteNumber(data.roe),
+  };
+  const reported = extractFinancialMetrics({ symbol: '', financials: data as never });
+  return {
+    revenueGrowth: flat.revenueGrowth ?? reported.revenueGrowth,
+    grossMargin: flat.grossMargin ?? reported.grossMargin,
+    roe: flat.roe ?? reported.roe,
   };
 }
 
