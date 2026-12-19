@@ -158,6 +158,158 @@ describe('earnings', () => {
     const r = rule({}, { symbol: 'NVDA.US', type: 'earnings', horizonDays: 7 });
     expect(await evaluateRule(r, registry, { now })).toBeNull();
   });
+
+  it('filters the horizon by the timestamp, not by localDate', async () => {
+    // localDate only changes the rendered day; the window still uses `date`.
+    const insideDay = new Date((NOW_S + 2 * DAY_S) * 1000).toISOString().slice(0, 10);
+    const registry = makeRegistry({
+      'research.events': [
+        { date: NOW_S + 30 * DAY_S, type: 'financial', symbol: 'NVDA.US', localDate: insideDay },
+      ],
+    });
+    const r = rule({}, { symbol: 'NVDA.US', type: 'earnings', horizonDays: 7 });
+    expect(await evaluateRule(r, registry, { now })).toBeNull();
+  });
+
+  /**
+   * Regression: the earnings day must be the calendar date the feed reports.
+   *
+   * The Longbridge calendar sends NVDA.US with `ext.local_date: "2026-05-20"` and
+   * a timestamp of 2026-05-20T00:00:00Z. The alert used to format the timestamp
+   * with the LOCAL zone, so a host in America/New_York read 5/19 for a 5/20
+   * announcement. Each zone runs in its own process because a timezone is
+   * process-global.
+   */
+  describe('calendar-date rendering', () => {
+    // 2026-05-18T12:00:00Z: NVDA's 2026-05-20 event is inside a 7-day horizon.
+    const FIXED_NOW_MS = Date.UTC(2026, 4, 18, 12, 0, 0);
+    // The alert's own date format (host locale, UTC calendar), as for ex-dividend dates.
+    const MAY_20 = new Date(Date.UTC(2026, 4, 20)).toLocaleDateString(undefined, {
+      timeZone: 'UTC',
+    });
+    const INVALID_LOCAL_DATES = ['', '2026/05/20', '20260520', '2026-02-30', '2026-13-01'];
+
+    interface ZoneResult {
+      tz: string;
+      nvda: { localDate?: string; date: number; message: string | null; payloadDate: unknown };
+      missingLocalDate: string | null;
+      invalidLocalDates: Array<string | null>;
+      localDateAheadOfUtc: string | null;
+    }
+
+    function runInZone(zone: string): ZoneResult {
+      const script = `
+        import { parseCalendarResponse } from ${JSON.stringify(
+          new URL('../../../longbridge-tools/src/parser.ts', import.meta.url).href
+        )};
+        import { loadFixtureText } from ${JSON.stringify(
+          new URL('../../../longbridge-tools/src/testing/load-fixture.ts', import.meta.url).href
+        )};
+        import { evaluateRule } from ${JSON.stringify(
+          new URL('./evaluators.ts', import.meta.url).href
+        )};
+        import { makeRegistry } from ${JSON.stringify(
+          new URL('./testing.ts', import.meta.url).href
+        )};
+
+        const rule = {
+          id: 'earnings-tz',
+          createdAt: 0,
+          enabled: true,
+          cooldownMinutes: 0,
+          symbol: 'NVDA.US',
+          type: 'earnings',
+          horizonDays: 7,
+        };
+        async function evaluate(events) {
+          const registry = makeRegistry({ 'research.events': events });
+          return evaluateRule(rule, registry, { now: () => ${FIXED_NOW_MS} });
+        }
+
+        // The public calendar sample, parsed exactly as the CLI output would be.
+        const events = parseCalendarResponse(loadFixtureText('finance-calendar-events'));
+        const nvda = events.find((event) => event.symbol === 'NVDA.US');
+        const nvdaEvent = await evaluate([nvda]);
+
+        // Historical events without a usable feed calendar date: UTC midnight of May 20.
+        const may20 = ${Date.UTC(2026, 4, 20) / 1000};
+        const missing = await evaluate([{ date: may20, type: 'financial', symbol: 'NVDA.US' }]);
+        const invalid = [];
+        for (const localDate of ${JSON.stringify(INVALID_LOCAL_DATES)}) {
+          const event = await evaluate([
+            { date: may20, type: 'financial', symbol: 'NVDA.US', localDate },
+          ]);
+          invalid.push(event === null ? null : event.message);
+        }
+
+        // An Asian-session event: 2026-05-20 04:00 in Hong Kong is still May 19 in UTC.
+        const ahead = await evaluate([
+          {
+            date: ${Date.UTC(2026, 4, 19, 20) / 1000},
+            type: 'financial',
+            symbol: 'NVDA.US',
+            localDate: '2026-05-20',
+          },
+        ]);
+
+        console.log(JSON.stringify({
+          tz: process.env.TZ,
+          nvda: {
+            localDate: nvda.localDate,
+            date: nvda.date,
+            message: nvdaEvent === null ? null : nvdaEvent.message,
+            payloadDate: nvdaEvent === null ? null : nvdaEvent.payload.date,
+          },
+          missingLocalDate: missing === null ? null : missing.message,
+          invalidLocalDates: invalid,
+          localDateAheadOfUtc: ahead === null ? null : ahead.message,
+        }));
+      `;
+      const result = spawnSync(process.execPath, ['-e', script], {
+        env: { ...process.env, TZ: zone },
+        encoding: 'utf8',
+        timeout: 20_000,
+      });
+      expect(result.error).toBeUndefined();
+      expect(result.status).toBe(0);
+      return JSON.parse(result.stdout) as ZoneResult;
+    }
+
+    for (const zone of ['America/New_York', 'Etc/UTC']) {
+      describe(`under TZ=${zone}`, () => {
+        let cached: ZoneResult | undefined;
+        const parsed = () => (cached ??= runInZone(zone));
+
+        it('runs in the requested zone', () => {
+          expect(parsed().tz).toBe(zone);
+        });
+
+        it('shows the feed calendar date for the NVDA.US sample (May 20)', () => {
+          expect(parsed().nvda.localDate).toBe('2026-05-20');
+          expect(parsed().nvda.date).toBe(Date.UTC(2026, 4, 20) / 1000);
+          expect(parsed().nvda.message).toBe(`Earnings expected ${MAY_20}.`);
+        });
+
+        it('keeps the payload date as the timestamp in ms', () => {
+          expect(parsed().nvda.payloadDate).toBe(Date.UTC(2026, 4, 20));
+        });
+
+        it('falls back to the UTC calendar date when localDate is missing', () => {
+          expect(parsed().missingLocalDate).toBe(`Earnings expected ${MAY_20}.`);
+        });
+
+        it('falls back to the UTC calendar date when localDate is not a valid YYYY-MM-DD', () => {
+          expect(parsed().invalidLocalDates).toEqual(
+            INVALID_LOCAL_DATES.map(() => `Earnings expected ${MAY_20}.`)
+          );
+        });
+
+        it('prefers localDate over the UTC day of the timestamp', () => {
+          expect(parsed().localDateAheadOfUtc).toBe(`Earnings expected ${MAY_20}.`);
+        });
+      });
+    }
+  });
 });
 
 describe('rating_change', () => {
