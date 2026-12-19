@@ -220,7 +220,7 @@ export function regressionFor(
       comparable.thresholds[metricId] ??
       EVALUATION_METRICS.find((metric) => metric.id === metricId)?.defaultMaxDelta ??
       0.05;
-    return delta < -maxDelta;
+    return delta + 1e-12 < -maxDelta;
   });
 
   return {

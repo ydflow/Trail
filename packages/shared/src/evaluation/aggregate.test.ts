@@ -554,4 +554,15 @@ describe('compareToBaseline / gatePassed (spec §76-77)', () => {
     expect(regressions.every((r) => r.baseline === null && r.passed)).toBe(true);
     expect(gatePassed(regressions)).toBe(true);
   });
+
+  it('passes an exact maxDelta drop despite IEEE-754 subtraction drift', () => {
+    const b: EvaluationBaseline = {
+      ...baseline,
+      metrics: { ...baseline.metrics, task_completion: 0.87 },
+      thresholds: { task_completion: 0.05 },
+    };
+    expect(compareToBaseline(summaryWith(0.8201), b).find((r) => r.metric === 'task_completion')?.passed).toBe(true);
+    expect(compareToBaseline(summaryWith(0.82), b).find((r) => r.metric === 'task_completion')?.passed).toBe(true);
+    expect(compareToBaseline(summaryWith(0.8199), b).find((r) => r.metric === 'task_completion')?.passed).toBe(false);
+  });
 });
