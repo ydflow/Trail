@@ -64,7 +64,30 @@ function basis(source: CheckSource | undefined, t: Translate) {
   if (source?.basis && source.field !== 'statements') return t('checks.' + source.basis);
 }
 
+export function isStatementSource(source: CheckSource) {
+  return !source.ref && source.provider === 'tushare' && (source.basis === 'ytd' || source.basis === 'balance');
+}
+
+// A financial statement has two calendar dates, neither is an exchange timestamp.
+// Keep the stored yuan amount separate from the rounded figure in the draft.
+export function StatementSnapshot({ source }: { source: CheckSource }) {
+  const { t } = useTranslation();
+  // Group the integer digits without rounding a stored decimal through Number.
+  const amount = source.value?.replace(/^-?\d+/, digits => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ','));
+  return <div className="py-2">
+    <div className="td-row flex-wrap">
+      <span>{t('security.tushare.metrics.' + source.field)}</span>
+      <strong>{amount} {source.unit}</strong>
+    </div>
+    <small className="block">
+      {t('security.tushare.periodEnd')} {source.period} · {basis(source, t)}
+    </small>
+    <small className="block">{t('security.tushare.disclosed')} {source.published || t('research.noTime')}</small>
+  </div>;
+}
+
 function fieldLabel(field: string, source: CheckSource | undefined, report: ResearchReport, t: Translate) {
+  if (source && isStatementSource(source)) return t('security.tushare.metrics.' + field) + ' · ' + source.period;
   const daily = source?.provider === 'tushare';
   const title = t('checks.' + (daily && field === 'lastPrice' ? 'close' : field));
   if (source?.basis !== 'spot') return title;
@@ -79,7 +102,9 @@ function label(c: CheckedClaim, report: ResearchReport, t: Translate) {
   return c.sources[0]?.ref || c.field === 'PDF' ? c.field : fieldLabel(c.field, c.sources[0], report, t);
 }
 
-function Evidence({ check, report, close }: { check: CheckedClaim; report: ResearchReport; close: () => void }) {
+type EvidenceProps = { check: CheckedClaim; report: ResearchReport; close: () => void };
+
+function Evidence({ check, report, close, panel }: EvidenceProps & { panel: React.Ref<HTMLDivElement> }) {
   const { t } = useTranslation();
   const [index, pick] = useState(0);
   const [question, ask] = useState('');
@@ -98,7 +123,13 @@ function Evidence({ check, report, close }: { check: CheckedClaim; report: Resea
       /计算|公式|复算|分母|怎么算|核验|formula|calculate/i.test(q) ? formula : '';
     respond(result || t('checks.noAnswer'));
   };
-  return <div className="tv-aside" data-testid="check-aside">
+  return <div className="tv-aside" data-testid="check-aside" ref={panel} tabIndex={-1}
+    onKeyDown={event => {
+      if (!source?.ref && event.key === 'Escape' && !event.nativeEvent.isComposing) {
+        event.stopPropagation();
+        close();
+      }
+    }}>
     {source?.ref ? <>
       {check.sources.length > 1 && <div className="tv-periods">{check.sources.map((s, i) =>
         <button key={i} className="td-link" aria-pressed={index === i}
@@ -109,7 +140,7 @@ function Evidence({ check, report, close }: { check: CheckedClaim; report: Resea
         <button className="td-icon" aria-label={t('common.close')} onClick={close}><X size={16} /></button></header>
       <section className="tv-original">
         <h3><Database size={19} />{t('checks.snapshot')}</h3>
-        {check.sources.map((s, i) => <div className="td-row" key={i}>
+        {check.sources.map((s, i) => isStatementSource(s) ? <StatementSnapshot key={i} source={s} /> : <div className="td-row" key={i}>
           <span>{s.value != null ? fieldLabel(s.field, s, report, t) : heading}</span>
           <strong>{s.value} {s.unit ?? s.provider}</strong>
         </div>)}
@@ -126,7 +157,7 @@ function Evidence({ check, report, close }: { check: CheckedClaim; report: Resea
       <p>{report.id}</p>
       {check.sources.map((s, i) => <article key={i}>
         {s.symbol} · {s.field} · {s.period} {basis(s, t)}
-        <p>{s.published ?? s.provider} {s.currency} {s.unit} {s.runId}</p>
+        <p>{s.published} {s.provider} {s.currency} {s.unit} {s.runId}</p>
         <code>{s.version}</code>
       </article>)}
     </details>
@@ -142,9 +173,25 @@ function Evidence({ check, report, close }: { check: CheckedClaim; report: Resea
   </div>;
 }
 
-function Aside(props: React.ComponentProps<typeof Evidence>) {
+function Aside(props: EvidenceProps) {
   const { aside } = useContext(RunSlots);
-  const content = <Evidence {...props} key={props.check.id} />;
+  // The desktop sidebar mounts after the first inline render. Keep the
+  // opener above the portal boundary so moving the panel doesn't lose focus.
+  const panel = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const filing = !!props.check.sources[0]?.ref;
+  React.useLayoutEffect(() => {
+    const button = document.activeElement;
+    if (button instanceof HTMLElement &&
+        button.matches('[data-testid="check-row"], [data-testid="check-show-source"]')) opener.current = button;
+    if (!filing && opener.current?.isConnected && (button === opener.current || button === document.body)) {
+      panel.current?.focus();
+    }
+  }, [aside, filing, props.check.id]);
+  const content = <Evidence {...props} key={props.check.id} panel={panel} close={() => {
+    props.close();
+    if (!filing) opener.current?.focus();
+  }} />;
   return aside ? createPortal(content, aside) : <div className="td-inline-evidence">{content}</div>;
 }
 
@@ -267,7 +314,7 @@ export function NumberReview({ report, audit, selected, select, back, picker, cl
             <small>{current.sources.map(s => s.field).join(' / ')}</small></div>
         </div> : <p>{t('checks.' + (current.reason || 'missing'))}</p>}
         <div className="td-row"><small>{conflict ? t('checks.different') : t('checks.' + current.status)}</small>
-          <button ref={showSource} className="td-link" onClick={() => pick(current.id)}>{t('checks.show')}</button></div>
+          <button ref={showSource} data-testid="check-show-source" className="td-link" onClick={() => pick(current.id)}>{t('checks.show')}</button></div>
       </section>
       {sentence && <section className="tv-impact">
         <h2>{t(conflict ? 'checks.suggest' : 'checks.paragraph')}<span>{sentence.title}{current.inSummary && ' · ' + t('checks.summary')}</span></h2>

@@ -105,7 +105,9 @@ export function reportToMarkdown(report: ResearchReport, options: MarkdownOption
         if (!check.cited) continue
         const locations = check.sources.map(s => s.ref
           ? [s.period, s.basis, 'p.' + s.page, 'T' + s.table, 'R' + s.row, 'C' + s.column, s.currency, s.version].join(' ')
-          : [s.runId, s.field, s.version].join(' '))
+          : s.provider === 'tushare' && (s.basis === 'ytd' || s.basis === 'balance')
+            ? [s.provider, s.field, s.period, s.basis, s.published, s.runId, s.version].join(' ')
+            : [s.runId, s.field, s.version].join(' '))
         lines.push('', '- [' + (index + 1) + '] ' + check.field + ' · ' + check.semantic +
           ' · ' + (check.formula ?? '—') + ' · ' + locations.join(' / '))
       }
