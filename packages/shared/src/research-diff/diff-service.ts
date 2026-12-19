@@ -284,9 +284,11 @@ function extractReportMetrics(report: ResearchReport): Partial<Record<MetricKind
 function extractPrice(summary: string): number | undefined {
   // Target-price summaries would otherwise read the consensus target as price.
   if (/target\b/i.test(summary)) return undefined
-  // Kline summaries render closes as C$123.45 — take the first (deterministic).
-  const close = /\bC[$¥]([0-9]+(?:\.[0-9]+)?)/i.exec(summary)
-  if (close) return Number(close[1])
+  // Kline summaries render one row per day, oldest first, with closes as C$123.45.
+  // The latest close is the last row, so take the last match.
+  const closes = [...summary.matchAll(/\bC[$¥]([0-9]+(?:\.[0-9]+)?)/gi)]
+  const latestClose = closes.at(-1)
+  if (latestClose) return Number(latestClose[1])
   // Quote summaries lead with the last price, e.g. "[up] NVDA.US: $128.45".
   const amount = /[$¥]([0-9]+(?:\.[0-9]+)?)/.exec(summary)
   return amount ? Number(amount[1]) : undefined
