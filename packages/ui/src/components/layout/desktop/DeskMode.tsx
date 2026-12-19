@@ -1,16 +1,17 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { atom, useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { ArrowRight, ChevronDown, Database, Orbit, Radio, Sparkles } from 'lucide-react';
-import { agentPanelVisibleAtom, desktopPageAtom, deskPreview, settingsTabAtom, showcase, workspaceRefreshAtom } from '../../../atoms';
+import { agentPanelVisibleAtom, desktopPageAtom, deskPreview, personalDesk, settingsTabAtom, showcase, workspaceRefreshAtom } from '../../../atoms';
 import { persistedAtom } from '../../../lib/persistedPrefs';
 import { useFinagentClient } from '../../../client';
 import { Dialog } from '../../primitives/Dialog';
 import { deskFeedAtom } from './deskFeed';
 import type { DesktopIndex } from './useDesktopData';
 
-// The presentation shortcut starts in the example each time. An ordinary
-// launch keeps the user's choice, or follows the available data by default.
-const hideSamples = showcase ? atom<boolean | null>(false) : persistedAtom<boolean | null>('hideDeskSamples', null);
+// A new personal desk can be empty. Keep an explicit choice even without a feed.
+const hideSamples = showcase || personalDesk
+  ? atom<boolean | null>(personalDesk)
+  : persistedAtom<boolean | null>('hideDeskSamples', null);
 
 export function useDeskMode(index: DesktopIndex) {
   const feed = useAtomValue(deskFeedAtom);
