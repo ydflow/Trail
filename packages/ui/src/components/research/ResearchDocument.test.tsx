@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, expect, it } from 'bun:test';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Provider, useAtomValue } from 'jotai';
+import { createStore, Provider, useAtomValue } from 'jotai';
 import { I18nextProvider } from 'react-i18next';
 import { createSyncI18n, i18nCurrentLocale, i18nSetCurrentLocale } from '@finagent/i18n';
 import type { CheckCommand, CheckedClaim, ReportChecks, ResearchReport } from '@finagent/core';
 import { researchDetailAtom } from '../../atoms/workspaceAtoms';
+import { desktopPageAtom } from '../../atoms';
 import { FinagentClientProvider, fallbackClient } from '../../client';
 import { installHappyDom } from '../../test/setupHappyDom';
 import { TestI18n } from '../../test/testI18n';
@@ -176,6 +177,84 @@ function Dock({ current }: { current: ResearchReport }) {
   return focus?.evidenceIndex == null ? null :
     <documentViews.EvidencePanel report={current} index={focus.evidenceIndex} />;
 }
+
+it('uses one question heading and keeps the dated scope, version, checks and execution within reach', async () => {
+  const { VersionPicker } = await import('./ReportVersions');
+  const plan: NonNullable<ResearchReport['plan']> = {
+    version: 1, id: 'local', strategyVersion: 'v1', snapshotId: 'snapshot', capabilityIds: ['market.quote'],
+    model: { provider: 'local', model: 'local-research-v1', config: 'test' },
+    request: {
+      version: 1, symbol, question: '收盘价变动意味着需求下降吗？', mode: 'quick', timeZone: 'Asia/Shanghai',
+      strategyId: 'comprehensive', model: 'local', allowedSources: ['market'], cutoff: '2025-03-06T15:00',
+      permissions: { portfolio: false, personalNotes: false, externalModel: false },
+      budget: { toolCalls: 3, modelCalls: 1 },
+    },
+  };
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  const store = createStore();
+  const previous = { id: 'older', symbol, generatedAt: fetchedAt - 1000 };
+  let chosen = '';
+  const client = { ...fallbackClient, research: { ...fallbackClient.research!,
+    checkReport: async () => ({ ok: true as const, data: checks }),
+  } };
+  const render = (summary: string, question = plan.request.question) => act(async () => root.render(
+    <TestI18n><Provider store={store}><FinagentClientProvider client={client}>
+      <documentViews.ResearchDocument report={{ ...report, summary, plan: { ...plan, request: { ...plan.request, question } } }}
+        previous={previous} picker={<VersionPicker versions={[report, previous]} id={report.id} onSelect={id => { chosen = id; }} />}
+        comparison="Version comparison" save={null} onConfigure={() => {}} onRevision={() => {}} />
+    </FinagentClientProvider></Provider></TestI18n>
+  ));
+  const button = (id: string) => container.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
+  const verdict = () => container.querySelector('.td-verdict')!;
+  try {
+    const lead = '现有资料不足以判断因果关系。';
+    const text = '收盘价为 12.34 元。';
+    await render(lead + text);
+    const context = container.querySelector('[data-testid="request-context"]')!;
+    expect(context.querySelector('h1')?.textContent).toBe(plan.request.question);
+    expect(context.textContent!.split(plan.request.question)).toHaveLength(2);
+    expect(context.textContent).toContain('2025-03-06 15:00');
+    expect(context.textContent).toContain('Asia/Shanghai');
+    expect(context.textContent).toContain(symbol);
+    expect(verdict().querySelector('h2')?.textContent).toBe(lead);
+    expect(verdict().textContent).toBe(lead + text);
+    expect(button('export-menu-trigger')).toBeNull();
+    expect(button('open-checks').disabled).toBe(false);
+    const picker = container.querySelector('select')!;
+    await act(async () => { picker.value = previous.id; picker.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(chosen).toBe(previous.id);
+    await act(async () => button('open-comparison').click());
+    expect(container.textContent).toContain('Version comparison');
+    await act(async () => button('report-back').click());
+    await render('The close was 12.34. **Confirm the date.**');
+    expect(verdict().querySelector('h2')?.textContent).toBe('The close was 12.34.');
+    expect(verdict().querySelector('strong')?.textContent).toBe('Confirm the date.');
+    await render('**Do not split. Keep this emphasis.**');
+    expect(verdict().querySelector('strong')?.textContent).toBe('Do not split. Keep this emphasis.');
+    await render('See [Source. Note](https://example.org).');
+    expect(verdict().querySelector('a')?.textContent).toBe('Source. Note');
+    // Happy DOM does not lay out text. Model the two-line title clipping at narrow widths.
+    const title = context.querySelector('h1')!;
+    Object.defineProperties(title, { scrollHeight: { value: 170 }, clientHeight: { value: 56 } });
+    const long = '核对 2025 年度的收入和现金流。'.repeat(20);
+    await render('12.34 亿元。仍需查阅原文。', long);
+    expect(verdict().querySelector('h2')?.textContent).toBe('12.34 亿元。');
+    expect(title.textContent).toBe(long);
+    const toggle = context.querySelector<HTMLButtonElement>('[aria-controls]')!;
+    expect(toggle.getAttribute('aria-controls')).toBe(title.id);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => button('open-execution').click());
+    expect(store.get(desktopPageAtom)).toBe('execution');
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
 
 for (const width of [1536, 900]) it(`reuses the archived check and returns to the same citation at ${width}px`, async () => {
   dom.window.happyDOM.setViewport({ width, height: 960 });

@@ -9,6 +9,7 @@ import { useFinagentClient } from '../../client';
 import { FilingViewer } from '../filings/FilingViewer';
 import { returnForEvidence } from '../layout/desktop/NewResearch';
 import { RunSlots } from './RunProgress';
+import { StatementTrend } from './StatementTrend';
 
 // The docked citation panel is a sibling of the document. Share its verified
 // snapshot for this mount only, without reopening the checkpoint or local PDFs.
@@ -68,16 +69,18 @@ export function isStatementSource(source: CheckSource) {
   return !source.ref && source.provider === 'tushare' && (source.basis === 'ytd' || source.basis === 'balance');
 }
 
+// Group the integer digits without rounding a stored decimal through Number.
+function rawAmount(source: CheckSource) {
+  return source.value?.replace(/^-?\d+/, digits => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ','));
+}
+
 // A financial statement has two calendar dates, neither is an exchange timestamp.
-// Keep the stored yuan amount separate from the rounded figure in the draft.
 export function StatementSnapshot({ source }: { source: CheckSource }) {
   const { t } = useTranslation();
-  // Group the integer digits without rounding a stored decimal through Number.
-  const amount = source.value?.replace(/^-?\d+/, digits => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ','));
   return <div className="py-2">
     <div className="td-row flex-wrap">
       <span>{t('security.tushare.metrics.' + source.field)}</span>
-      <strong>{amount} {source.unit}</strong>
+      <strong>{rawAmount(source)} {source.unit}</strong>
     </div>
     <small className="block">
       {t('security.tushare.periodEnd')} {source.period} · {basis(source, t)}
@@ -112,6 +115,7 @@ function Evidence({ check, report, close, panel }: EvidenceProps & { panel: Reac
   const source = check.sources[index];
   const heading = label(check, report, t);
   const formula = check.formula;
+  const comparison = check.id.startsWith('yoy-') && check.sources.length === 2;
   const explain = () => {
     const q = question.trim();
     if (!q) return;
@@ -138,16 +142,28 @@ function Evidence({ check, report, close, panel }: EvidenceProps & { panel: Reac
     </> : <>
       <header className="td-row"><h2><Calculator size={19} />{t('checks.independent')}</h2>
         <button className="td-icon" aria-label={t('common.close')} onClick={close}><X size={16} /></button></header>
-      <section className="tv-original">
+      {comparison ? <section className="tv-original tv-yoy" data-testid="trend-source">
+        <h3><Database size={17} />{t('security.tushare.metrics.' + check.field)}</h3>
+        <small>{t('security.tushare.compareYears')} · {basis(source, t)} · Tushare</small>
+        {check.sources.map(s => <div key={s.period}>
+          <div className="td-row"><time>{s.period}</time>
+            <strong>{rawAmount(s)} {s.unit}</strong>
+          </div>
+          <small>{t('security.tushare.disclosed')} {s.published}</small>
+        </div>)}
+      </section> : <section className="tv-original">
         <h3><Database size={19} />{t('checks.snapshot')}</h3>
         {check.sources.map((s, i) => isStatementSource(s) ? <StatementSnapshot key={i} source={s} /> : <div className="td-row" key={i}>
           <span>{s.value != null ? fieldLabel(s.field, s, report, t) : heading}</span>
           <strong>{s.value} {s.unit ?? s.provider}</strong>
         </div>)}
         {!source && t('checks.missing')}
-      </section>
+      </section>}
     </>}
-    {formula && <section className="tv-formula">
+    {comparison && formula ? <section className="tv-formula tv-yoy">
+      <h3><Calculator size={17} />{t('security.tushare.yoy')}<strong>{check.expected}%</strong></h3>
+      <p data-testid="check-formula">{formula}</p>
+    </section> : formula && <section className="tv-formula">
       <h3><Calculator size={16} />{heading} · {t('checks.calculation')}</h3>
       <p data-testid="check-formula">{formula}</p>
       {check.denominator && <small>{t('checks.denominator')} · {check.denominator}</small>}
@@ -183,9 +199,18 @@ function Aside(props: EvidenceProps) {
   React.useLayoutEffect(() => {
     const button = document.activeElement;
     if (button instanceof HTMLElement &&
-        button.matches('[data-testid="check-row"], [data-testid="check-show-source"]')) opener.current = button;
+        button.matches('[data-testid="check-row"], [data-testid="check-show-source"], [data-testid="trend-point"]')) opener.current = button;
     if (!filing && opener.current?.isConnected && (button === opener.current || button === document.body)) {
-      panel.current?.focus();
+      // The inline panel may be replaced by a portal in the same frame. Focusing
+      // that temporary node must not scroll the chart out of the reading pane.
+      panel.current?.focus({ preventScroll: true });
+      if (!aside) {
+        const node = panel.current;
+        const frame = window.requestAnimationFrame(() => {
+          if (node?.isConnected && node === document.activeElement) node.scrollIntoView({ block: 'start' });
+        });
+        return () => window.cancelAnimationFrame(frame);
+      }
     }
   }, [aside, filing, props.check.id]);
   const content = <Evidence {...props} key={props.check.id} panel={panel} close={() => {
@@ -250,10 +275,13 @@ export function CheckSummary({ report, audit, selected, select, close }: Props &
   const checks = audit.checks;
   if (!checks) return audit.error ? <button className="td-link" onClick={audit.reload}>{t('checks.retry')}</button>
     : <p role="status">{t('filings.loading')}</p>;
-  const current = checks.claims.find(c => c.id === selected);
+  const trend = checks.blocked ? undefined : checks.trend;
+  const current = checks.claims.find(c => c.id === selected) ?? trend?.points.find(c => c.id === selected);
   const visible = checks.claims.filter(c => c.expected || c.reason === 'version');
+  if (trend) visible.sort((a, b) => Number(!!b.inSummary) - Number(!!a.inSummary));
   return <>
     {checks.blocked && <p className="tv-bad" role="alert">{t('checks.locked')}</p>}
+    {trend && <StatementTrend key={report.id} {...{ trend, selected, select, close }} />}
     <FactChart rows={visible.filter(c => c.id.startsWith('delta-') && c.status === 'supported')} {...{ select, selected }} />
     {!!visible.length && <section className="tv-list">
       <h2>{t('checks.facts')} <span>{t('checks.scope')}</span></h2>

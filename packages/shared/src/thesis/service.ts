@@ -8,6 +8,7 @@ import type {
   ThesisImpactInput,
 } from '@finagent/core';
 import { CapabilityExecutor, type RunAllSpec, type RunOutcome } from '../capabilities/executor.ts';
+import { dataForModel } from '../capabilities/model-data.ts';
 import { createCodeError } from '../agent/errors.ts';
 import type { ThesisImpactRepository, ThesisRepository } from './repository.ts';
 import { reportToThesis } from './converter.ts';
@@ -190,7 +191,8 @@ function unavailableOutcome(capabilityId: string, now: () => number): RunOutcome
 function buildDataBundle(outcomes: RunOutcome[]): string {
   const bundle: Record<string, unknown> = {};
   for (const outcome of outcomes) {
-    if (outcome.result) bundle[outcome.record.capabilityId] = outcome.result.data;
+    const { capabilityId } = outcome.record;
+    if (outcome.result) bundle[capabilityId] = dataForModel(capabilityId, outcome.result);
   }
   return JSON.stringify(bundle);
 }

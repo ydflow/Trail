@@ -248,6 +248,7 @@ const statements = {
       ['total_hldr_eqy_inc_min_int', 'TotalEquity', '股东权益合计'],
       ['total_hldr_eqy_exc_min_int', 'EquityToParent', '归母股东权益'],
       ['money_cap', 'MonetaryFunds', '货币资金'],
+      ['contract_liab', 'ContractLiabilities', '合同负债'],
     ],
   },
   CF: {
@@ -258,6 +259,7 @@ const statements = {
       ['n_cash_flows_fnc_act', 'NetFinanceCashFlow', '筹资活动现金流量净额'],
       ['n_incr_cash_cash_equ', 'NetCashIncrease', '现金及现金等价物净增加额'],
       ['c_cash_equ_end_period', 'EndingCash', '期末现金及现金等价物余额'],
+      ['c_fr_sale_sg', 'CashReceivedFromSales', '销售商品、提供劳务收到的现金'],
     ],
   },
 } as const;

@@ -157,6 +157,8 @@ export const research = {
   fetched: 'Retrieved',
   result: 'Data summary',
   conclusion: 'Conclusions',
+  expandQuestion: 'Show full question',
+  collapseQuestion: 'Collapse question',
   basis: 'Supporting evidence',
   record: 'Research activity',
   fullReport: 'Full report',

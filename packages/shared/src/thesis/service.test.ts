@@ -98,6 +98,24 @@ function makeReport(): ResearchReport {
   };
 }
 
+it('keeps Tushare local chart accounts out of the thesis evaluation bundle', async () => {
+  const accounts = ['TotalLiability', 'ContractLiabilities'].map(field => ({ field }));
+  const data = { source: 'tushare', statements: { BS: { indicators: [{ accounts }] } } };
+  let bundle = '';
+  const service = new ThesisService({
+    ...repositories(), now,
+    registry: createCapabilityRegistry([makeCap('company.financials', 'get_financials', data)]),
+    evaluator: { async evaluate(input) {
+      bundle = input.dataBundle;
+      return createLocalThesisEvaluator(now).evaluate(input);
+    } },
+  });
+  const thesis = await service.saveFromReport({ ...makeReport(), symbol: '600519.SH' });
+  await service.reEvaluate(thesis.symbol);
+  expect(bundle).toContain('TotalLiability');
+  expect(bundle).not.toContain('ContractLiabilities');
+});
+
 function buildService(overrides: Record<string, unknown> = {}) {
   const { repository, impactRepository } = repositories();
   const service = new ThesisService({

@@ -27,6 +27,12 @@ export function yuanInHundredMillions(value: string) {
   return x === undefined ? undefined : quotient(x, scale * scale);
 }
 
+export function changePercent(current: string, prior: string) {
+  const a = decimal(current);
+  const b = decimal(prior);
+  return a !== undefined && b !== undefined && b > 0n ? quotient((a - b) * 100n, b) : undefined;
+}
+
 function result(expected: string, formula: string, unit: string, draft = expected, denominator?: string): Calculation {
   return { expected, draft, unit, formula: formula + ' = ' + expected + ' ' + unit, denominator,
     status: decimal(draft) === decimal(expected) ? 'supported' : 'contradicted' };

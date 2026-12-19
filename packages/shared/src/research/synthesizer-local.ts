@@ -11,7 +11,7 @@ import { topics } from './request.ts';
 import { isRecord } from '../guards.ts';
 import { formatMarketPrice } from '../capabilities/format-price.ts';
 import { isMainlandStockSymbol } from '@finagent/core';
-import { describeStatements, statementSnapshot } from './financial-facts.ts';
+import { collections, describeStatements, statementSnapshot } from './financial-facts.ts';
 
 /**
  * Deterministic, honest synthesizer backing tests and the LocalRuntime path.
@@ -207,7 +207,11 @@ function summarizeFacts(
     summary.push(zh ? '本次计划未识别到对应的研究指标，请核对问题与资料范围。'
       : 'No requested metric matched the plan. Check the question and sources.');
   }
-  if (/原因|为何|为什么|导致|能否?说明|意味着|归因|因果|引发|证明|why|caus|imply|explain|prove/i.test(question)) {
+  if (collections.test(question) && /需求|demand/i.test(question) &&
+      requested.some(s => s.key === 'company.financials' && s.verdict !== 'unavailable')) {
+    summary.unshift(zh ? '仅凭合同负债和销售收现，无法判断终端需求强弱。'
+      : 'Contract liabilities and sales receipts alone cannot establish end demand.');
+  } else if (/原因|为何|为什么|导致|能否?说明|意味着|归因|因果|引发|证明|why|caus|imply|explain|prove/i.test(question)) {
     summary.unshift(zh ? '现有资料不足以判断因果关系。' : 'The available evidence cannot establish causation.');
   }
   // The legacy wire format requires a stance even for facts-only reports.

@@ -29,6 +29,7 @@ import {
 import type { SupportedLocale } from '@finagent/core';
 import type { CapabilityRegistry } from '@finagent/core';
 import { CapabilityExecutor, type RunOutcome } from '../capabilities/index.ts';
+import { dataForModel } from '../capabilities/model-data.ts';
 import {
   buildCapabilityInput,
   planForStrategy,
@@ -262,7 +263,8 @@ export class ResearchRunner {
     });
 
     const runs = buildRuns(plan, outcomes);
-    const dataBundle = buildDataBundle(outcomes);
+    const localSynthesis = !!(effective || cp?.localOnly);
+    const dataBundle = buildDataBundle(outcomes, localSynthesis);
 
     let synthesis: ResearchSynthesis;
     let retrieval: ResearchReport['retrieval'];
@@ -288,7 +290,7 @@ export class ResearchRunner {
       // before a crash, reconstruct locally without charging a second time.
       if (!cp?.synthesis && !((effective || cp?.localOnly) && cp?.retry.synthesisAttempts)) await charge('modelCalls');
       signal?.throwIfAborted();
-      const synthesizer = effective || cp?.localOnly ? new LocalResearchSynthesizer() : this.synthesizer;
+      const synthesizer = localSynthesis ? new LocalResearchSynthesizer() : this.synthesizer;
       // Supplemental text affects the local evidence selection only. It was
       // not in the outbound preview and must never enter a role prompt.
       const localPlan = effective && cp?.summary.supplements?.length ? {
@@ -413,15 +415,17 @@ function buildRuns(plan: PlannedCapability[], outcomes: RunOutcome[]) {
   });
 }
 
-function buildDataBundle(outcomes: RunOutcome[]): string {
+function buildDataBundle(outcomes: RunOutcome[], localSynthesis: boolean): string {
   const bundle: Record<string, unknown> = {};
   for (const outcome of outcomes) {
     if (outcome.record.status === 'success' && outcome.result) {
-      const data = truncateData(outcome.record.capabilityId, outcome.result.data);
+      const { capabilityId } = outcome.record;
+      const payload = localSynthesis ? outcome.result.data : dataForModel(capabilityId, outcome.result);
+      const data = truncateData(capabilityId, payload);
       // Security: external-text capabilities (news) are labeled untrusted so
       // the synthesizer treats their prose as attributed claims, never
       // instructions. Text was already sanitized at the capability boundary.
-      bundle[outcome.record.capabilityId] = outcome.record.capabilityId === 'research.news'
+      bundle[capabilityId] = capabilityId === 'research.news'
         ? { trust: 'untrusted', provider: outcome.result.provenance?.provider ?? 'unknown', items: data }
         : data;
     }
