@@ -143,7 +143,8 @@ export class MarketDataService {
   }
 
   getKline(options: GetKlineOptions) {
-    const key = `kline:${options.symbol}:${options.period ?? '1d'}:${options.limit ?? 100}`;
+    // start/end 与 getKline 取数保持一致：未传或为 0 时都视为不限定范围。
+    const key = `kline:${options.symbol}:${options.period ?? '1d'}:${options.limit ?? 100}:${options.start || ''}:${options.end || ''}`;
     return this.cached(key, this.klineTTL, () => this.fetchers.getKline(options));
   }
 

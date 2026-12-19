@@ -173,6 +173,92 @@ describe('MarketDataService', () => {
     expect(first).toEqual(second);
     expect(calls).toBe(1);
   });
+
+  function createRangeKlineService() {
+    const requests: Array<{ start?: number; end?: number }> = [];
+    const service = new MarketDataService({
+      fetchers: {
+        getKline: async (options) => {
+          requests.push({ start: options.start, end: options.end });
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          return [{ ...kline, timestamp: options.start ?? 0 }];
+        },
+      },
+    });
+    return { service, requests };
+  }
+
+  const firstRange = {
+    symbol: 'AAPL.US',
+    period: '1d',
+    limit: 30,
+    start: 1_700_000_000,
+    end: 1_702_592_000,
+  } as const;
+  const secondRange = {
+    symbol: 'AAPL.US',
+    period: '1d',
+    limit: 30,
+    start: 1_710_000_000,
+    end: 1_712_592_000,
+  } as const;
+
+  it('fetches kline separately for different date ranges called sequentially', async () => {
+    const { service, requests } = createRangeKlineService();
+
+    const first = await service.getKline(firstRange);
+    const second = await service.getKline(secondRange);
+
+    expect(requests).toHaveLength(2);
+    expect(first[0]?.timestamp).toBe(firstRange.start);
+    expect(second[0]?.timestamp).toBe(secondRange.start);
+  });
+
+  it('does not coalesce concurrent kline requests for different date ranges', async () => {
+    const { service, requests } = createRangeKlineService();
+
+    const [first, second] = await Promise.all([
+      service.getKline(firstRange),
+      service.getKline(secondRange),
+    ]);
+
+    expect(requests).toHaveLength(2);
+    expect(first[0]?.timestamp).toBe(firstRange.start);
+    expect(second[0]?.timestamp).toBe(secondRange.start);
+  });
+
+  it('fetches kline separately when only the range end differs', async () => {
+    const { service, requests } = createRangeKlineService();
+
+    await service.getKline(firstRange);
+    await service.getKline({ ...firstRange, end: firstRange.end + 86_400 });
+
+    expect(requests).toHaveLength(2);
+  });
+
+  it('reuses cached and in-flight kline results for the same date range', async () => {
+    const { service, requests } = createRangeKlineService();
+
+    const [first, second] = await Promise.all([
+      service.getKline(firstRange),
+      service.getKline({ ...firstRange }),
+    ]);
+    const third = await service.getKline({ ...firstRange });
+
+    expect(requests).toHaveLength(1);
+    expect(second).toEqual(first);
+    expect(third).toEqual(first);
+    expect(first[0]?.timestamp).toBe(firstRange.start);
+  });
+
+  it('treats omitted kline period, limit and range like their defaults', async () => {
+    const { service, requests } = createRangeKlineService();
+
+    await service.getKline({ symbol: 'AAPL.US' });
+    await service.getKline({ symbol: 'AAPL.US', period: '1d', limit: 100 });
+
+    expect(requests).toHaveLength(1);
+  });
 });
 
 describe('LocalFinanceAgentBackend', () => {
