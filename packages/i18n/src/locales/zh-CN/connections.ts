@@ -55,4 +55,9 @@ export const connections = {
   saveApiKeyFailed: '无法保存 API 密钥。',
   disconnectFailed: '断开失败。',
   testFailed: '测试失败。',
+  statusNotInstalled: '未安装',
+  statusNotConnected: '未连接',
+  statusConnecting: '连接中',
+  statusPermissionLimited: '权限受限',
+  statusExpired: '已过期',
 } satisfies SameKeysAs<typeof enConnections>;
