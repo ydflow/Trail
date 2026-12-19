@@ -92,11 +92,11 @@ const classicPanel = persistedAtom('agentPanelVisible', true);
 // Only the dedicated desktop build starts in 2.0. Always respect an explicit choice of shell.
 declare const __TRAIL_DESK_PREVIEW__: boolean;
 export const deskPreview = typeof __TRAIL_DESK_PREVIEW__ !== 'undefined' && __TRAIL_DESK_PREVIEW__;
-// Presentation windows always start with the full desk. Do not overwrite
-// the shell or panel preferences of a regular window.
+// Explicit launcher choices apply to this window only.
 export const showcase = deskPreview && typeof window !== 'undefined' && window.location.hash === '#showcase';
+export const personalDesk = deskPreview && typeof window !== 'undefined' && window.location.hash === '#workspace';
 const desktopPanel = showcase ? atom(true) : persistedAtom('desktopAssistant', true);
-const desktopOptIn = showcase ? atom(true) : persistedAtom('desktop2', deskPreview);
+const desktopOptIn = showcase || personalDesk ? atom(true) : persistedAtom('desktop2', deskPreview);
 export const desktopEnabledAtom = atom(
   get => get(desktopOptIn) === true,
   (_get, set, enabled: boolean) => set(desktopOptIn, enabled),

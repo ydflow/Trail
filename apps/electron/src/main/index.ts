@@ -52,6 +52,7 @@ function createWindow() {
   const windowVisible =
     process.env.FINAGENT_E2E_VISIBLE === '1' || process.env.FINAGENT_E2E_HIDDEN !== '1';
   const showcase = app.commandLine.hasSwitch('trail-showcase');
+  const hash = showcase ? 'showcase' : app.commandLine.hasSwitch('trail-workspace') ? 'workspace' : '';
   const area = screen.getPrimaryDisplay().workAreaSize;
   mainWindow = new BrowserWindow({
     width: showcase ? Math.min(1536, area.width - 32) : 1200,
@@ -75,12 +76,12 @@ function createWindow() {
 
   // Load the app
   if (devRenderer) {
-    mainWindow.loadURL('http://localhost:5173' + (showcase ? '/#showcase' : ''));
+    mainWindow.loadURL('http://localhost:5173' + (hash ? '/#' + hash : ''));
     if (process.env.FINAGENT_OPEN_DEVTOOLS === '1') {
       mainWindow.webContents.openDevTools();
     }
   } else {
-    mainWindow.loadFile(rendererFile, showcase ? { hash: 'showcase' } : {});
+    mainWindow.loadFile(rendererFile, hash ? { hash } : {});
   }
 
   mainWindow.on('hide', cancelDictation);
