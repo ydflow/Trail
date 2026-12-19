@@ -42,18 +42,18 @@ describe('DataTableBlockView sorting', () => {
       Array.from(container.querySelectorAll('tbody tr')).map(
         (row) => row.querySelector('td')?.textContent ?? ''
       );
-    const scoreHeader = Array.from(container.querySelectorAll('th')).find((th) =>
-      th.textContent?.startsWith('Score')
+    const scoreButton = Array.from(container.querySelectorAll<HTMLButtonElement>('thead th button')).find((button) =>
+      button.textContent?.startsWith('Score')
     );
-    expect(scoreHeader).not.toBeUndefined();
+    expect(scoreButton).not.toBeUndefined();
 
     await act(async () => {
-      scoreHeader!.click();
+      scoreButton!.click();
     });
     expect(order()).toEqual(['ten', 'twenty', 'missing']);
 
     await act(async () => {
-      scoreHeader!.click();
+      scoreButton!.click();
     });
     expect(order()).toEqual(['twenty', 'ten', 'missing']);
 
