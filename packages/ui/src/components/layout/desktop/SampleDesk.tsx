@@ -131,7 +131,7 @@ export function SampleInspector() {
   const navigate = useSetAtom(desktopPageAtom);
   if (!detail) return null;
   if (typeof detail === 'string' && detail !== 'compare') {
-    return <SampleEvidenceInspector id={detail} open={show} close={() => show(null)} action={<SampleResearchButton/>}/>;
+    return <SampleEvidenceInspector id={detail} open={show} close={() => show(null)} action={!showcase && <SampleResearchButton/>}/>;
   }
   const title = detail === 'compare' ? '茅台的渠道回款' : 'title' in detail ? detail.title : detail.name;
   return <Dialog open title={title} onClose={() => show(null)} className="ds-dialog">

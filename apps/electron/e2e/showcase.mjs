@@ -47,11 +47,14 @@ for (const showcase of [true, false]) {
     const answer = id('sample-answer');
     assert.match(await answer.innerText(), /风险[\s\S]*32%[\s\S]*6%/);
     await capture(showcase ? 'answer' : 'with-feed');
-    await answer.locator('[data-citation-id="receipts"]').click();
+    const citation = answer.locator('[data-citation-id="receipts"]');
+    await citation.press('Enter');
     assert.equal(await id('sample-evidence').getAttribute('data-source'), 'receipts');
+    assert.equal(await id('sample-evidence').getByTestId('sample-to-research').count(), showcase ? 0 : 1);
     await capture(showcase ? 'evidence' : 'with-feed-evidence');
     await page.keyboard.press('Escape');
     await id('sample-evidence').waitFor({ state: 'detached' });
+    await answer.locator('[data-citation-id="receipts"]:focus').waitFor();
     await input.fill('那怎么验证呢？');
     await page.getByRole('button', { name: '收起助手' }).click();
     await id('workspace-agent-toggle').click();
@@ -61,6 +64,7 @@ for (const showcase of [true, false]) {
     await id('sample-graph').waitFor();
     await id('desktop-nav-desk').click();
     await id('desk-source').click();
+    if (showcase) await id('sample-to-research').waitFor();
     await id('desk-sample-toggle').click();
     await id('sample-desk').waitFor({ state: 'detached' });
     await id('agent-panel').waitFor();
