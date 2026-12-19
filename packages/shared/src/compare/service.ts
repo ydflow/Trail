@@ -152,6 +152,9 @@ function buildRows(
     const return3m = periodReturn(klines, RETURN_WINDOWS['3M']);
     const return1y = periodReturn(klines, RETURN_WINDOWS['1Y']);
 
+    const quoteCurrency = resolvePriceCurrency(symbol, quote?.currency);
+    quoteRow.cells[symbol] = priceCell(toFiniteNumber(quote?.lastPrice), quoteCurrency);
+    marketCapRow.cells[symbol] = marketCapCell(toFiniteNumber(valuation?.totalMarketValue));
     const currencySign = isMainlandStockSymbol(symbol.toUpperCase()) ? '¥' : '$';
     quoteRow.cells[symbol] = priceCell(toFiniteNumber(quote?.lastPrice), currencySign);
     marketCapRow.cells[symbol] = marketCapCell(toFiniteNumber(valuation?.totalMarketValue), currencySign);
@@ -264,6 +267,19 @@ function momentum(oneMonth: number | undefined, threeMonth: number | undefined):
   return Math.abs(oneMonth) >= 5 ? 'Strong' : 'Weak';
 }
 
+function resolvePriceCurrency(symbol: string, rawCurrency: unknown): string | undefined {
+  if (typeof rawCurrency === 'string' && rawCurrency.trim()) return rawCurrency.trim().toUpperCase();
+  if (/\.US$/i.test(symbol)) return 'USD';
+  if (/\.HK$/i.test(symbol)) return 'HKD';
+  if (/\.SH$|\.SZ$/i.test(symbol)) return 'CNY';
+  if (/\.SG$/i.test(symbol)) return 'SGD';
+  return undefined;
+}
+
+function priceCell(value: number | undefined, currency?: string): ComparisonCell {
+  if (value === undefined) return { missing: true, display: DASH };
+  const amount = value.toFixed(2);
+  return { value, missing: false, display: currency ? `${currency} ${amount}` : amount };
 function priceCell(value: number | undefined, currencySign: string): ComparisonCell {
   if (value === undefined) return { missing: true, display: DASH };
   return { value, missing: false, display: currencySign + value.toFixed(2) };
