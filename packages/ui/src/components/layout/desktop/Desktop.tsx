@@ -48,6 +48,9 @@ import { DeskMode, SourceControl, useDeskMode, useMode } from './DeskMode';
 import { SampleDesk, SampleInspector, SampleResearchButton, sampleDetail } from './SampleDesk';
 import { SampleAssistant } from './SampleAssistant';
 import { isSamplePage, SamplePageView } from './SamplePageView';
+import { entryPoints, tourStart } from './showcase/session';
+
+const Tour = React.lazy(() => import('./showcase/Tour'));
 
 const narrowQuery = '(max-width: 1119px)';
 const compactDeskQuery = '(max-width: 959px)';
@@ -76,6 +79,8 @@ export function Desktop({ focused }: { focused: boolean }) {
     detail.reportId === report?.id && focus?.reportId === report.id;
   const index = useResearchIndex();
   const mode = useDeskMode(index);
+  const requested = useAtomValue(tourStart);
+  const tour = showcase && mode.sample && (requested ?? entryPoints[page]);
   const samplePage = mode.sample && (page === 'desk' || isSamplePage(page));
   const [chatOpen, showChat] = useState(false);
   const clearSample = useSetAtom(sampleDetail);
@@ -84,7 +89,7 @@ export function Desktop({ focused }: { focused: boolean }) {
   const useOverlay = samplePage ? small : narrow;
   const collapsed = compact ?? useOverlay;
   const docked = visible && !wide && !useOverlay;
-  const watch = useWatchlist(showcase && samplePage);
+  const watch = useWatchlist(showcase && mode.sample);
   const active = useAtomValue(activeSymbolAtom);
   const company = active ?? watch.watchlist.find(isMainlandStockSymbol) ?? index.reports?.[0]?.symbol ?? '';
   const [original, setOriginal] = useState<{ page: string; symbol: string; documentId: string }>();
@@ -124,7 +129,7 @@ export function Desktop({ focused }: { focused: boolean }) {
   }, []);
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
-      if (focused || paletteOpen || event.defaultPrevented || event.isComposing || event.repeat
+      if (tour || focused || paletteOpen || event.defaultPrevented || event.isComposing || event.repeat
         || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey
         || event.key.toLowerCase() !== 'n' || document.querySelector('[role="dialog"], [role="menu"]')) return;
       event.preventDefault();
@@ -132,7 +137,7 @@ export function Desktop({ focused }: { focused: boolean }) {
     };
     window.addEventListener('keydown', handleShortcut);
     return () => window.removeEventListener('keydown', handleShortcut);
-  }, [focused, navigate, paletteOpen]);
+  }, [focused, navigate, paletteOpen, tour]);
 
   function workspace() {
     if (samplePage && page === 'desk') return <SampleDesk/>;
@@ -171,6 +176,11 @@ export function Desktop({ focused }: { focused: boolean }) {
       default: return null;
     }
   }
+  if (tour && tour !== 'desk') return <ErrorBoundary>
+    <React.Suspense fallback={<div role="status">正在打开离线案例…</div>}>
+      <Tour key={tour} start={tour}/>
+    </React.Suspense>
+  </ErrorBoundary>;
   // Let visitors explore the local example first. Reuse the original notices
   // before opening connections or a real research request for the first time.
   if (deskPreview && !accepted && (page === 'settings' || page === 'entry' || page === 'research')) {
