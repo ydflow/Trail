@@ -10,6 +10,7 @@ import { CAPABILITY_TITLES as SECTION_TITLES } from './planner.ts';
 import { topics } from './request.ts';
 import { isRecord } from '../guards.ts';
 import { formatMarketPrice } from '../capabilities/format-price.ts';
+import { isMainlandStockSymbol } from '@finagent/core';
 
 /**
  * Deterministic, honest synthesizer backing tests and the LocalRuntime path.
@@ -115,10 +116,35 @@ function summarizeFacts(
     if (isRecord(item) && item.symbol !== undefined && item.symbol !== symbol) {
       return fact(zh ? '证券不匹配，已排除。' : 'Listing mismatch. Data excluded.');
     }
+    const source = run.provenance;
+    const mainland = source && !source.stale && (source.providerId ?? source.provider) === 'tushare' &&
+      isMainlandStockSymbol(symbol) && isRecord(item) && item.symbol === symbol;
+    const daily = mainland && !item.timestampUnverified && stamp(item) > 0 && stamp(item) <= source.fetchedAt;
+    if (key === 'company.profile' && mainland) {
+      // Only use exchange codes and an ISO calendar date, never provider prose.
+      const exchange = symbol.endsWith('.SH') ? 'SSE' : 'SZSE';
+      if (item.exchange !== exchange) return fact(zh ? '无法核实上市交易所。' : 'Listing exchange unavailable.');
+      const name = zh ? (exchange === 'SSE' ? '上交所' : '深交所') : exchange;
+      const date = item.listDate;
+      const listed = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+        Date.parse(date) <= source.fetchedAt && new Date(date).toISOString().startsWith(date);
+      const detail = listed ? (zh ? '，上市日期 ' : ', listed on ') + date : '';
+      return fact(name + detail + (zh ? '。' : '.'), 'neutral');
+    }
+    if (key === 'market.capitalFlow' && mainland) {
+      const amount = field(item, 'netAmount');
+      if (!daily || amount === null || Math.abs(amount) > Number.MAX_SAFE_INTEGER) {
+        return fact(zh ? '缺少可核实的资金净额或交易时间。' : 'Net flow or trading time unavailable.');
+      }
+      // The adapter has already converted net_mf_amount into yuan. The size buckets are independent.
+      const value = amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const at = clock.format(stamp(item)) + ' ' + timeZone;
+      return fact(zh ? '资金净额 ' + value + ' 元（' + at + '）。' : 'Net flow ' + value + ' CNY (' + at + ').', 'neutral');
+    }
     if (key === 'market.quote') {
       const last = field(item, 'lastPrice');
       const at = stamp(item);
-      if (!at) return fact(zh ? '缺少可核实的报价时间。' : 'Quote time unavailable.');
+      if (!at || (mainland && !daily)) return fact(zh ? '缺少可核实的报价时间。' : 'Quote time unavailable.');
       if (last === null || last <= 0) return fact(zh ? '缺少有效价格。' : 'Price unavailable.');
       const change = field(item, 'change');
       const move = change === null ? '' : (zh ? '，较前收 ' : ', change vs. previous close ') +
@@ -128,7 +154,11 @@ function summarizeFacts(
       const eps = isRecord(info) && info.symbol === symbol && info.currency === 'CNY' &&
         !plan.cutoffMs && /^\d{6}\.(SH|SZ)$/.test(symbol) ? field(info, 'epsTtm') : null;
       const ratio = eps != null && eps > 0 ? ' · PE-TTM ' + (last / eps).toFixed(2) : '';
-      return fact(`${price(last)} (${clock.format(at)} ${timeZone})${move}${ratio}` + (zh ? '。' : '.'),
+      const volume = field(item, 'volume');
+      const shares = daily && volume !== null && Number.isSafeInteger(volume) && volume >= 0
+        ? (zh ? '，成交量 ' : ', Volume ') + volume.toLocaleString('en-US') + (zh ? ' 股' : ' shares') : '';
+      const label = daily ? (zh ? '收盘价 ' : 'Close ') : '';
+      return fact(label + `${price(last)} (${clock.format(at)} ${timeZone})${move}${shares}${ratio}` + (zh ? '。' : '.'),
         verdictFor(key, 'success', item));
     }
     if (key === 'market.kline') {
