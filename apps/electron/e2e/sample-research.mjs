@@ -89,4 +89,43 @@ await marketSession(profile, async ({ id, nav, page, resize, application, resear
   assert.equal(request.filingRefs[0].segmentId, segmentId);
   assert.deepEqual(request.permissions, { personalNotes: false, portfolio: false, externalModel: false });
   await shot('report');
+
+  const citation = id('report-filing-ref');
+  const claim = id('report-evidence').locator('button').last();
+  const focused = locator => locator.evaluate(el => el === document.activeElement);
+  await citation.locator('b').waitFor();
+  for (const [width, height] of [[1536, 960], [900, 700]]) {
+    await resize(width, height);
+    for (const [trigger, panel] of [[citation, id('filing-viewer')], [claim, id('evidence-panel')]]) {
+      await trigger.press('Enter');
+      await panel.waitFor();
+      assert.ok(await focused(panel), 'focus enters source at ' + width);
+      if (trigger === citation) {
+        await id('filing-location').waitFor();
+        assert.equal(await panel.getAttribute('data-segment-id'), segmentId);
+        await id('filing-zoom').press('Enter');
+        await page.getByRole('dialog').waitFor();
+        await page.keyboard.press('Escape');
+        await page.getByRole('dialog').waitFor({ state: 'detached' });
+        await page.locator('[data-testid="filing-zoom"]:focus').waitFor();
+      }
+      await page.keyboard.press('Escape');
+      await panel.waitFor({ state: 'detached' });
+      assert.ok(await focused(trigger), 'focus returns to original source at ' + width);
+    }
+    await id('open-checks').click();
+    await id('checks-all').click();
+    const row = page.locator('[data-testid="check-row"][data-id="pdf-0"]');
+    if (await row.count()) await row.click();
+    await id('filing-location').waitFor();
+    await id('filing-viewer-close').click();
+    await id('check-aside').waitFor({ state: 'detached' });
+    assert.ok(await focused(id('check-comparison').getByRole('button')));
+    await page.keyboard.press('Enter');
+    await id('filing-location').waitFor();
+    assert.equal(await id('filing-viewer').getAttribute('data-segment-id'), segmentId);
+    await id('checks-back').click();
+    assert.equal(await id('research-report').getAttribute('data-report-id'), reportId);
+    console.log('PASS source keyboard round trip and verification close/reopen', width);
+  }
 });

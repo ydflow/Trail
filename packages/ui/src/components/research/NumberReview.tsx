@@ -4,7 +4,7 @@ import { useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ArrowRight, ArrowRightLeft, Calculator, CheckCircle2, Database, LockKeyhole, RotateCw, X } from 'lucide-react';
 import type { CheckCommand, CheckedClaim, ReportChecks, ResearchReport } from '@finagent/core';
-import { agentPanelVisibleAtom, desktopPageAtom } from '../../atoms';
+import { desktopPageAtom } from '../../atoms';
 import { useFinagentClient } from '../../client';
 import { FilingViewer } from '../filings/FilingViewer';
 import { returnForEvidence } from '../layout/desktop/NewResearch';
@@ -182,8 +182,8 @@ export function CheckSummary({ report, audit, selected, select, close }: Props &
   </>;
 }
 
-export function NumberReview({ report, audit, selected, select, back, picker }: Props & {
-  picker: React.ReactNode; back: () => void;
+export function NumberReview({ report, audit, selected, select, back, picker, closeSource }: Props & {
+  picker: React.ReactNode; back: () => void; closeSource?: () => void;
 }) {
   const { t } = useTranslation();
   const checks = audit.checks!;
@@ -192,7 +192,7 @@ export function NumberReview({ report, audit, selected, select, back, picker }: 
   const [draft, change] = useState('');
   const [occupied, warn] = useState(false);
   const navigate = useSetAtom(desktopPageAtom);
-  const show = useSetAtom(agentPanelVisibleAtom);
+  const showSource = useRef<HTMLButtonElement>(null);
   const rework = useSetAtom(returnForEvidence);
   const groups = {
     issues: checks.claims.filter(c => c.status === 'contradicted' || c.reason && c.reason !== 'unsupported'),
@@ -233,7 +233,7 @@ export function NumberReview({ report, audit, selected, select, back, picker }: 
             <small>{current.sources.map(s => s.field).join(' / ')}</small></div>
         </div> : <p>{t('checks.' + (current.reason || 'missing'))}</p>}
         <div className="td-row"><small>{conflict ? t('checks.different') : t('checks.' + current.status)}</small>
-          <button className="td-link" onClick={() => pick(current.id)}>{t('checks.show')}</button></div>
+          <button ref={showSource} className="td-link" onClick={() => pick(current.id)}>{t('checks.show')}</button></div>
       </section>
       {sentence && <section className="tv-impact">
         <h2>{t(conflict ? 'checks.suggest' : 'checks.paragraph')}<span>{sentence.title}{current.inSummary && ' · ' + t('checks.summary')}</span></h2>
@@ -254,7 +254,10 @@ export function NumberReview({ report, audit, selected, select, back, picker }: 
             Number(draft) === Number(current.draft)}>{t('checks.newVersion')}</button>
           <button type="button" className="td-link" onClick={() => edit('')}>{t('common.cancel')}</button>
         </form>)}
-      <Aside report={report} check={current} close={() => show(false)} />
+      {closeSource && <Aside report={report} check={current} close={() => {
+        closeSource();
+        showSource.current?.focus();
+      }} />}
     </> : <p>{t('checks.empty')}</p>}
     {rows.length > 1 && <div className="tv-list">{rows.map(check =>
       <ClaimRow key={check.id} {...{ report, check, selected: current.id, select: pick }} />)}</div>}
