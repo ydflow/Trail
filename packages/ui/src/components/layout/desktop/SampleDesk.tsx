@@ -9,6 +9,8 @@ import { archive, benchmarks, examples, tasks } from './sampleCases';
 import { metrics, quarters, receiptsChange, type EvidenceId } from './sampleEvidence';
 import { SampleCitations, SampleEvidenceInspector } from './SampleEvidenceView';
 import { sampleResearchAtom } from './NewResearch';
+import { openTour } from './showcase/session';
+import { useMode } from './DeskMode';
 
 type Story = typeof examples[number];
 type Index = typeof benchmarks[number];
@@ -66,13 +68,15 @@ function Benchmarks() {
 }
 
 export function SampleList({ jobs = false, full = false }: { jobs?: boolean; full?: boolean }) {
+  const launch = useSetAtom(openTour);
   const navigate = useSetAtom(desktopPageAtom);
   const show = useSetAtom(sampleDetail);
   return <section className="td-card td-list">
     <div className="td-row"><h2>{jobs ? '研究任务' : '研究档案'}</h2>
       {!full && <button className="td-link" onClick={() => navigate(jobs ? 'tasks' : 'archive')}>全部<ChevronRight size={15}/></button>}</div>
     {(jobs ? tasks : full ? [...archive, examples[2], examples[4]] : archive).map((v,i) =>
-      <button className="td-item" key={v.name} onClick={() => show(v)}>
+      <button className="td-item" key={v.name} onClick={() => showcase
+        ? launch(v === examples[0] ? (jobs ? 'audit' : 'report') : 'stock', v.name) : show(v)}>
         {!jobs && <FolderClosed size={18}/>}
         <div><strong>{jobs ? v.title : v.name}{!jobs && <small>{v.version}</small>}</strong>
           <span>{jobs && <b className="td-badge" data-status={i ? 'completed':'running'}>{i ? '已完成' : '演示中'}</b>}
@@ -86,15 +90,17 @@ export function SampleList({ jobs = false, full = false }: { jobs?: boolean; ful
 
 export function SampleResearchButton() {
   const { t } = useTranslation();
+  const mode = useMode();
   const [occupied, open] = useAtom(sampleResearchAtom);
   return <button type="button" className="td-outline" data-testid="sample-to-research"
-    onClick={() => open(t('entry.exampleQuestion'))}>
+    onClick={() => { if (showcase) mode?.setHidden(true); open(t('entry.exampleQuestion')); }}>
     {t(occupied ? 'entry.continueDraft' : 'entry.tryOwn')}<ArrowUpRight size={15}/>
   </button>;
 }
 
 export function SampleDesk() {
   const navigate = useSetAtom(desktopPageAtom);
+  const launch = useSetAtom(openTour);
   const show = useSetAtom(sampleDetail);
   const reviews = <button className="td-link" onClick={() => navigate('thesis')}>待复核的判断<ChevronRight size={15}/></button>;
   return <div className="td-content td-desk ds-home" data-testid="sample-desk">
@@ -111,12 +117,12 @@ export function SampleDesk() {
           <p>结合现金流量表，重新核对终端需求。</p>
           <div className="td-actions">
             <button className="td-primary" onClick={() => navigate('graph')}><Waypoints size={16}/>查看判断图谱</button>
-            <button className="td-outline" onClick={() => show('compare')}>对比新旧判断<ArrowRight size={15}/></button>
+            <button className="td-outline" onClick={() => showcase ? launch('rev') : show('compare')}>对比新旧判断<ArrowRight size={15}/></button>
           </div>
         </div>
         <QuarterChart/>
       </div>
-      {[examples[1], examples[3]].map((v,i) => <button key={v.name} className="td-summary" onClick={() => show(v)}>
+      {[examples[1], examples[3]].map((v,i) => <button key={v.name} className="td-summary" onClick={() => showcase ? launch('stock', v.name) : show(v)}>
         <span className="td-tile">{i ? <Cpu size={17}/> : <Globe2 size={17}/>}</span>
         <strong>{v.name}</strong><span className="ds-line">{v.summary}</span><span className="td-flex"/>
         <span className="ds-kind">{i ? '业绩会' : '半年报'}</span><ChevronRight size={15}/>
