@@ -154,6 +154,7 @@ export const agent = {
     level: { HIGH: '高', MED: '中', LOW: '低' },
   },
   chat: {
+    insufficientBalance: '模型服务余额不足，未能回答。请切换到其他可用模型，或在服务商处检查余额后重新发送问题。',
     noMessages: '还没有消息，开始对话吧！',
     expandFull: '展开全文',
     collapseFull: '收起全文',

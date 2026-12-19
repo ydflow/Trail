@@ -116,10 +116,12 @@ export function useResearchIndex(): ResearchIndex {
 
 export type DesktopIndex = ReturnType<typeof useResearchIndex>;
 
-export function useWatchlist() {
+const noSymbols: string[] = [];
+export function useWatchlist(paused = false) {
   const client = useFinagentClient();
   const store = useStore();
-  const watchlist = useAtomValue(watchlistAtom);
+  const saved = useAtomValue(watchlistAtom);
+  const watchlist = paused ? noSymbols : saved;
   const names = useWatchlistNames(watchlist);
   const fetchQuote = useSetAtom(fetchQuoteAtom);
   const revision = useAtomValue(workspaceRefreshAtom);
@@ -161,7 +163,7 @@ export function useWatchlist() {
     }
     return () => { disposed = true; };
   }, [client, watchlist, revision, sourceRevision]);
-  return { watchlist, names, series };
+  return { watchlist: saved, names, series };
 }
 
 export function useQuote(symbol: string) {

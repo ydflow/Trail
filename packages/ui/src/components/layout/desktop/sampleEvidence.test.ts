@@ -18,6 +18,23 @@ it('links each example claim to identified material without citing unrelated pro
   expect(isEvidenceId('constructor')).toBe(false);
 });
 
+it('answers risk questions about the demo with both statements and the limits of the review', () => {
+  for (const prompt of ['最大的风险是什么？', '茅台的主要风险在哪', '这次判断有什么风险？', '那，风险有哪些呢？']) {
+    const claims = answerFor(prompt);
+    expect(claims[0].text).toContain('风险');
+    expect(claims.find(c => c.sources.includes('liability'))?.text).toContain('下降 32%');
+    expect(claims.find(c => c.sources.includes('receipts'))?.text).toContain('增长 6%');
+    expect(claims.at(-1)).toMatchObject({ kind: '待核实', sources: ['review'] });
+  }
+  expect(answerFor('为什么？')).toBe(questions[3].claims);
+  expect(answerFor('那怎么验证呢？')).toBe(questions[4].claims);
+  expect(answerFor('需求真的走弱了吗？').at(-1)?.text).toContain('不能确认');
+  expect(answerFor('有什么依据？').flatMap(c => c.sources)).toContain('receipts');
+  expect(answerFor('宁德时代最大的风险是什么？').flatMap(c => c.sources)).toEqual([]);
+  expect(answerFor('宁德时代销量走弱的风险有多大？').flatMap(c => c.sources)).toEqual([]);
+  expect(answerFor('明天下雨的风险有多大？').flatMap(c => c.sources)).toEqual([]);
+});
+
 it('traces quarterly changes to the same paired amounts on the chart and source sheet', () => {
   for (const [i, doc] of [evidence.liability, evidence.receipts].entries()) {
     expect(doc.rows.map(row => row.quarter)).toEqual(quarters);

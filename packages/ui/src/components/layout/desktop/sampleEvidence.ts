@@ -1,3 +1,5 @@
+import { examples } from './sampleCases';
+
 // Local teaching material only. The model, market cache and real evidence store never receive these rows.
 export const quarters = ['25Q2', '25Q3', '25Q4', '26Q1', '26Q2', '26Q3'];
 
@@ -55,7 +57,7 @@ interface Topic { question: string; match: RegExp; claims: SampleClaim[] }
 
 export const questions: Topic[] = [
   {
-    question: '新财报影响了哪两条判断？', match: /两条判断|哪些判断|判断变化|新财报/,
+    question: '新财报影响了哪两条判断？', match: /两条判断|哪些判断|判断变化|新财报|^(?:茅台的?)?(?:终端)?需求(?:真的?|是否|有)?走弱/,
     claims: [
       { text: '需要重看“终端需求走弱”和“经销商回款放缓”两条判断。', sources: ['review'] },
       { text: '合同负债' + liabilityChange + '，', sources: ['liability'] },
@@ -81,7 +83,7 @@ export const questions: Topic[] = [
     ],
   },
   {
-    question: '这两条曲线为什么会分开？', match: /曲线|背离|收现|负债|6\s*%|32\s*%|现金流|资产负债表/,
+    question: '这两条曲线为什么会分开？', match: /曲线|背离|收现|负债|6\s*%|32\s*%|现金流|资产负债表|^(?:为什么|为啥|怎么回事)$/,
     claims: [
       { text: '合同负债是 9 月末的余额，' + liabilityChange + '。', sources: ['liability'] },
       { text: '销售收现是 1 至 9 月的累计流入，' + receiptsChange + '。', sources: ['receipts'] },
@@ -89,7 +91,7 @@ export const questions: Topic[] = [
     ],
   },
   {
-    question: '下一次复核要看什么？', match: /下一|下次|复核|跟踪|核对/,
+    question: '下一次复核要看什么？', match: /下一|下次|复核|跟踪|核对|^(?:怎么|如何)(?:验证|核实|确认)$/,
     claims: [
       { text: '先对照下期的合同负债', sources: ['liability'] },
       { text: '和销售收现，看看背离是否持续。', sources: ['receipts'] },
@@ -106,9 +108,23 @@ export const questions: Topic[] = [
   },
 ];
 
+const risk: SampleClaim[] = [
+  { kind: '判断', text: '这次复核最大的风险，是把茅台预收款减少直接解读成终端需求走弱。', sources: ['review'] },
+  { text: '9 月末合同负债' + liabilityChange + '，', sources: ['liability'] },
+  { text: '但前 9 个月销售收现' + receiptsChange + '。', sources: ['receipts'] },
+  { kind: '待核实', text: '还要看渠道库存、批价和终端销量，才能判断消费者是否真的买得少了。', sources: ['review'] },
+];
+
 export function answerFor(prompt: string): SampleClaim[] {
+  // Only the featured case has supporting material for this question.
+  const topic = prompt.replace(/\s/g, '').replace(/^(?:请问|那|所以)[，,]?/, '').replace(/[吗呢啊呀？?。！!]+$/, '');
+  if (examples.slice(1).some(item => topic.includes(item.name))) {
+    return [{ text: '当前示例只提供茅台渠道回款的依据。可以问我“最大的风险是什么？”', sources: [] }];
+  }
+  const subject = topic.replace(/^(?:贵州茅台|茅台|这次判断|这个案例|这次复核)的?/, '');
+  if (/^(?:最大|主要|关键|有什么|有哪些|有啥)?的?(?:风险|隐患)(?:是什么|是啥|在哪[里儿]?|有哪些|点是什么)?$/.test(subject)) return risk;
   const exact = questions.find(item => item.question === prompt);
-  const match = exact ?? questions.find(item => item.match.test(prompt))
-    ?? (/^(?:有|用的|什么|哪些)?(?:依据|证据|出处|来源)[呢吗？?]*$/.test(prompt) ? questions[1] : undefined);
+  const match = exact ?? questions.find(item => item.match.test(topic))
+    ?? (/^(?:有|用的|什么|哪些|有什么|有哪些)?(?:依据|证据|出处|来源)$/.test(topic) ? questions[1] : undefined);
   return match?.claims ?? [{ text: '这份离线案例没有足够的资料回答这个问题。可以问我“当时漏看了什么证据？”', sources: [] }];
 }
