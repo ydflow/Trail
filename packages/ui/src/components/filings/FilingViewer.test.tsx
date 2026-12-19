@@ -1,0 +1,64 @@
+import { afterAll, beforeAll, expect, it, mock } from 'bun:test';
+import React, { act } from 'react';
+import type { FilingReference, FilingResponse } from '@finagent/core';
+import { fallbackClient, FinagentClientProvider } from '../../client';
+import { installHappyDom } from '../../test/setupHappyDom';
+import { withI18n } from '../../test/i18n';
+
+mock.module('./PdfPage', () => ({ PdfPage: () => null }));
+let restore: () => void;
+beforeAll(() => { restore = installHappyDom().restore; });
+afterAll(() => restore());
+
+it('only allows adding or removing a citation when the selected segment is visible', async () => {
+  const { createRoot } = await import('react-dom/client');
+  const { FilingViewer } = await import('./FilingViewer');
+  const symbol = '600519.SH', documentId = 'quarter';
+  const reply: FilingResponse = {
+    document: { id: documentId, symbol, name: 'sample.pdf', published: '2025-10-31', hash: 'sample',
+      warnings: [], bytes: 1, pageCount: 1, segmentCount: 2, importedAt: 1, source: 'local', access: 'local-only' },
+    page: 1, bytes: new Uint8Array([1]),
+    segments: ['营业收入', '合同负债'].map((text, i) => ({
+      id: String(i), text, paragraph: i + 1, kind: 'paragraph', page: 1,
+      bounds: { x: 0, y: i / 2, width: 1, height: .2 },
+    })),
+  };
+  const client = { ...fallbackClient, filings: {
+    command: async () => ({ ok: true as const, data: reply }),
+    drop: async () => { throw Error('Unexpected drop'); },
+  } };
+  const changes: FilingReference[] = [];
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const button = (key: string) => container.querySelector<HTMLButtonElement>('[data-testid="filing-' + key + '"]');
+  const search = (value: string) => act(async () => {
+    const input = container.querySelector<HTMLInputElement>('[data-testid="filing-search"]')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  try {
+    const first = { documentId, segmentId: '0' };
+    await act(async () => root.render(withI18n(<FinagentClientProvider client={client}>
+      <FilingViewer documentId={documentId} symbol={symbol} close={() => {}}
+        editing={{ refs: [first], toggle: ref => changes.push(ref) }} />
+    </FinagentClientProvider>, 'zh-CN')));
+    await search('营业');
+    expect(button('toggle')?.getAttribute('aria-pressed')).toBe('true');
+    await search('合同');
+    expect(button('segment')?.textContent).toContain('合同负债');
+    expect(!!button('toggle')).toBe(false);
+    expect(!!button('location')).toBe(false);
+    await act(async () => button('segment')!.click());
+    await act(async () => button('toggle')!.click());
+    expect(changes).toEqual([{ documentId, segmentId: '1' }]);
+    await search('无匹配项');
+    expect(!!button('toggle')).toBe(false);
+    await search('');
+    expect(button('location')?.textContent).toContain('合同负债');
+    expect(button('segment')?.getAttribute('aria-pressed')).toBe('false');
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});

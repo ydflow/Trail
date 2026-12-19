@@ -20,7 +20,7 @@ import { FilingViewer } from '../filings/FilingViewer';
 import { type MarketProps, useMarketText } from './MarketSide';
 import { bookmarksAtom, returnRangeAtom, type Anchor } from './intervalState';
 import { IntervalSummary, money, percent } from './IntervalSummary';
-import { prepend } from './studyState';
+import { prepend, validStudyCutoff } from './studyState';
 import { useSessions } from './useSessions';
 
 type Props = MarketProps & {symbol:string};
@@ -110,6 +110,7 @@ function Study({aside,toolbar,symbol,watchlist,names,refresh}:Props & {refresh()
     }
   }
   const price = range[0];
+  const blocked = !!anchor && (loading || !price || (!!anchor.event && !event) || !validStudyCutoff(anchor.start, anchor.end));
   const context = [names[symbol],symbol,price && [anchor!.start,anchor!.end,tr(basis),tushare?'Tushare':'Longbridge',
     money(price.close)+' → '+money(range.at(-1)?.close)+' CNY',percent(splitRange(range).total),
     event && [event.published,event.documentId ? tr('event')+' '+(event.period??'') : event.title.slice(0,90),
@@ -146,8 +147,9 @@ function Study({aside,toolbar,symbol,watchlist,names,refresh}:Props & {refresh()
     <nav className="mk-tabs">{switches.map(k=><button key={k} data-testid={'stock-'+k} aria-pressed={tab===k}
       onClick={()=>{setTab(k);setView(k==='fundamentals'?'financials':k==='news'?'news':k==='security'?'chart':'overview');}}>{tr(k)}</button>)}
       <button onClick={()=>select(symbol,'archive')}>{t('navigation.archive')}</button>
-      <button className="td-link" data-testid="interval-start" onClick={()=>{
-        const cutoff = anchor && price ? Date.parse(anchor.end+'T00:00Z')+86400000 : undefined;
+      <button className="td-link" data-testid="interval-start" disabled={blocked} onClick={()=>{
+        if (blocked) return;
+        const cutoff = anchor ? Date.parse(anchor.end+'T00:00Z')+86400000 : undefined;
         if (!start(symbol,context+' · '+tr('earnings'),{cutoff:cutoff && cutoff-28800000<Date.now()?new Date(cutoff).toISOString().slice(0,16):undefined})) say(m('occupied'));
       }}><Sparkles size={15}/>{m('start')}</button></nav>
     {message && <small role="status">{message}</small>}
