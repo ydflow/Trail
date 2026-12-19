@@ -105,7 +105,13 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImp
             {t('portfolio.import.description')}
           </p>
           <div className="flex flex-col gap-2">
-            <Button variant="secondary" onClick={() => setStep('paste')}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setError(null);
+                setStep('paste');
+              }}
+            >
               {t('portfolio.import.pasteHoldings')}
             </Button>
             <Button variant="secondary" onClick={() => fileInputRef.current?.click()}>
@@ -155,7 +161,14 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImp
             </div>
           )}
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" size="sm" onClick={() => setStep('pick')}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setError(null);
+                setStep('pick');
+              }}
+            >
               {t('common.back')}
             </Button>
             <Button size="sm" onClick={handlePaste}>

@@ -116,6 +116,67 @@ describe('ImportDialog', () => {
     }
   });
 
+  it('clears the empty-paste error when going back to the source picker', async () => {
+    stubApi();
+    const { container, root } = await render();
+
+    await act(async () => {
+      const pasteButton = Array.from(container.querySelectorAll('button')).find((button) =>
+        button.textContent?.includes('Paste holdings')
+      );
+      pasteButton?.click();
+    });
+    await act(async () => {
+      const parseButton = Array.from(container.querySelectorAll('button')).find((button) =>
+        button.textContent?.includes('Parse')
+      );
+      parseButton?.click();
+    });
+    expect(container.textContent).toContain('Paste some holdings first');
+
+    await act(async () => {
+      const backButton = Array.from(container.querySelectorAll('button')).find((button) =>
+        button.textContent?.includes('Back')
+      );
+      backButton?.click();
+    });
+    expect(container.textContent).toContain('Import CSV file');
+    expect(container.textContent).not.toContain('Paste some holdings first');
+    await act(async () => root.unmount());
+  });
+
+  it('does not carry the empty CSV error into the paste step', async () => {
+    stubApi();
+    const { container, root } = await render();
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const transfer = new window.DataTransfer();
+    transfer.items.add(new window.File([], 'empty.csv', { type: 'text/csv' }));
+    input.files = transfer.files;
+
+    const previousReader = globalThis.FileReader;
+    globalThis.FileReader = window.FileReader;
+    try {
+      await act(async () => {
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        await dom.window.happyDOM.waitUntilComplete();
+      });
+      expect(container.textContent).toContain('The file is empty.');
+    } finally {
+      if (previousReader) globalThis.FileReader = previousReader;
+      else Reflect.deleteProperty(globalThis, 'FileReader');
+    }
+
+    await act(async () => {
+      const pasteButton = Array.from(container.querySelectorAll('button')).find((button) =>
+        button.textContent?.includes('Paste holdings')
+      );
+      pasteButton?.click();
+    });
+    expect(container.querySelector('textarea')).not.toBeNull();
+    expect(container.textContent).not.toContain('The file is empty.');
+    await act(async () => root.unmount());
+  });
+
   it('runs the full paste → review → confirm flow through the stubbed client', async () => {
     let parsedSource = '';
     let confirmedName = '';
