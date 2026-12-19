@@ -21,6 +21,8 @@ export const checks = {
   pe: '市盈率',
   pb: '市净率',
   lastPrice: '报价',
+  volume: '成交量',
+  netAmount: '资金净额',
   change: '较前收',
   close: '收盘价',
   epsTtm: '每股收益（TTM）',

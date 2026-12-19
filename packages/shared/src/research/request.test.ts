@@ -24,6 +24,12 @@ function rejects(overrides: Record<string, unknown>, code: string) {
 }
 
 describe('resolveResearchPlan', () => {
+  it('prioritizes explicitly requested daily values within the quick research limit', () => {
+    for (const question of ['资金净额、成交量和收盘价', 'net flow and trading volume']) {
+      expect(plan({ question }).capabilityIds.slice(0, 2)).toEqual(['market.capitalFlow', 'market.quote']);
+    }
+  });
+
   it('requires a separate, fully funded grant for both filing branches', () => {
     const filingRefs = [{ documentId: '00000000-0000-4000-8000-000000000001', segmentId: 'p1-s1' }];
     const scope = { filingRefs, allowedSources: ['company'], strategyId: 'value' };

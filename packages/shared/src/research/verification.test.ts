@@ -3,8 +3,46 @@ import type { ResearchReport } from '@finagent/core';
 import type { FilingSource } from '../filings/facts.ts';
 import { observation } from './disclosures.ts';
 import { bodyDigest, verifyReport } from './verification.ts';
+import { materialDigests } from './checkpoint.ts';
+import type { RunOutcome } from '../capabilities/executor.ts';
 
 const symbol = '600519.SH';
+
+test('daily turnover in shares and net flow in yuan must match their own archived session and provider', () => {
+  const fetchedAt = Date.parse('2026-11-03T08:00Z');
+  for (const [key, field, value, draft, en, unit] of [
+    ['market.quote', 'volume', 34200, '成交量 34,200 股', 'Volume 34,200 shares', '股'],
+    ['market.capitalFlow', 'netAmount', -1234.56, '资金净额 -1,234.56 元', 'Net flow -1,234.56 CNY', '元'],
+  ] as const) {
+    function verify(summary: string, patch = {}, provider = 'tushare') {
+      const outcomes = [{
+        record: { id: 'r1', capabilityId: key, status: 'success' },
+        result: {
+          data: { symbol, timestamp: fetchedAt / 1000 - 90000, [field]: value, ...patch },
+          provenance: { provider, stale: false, fetchedAt },
+        },
+      }] as unknown as RunOutcome[];
+      return verifyReport({
+        symbol, generatedAt: fetchedAt, plan: { request: { symbol } }, materials: materialDigests(outcomes),
+        capabilityRuns: [{ runId: 'r1', capabilityId: key, status: 'success' }],
+        sections: [{ key, summary, evidence: [{ runId: 'r1', capabilityId: key, fetchedAt }] }], summary,
+      } as unknown as ResearchReport, outcomes, []);
+    }
+    for (const text of [draft, en]) {
+      const checks = verify(text);
+      expect(checks.blocked).toBe(false);
+      expect(checks.claims[0]).toMatchObject({ field, semantic: 'supported', status: 'supported', unit,
+        sources: [{ field, period: '2026-11-02T07:00:00.000Z', value: String(value) }] });
+    }
+    expect(verify(draft.replace('34', '99')).claims[0].status).toBe('contradicted');
+    expect(verify(draft, { [field]: undefined }).blocked).toBe(true);
+    expect(verify(draft, { timestamp: fetchedAt / 1000 + 1 }).blocked).toBe(true);
+    expect(verify(draft, { symbol: '300750.SZ' }).blocked).toBe(true);
+    expect(verify(draft, {}, 'other').blocked).toBe(true);
+    expect(verify('旧版摘要').blocked).toBe(false);
+  }
+});
+
 const ref = { documentId: 'doc', segmentId: 'p7-s9' };
 const report = {
   symbol, sections: [], generatedAt: Date.parse('2026-11-02'),

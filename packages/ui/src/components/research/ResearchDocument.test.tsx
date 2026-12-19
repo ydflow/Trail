@@ -2,7 +2,9 @@ import { afterAll, beforeAll, expect, it } from 'bun:test';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Provider, useAtomValue } from 'jotai';
-import type { CheckCommand, ReportChecks, ResearchReport } from '@finagent/core';
+import { I18nextProvider } from 'react-i18next';
+import { createSyncI18n, i18nCurrentLocale, i18nSetCurrentLocale } from '@finagent/i18n';
+import type { CheckCommand, CheckedClaim, ReportChecks, ResearchReport } from '@finagent/core';
 import { researchDetailAtom } from '../../atoms/workspaceAtoms';
 import { FinagentClientProvider, fallbackClient } from '../../client';
 import { installHappyDom } from '../../test/setupHappyDom';
@@ -20,7 +22,7 @@ const symbol = '600519.SH';
 const fetchedAt = Date.parse('2025-03-07T08:20:00Z');
 const marketTime = Date.parse('2025-03-06T07:00:00Z');
 const provider = 'tushare';
-const capabilities = ['market.quote', 'company.valuation'];
+const capabilities = ['market.quote', 'company.valuation', 'market.kline', 'company.financials', 'market.capitalFlow'];
 const report: ResearchReport = {
   id: 'saved', symbol, generatedAt: fetchedAt, summary: 'Archived report', stance: 'neutral',
   confidence: 0, bullCase: [], bearCase: [], catalysts: [], risks: [], runStatus: 'completed',
@@ -45,6 +47,69 @@ const checks: ReportChecks = {
         basis: 'ratio', field: 'pe', period: new Date(fetchedAt).toISOString(), value: '15.67', unit: '倍' }] },
   ],
 };
+
+function fact(section: number, field: string, value: string, unit: string, period: string, id = field): CheckedClaim {
+  const runId = capabilities[section];
+  return { id, section, field, status: 'supported', semantic: 'supported', cited: true, draft: value, expected: value, unit,
+    sources: [{ provider, symbol, fetchedAt, runId, version: 'version-' + runId,
+      basis: field === 'statements' || field === 'pe' ? 'ratio' : 'spot', field, period, value, unit }] };
+}
+
+for (const locale of ['zh-CN', 'en-US'] as const) it(`keeps the date of each archived close and omits the ratio label for statement counts in ${locale}`, async () => {
+  dom.window.happyDOM.setViewport({ width: 900, height: 960 });
+  const previous = i18nCurrentLocale();
+  const i18n = createSyncI18n({ locale });
+  const trade = new Date(marketTime).toISOString();
+  const read = new Date(fetchedAt).toISOString();
+  const data = { reportId: report.id, blocked: false, claims: [
+    fact(2, 'close', '11.00', '元', '2025-02-10T07:00:00.000Z', 'close0'),
+    fact(2, 'close', '12.34', '元', trade, 'close1'),
+    fact(3, 'statements', '3', '类', read),
+    fact(1, 'pe', '15.67', '倍', read),
+    fact(4, 'netAmount', '12000', '元', trade),
+    fact(0, 'volume', '51000', '股', trade),
+    fact(0, 'change', '-0.15', '元', 'invalid'),
+  ] };
+  const client = { ...fallbackClient, research: { ...fallbackClient.research!,
+    checkReport: async () => ({ ok: true as const, data }) } };
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const row = (id: string) => container.querySelector<HTMLButtonElement>(`[data-testid="check-row"][data-id="${id}"]`)!;
+  try {
+    await act(async () => root.render(<I18nextProvider i18n={i18n}><Provider><FinagentClientProvider client={client}>
+      <documentViews.ResearchDocument report={report} picker={null} comparison={null} save={null}
+        onConfigure={() => {}} onRevision={() => {}} />
+    </FinagentClientProvider></Provider></I18nextProvider>));
+    expect(row('close0').textContent).toContain(i18n.t('checks.close') + ' · 2025-02-10');
+    expect(row('close1').textContent).toContain(i18n.t('checks.close') + ' · 2025-03-06');
+    expect(row('volume').textContent).toContain('2025-03-06');
+    expect(row('netAmount').textContent).toContain('2025-03-06');
+    expect(row('change').textContent).toContain(i18n.t('research.noTime'));
+    expect(row('statements').textContent).not.toContain(i18n.t('checks.ratio'));
+    expect(row('pe').textContent).toContain(i18n.t('checks.ratio'));
+    await act(async () => row('statements').click());
+    expect(container.querySelector('[data-testid="check-aside"]')?.textContent).not.toContain(i18n.t('checks.ratio'));
+    await act(async () => row('close0').click());
+    expect(container.querySelector('.tv-original')?.textContent).toContain('2025-02-10');
+    const citations = container.querySelectorAll<HTMLButtonElement>('[data-testid="report-evidence"] button');
+    await act(async () => citations[2].click());
+    const dates = () => Array.from(container.querySelectorAll('[data-testid="evidence-snapshot"]'), node => node.textContent);
+    expect(dates()[0]).toContain('2025-02-10 15:00');
+    expect(dates()[1]).toContain('2025-03-06 15:00');
+    await act(async () => citations[4].click());
+    expect(dates()[0]).toContain('Tushare Pro · 2025-03-06 15:00');
+    expect(dates()[0]).toContain('12000 元');
+    await act(async () => citations[0].click());
+    expect(dates()[0]).toContain('51000 股');
+    expect(dates()[1]).toContain(i18n.t('research.noTime'));
+    expect(dates()[1]).not.toContain('2025-03-06');
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    i18nSetCurrentLocale(previous);
+  }
+});
 
 function Dock({ current }: { current: ResearchReport }) {
   const focus = useAtomValue(researchDetailAtom);

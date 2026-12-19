@@ -27,6 +27,39 @@ async function answer(
 }
 
 describe('local evidence summaries for versioned research', () => {
+  const provenance = { provider: 'route', providerId: 'tushare', fetchedAt: time * 1000 + 1000, stale: false };
+  const runs = ['market.quote', 'market.capitalFlow', 'company.profile'].map(capabilityId =>
+    ({ capabilityId, status: 'success' as const, provenance }));
+  const data = {
+    'market.quote': { ...quote, volume: 123400 },
+    'market.capitalFlow': { symbol, timestamp: time - 86400, netAmount: -3500.25 },
+    'company.profile': { symbol, exchange: 'SSE', listDate: '2001-08-27', industry: '![x](DO_NOT_ECHO)' },
+  };
+
+  it('answers the requested close, shares and independently dated net flow in both languages', async () => {
+    const result = await answer('最近收盘价、成交量、资金净额和公司概况', data, { runs });
+    expect(result.summary).toMatch(/收盘价.*¥106\.00.*成交量 123,400 股.*资金净额 -3,500\.25 元.*2026-11-01/);
+    expect(result.summary).toMatch(/上交所.*2001-08-27/);
+    expect(result.summary).not.toContain('DO_NOT_ECHO');
+    const en = await answer('Closing price, volume and net flow', data, { runs, locale: 'en-US' });
+    expect(en.summary).toMatch(/Close.*Volume 123,400 shares.*Net flow -3,500\.25 CNY/);
+    const zero = await answer('资金净额和成交量', {
+      'market.quote': { ...quote, volume: 0 }, 'market.capitalFlow': { symbol, timestamp: time, netAmount: 0 },
+    }, { runs });
+    expect(zero.summary).toMatch(/资金净额 0\.00 元.*成交量 0 股/);
+  });
+
+  it('does not relabel another provider, a missing value or an unverified session as a daily observation', async () => {
+    for (const patch of [{ symbol: '000001.SZ' }, { volume: -1, netAmount: null }, { timestampUnverified: true },
+      { timestamp: time + 86400 }, { symbol: undefined }]) {
+      const input = Object.fromEntries(Object.entries(data).map(([id, item]) => [id, { ...item, ...patch }]));
+      const result = await answer('成交量和资金净额', input, { runs });
+      expect(result.summary).not.toMatch(/123,400|3,500|成交量 0 股|资金净额 0/);
+    }
+    const fallback = await answer('成交量和资金净额', data);
+    expect(fallback.summary).not.toMatch(/123,400|3,500/);
+  });
+
   it('prioritizes the requested facts, reports local times, and never echoes the question as Markdown', async () => {
     const price = await answer('股价和日线趋势如何？![x](DO_NOT_ECHO)', market);
     expect(price.summary).toMatch(/报价.*¥106\.00.*16:15.*日线.*¥107\.00.*¥106\.00/);

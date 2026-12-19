@@ -157,15 +157,15 @@ function resolveCutoff({ cutoff, timeZone }: ResearchRequestV1, now: number): nu
 }
 
 export const topics: Record<string, RegExp> = {
-  'market.quote': /行情|股价|报价|现价|涨跌|quote|price/i,
+  'market.quote': /行情|股价|报价|现价|收盘价|成交量|涨跌|涨幅|跌幅|quote|price|\b(?:previous close|closing|volume)\b/i,
   'market.kline': /日线|周线|K线|趋势|走势|kline|trend|candlestick/i,
   'market.intraday': /分时|日内|intraday/i,
-  'market.capitalFlow': /资金流|净流入|净流出|capital flow/i,
+  'market.capitalFlow': /资金流|资金净额|净流入|净流出|capital flow|net (?:in|out)?flow/i,
   'market.depth': /盘口|买卖盘|order book/i,
   'market.trades': /逐笔|成交明细|trades/i,
   'market.sentiment': /情绪|sentiment/i,
   'market.status': /开市|休市|market status/i,
-  'company.profile': /公司概况|公司简介|主营|profile/i,
+  'company.profile': /公司概况|公司简介|主营|上市日期|上市时间|profile|listing date/i,
   'company.valuation': /估值|市盈率|市净率|valuation|\b(?:pe|pb)\b/i,
   'company.financials': /财务|财报|报表|负债|利润|营收|收入|毛利|现金流|收现|financial|revenue|cash flow|profit/i,
   'company.dividends': /分红|股息|派息|dividend/i,

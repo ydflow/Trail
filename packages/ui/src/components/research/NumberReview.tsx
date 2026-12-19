@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { atom, useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ArrowRight, ArrowRightLeft, Calculator, CheckCircle2, Database, LockKeyhole, RotateCw, X } from 'lucide-react';
-import type { CheckCommand, CheckedClaim, ReportChecks, ResearchReport } from '@finagent/core';
+import type { CheckCommand, CheckedClaim, CheckSource, ReportChecks, ResearchReport } from '@finagent/core';
 import { desktopPageAtom } from '../../atoms';
 import { useFinagentClient } from '../../client';
 import { FilingViewer } from '../filings/FilingViewer';
@@ -51,9 +51,32 @@ export function useChecks(report: ResearchReport, onRevision: (id: string) => vo
 type Props = { report: ResearchReport; audit: ReturnType<typeof useChecks>; selected?: string;
   select: (id: string) => void };
 
-function label(c: CheckedClaim, report: ResearchReport, t: ReturnType<typeof useTranslation>['t']) {
+type Translate = ReturnType<typeof useTranslation>['t'];
+
+// Each endpoint of a daily series has its own time. Neither the last bar
+// nor the retrieval date can stand in for a missing endpoint.
+export function spotTime(source: CheckSource) {
+  const time = Date.parse(source.period);
+  return time > 0 && /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(source.period) ? time : undefined;
+}
+
+function basis(source: CheckSource | undefined, t: Translate) {
+  if (source?.basis && source.field !== 'statements') return t('checks.' + source.basis);
+}
+
+function fieldLabel(field: string, source: CheckSource | undefined, report: ResearchReport, t: Translate) {
+  const daily = source?.provider === 'tushare';
+  const title = t('checks.' + (daily && field === 'lastPrice' ? 'close' : field));
+  if (source?.basis !== 'spot') return title;
+  const time = spotTime(source);
+  const timeZone = daily ? 'Asia/Shanghai' : report.plan?.request.timeZone ?? 'UTC';
+  const date = time ? new Date(time).toLocaleDateString('sv-SE', { timeZone }) : t('research.noTime');
+  return title + ' · ' + date;
+}
+
+function label(c: CheckedClaim, report: ResearchReport, t: Translate) {
   if (c.id.startsWith('section-') && c.section != null) return report.sections[c.section].title;
-  return c.sources[0]?.ref || c.field === 'PDF' ? c.field : t('checks.' + c.field);
+  return c.sources[0]?.ref || c.field === 'PDF' ? c.field : fieldLabel(c.field, c.sources[0], report, t);
 }
 
 function Evidence({ check, report, close }: { check: CheckedClaim; report: ResearchReport; close: () => void }) {
@@ -71,7 +94,7 @@ function Evidence({ check, report, close }: { check: CheckedClaim; report: Resea
     const result = /为何|原因|导致|需求|说明|证明|归因|why|cause/i.test(q) ? t('checks.noCause') :
       /来源|哪里|原文|页|时点|版本|source|page/i.test(q) ? origin :
       /单位|口径|财期|时期|period|unit/i.test(q) ? check.sources.map(s => [s.period, s.currency, s.unit,
-        s.basis && t('checks.' + s.basis)].filter(Boolean).join(' · ')).join('\n') :
+        basis(s, t)].filter(Boolean).join(' · ')).join('\n') :
       /计算|公式|复算|分母|怎么算|核验|formula|calculate/i.test(q) ? formula : '';
     respond(result || t('checks.noAnswer'));
   };
@@ -87,7 +110,7 @@ function Evidence({ check, report, close }: { check: CheckedClaim; report: Resea
       <section className="tv-original">
         <h3><Database size={19} />{t('checks.snapshot')}</h3>
         {check.sources.map((s, i) => <div className="td-row" key={i}>
-          <span>{s.value != null ? t('checks.' + s.field) : heading}</span>
+          <span>{s.value != null ? fieldLabel(s.field, s, report, t) : heading}</span>
           <strong>{s.value} {s.unit ?? s.provider}</strong>
         </div>)}
         {!source && t('checks.missing')}
@@ -102,7 +125,7 @@ function Evidence({ check, report, close }: { check: CheckedClaim; report: Resea
     <details><summary>{t('checks.lineage')}</summary>
       <p>{report.id}</p>
       {check.sources.map((s, i) => <article key={i}>
-        {s.symbol} · {s.field} · {s.period} {s.basis && t('checks.' + s.basis)}
+        {s.symbol} · {s.field} · {s.period} {basis(s, t)}
         <p>{s.published ?? s.provider} {s.currency} {s.unit} {s.runId}</p>
         <code>{s.version}</code>
       </article>)}
@@ -128,10 +151,11 @@ function Aside(props: React.ComponentProps<typeof Evidence>) {
 function ClaimRow({ check, report, select, selected }: Pick<Props, 'report' | 'select' | 'selected'> & { check: CheckedClaim }) {
   const { t } = useTranslation();
   const source = check.sources[0];
+  const qualifier = source?.basis !== 'spot' && basis(source, t);
   return <button className="tv-row" aria-pressed={selected === check.id} data-testid="check-row"
     data-id={check.id} data-status={check.status} onClick={() => select(check.id)}>
     <b>{t('checks.' + check.semantic)}</b>
-    <span>{label(check, report, t)} {source?.basis && ' · ' + t('checks.' + source.basis)}
+    <span>{label(check, report, t)}{qualifier && ' · ' + qualifier}
       {source?.ref && ' · ' + check.sources.map(s => s.period).reverse().join(' → ')}
       {check.draft && <strong>　{check.draft} {check.unit}</strong>}
       {check.reason && ' · ' + t('checks.' + check.reason)}</span>
