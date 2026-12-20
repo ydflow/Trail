@@ -3,11 +3,11 @@
 <p align="center"><img src="packages/ui/src/assets/trail-logo.png" alt="Trail · 研迹" width="104" /></p>
 <p align="center"><a href="README.en.md">English</a> · <a href="README.md">简体中文</a> · Türkçe</p>
 <p align="center">
-  <strong>Piyasa sinyallerinden yatırım tezlerine. Her kararın arkasındaki kanıtı koruyun.</strong><br />
-  Piyasa verilerini, grafikleri, ajanları, kanıtları ve sürekli gözden geçirmeyi birleştiren yerel öncelikli (local-first) bir yapay zeka araştırma masaüstü uygulaması.
+  <strong>Yatırım araştırmaları için yapay zekâ destekli çalışma alanı</strong><br />
+  Araştırmalarınızı cihazınızda saklayın, raporları kendi modelinizle inceleyin ve yatırım tezinizin nasıl değiştiğini izleyin.
 </p>
 <p align="center">
-  <a href="#ürün-önizlemesi">Önizleme</a> · <a href="#temel-yetenekler">Yetenekler</a> ·
+  <a href="#ürün-önizlemesi">Önizleme</a> · <a href="#kendi-modelinizi-bağlayın">Model bağlayın</a> · <a href="#temel-yetenekler">Yetenekler</a> ·
   <a href="#hızlı-başlangıç">Hızlı Başlangıç</a> · <a href="docs/architecture.md">Mimari</a> ·
   <a href="CONTRIBUTING.md">Katkıda Bulunma</a>
 </p>
@@ -29,9 +29,47 @@ Fiyat teklifleri, haberler, finansal tablolar ve sohbet yanıtları genellikle a
 
 ## Ürün önizlemesi
 
+### Bir iddiayı kaynağından doğrulayın
+
+Trail 2.0’ın çevrimdışı örneğinde sözleşme yükümlülükleri **%32 azalırken** satışlardan elde edilen nakit **%6 artıyor**. İki kaynağı da açarak dönem sonu bakiyesi ile dokuz aylık tahsilatın neden farklı yönlerde değişebileceğini inceleyin. Rakamlar kurgusaldır. Örneği hesap açmadan ve API anahtarı olmadan deneyebilirsiniz.
+
+[![Trail 2.0 araştırma ekranında iki finansal gösterge ve değişen değerlendirmenin dayanakları](docs/assets/readme-v2/desk.png)](docs/assets/readme-v2/desk.png)
+
+### Kendi modelinizi bağlayın
+
+[Bu kaynak koddan derlediğiniz uygulamada](#kaynaktan-çalıştırma) kişisel çalışma alanını açıp **Settings → Model services** bölümüne gidin. Sekiz hazır sağlayıcıdan birini seçebilir veya kendi API adresinizi ekleyebilirsiniz. Trail **OpenAI Chat Completions, OpenAI Responses, Anthropic Messages ve Gemini** protokollerini destekler.
+
+1. Base URL ve API anahtarınızı girin. Hazır bir sağlayıcı seçtiğinizde adres otomatik olarak doldurulur.
+2. **Get models** düğmesine tıklayın veya anahtar alanında Enter tuşuna basın. Ada veya kimliğe göre arayıp modelleri seçin. Sağlayıcı liste sunmuyorsa **Add manually** seçeneğini kullanın.
+3. Varsayılan modeli seçip **Save and use** düğmesine tıklayın. Mevcut varsayılanı korumak için **Keep current default** ve ardından **Save only** seçeneklerini kullanın.
+
+[![Çince arayüzde 68 sohbet modeli arasından iki model seçilmiş ve varsayılan model belirlenmiş](docs/screenshots/model-services-2026-12-20/narrow-editor.png)](docs/screenshots/model-services-2026-12-20/narrow-editor.png)
+
+*Görüntüler Windows’ta kaynak koddan derlenen uygulamadan alınmıştır. Yerel bir test sunucusu kullanılmıştır. v2.0.0 paketlerinde önceki ayarlar ekranı bulunur.*
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/model-services-2026-12-20/model-services.png"><img src="docs/screenshots/model-services-2026-12-20/model-services.png" alt="Kayıtlı modeller ve sekiz hazır sağlayıcı" /></a>
+      <br /><strong>Sağlayıcı kartından model değiştirin</strong><br />Anahtarı yeniden girmeden varsayılan modeli değiştirmek için model adına tıklayın.
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/model-services-2026-12-20/picker.png"><img src="docs/screenshots/model-services-2026-12-20/picker.png" alt="Etkin modelin işaretli olduğu arama menüsü" /></a>
+      <br /><strong>Menüde model arayın</strong><br />Sağlayıcı ve model adını yazın, ok tuşlarıyla seçin ve Enter tuşuna basın.
+    </td>
+  </tr>
+</table>
+
+**Get models** yalnızca model listesini ister. **Detect** ve **Test selected** onayınızdan sonra kısa istekler gönderir. Sağlayıcınız bunları ücretlendirebilir. Araştırma verilerini harici bir modele göndermek için ayrıca onay vermeniz gerekir.
+
+[Modele özel ayarlar](docs/screenshots/model-services-2026-12-20/advanced.png) · [Koyu tema](docs/screenshots/model-services-2026-12-20/dark-list.png) · [Çince kurulum kılavuzu](docs/model-services.zh-CN.md) · [Görüntülerin kaynağı](docs/screenshots/README.md#model-services)
+
+<details>
+<summary><strong>Ekim 2026 tarihli klasik arayüz galerisini açın</strong></summary>
+
 ### Derin Araştırma: grafikler, kanıtlar ve yargı tek çalışma alanında
 
-<p align="center"><img src="docs/screenshots/ui-2026-10-16/research.png" alt="NVDA grafiği, kanıt tablosu ve karar şeridi ile yeni Derin Araştırma çalışma alanı" width="1200" /></p>
+<p align="center"><img src="docs/screenshots/ui-2026-10-16/research.png" alt="NVDA grafiği, kanıt tablosu ve karar şeridi ile klasik Derin Araştırma çalışma alanı" width="1200" /></p>
 
 Bir menkul kıymeti grafiği, kanıtları ve karar şeridiyle yan yana inceleyin. Tamamlanan raporlar bölüm bulgularını, riskleri ve katalizörleri içerir; araştırmayı tez olarak kaydetme eylemi sunar.
 
@@ -73,15 +111,15 @@ Değerleri, sağlayıcıyı, alma zamanını, normalleştirme soy geçmişini ve
 
 ### Yapılandırılmış yanıtlar: fiyatlar, varlıklar ve risk
 
-<p align="center"><img src="docs/screenshots/ui-2026-10-16/agent-typed-blocks-quote.png" alt="Açık örnek veri etiketleriyle güncel yardımcı pilot metrik kartları ve zaman serisi" width="1100" /></p>
+<p align="center"><img src="docs/screenshots/ui-2026-10-16/agent-typed-blocks-quote.png" alt="Açık örnek veri etiketleriyle klasik yardımcı pilot metrik kartları ve zaman serisi" width="1100" /></p>
 
 | Portföy varlıkları tablosu | Portföy risk karşılaştırması |
 | --- | --- |
 | ![Yapılandırılmış portföy yanıtı](docs/screenshots/ui-2026-10-16/agent-typed-blocks-portfolio.png) | ![Yapılandırılmış risk yanıtı](docs/screenshots/ui-2026-10-16/agent-typed-blocks-risk.png) |
 
-Her üç yanıt da kaynak ve kanıt giriş noktaları dahil olmak üzere deterministik yerel ajan ve örnek verilerle mevcut Electron istemcisinde yürütülmüştür.
+[Ekim 2026 kayıtlarında](docs/screenshots/README.md#classic-interface) bu ekranlardaki verilerin kaynakları açıklanır. Araştırma, menkul kıymetler ve kaynak inceleme ekranlarında Longbridge’in herkese açık verileri ve DeepSeek kullanılmıştır. Portföy ve yapılandırılmış yanıtlar örnek verilere dayanır. Değerlendirme ekranı 15 vakalık bir çevrimdışı deneyi gösterir.
 
-**Ekran görüntüsü kaynağı:** Bunlar mevcut kaynaktan derlenen gerçek Windows Electron ekranlarıdır. Araştırma, menkul kıymetler çalışma alanı ve Kaynak Denetçisi herkese açık Longbridge verilerini ve yapılandırılmış bir DeepSeek modelini kullanır. Bugün, Portföy, Keşfet ve Olaylar ayrı bir gösterim profilinde yerleşik örnek içerik kullanır; bakiyeler ve varlıklar gerçek bir hesap değildir. Değerlendirme 15 vakalık çevrimdışı bir fikstür deneyini; Ayarlar ise yapılandırma yüzeylerini gösterir. Bunların hiçbiri canlı model kalitesini veya doğrulanmış bulut izlemeyi göstermez. Fiyatlar, haberler, rapor duruşu ve güven puanları yakalama anındaki anlık görüntülerdir. [Yakalama ve doğrulama kaydına](docs/screenshots/README.md) bakın.
+</details>
 
 ## Temel yetenekler
 
@@ -170,26 +208,28 @@ flowchart TB
 
 ### Kaynaktan çalıştırma
 
-2.0.0 sürümünü kaynak koddan çalıştırmak için Git, [Bun](https://bun.sh) ve Node.js kurun.
+Windows x64 için Git, [Bun](https://bun.sh) 1.4.2 ve Node.js 24 kurun. Kişisel çalışma alanını açmak için PowerShell’de aşağıdaki komutları çalıştırın. Kaynak kod elinizdeyse depo kök dizininde kurulum adımından başlayın.
 
-```bash
+```powershell
 git clone https://github.com/ydflow/Trail.git
-cd Trail
-bun install
-bun run build:electron
+Set-Location Trail
+bun install --frozen-lockfile
+$env:TRAIL_DESK_V2 = '1'
+bun run build
+.\start-trail.cmd --workspace
 ```
 
-**Windows CMD:**
-
-```cmd
-start-trail.cmd
-```
+Ayrı bir profilde demoyu açmak için `.\start-trail.cmd --trail-showcase` komutunu kullanın. Çalışma alanı yerel moddaysa uygulamayı kapatın, `$env:FINAGENT_AGENT_PROVIDER = 'pi-runtime'` ayarını yapıp `.\start-trail.cmd --workspace` komutunu yeniden çalıştırın. Kalıcı olması için `%LOCALAPPDATA%\研迹2.0\trail.env` dosyasına `FINAGENT_AGENT_PROVIDER=pi-runtime` yazın. Terminalde ayarlanan değişkenler önceliklidir.
 
 Başlatıcı, standart kullanıcı dizininde Longbridge'i keşfeder ve Pi alt süreçlerinin yürütebileceği yerel bir `bunx.exe` tercih eder. Windows üzerinde Bun çalışma alanı kurulumu sembolik bağlantı (symlink) izinleri gerektirir; Geliştirici Modunun etkinleştirilmesi önerilir.
 
-**macOS / Linux kaynak giriş noktası:**
+**macOS / Linux üzerinde kaynaktan çalıştırma**
+
+Git, Bun ve Node.js kurduktan sonra depo kök dizininde şu komutları çalıştırın.
 
 ```bash
+bun install --frozen-lockfile
+TRAIL_DESK_V2=1 bun run build
 FINAGENT_FORCE_PROD_LOAD=1 bunx electron apps/electron/src/main/index.js
 ```
 
@@ -197,7 +237,7 @@ Bu bir kaynak başlatma komutudur, platformlar arası paketleme kabulü değildi
 
 ### Bir model ve piyasa verisi bağlama
 
-1. **Settings → LLM** altında bir model yapılandırın, test edin ve seçin. Yerleşik ve özel uyumlu sağlayıcılar desteklenir; Pi CLI/çalışma zamanı geçerli süreç tarafından yürütülebilir olmalıdır.
+1. Araştırmayı yapay zekâ ile incelemek için [kendi modelinizi bağlayın](#kendi-modelinizi-bağlayın). Kaynak koddan derlenen uygulamada sohbet için Pi çalışma zamanının çalışır durumda olması gerekir.
 2. Resmi [Longbridge CLI](https://open.longbridge.com/longbridge/longbridge-terminal/install) aracını kurun, ardından **Settings → Connections** veya `longbridge auth login` üzerinden yetkilendirin.
 3. İzleme listesinden bir menkul kıymet açın, grafiğini inceleyin veya **Research** bölümüne girin, bir strateji seçin ve Derin Araştırmayı başlatın.
 4. Rapor kanıtlarını veya sohbet kaynaklarını inceleyin, ardından daha sonra gözden geçirmek üzere bir yargıyı **Thesis** (Tez) olarak kaydedin.
@@ -211,7 +251,7 @@ set "FINAGENT_AGENT_PROVIDER=local"
 start-trail.cmd
 ```
 
-Gerçek sağlayıcılar kullanılamadığında yetenek düzeyinde örnek geri dönüşü için isteğe bağlı olarak `FINAGENT_DEMO_DATA=1` ayarlayın. Yapılandırılmış canlı çalışma zamanına dönmek için bu değişkenleri temizleyin.
+Windows başlatıcısı örnek verileri kişisel çalışma alanından ayrı tutar. Demoyu açmak için `start-trail.cmd --trail-showcase` komutunu kullanın. Çalışma alanı ayarlarına dönmek için terminaldeki `FINAGENT_AGENT_PROVIDER` değişkenini kaldırın.
 
 ### Geliştirme komutları
 
@@ -222,6 +262,7 @@ Gerçek sağlayıcılar kullanılamadığında yetenek düzeyinde örnek geri d�
 | `bun run typecheck` | Çalışma alanı tür denetimi |
 | `bun run test:unit` | Yalıtılmış birim/entegrasyon paketi |
 | `bun run test:e2e` | Electron altın yol (golden-path) E2E |
+| `bun run --cwd apps/electron test:model-services` | `bun run --cwd apps/electron build:extension` sonrasında Pi ve yerel test sunucusuyla model kurulumunu ve dört protokolü sınar |
 | `bun run --cwd apps/electron test:typed-blocks` | Yapılandırılmış yanıt bloğu Electron doğrulaması |
 | `bun run i18n:check` | Çince/İngilizce kaynak denkliği |
 | `bun run eval:smoke -- --mode fixture` | Deterministik çevrimdışı değerlendirme |

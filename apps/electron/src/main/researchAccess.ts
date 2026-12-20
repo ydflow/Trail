@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { EffectiveResearchPlan, LlmModel, ResearchExecutionIdentity, ResearchRole, SupportedLocale } from '@finagent/core';
-import { createJudgeClient } from '@finagent/shared';
+import { completionRequest, isModelApi, readCompletion } from './modelApi.ts';
 
 // Bound the entire decoded HTTP body, including ignored reasoning and usage events.
 const maxResponseBytes = 1024 * 1024;
@@ -82,26 +82,29 @@ async function readChatCompletion(response: Response): Promise<string> {
 }
 
 // Deliberately use a single completion with no agent session, tools, memory or trace exporter.
-export function researchModel(model: LlmModel, apiKey?: string) {
+export function researchModel(model: LlmModel, apiKey?: string, headers: Record<string, string> = {}) {
   if (!apiKey?.trim() || !model.baseUrl || !model.provider || !model.id) return;
-  const provider = model.api === 'anthropic-messages' ? 'anthropic'
-    : model.api === 'openai-completions' ? 'openai-compatible' : undefined;
-  if (!provider || !URL.canParse(model.baseUrl)) return;
+  const api = model.api;
+  if (!isModelApi(api) || !URL.canParse(model.baseUrl)) return;
   const url = new URL(model.baseUrl);
   if (url.username || url.password || url.search || url.hash) return;
   const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
   if (url.protocol !== 'https:' && !(loopback && url.protocol === 'http:')) return;
-  if (provider === 'anthropic' && !/\/messages\/?$/.test(url.pathname)) {
-    url.pathname = url.pathname.replace(/\/+$/, '').replace(/\/v1$/, '') + '/v1/messages';
+  // Keep the identity of existing approved plans across an app upgrade.
+  const transport = api === 'openai-completions' ? 'openai-compatible' : api === 'anthropic-messages' ? 'anthropic' : api;
+  const target = new URL(url);
+  if (api === 'anthropic-messages') {
+    if (!/\/messages\/?$/.test(target.pathname)) {
+      target.pathname = target.pathname.replace(/\/+$/, '').replace(/\/v1$/, '') + '/v1/messages';
+    }
+    url.pathname = url.pathname.replace(/\/(?:v1\/)?messages\/?$/, '');
   }
+  const signature: unknown[] = [transport, target.href];
+  if (Object.keys(headers).length) signature.push(Object.entries(headers).sort());
   const identity = {
     model: model.id, provider: model.provider,
-    config: createHash('sha256').update(JSON.stringify([provider, url.href])).digest('hex'),
+    config: createHash('sha256').update(JSON.stringify(signature)).digest('hex'),
   };
-  const client = provider === 'anthropic' ? createJudgeClient({
-    provider, apiKey, model: model.id, baseUrl: url.href,
-    fetchImpl: (input, init) => fetch(input, { ...init, redirect: 'error', credentials: 'omit' }),
-  }) : undefined;
   return {
     identity,
     async run(role: ResearchRole, expected: ResearchExecutionIdentity, prompt: string, signal?: AbortSignal) {
@@ -112,12 +115,20 @@ export function researchModel(model: LlmModel, apiKey?: string) {
         'Use only the provided facts. Cite their identifiers. State gaps. Respond in the language of the question.';
       try {
         signal?.throwIfAborted();
-        if (client) return await client.complete(system, prompt, signal);
+        if (api !== 'openai-completions') {
+          const request = completionRequest(api, url.href, identity.model, apiKey, prompt, system, headers);
+          const response = await fetch(request.url, { method: 'POST', signal, redirect: 'error', credentials: 'omit',
+            headers: request.headers, body: JSON.stringify(request.body) });
+          const answer = roleText(await readCompletion(api, response));
+          signal?.throwIfAborted();
+          return answer;
+        }
         const response = await fetch(url.href.replace(/\/+$/, '') + '/chat/completions', {
           method: 'POST', signal, redirect: 'error', credentials: 'omit',
-          headers: { authorization: 'Bearer ' + apiKey, 'content-type': 'application/json' },
+          headers: { ...headers, authorization: 'Bearer ' + apiKey, 'content-type': 'application/json' },
           body: JSON.stringify({
-            model: identity.model, stream: true, temperature: 0.7, max_tokens: 1024,
+            model: identity.model, stream: true,
+            ...(url.hostname === 'api.openai.com' ? { max_completion_tokens: 1024 } : { temperature: 0.7, max_tokens: 1024 }),
             // This role returns two JSON fields. DeepSeek V4 can otherwise spend
             // the entire completion allowance on reasoning and emit no answer.
             ...(/^deepseek-v4(?:\.\d+)?-flash(?:-\d+)?$/i.test(identity.model) && { thinking: { type: 'disabled' } }),

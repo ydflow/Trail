@@ -23,6 +23,7 @@ if (process.env.FINAGENT_USER_DATA_DIR) {
 loadFinagentEnv({
   roots: [runtimeRoot, appRoot],
   workspace: app.commandLine.hasSwitch('trail-workspace'),
+  workspaceHasPi: Boolean(process.env.FINAGENT_PI_COMMAND),
 });
 // Only one main process may reconcile/write checkpoints in a userData profile.
 if (!app.requestSingleInstanceLock()) app.exit(0);
@@ -516,6 +517,13 @@ ipcMain.handle('llm:setCredential', async (_event, input: unknown) =>
 
 ipcMain.handle('llm:removeCredential', async (_event, input: unknown) =>
   toIpcResult(() => agentKernelHost.removeCredential(input))
+);
+
+ipcMain.handle('llm:checkProvider', async (_event, input: unknown) =>
+  toIpcResult(() => agentKernelHost.checkProvider(input))
+);
+ipcMain.handle('llm:setProviderEnabled', async (_event, input: unknown) =>
+  toIpcResult(() => agentKernelHost.setProviderEnabled(input))
 );
 
 ipcMain.handle('llm:setCustomProvider', async (_event, input: unknown) =>

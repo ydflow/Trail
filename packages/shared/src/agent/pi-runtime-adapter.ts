@@ -81,6 +81,7 @@ const DEFAULT_THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhi
 export class PiRuntimeAdapter implements AgentRuntime {
   private readonly registry: FinanceToolRegistry;
   private readonly rpcClient: PiRpcClient;
+  private readonly preferredModel?: PiRpcClientOptions['preferredModel'];
   private readonly sessionDir: string;
   private readonly skillHub?: SkillHub;
   private readonly readinessProvider?: (skillId: string) => SkillReadiness | undefined;
@@ -100,6 +101,7 @@ export class PiRuntimeAdapter implements AgentRuntime {
     const marketData = options.marketData ?? new MarketDataService();
     this.registry = options.registry ?? new FinanceToolRegistry(createPhaseOneRegistry(marketData));
     this.rpcClient = options.rpcClient ?? new PiRpcClient(options.rpc);
+    this.preferredModel = options.rpc?.preferredModel;
     this.sessionDir = options.sessionDir ?? join(homedir(), '.finagent', 'pi-sessions');
     this.skillHub = options.skillHub;
     this.readinessProvider = options.readinessProvider;
@@ -231,6 +233,11 @@ export class PiRuntimeAdapter implements AgentRuntime {
 
     try {
       await this.activate(state);
+      // switch_session may restore a previous model. Never send a prompt to
+      // an implicit fallback when the saved provider no longer exists.
+      if (this.preferredModel && !(await this.getLlmState()).model) {
+        throw createCodeError('PI_UNKNOWN_PROVIDER', 'Select an available model in Settings.');
+      }
     } catch (error) {
       this.activePath = null;
       const emit = yieldInfraFailure || !(await this.isOptionalExtensionFailure(error));
@@ -365,8 +372,24 @@ export class PiRuntimeAdapter implements AgentRuntime {
   // LLM control plane
   // -------------------------------------------------------------------------
 
-  private async getLlmState(): Promise<LlmRuntimeState> {
-    const piState = await this.rpcClient.getState();
+  private async getLlmState(applyPreference = true): Promise<LlmRuntimeState> {
+    let piState = await this.rpcClient.getState();
+    const choice = applyPreference && this.preferredModel ? await this.preferredModel() : undefined;
+    if (choice) {
+      const available = (await this.rpcClient.getAvailableModels()).some(model =>
+        model.provider === choice.provider && model.id === choice.id && !model.api?.startsWith('trail-local-setup-'));
+      if (!available) {
+        return { ...toLlmRuntimeState(piState), model: undefined, unavailableModel: choice, availableThinkingLevels: [] };
+      }
+      if (piState.model?.provider !== choice.provider || piState.model.id !== choice.id) {
+        await this.rpcClient.setModel(choice.provider, choice.id);
+        piState = await this.rpcClient.getState();
+        if (piState.model?.provider !== choice.provider || piState.model.id !== choice.id) {
+          throw createCodeError('PI_UNKNOWN_PROVIDER', 'The configured model did not activate.');
+        }
+      }
+    }
+    if (choice === null || piState.model?.api?.startsWith('trail-local-setup-')) piState.model = undefined;
     const state = toLlmRuntimeState(piState);
     this.cachedState = state;
     return state;
@@ -374,7 +397,7 @@ export class PiRuntimeAdapter implements AgentRuntime {
 
   private async applySetModel(provider: string, modelId: string): Promise<LlmRuntimeState> {
     await this.rpcClient.setModel(provider, modelId);
-    const state = await this.getLlmState();
+    const state = await this.getLlmState(false);
     if (!state.model || state.model.provider !== provider || state.model.id !== modelId) {
       throw createCodeError(
         'PI_RUNTIME_ERROR',

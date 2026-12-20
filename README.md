@@ -4,8 +4,10 @@
   Trail · 研迹
 </h1>
 
+<p align="center"><strong>本地优先的 AI 投研工作台</strong></p>
+
 <p align="center">
-  <strong><a href="#受控-rsi">受控 RSI</a> | <a href="#产品导览">产品导览</a> | <a href="#仓库导航">项目文档</a> | <a href="docs/ROADMAP.zh-CN.md">路线图</a></strong>
+  <strong><a href="#离线体验">离线体验</a> · <a href="#接入自己的模型">接入模型</a> · <a href="#受控-rsi">受控 RSI</a> · <a href="#产品导览">产品导览</a> · <a href="#仓库导航">项目文档</a> · <a href="docs/ROADMAP.zh-CN.md">路线图</a></strong>
 </p>
 
 <p align="center">
@@ -23,10 +25,12 @@
 </p>
 
 <p align="center">
-  <sub><a href="#离线体验">离线体验</a> &nbsp;·&nbsp; <a href="#安装与校验">安装与校验</a> &nbsp;│&nbsp; <strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="README.tr.md">Türkçe</a></sub>
+  <sub><a href="#安装与校验">安装与校验</a> &nbsp;·&nbsp; <a href="#从源码运行">从源码运行</a> &nbsp;│&nbsp; <strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="README.tr.md">Türkçe</a></sub>
 </p>
 
-**Trail · 研迹** 是一款[本地优先](#数据与权限)的 AI 投研工作台。研究者可以回到财报原文核对数字，追踪每次判断的变化。投研 Agent 则在[隔离实验](#评测与验证)里，根据一次次漏查和误判，提出并检验新的取证方法。
+**Trail · 研迹** 把 A 股财报、AI 分析和判断记录放在一起。导入 PDF 后，可以按披露时间查原文、复算同比，也可以[接入自己的模型](#接入自己的模型)检查结论遗漏了哪些证据。研究档案[保存在本机](#数据与权限)。
+
+**合同负债下降 32%，就能说明需求走弱吗？** [离线案例](#离线体验)里，现金流量表显示销售收现反而增长了 6%。无需账号或 API Key，就能核对两张报表、查看判断如何修订，再到[受控 RSI 实验](#受控-rsi)中验证这套核查方法能否用于其他公司。
 
 <p align="center">
   <a href="https://ydflow.github.io/Trail/trail-2.0.mp4"><img src="docs/assets/readme-v2/trail-2.0-motion.webp" width="960" alt="点击观看研迹 2.0 宣传片《开发集 8/8，为什么没通过？》" /></a>
@@ -102,6 +106,53 @@
 - **v3** 补入销售收现后，暂缓这两项判断。公司整体收到的现金无法回答某个经销商是否按期打款。
 - **下次复核** 把约定账期与实际打款日期逐笔对照，再核查渠道库存、批价和终端销量。
 
+## 接入自己的模型
+
+[从源码运行](#从源码运行)后，进入 **我的工作台 → 设置 → 模型服务**。支持 **OpenAI Chat Completions、OpenAI Responses、Anthropic Messages、Gemini** 四种协议。[Windows 2.0.0 发布包](#安装与校验)沿用旧版设置界面。
+
+1. **填写连接信息。** 选用 8 个预设之一，只需填入 API Key。自定义接口请点「添加供应商」，填写 Base URL 和 API Key。
+2. **获取模型。** 在密钥框按 Enter 或点「获取模型」，按名称或 ID 搜索并勾选。没有模型目录时可「手动添加」。
+3. **保存选择。** 指定默认模型，点「保存并使用」。新增供应商时也可以选「保留当前默认模型」，再点「仅保存」。
+
+[![添加供应商窗口。已从 68 个候选模型中选中两个，并在底部指定默认模型。](docs/screenshots/model-services-2026-12-20/narrow-editor.png)](docs/screenshots/model-services-2026-12-20/narrow-editor.png)
+
+*本机模拟网关返回了 68 个可选的对话模型。图中选了两个，底部指定了默认模型。点击截图可查看原图。*
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/model-services-2026-12-20/model-services.png"><img src="docs/screenshots/model-services-2026-12-20/model-services.png" alt="模型服务主页上的两个已保存模型和八个供应商预设" /></a>
+      <br /><strong>在卡片上切换</strong><br />点击模型名即可设为默认，无需再填密钥。
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/model-services-2026-12-20/picker.png"><img src="docs/screenshots/model-services-2026-12-20/picker.png" alt="按供应商分组的模型菜单，当前模型旁有勾选标记" /></a>
+      <br /><strong>用键盘搜索</strong><br />在助手或设置里输入供应商名和模型名，用方向键选择，按 Enter 确认。
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary><strong>查看高级设置与深色模式</strong></summary>
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/model-services-2026-12-20/advanced.png"><img src="docs/screenshots/model-services-2026-12-20/advanced.png" alt="单个模型的协议、上下文窗口、输出上限和推理能力" /></a>
+      <br /><strong>为模型指定协议</strong><br />同一网关下，每个模型都可以使用不同的协议和上下文窗口。
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/model-services-2026-12-20/dark-list.png"><img src="docs/screenshots/model-services-2026-12-20/dark-list.png" alt="深色模式下，目录有两千多个对话模型" /></a>
+      <br /><strong>筛选大型目录</strong><br />用空格分隔关键词。「全选结果」只影响匹配项，刷新时保留已选模型。
+    </td>
+  </tr>
+</table>
+
+</details>
+
+**哪些操作可能计费？** 「获取模型」只查询目录。「检测协议」和「测试已选」会在确认后发送简短请求，供应商可能计费。用外部模型复核研究时，还需单独[确认发送的资料](#哪些操作会访问外部服务)。
+
+[模型接入与故障排查](docs/model-services.zh-CN.md) · [协议对照](docs/model-services.zh-CN.md#协议和测试) · [实机截图记录](docs/screenshots/README.md#model-services)
+
 ## 用自己的财报做研究
 
 从当前源码构建时，可以在离线示例里点 **「用我的股票试一次」**。新草稿只带入可编辑的问题，需要自己选择证券、资料和截止时间。已有草稿时，点 **「继续我的草稿」** 回到原来的内容。
@@ -114,10 +165,6 @@ Windows 上使用当前主线的 2.0 构建时，双击 `start-trail.cmd`，选�
 
 启动器将演示和工作台分别放在 `%LOCALAPPDATA%\研迹2.0-宣传演示` 和 `%LOCALAPPDATA%\研迹2.0`。两个入口使用同一套构建。演示不继承工作台的模型密钥、服务配置或命令行工具路径。原有的 `--milvus` 命令保留服务启动流程及原数据目录。
 
-个人工作台可从「设置 → 连接」配置并启用 Tushare Pro。进入「新研究」后点 `@` 更新沪深目录，用证券简称、公司全称片段或六位代码选股。在研究计划中可只保留 Tushare 支持的项目。沪深报价是日线收盘数据，公告、分钟行情等权限独立，引用核对使用报告留存的快照。
-
-源码启动的个人工作台默认使用本地模式。如需接入 Pi，在 `%LOCALAPPDATA%\研迹2.0\trail.env` 中设置 `FINAGENT_AGENT_PROVIDER=pi-runtime`，重启后通过「设置 → 模型」添加自定义服务和密钥。可用 `FINAGENT_PI_PROVIDER` 和 `FINAGENT_PI_MODEL` 指定已配置的服务名和模型 ID。密钥通过系统加密存储，请勿写入仓库。选用外部模型复核报告时，每次开始研究前须确认发送范围，调用可能计费。
-
 演示提供 25 个可交互的示例画面，使用虚构的行情、财报、模型和实验结果。不会下单、发布真实方法或更改账户权限。演示中的选择在当前窗口内保留，重新加载后重置。绕过启动器直接给 Electron 主进程传 `--trail-showcase` 只会切换界面，不会隔离数据目录。
 
 - **完成一次研究**　按 Ctrl + N，预览计划，查看「模型与资料权限」，返回后开始研究。可暂停、继续或点「多跳取证」查看补查路径。在「反证与裁决」打开报告，按引用编号核对两期原文。把「最多检索」改为 6 次，可演练预算不足、追加重试和保留部分报告。
@@ -128,6 +175,8 @@ Windows 上使用当前主线的 2.0 构建时，双击 `start-trail.cmd`，选�
 按 Alt + ← 返回上一步，点「研究台」回到首页。要打开个人数据，请重新运行启动器并选择「我的工作台」。演示窗口中的「用我的股票试一次」仍使用演示目录。
 
 ### 使用自己的资料
+
+需要在线行情时，可在「我的工作台 → 设置 → 连接」中启用 Tushare Pro。在「新研究」中点 `@` 更新沪深目录，按证券简称、公司全称片段或六位代码选股。研究计划中可只保留 Tushare 支持的项目。沪深报价是日线收盘数据，公告、分钟行情等权限独立，核对引用时使用报告留存的快照。
 
 1. **定问题。** 点「新研究」，选择沪深证券。可以从这个问题开始。
    > 只用截至指定日期已披露的材料，核对本期与上年同期的合同负债和销售收现。请给出页码、单位和同比算式，并列出判断经销商是否延迟付款还缺哪些资料。
@@ -141,6 +190,7 @@ Windows 上使用当前主线的 2.0 构建时，双击 `start-trail.cmd`，选�
 
 | 研究者的问题 | 在研迹里怎么做 |
 | --- | --- |
+| 能用自己的模型复核报告吗？ | 在[模型服务](#接入自己的模型)选择供应商和默认模型，在研究计划中为需要的角色选择模型，预览本次发送内容后授权。 |
 | 下次怎么避免漏查？ | 从「补查对比」提炼方法，在[经验库](packages/ui/src/components/learning/MethodLibrary.tsx)预览适用条件，进入[自进化实验室](packages/ui/src/components/evolution/Lab.tsx)比较不同版本。 |
 | 哪些自选股也有这种背离？ | 在「机会发现」输入「合同负债下降、销售收现增长」，核对[命中条件和缺失原因](packages/ui/src/components/markets/StatementStudy.tsx)。还可使用 [17 项策略筛选规则](packages/shared/src/screening/strategies.ts)。 |
 | 哪几家公司可以直接比较？ | 在同一截止时刻对齐[合同负债、销售收现、营收、净利润和经营现金流](packages/core/src/statement-study.ts)，检查币种、期间和报表口径。 |
@@ -242,6 +292,7 @@ Windows 上使用当前主线的 2.0 构建时，双击 `start-trail.cmd`，选�
 ### 哪些操作会访问外部服务
 
 - **获取行情与公告。** [长桥](docs/longbridge-auth.zh-CN.md)或 [Tushare](packages/shared/src/providers/tushare/adapter.ts) 接收证券代码与查询参数。核对源时间，区分日线快照、上次行情和新报价。通过 Tushare 查找公告时，下载 PDF 前还需确认原件来源 `static.cninfo.com.cn`。
+- **获取和测试模型。** 「获取模型」会向所填服务地址发送带凭据的目录请求。请先核对地址。「检测协议」和「测试已选」发送固定的简短提示，不附带研究资料。
 - **调用外部模型。** 研究计划可以为财务分析、行情核对、公告与事件、报告分析分别选择本地规则或兼容模型。点「预览发送内容」，确认本次发送的问题全文、标的、时点和公开资料片段。**插入问题的附件文字也会发送。** 日常助手对话使用外部模型时，请同样在提问前移除敏感信息。
 - **启用追踪与记忆服务。** [Langfuse](docs/langfuse-tracing.zh-CN.md) 默认关闭。[研究记忆服务](docs/mem0-research-memory.md)需单独配置。启用前检查服务地址、隐私级别和保存策略。
 
@@ -367,22 +418,30 @@ Get-FileHash -Algorithm SHA256 .\Trail-2.0.0-windows-x64-setup.exe
 ```
 
 - **档案与升级**　安装版与便携版共用 `%APPDATA%\Trail 2\profile-v2`。切换前先退出程序。2.0 正式版可与 Beta 和旧版并存，旧档案不会自动迁入。升级前先备份自己的档案。
-- **模型与行情**　Windows 版内置 Pi，提供 DeepSeek、通义千问、Kimi 和智谱的 [8 个模型选项](scripts/windows-pi/llm-presets.json)。长桥需要另行安装 CLI 并完成[授权](docs/longbridge-auth.zh-CN.md)。只体验离线案例可以跳过这些设置。
+- **模型与行情**　Windows 2.0.0 发布包内置 Pi，提供 DeepSeek、通义千问、Kimi 和智谱的 [8 个模型选项](scripts/windows-pi/llm-presets.json)。长桥需要另行安装 CLI 并完成[授权](docs/longbridge-auth.zh-CN.md)。只体验离线案例可以跳过这些设置。
 - **核对版本**　在「关于」中查看版本、通道和源码提交，与 [BUILDINFO.json](https://github.com/ydflow/Trail/releases/download/v2.0.0-windows/BUILDINFO.json) 对照。左下角「返回旧版」可切换到经典界面。
 
 ## 从源码运行
 
-在 Windows x64 上准备 Git、Node.js 24 和 Bun 1.4.2。以下 PowerShell 命令检出主线，构建 2.0 桌面程序并打开启动菜单。复现旧版发布包时可在克隆命令中加上 `--branch v2.0.0-windows`，该标签没有启动菜单。
+在 Windows x64 上准备 Git、Node.js 24 和 Bun 1.4.2。在 PowerShell 中运行以下命令。如果已有源码，请在仓库根目录从 `bun install` 开始。复现旧版发布包时可在克隆命令中加上 `--branch v2.0.0-windows`，该标签没有启动菜单。
 
 ```powershell
 git clone https://github.com/ydflow/Trail.git
 Set-Location Trail
 bun install --frozen-lockfile
 $env:TRAIL_DESK_V2 = '1'
-$env:FINAGENT_AGENT_PROVIDER = 'local'
 bun run build
 .\start-trail.cmd
 ```
+
+选择 **「宣传演示」** 可离线体验，选择 **「我的工作台」** 才能使用自己的资料与[模型服务](#接入自己的模型)。若工作台显示「本地模式」，先退出应用，再在同一个 PowerShell 窗口执行以下命令。
+
+```powershell
+$env:FINAGENT_AGENT_PROVIDER = 'pi-runtime'
+.\start-trail.cmd --workspace
+```
+
+要保留此设置，可在 `%LOCALAPPDATA%\研迹2.0\trail.env` 中设置 `FINAGENT_AGENT_PROVIDER=pi-runtime`。当前终端的同名环境变量优先。API Key 在界面中填写，切勿写入仓库。[启动选项和排查步骤](docs/model-services.zh-CN.md#配置和故障排查)
 
 ### 验证改动
 
@@ -420,6 +479,7 @@ node apps/electron/e2e/windows-package-smoke.mjs "dist/windows-v2.0.0/win-unpack
 | 想了解或修改的部分 | 代码入口 | 相关文档 |
 | --- | --- | --- |
 | 研究台、报告与图表 | [桌面界面](packages/ui/src/components/layout/desktop/) · [语言资源](packages/i18n/) | [界面规范](docs/UI-SYSTEM.zh-CN.md) · [国际化](docs/I18N.md) |
+| 模型接入与切换 | [供应商设置](packages/ui/src/components/settings/ModelsTab.tsx) · [协议与目录](apps/electron/src/main/modelApi.ts) · [凭据存储](apps/electron/src/main/credentialStore.ts) | [接入指南](docs/model-services.zh-CN.md) · [四种协议的桌面测试](apps/electron/e2e/model-services.mjs) |
 | 进程通信与会话 | [Electron](apps/electron/src/) · [内核](packages/shared/src/kernel/) | [中文架构说明](docs/architecture.zh-CN.md) · [API](docs/api-reference.md) |
 | 数据接入与工具扩展 | [数据源](packages/shared/src/providers/) · [Pi 扩展](packages/pi-extension/) · [技能管理](packages/skill-hub/) | [长桥技能接入](docs/longbridge-skill-setup.zh-CN.md) · [能力覆盖矩阵](docs/provider-coverage-matrix.md) |
 | 财报取证与研究执行 | [财报](packages/shared/src/filings/) · [检索](packages/shared/src/retrieval/) · [研究](packages/shared/src/research/) | [本机取证](docs/evidence/local-filing-decisions.md) · [任务恢复](docs/research-recovery.md) |

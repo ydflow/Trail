@@ -75,7 +75,7 @@ export const ConnectionsCenter: React.FC = () => {
             {t('connections.noneConfigured')}
           </div>
         ) : (
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="ts-connections grid gap-3">
             {entries.map((entry) => (
               <ConnectionCard key={entry.providerId} entry={entry} onChanged={() => void refresh()} />
             ))}
@@ -83,7 +83,7 @@ export const ConnectionsCenter: React.FC = () => {
         )}
       </section>
 
-      <section className="space-y-3">
+      {!loading && channelAvailable && <section className="space-y-3">
         <h2 className="text-[15px] font-semibold text-foreground">{t('connections.capabilityMatrix')}</h2>
         {coverage.length === 0 ? (
           <div className="rounded-xl border border-border bg-surface p-5 text-[12px] text-foreground/48 shadow-sm">
@@ -98,7 +98,7 @@ export const ConnectionsCenter: React.FC = () => {
                   <th className="px-4 py-3 pr-3 text-left font-medium text-foreground/54">{t('connections.provider')}</th>
                   {CAPABILITY_FAMILIES.map((family) => (
                     <th key={family} className="px-3 py-3 text-center font-medium text-foreground/54">
-                      {family}
+                      {t('connections.families.' + family)}
                     </th>
                   ))}
                 </tr>
@@ -127,7 +127,7 @@ export const ConnectionsCenter: React.FC = () => {
             </div>
           </div>
         )}
-      </section>
+      </section>}
     </div>
   );
 };

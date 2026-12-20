@@ -17,14 +17,19 @@ export const SkillReadinessBadge: React.FC<SkillReadinessBadgeProps> = ({ readin
   const { t } = useTranslation();
   const visual = readinessVisual(readiness?.status);
 
+  const summary = readiness && [
+    t('settings.skills.availableCount', { n: readiness.availableRequired, total: readiness.required.length }),
+    readiness.optional.length ? t('settings.skills.optionalCount', { n: readiness.availableOptional, total: readiness.optional.length }) : '',
+  ].filter(Boolean).join(' · ');
+
   return (
-    <span className="flex shrink-0 items-center gap-1.5 text-[11px]" title={visual.label}>
+    <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] [overflow-wrap:anywhere]" title={visual.label}>
       <span aria-hidden="true" style={{ color: visual.color }}>
         {visual.icon}
       </span>
-      <span className="text-foreground/56">{readiness ? readiness.summary : t('settings.skills.unavailable')}</span>
+      <span className="text-foreground/56">{summary || t('settings.skills.unavailable')}</span>
       {readiness && readiness.missing.length > 0 && (
-        <span className="flex flex-wrap gap-1">
+        <span className="flex min-w-0 flex-wrap gap-1">
           {readiness.missing.map((capability) => (
             <span
               key={capability}

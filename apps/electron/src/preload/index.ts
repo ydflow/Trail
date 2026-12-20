@@ -132,6 +132,8 @@ export interface ElectronAPI {
     listCredentials: () => Promise<unknown>;
     setCredential: (input: { provider: string; apiKey: string }) => Promise<unknown>;
     removeCredential: (input: { provider: string }) => Promise<unknown>;
+    checkProvider: (input: unknown) => Promise<unknown>;
+    setProviderEnabled: (input: unknown) => Promise<unknown>;
     setCustomProvider: (input: unknown) => Promise<unknown>;
     removeCustomProvider: (input: { name: string }) => Promise<unknown>;
     testProvider: (input: { provider: string; modelId: string }) => Promise<unknown>;
@@ -395,6 +397,8 @@ const electronAPI: ElectronAPI = {
     listCredentials: () => ipcRenderer.invoke('llm:listCredentials'),
     setCredential: (input: { provider: string; apiKey: string }) => ipcRenderer.invoke('llm:setCredential', input),
     removeCredential: (input: { provider: string }) => ipcRenderer.invoke('llm:removeCredential', input),
+    checkProvider: (input: unknown) => ipcRenderer.invoke('llm:checkProvider', input),
+    setProviderEnabled: (input: unknown) => ipcRenderer.invoke('llm:setProviderEnabled', input),
     setCustomProvider: (input: unknown) => ipcRenderer.invoke('llm:setCustomProvider', input),
     removeCustomProvider: (input: { name: string }) => ipcRenderer.invoke('llm:removeCustomProvider', input),
     testProvider: (input: { provider: string; modelId: string }) => ipcRenderer.invoke('llm:testProvider', input),

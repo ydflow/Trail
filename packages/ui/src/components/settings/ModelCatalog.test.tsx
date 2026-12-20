@@ -1,0 +1,69 @@
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import React, { act, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { installHappyDom } from '../../test/setupHappyDom';
+import { withI18n } from '../../test/i18n';
+import { ModelCatalog } from './ModelCatalog';
+
+let restoreDom: () => void;
+beforeAll(() => { restoreDom = installHappyDom().restore; });
+afterAll(() => restoreDom());
+
+const catalog = Array.from({ length: 224 }, (_, i) => ({ id: 'vendor-' + i, name: 'Model ' + i }));
+
+function List() {
+  const [ids, choose] = useState(new Set(['vendor-0', 'vendor-223']));
+  return <>
+    <output>{ids.size}</output>
+    <ModelCatalog catalog={catalog} choose={choose} ids={ids} defaultId="vendor-0"
+      unlisted={new Set(['vendor-223'])}
+      tests={[{ ok: false, message: 'no', modelId: 'vendor-223', provider: 'local', api: 'openai-completions' }]}
+      status={() => 'HTTP 404'}/>
+  </>;
+}
+
+async function mount() {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => root.render(withI18n(<List/>, 'zh-CN')));
+  return {
+    container,
+    click: (name: string) => act(async () => {
+      const button = Array.from(container.querySelectorAll('button')).find(item => item.textContent === name);
+      expect(button).toBeDefined();
+      button!.click();
+    }),
+    close: async () => { await act(async () => root.unmount()); container.remove(); },
+  };
+}
+
+describe('ModelCatalog', () => {
+  it('bounds the rendered list while bulk selection reaches the entire catalog', async () => {
+    const view = await mount();
+    try {
+      const rows = () => view.container.querySelectorAll('.ms-grid button[aria-pressed]');
+      expect(rows().length).toBeLessThan(catalog.length);
+      await view.click('全选结果');
+      expect(view.container.querySelector('output')?.textContent).toBe('224');
+      await view.click('清空已选');
+      expect(view.container.querySelector('output')?.textContent).toBe('0');
+    } finally { await view.close(); }
+  });
+
+  it('can isolate a failed model outside the first batch without losing other choices', async () => {
+    const view = await mount();
+    try {
+      await view.click('只看失败');
+      const grid = view.container.querySelector('.ms-grid')!;
+      expect(grid.textContent).toContain('vendor-223');
+      expect(grid.textContent).toContain('目录外');
+      expect(grid.textContent).not.toContain('vendor-0');
+      await view.click('取消选择结果');
+      expect(view.container.querySelector('output')?.textContent).toBe('1');
+      await view.click('只看已选');
+      expect(grid.textContent).toContain('vendor-0');
+      expect(grid.textContent).not.toContain('vendor-223');
+    } finally { await view.close(); }
+  });
+});
