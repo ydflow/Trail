@@ -115,6 +115,34 @@ describe('validateAnswerBlock', () => {
     expect(result.reason).toBe('unsupported_version');
   });
 
+  it('rejects chart points that would roll into the next month', () => {
+    for (const t of ['2025-02-29', '2026-04-31T00:00:00Z', '2100-02-29T00:30:00+02:00']) {
+      const points = [{ t, v: 1 }, { t: '2100-03-02', v: 2 }];
+      expect(validateAnswerBlock({ ...timeSeries, points })).toEqual({ ok: false, reason: 'invalid_schema' });
+    }
+  });
+
+  it('rejects impossible asOf dates on both metrics and charts', () => {
+    for (const asOf of ['2026-04-31T00:00:00Z', '2025-02-29T00:30:00+02:00']) {
+      const metrics = [{ ...metricGrid.metrics[0], asOf }];
+      for (const block of [{ ...metricGrid, metrics }, { ...timeSeries, asOf }]) {
+        expect(parseAnswerBlock(JSON.stringify(block))).toEqual({ ok: false, reason: 'invalid_schema' });
+      }
+    }
+  });
+
+  it('checks the written leap day even when the UTC date is different', () => {
+    const asOf = '2024-02-29T23:30:00-02:00';
+    const metrics = [{ ...metricGrid.metrics[0], asOf }];
+    expect(validateAnswerBlock({ ...metricGrid, metrics }).ok).toBe(true);
+    const points = [
+      { t: '2000-02-29', v: 1 },
+      { t: '2024-02-29T00:30:00.000001+02:00', v: 2 },
+      { t: '2024-02-28T22:30:00.000002Z', v: 3 },
+    ];
+    expect(validateAnswerBlock({ ...timeSeries, points, asOf }).ok).toBe(true);
+  });
+
   it('orders time series points by instant across timezone offsets', () => {
     const chart = (first: string, second: string) =>
       validateAnswerBlock({ ...timeSeries, points: [{ t: first, v: 1 }, { t: second, v: 2 }] });
