@@ -68,6 +68,7 @@
       "dist/renderer/**/*"
     ],
     "extraResources": [
+      { "from": "../../docs/third-party/magpie-LICENSE.txt", "to": "licenses/magpie.txt" },
       {
         "from": "../../skills",
         "to": "skills"

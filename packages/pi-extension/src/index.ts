@@ -32,6 +32,7 @@ interface ProviderModelConfig {
 interface ProviderConfig {
   baseUrl?: string;
   apiKey?: string;
+  headers?: Record<string, string>;
   api?: string;
   models?: ProviderModelConfig[];
 }
@@ -182,6 +183,7 @@ interface ProviderOverride {
   provider: string;
   baseUrl?: string;
   apiKey?: string;
+  headers?: Record<string, string>;
   api?: string;
   models?: ProviderModelConfig[];
 }
@@ -220,7 +222,17 @@ export function registerProviderOverrides(agent: AgentApi) {
   for (const entry of overrides) {
     const config: ProviderConfig = {};
     if (entry.baseUrl !== undefined) config.baseUrl = entry.baseUrl;
-    if (entry.apiKey !== undefined) config.apiKey = entry.apiKey;
+    // Pi interprets config values as env names or shell commands. Bind every
+    // secret to a generated variable, even if its literal value looks special.
+    const bind = (value: string, suffix: string) => {
+      const key = 'TRAIL_MODEL_' + overrides.indexOf(entry) + '_' + suffix;
+      process.env[key] = value;
+      return key;
+    };
+    if (entry.apiKey !== undefined) config.apiKey = bind(entry.apiKey, 'KEY');
+    if (entry.headers) config.headers = Object.fromEntries(
+      Object.entries(entry.headers).map(([name, value], i) => [name, bind(value, 'HEADER_' + i)])
+    );
     if (entry.api !== undefined) config.api = entry.api;
     // Extension registrations require complete descriptors (unlike models.json,
     // where Pi fills these defaults). In particular, Pi calls input.includes().
@@ -232,7 +244,9 @@ export function registerProviderOverrides(agent: AgentApi) {
       cost: model.cost ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       contextWindow: model.contextWindow ?? 128000,
       maxTokens: model.maxTokens ?? 16384,
-      compat: { supportsDeveloperRole: false, ...(model.compat ?? {}) },
+      ...((model.api ?? entry.api ?? 'openai-completions') === 'openai-completions' && {
+        compat: { supportsDeveloperRole: false, ...(model.compat ?? {}) },
+      }),
     }));
     agent.registerProvider(entry.provider, config);
   }

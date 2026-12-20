@@ -107,6 +107,8 @@ export class ResearchService {
   private readonly runner: ResearchRunner;
   private readonly now: () => number;
   private readonly active = new Map<string, ActiveRun>();
+
+  hasActiveRuns() { return this.active.size > 0; }
   private worker?: ActiveRun;
   /** Never serialized. A persisted plan or a renderer digest is not consent. */
   private readonly grants = new Map<string, PlanGrant>();
