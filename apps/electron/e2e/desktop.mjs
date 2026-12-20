@@ -164,7 +164,7 @@ await run(async ({ page, application, id, nav, button, current, pref, research, 
   await button('清除证券').click();
   await id('entry-submit').click();
   await page.locator('.td-entry-note [role="alert"]').waitFor();
-  await button('自选关注').click();
+  await id('entry-picker').click();
   await page.getByRole('dialog').getByText(/600519\.SH/).click();
   assert.equal(await id('entry-ticker').inputValue(), symbols[0]);
   await id('entry-question').fill('');
@@ -252,6 +252,11 @@ await run(async ({ page, application, id, nav, button, current, pref, research, 
   await button('查看判断图谱').click();
   await current('graph');
   await id('graph-all').click();
+  await id('graph-filter').click();
+  await page.locator('.jg-filter').fill('test-no-matching-judgment');
+  await id('graph-no-results').getByRole('button').click();
+  assert.equal(await page.locator('.jg-filter').inputValue(), '');
+  await id('graph-filter').click();
   await id('graph-node').nth(1).click();
   const title = await id('graph-node').nth(1).locator('strong span').innerText();
   assert.equal(await id('graph-context').innerText(), '@ ' + title);

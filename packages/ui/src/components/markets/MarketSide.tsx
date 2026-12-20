@@ -1,6 +1,6 @@
 import React, { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowUp, PanelRightClose, Sparkle } from 'lucide-react';
+import { ArrowUp, ChevronDown, PanelRightClose, Sparkle } from 'lucide-react';
 import { useSetAtom, useStore } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import {
@@ -15,8 +15,8 @@ export function useMarketText() {
   return (k: string) => t('markets.'+k);
 }
 
-export function MarketSide({ aside, context, question, children, actions, compose = true }: {
-  aside: MarketProps['aside']; context: string; question?: string; children: ReactNode; actions?: ReactNode; compose?: boolean;
+export function MarketSide({ aside, context, question, children, actions, compose = true, collapsible = false }: {
+  aside: MarketProps['aside']; context: string; question?: string; children: ReactNode; actions?: ReactNode; compose?: boolean; collapsible?: boolean;
 }) {
   const tr = useMarketText();
   const { t } = useTranslation();
@@ -56,5 +56,10 @@ export function MarketSide({ aside, context, question, children, actions, compos
         <button data-testid="market-draft" className="td-icon" disabled={busy || !input.trim()} title={tr('draft')} aria-label={tr('draft')}><ArrowUp size={18}/></button></div>
     </form>}
   </section>;
-  return aside ? createPortal(body,aside) : body;
+  if (aside) return createPortal(body,aside);
+  if (!collapsible) return body;
+  return <details className="ws-inline-assistant" data-testid="market-hints">
+    <summary><Sparkle className="td-gem" size={19}/>{tr('account')}<ChevronDown size={17}/></summary>
+    {body}
+  </details>;
 }

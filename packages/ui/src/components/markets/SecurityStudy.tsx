@@ -11,6 +11,7 @@ import { commandPaletteOpenAtom } from '../../atoms/commandPaletteAtoms';
 import { useFinagentClient } from '../../client';
 import { FinancialKLineChart } from '../chart/FinancialKLineChart';
 import { normalizeKlines } from '../chart/klineAdapter';
+import { useOpenSettings } from '../layout/desktop/DeskMode';
 import { useQuote } from '../layout/desktop/useDesktopData';
 import { supplementAtom } from '../layout/desktop/NewResearch';
 import { OverviewView } from '../workspace/OverviewView';
@@ -43,6 +44,7 @@ function Study({aside,toolbar,symbol,watchlist,names,refresh}:Props & {refresh()
   const star = useSetAtom(favorite ? removeFromWatchlistAtom : addToWatchlistAtom);
   const search = useSetAtom(commandPaletteOpenAtom);
   const select = useSetAtom(selectDesktopSymbolAtom);
+  const settings = useOpenSettings();
   const start = useSetAtom(supplementAtom);
   const navigate = useSetAtom(desktopPageAtom);
   const compare = useSetAtom(compareSymbolsAtom);
@@ -116,6 +118,8 @@ function Study({aside,toolbar,symbol,watchlist,names,refresh}:Props & {refresh()
     event && [event.published,event.documentId ? tr('event')+' '+(event.period??'') : event.title.slice(0,90),
       splitRange(range,event.published).effective || tr('pending')].join(' '),tr('timing')].filter(Boolean).join(' · ')].filter(Boolean).join(' · ');
   const switches = ['security','fundamentals','notices','news','overview'];
+  const named = names[symbol] && names[symbol] !== symbol;
+  const noChart = !loading && !issue && !visible.length;
   const timeline = <section className="mk-divider">
     <div className="td-row"><h2>{tr(tab==='security'?'events':tab)}</h2>
       {tab==='security' && <button className="td-actions" onClick={()=>{filter(!only);if(!only && event && !event.documentId)set({...anchor!,event:undefined});}}
@@ -138,12 +142,13 @@ function Study({aside,toolbar,symbol,watchlist,names,refresh}:Props & {refresh()
         <Star size={18} color={favorite?'#ebb545':undefined} fill={favorite?'#ebb545':'none'}/></button>
       <button aria-label={tr('refresh')} onClick={refresh}><RefreshCw size={15}/></button>
     </div>,toolbar)}
-    <div className="td-row"><div className="td-actions"><h1>{names[symbol]||symbol}</h1><small data-testid="security-header-symbol">{symbol}</small></div>
+    <div className="td-row"><div className="td-actions"><h1 data-testid={named ? undefined : 'security-header-symbol'}>{names[symbol]||symbol}</h1>
+      {named && <small data-testid="security-header-symbol">{symbol}</small>}</div>
       <small>{quote && !quote.timestampUnverified && tr('period')+' '+shanghaiTime(quote.timestamp).replace('T',' ')} {stale && tr('noData')}</small></div>
-    <div className="td-row mi-stats">
+    {quote && <div className="td-row mi-stats">
       <div className={'td-actions mk-'+direction}><b>{money(quote?.lastPrice)}</b>{change}</div>
       <div className="td-actions">{(['open','high','low','volume'] as const).map(k=><div key={k}><small>{tr(k)}</small><br/>{k==='volume' ? quote?.volume?.toLocaleString()??'—' : money(quote?.[k])}</div>)}</div>
-    </div>
+    </div>}
     <nav className="mk-tabs">{switches.map(k=><button key={k} data-testid={'stock-'+k} aria-pressed={tab===k}
       onClick={()=>{setTab(k);setView(k==='fundamentals'?'financials':k==='news'?'news':k==='security'?'chart':'overview');}}>{tr(k)}</button>)}
       <button onClick={()=>select(symbol,'archive')}>{t('navigation.archive')}</button>
@@ -158,7 +163,7 @@ function Study({aside,toolbar,symbol,watchlist,names,refresh}:Props & {refresh()
         {(Object.keys(periods) as ChartPeriod[]).map(k=><button data-testid={'chart-'+k} key={k} aria-pressed={period===k} onClick={()=>{
           if (minute || k==='minute') {clear();adjust('none');} chart(k);
         }}>{tr(k)}</button>)}
-        {!minute && <><select aria-label={tr('indicator')} value={indicator} data-testid="interval-indicator" onChange={e=>show(e.target.value)}>
+        {!minute && !noChart && <><select aria-label={tr('indicator')} value={indicator} data-testid="interval-indicator" onChange={e=>show(e.target.value)}>
           <option value="">{tr('indicator')}</option><option>MA</option><option>EMA</option></select>
           <select aria-label={tr('adjust')} data-testid="interval-basis" title={tr('referenceSource')} value={basis} onChange={e=>{
             const next=e.target.value as PriceBasis;adjust(next);say('');if(anchor)set({...anchor,basis:next});
@@ -169,7 +174,7 @@ function Study({aside,toolbar,symbol,watchlist,names,refresh}:Props & {refresh()
           <button aria-label={tr('zoomIn')} data-testid="interval-in" disabled={limit<=12} onClick={()=>zoom(Math.max(12,Math.floor(limit/2)))}><ZoomIn size={16}/></button>
           <button aria-label={tr('zoomOut')} data-testid="interval-out" disabled={limit>=grouped.length} onClick={()=>zoom(limit*2)}><ZoomOut size={16}/></button></>}
       </div>
-      {loading ? <div className="mk-blank">…</div> : <>
+      {loading ? <div className="mk-blank" role="status">{t('navigation.pending')}</div> : <>
         {issue && <small role="alert">{tr(issue)}</small>}
         {!issue && partial && <small role="alert" data-testid="interval-partial">{tr('partial')}</small>}
         {!issue && anchor && (!price || (anchor.event&&!event)) && <small role="alert">{tr('reset')}</small>}
@@ -192,12 +197,24 @@ function Study({aside,toolbar,symbol,watchlist,names,refresh}:Props & {refresh()
                 return idx<0 || day<leftDate(0) ? [] : [{index:idx,label:e.title,number:i+1,open:()=>focus(e.id,day)}];
               })}}/>
           <small>{tushare?'Tushare':'Longbridge'} · {minute ? dates[0] : leftDate(0)+' – '+rightDate(visible.length-1)} · {visible.length} {tr('points')} · {tr('daily')}</small>
-        </> : !issue && <div className="mk-blank" data-testid="interval-empty">{tr('noData')}</div>}
+        </> : noChart && <section className="ws-market" data-testid="interval-empty">
+          <ChartLine size={34}/>
+          <h2>{t(minute ? 'workspaceStart.minuteMissing' : 'workspaceStart.chartMissing')}</h2>
+          <p>{t(minute ? 'workspaceStart.minuteHelp' : 'workspaceStart.chartHelp')}</p>
+          <div className="td-actions">
+            {minute && <button className="td-primary" onClick={()=>chart('day')}>{tr('day')}</button>}
+            <button className={minute ? 'td-outline' : 'td-primary'} data-testid="interval-connect" onClick={()=>settings('connections')}>
+              {t('workspaceStart.connect')}
+            </button>
+            {!minute && <button className="td-outline" onClick={refresh}><RefreshCw size={15}/>{tr('refresh')}</button>}
+            <button className="td-link" onClick={()=>select(symbol,'graph')}>{t('navigation.graph')}</button>
+          </div>
+        </section>}
       </>}
-      {timeline}
+      {!!dates.length && timeline}
     </> : tab==='fundamentals' ? <div className="mk-legacy"><FinancialsView/></div> : tab==='overview' ? <div className="mk-legacy"><OverviewView/></div> : timeline}
     {original && <Dialog open className="ta-dialog" onClose={()=>open(undefined)}><FilingViewer inspect symbol={symbol} documentId={original} close={()=>open(undefined)}/></Dialog>}
-    <IntervalSummary aside={aside} context={context} event={event} range={range} benchmark={requested?benchmark:undefined}
+    <IntervalSummary canSelect={!minute && !issue && bars.length >= 2} aside={aside} context={context} event={event} range={range} benchmark={requested?benchmark:undefined}
       compare={()=>request(v=>!v)} save={()=>{if(anchor && price){ save(items=>prepend(items,{...anchor,event:event?.id}));say(tr('saved')); }}}/>
   </div>;
 }

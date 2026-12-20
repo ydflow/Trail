@@ -451,7 +451,7 @@ export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode; evidence?: R
               {activeSessionId ? (
                 !settings && <SuggestionChips onPick={setInput} />
               ) : (
-                <button type="button" className={settings ? "td-outline trail-chat-create" : "mac-primary-button trail-chat-create"} disabled={creating || sessionLocked} onClick={() => void newSession()}>
+                <button type="button" className={desktop ? "td-outline trail-chat-create" : "mac-primary-button trail-chat-create"} disabled={creating || sessionLocked} onClick={() => void newSession()}>
                   {t('agent.empty.createSession')}
                 </button>
               )}

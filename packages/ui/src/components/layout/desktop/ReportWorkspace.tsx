@@ -9,6 +9,8 @@ import { openTrackingAtom, openReviewAtom, agentPanelVisibleAtom, researchDetail
 import { useFinagentClient } from '../../../client';
 import { Dialog } from '../../primitives/Dialog';
 import { FilingViewer } from '../../filings/FilingViewer';
+import { GraphStart } from './GraphStart';
+import { WorkspaceStatus } from './WorkspaceStart';
 import { supplementAtom } from './NewResearch';
 import type { DesktopIndex } from './useDesktopData';
 
@@ -18,7 +20,6 @@ export function rememberGraphNode(report: string, node: string) {
 
 type Props = { report?: ResearchReport; index: DesktopIndex; toolbar?: HTMLDivElement | null };
 export function ReportWorkspace({ report, index, toolbar }: Props) {
-  const { t } = useTranslation();
   const { research } = useFinagentClient();
   const [pair, setPair] = useState<{ now: JudgmentGraph; prior?: JudgmentGraph }>();
   const [error, fail] = useState(false);
@@ -51,9 +52,8 @@ export function ReportWorkspace({ report, index, toolbar }: Props) {
   }, [research, report, parent, nonce]);
 
   return <div className="jg" data-testid="desktop-graph" data-report-id={report?.id}>
-    {error ? <div role="alert">{t('judgment.different')} <button className="td-link" onClick={() => refresh(n => n+1)}>{t('navigation.refreshData')}</button></div>
-      : !report || !pair || pair.now.reportId !== report.id
-        ? <p role="status">{t(index.loading || report ? 'navigation.pending' : index.incomplete ? 'navigation.loadFailed' : 'navigation.emptyArchive')}</p>
+    {error || !report ? <GraphStart index={index} failed={error} retry={() => refresh(n => n + 1)}/>
+      : !pair || pair.now.reportId !== report.id ? <WorkspaceStatus/>
         : <Canvas event={index.tracking?.events.find(e => e.reportId === report.id && !e.decision && e.next)} reviews={index.reviews} report={report} {...pair} toolbar={toolbar} versions={versions.map(v => v.id)} />}
   </div>;
 }
@@ -203,7 +203,13 @@ function Canvas({ event, reviews, report, now, prior, versions, toolbar }: {
     {filter && <input className="jg-filter" autoFocus value={query} placeholder={tr('filter')} aria-label={tr('filter')}
       onChange={e => { search(e.target.value); clear(); }} />}
     <div className="jg-view" ref={view}>
-      <div style={{ width: 1210 * ratio, height: (visible.length === 1 && shown.length < 2 ? 352 : 548) * ratio, margin: 'auto' }}>
+      {!visible.length ? <div className="ws-filter" data-testid="graph-no-results">
+        <Waypoints size={26}/>
+        <p role="status">{match ? tr('empty') : t(rows.length ? 'workspaceStart.noChanges' : 'workspaceStart.noJudgments')}</p>
+        {rows.length > 0 ? <button className="td-outline" onClick={() => { search(''); expand(true); clear(); }}>
+          {t(match ? 'workspaceStart.reset' : 'workspaceStart.showAll')}
+        </button> : <button className="td-outline" onClick={() => open()}><FileText size={16}/>{tr('report')}</button>}
+      </div> : <div style={{ width: 1210 * ratio, height: (visible.length === 1 && shown.length < 2 ? 352 : 548) * ratio, margin: 'auto' }}>
         <div className="jg-board" style={{ transform: 'scale(' + ratio + ')' }}>
           <div className="jg-cols"><b>01</b>{tr('source')}{pager(sourcePage, groups.length, p => { turn(p); choose(''); })}</div>
           <div className="jg-cols" style={{ left: 475 }}><b>02</b>{tr('middle')}{pager(offset,result.length,clear)}</div>
@@ -228,8 +234,9 @@ function Canvas({ event, reviews, report, now, prior, versions, toolbar }: {
               </g>;
             })}
           </svg>
-          {!visible.length && <p className="jg-empty">{tr('empty')}</p>}
-          {!!visible.length && !shown.length && <p className="jg-empty">{tr('noref')}</p>}
+          {!shown.length && <div className="jg-empty">
+            <p>{tr('noref')}</p><button className="td-link" onClick={() => open()}>{tr('report')}<ArrowUpRight size={14}/></button>
+          </div>}
           {shown.map((g,i) => {
             const l = g.find(f => f.id === selected) ?? g[0]!;
             return <article key={l.id} className="jg-card jg-source" style={{ top: 62+i*221 }} data-active={source === l}>
@@ -271,7 +278,7 @@ function Canvas({ event, reviews, report, now, prior, versions, toolbar }: {
             style={{ top: visible.length === 1 && shown.length < 2 ? 286 : 472 }}
             onClick={() => { expand(true);clear(); }}><Plus size={15}/>{t('judgment.more', { count: rows.length - affected.length })}</button>}
         </div>
-      </div>
+      </div>}
     </div>
     {row && <form className="jg-dock" onSubmit={e => { e.preventDefault(); explain(); }}>
       {answer && <div role="status" data-testid="graph-answer">{answer}<button type="button" aria-label={tr('back')} onClick={() => show('')}><X size={16}/></button></div>}

@@ -11,8 +11,8 @@ export function percent(n?:number) {
 export function money(n?:number) {
   return n && Number.isFinite(n) ? n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:3}) : '—';
 }
-export function IntervalSummary({aside,context,range,event,benchmark,compare,save}:{
-  aside:MarketProps['aside']; context:string; range:Kline[]; event?:MarketEvent; benchmark?:ReferenceSeries;
+export function IntervalSummary({canSelect,aside,context,range,event,benchmark,compare,save}:{
+  canSelect:boolean; aside:MarketProps['aside']; context:string; range:Kline[]; event?:MarketEvent; benchmark?:ReferenceSeries;
   compare():void; save():void;
 }) {
   const {t}=useTranslation();
@@ -26,9 +26,9 @@ export function IntervalSummary({aside,context,range,event,benchmark,compare,sav
     return <div className="mi-segment"><div className="td-row">{label}<strong className={!n?'':n>0?'mi-up':'mi-down'}>{percent(n)}</strong></div>
       {n!=null && <div><div style={{width:Math.min(100,100*Math.abs(n)/Math.max(0.01,Math.abs(split.before??0),Math.abs(split.after??0)))+'%'}}/></div>}</div>;
   }
-  return <MarketSide aside={aside} context={context} question={range.length?tr('earnings'):undefined} actions={range.length>1 &&
+  return <MarketSide aside={aside} collapsible={!canSelect} context={context} question={range.length?tr('earnings'):undefined} actions={range.length>1 &&
     <button className="td-outline" title={tr('indexHint')} data-testid="interval-index" onClick={compare}>{benchmark ? tr('clear')+' · ' : ''}{tr('reference')} <ChartNoAxesCombined size={17}/></button>}>
-    {!last ? <p>{tr('drag')} · {tr('daily')}</p> : <div data-testid="interval-answer" className="mi-results">
+    {!last ? <p>{canSelect ? tr('drag')+' · '+tr('daily') : t('workspaceStart.chartNote')}</p> : <div data-testid="interval-answer" className="mi-results">
       <p>{sessionDay(first)} → {sessionDay(last)}<br/>{money(first.close)} → {money(last.close)} CNY</p>
       <div className="td-row">{tr('price')} <b className={!split.total?'':split.total>0?'mi-up':'mi-down'}>{percent(split.total)}</b></div>
       {benchmark && <div className="td-row" data-testid="interval-reference">{tr('reference')} <b>{index==null?tr('unmatched'):percent(index)}</b></div>}

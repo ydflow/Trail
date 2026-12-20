@@ -41,7 +41,7 @@ export function SamplePageView({ page }: { page: SamplePage }) {
   const rows = page === 'portfolio' ? examples : archive;
   return <div className="td-content ds-explore" data-testid={'sample-'+page}>
     <div className="ds-explore-head"><span><Gem/>{pages[page]}示例 · 仅本次预览</span>
-      <button className="td-link" onClick={() => mode?.setHidden(true)}>退出演示，使用{pages[page]}<ArrowRight size={15}/></button></div>
+      <button className="td-link" data-testid="exit-sample" onClick={() => mode?.setHidden(true)}>退出演示，使用{pages[page]}<ArrowRight size={15}/></button></div>
     {page === 'archive' || page === 'tasks' ? <SampleList full jobs={page==='tasks'}/> :
       page === 'graph' ? <SampleGraph/> :
       <section className="td-card ds-cases">

@@ -49,6 +49,51 @@ async function pick(action, screenshot = false) {
   } finally { await app.close(); }
 }
 
+// A fresh personal profile must remain useful without credentials, a report or a feed.
+async function checkFirstUse(app, page) {
+  const id = key => page.getByTestId(key);
+  const { resize, capture, research } = researchControls(app, page, output);
+  const open = async key => {
+    await id('desktop-nav-' + key).click();
+    await id(key + '-start').waitFor();
+    assert.doesNotMatch(await id(key + '-start').innerText(), /workspaceStart\./);
+    assert.equal(await page.locator('.td-main').evaluate(el => el.scrollWidth > el.clientWidth + 1), false, key);
+  };
+  await id('desk-start').waitFor();
+  assert.equal(await page.locator('.td-quote').count(), 0);
+  await id('start-sample').click();
+  await id('sample-desk').waitFor();
+  await id('exit-sample').click();
+  await id('desk-start').waitFor();
+  for (const key of ['archive', 'tasks', 'methods', 'portfolio', 'evaluation', 'discover']) await open(key);
+  assert.equal(await id('study-result').count(), 0);
+  await id('study-missing').click();
+  assert.equal(await id('study-missing').getAttribute('aria-expanded'), 'true');
+  await open('thesis');
+  await open('graph');
+  assert.match(await id('graph-start').innerText(), /600519\.SH/);
+  await id('graph-topic-profit').press('Enter');
+  assert.equal(await id('graph-topic-profit').getAttribute('aria-pressed'), 'true');
+  const question = await page.locator('.gs-compose p').innerText();
+  await resize(1100, 730);
+  await capture('graph-start');
+  assert.equal(await page.locator('.td-scroll').evaluate(el => el.scrollWidth > el.clientWidth + 1), false);
+  await id('graph-start-research').click();
+  await id('desktop-welcome').waitFor();
+  await id('disclaimer-accept').press('Space');
+  await id('entry-question').waitFor();
+  assert.equal(await id('entry-question').inputValue(), question);
+  assert.equal(await id('entry-ticker').inputValue(), '600519.SH');
+  await id('entry-question').fill('保留未完成的问题');
+  await open('graph');
+  await id('graph-topic-inventory').click();
+  await id('graph-start-research').click();
+  assert.equal(await id('entry-question').inputValue(), '保留未完成的问题');
+  assert.equal((await research('listRuns')).length, 0);
+  assert.equal((await research('listReportVersions', {})).length, 0);
+  console.log('PASS empty workspace, isolated samples, question, symbol, draft and no automatic runs');
+}
+
 async function verify(args, demo) {
   assert.equal(args[1], demo ? '--trail-showcase' : '--workspace');
   const app = await launch(args);
@@ -64,10 +109,12 @@ async function verify(args, demo) {
     await page.getByTestId('desktop').waitFor();
     assert.equal(new URL(page.url()).hash, demo ? '#showcase' : '#workspace');
     assert.equal(await page.getByTestId('sample-desk').count(), demo ? 1 : 0);
+    if (!demo) await page.getByTestId('desk-start').waitFor();
     await researchControls(app, page, output).capture(demo ? 'demo' : 'workspace');
-    await page.getByTestId('desktop-nav-entry').click();
-    if (demo) await page.locator('.tour-question').waitFor();
-    else await page.getByTestId('desktop-welcome').waitFor();
+    if (demo) {
+      await page.getByTestId('desktop-nav-entry').click();
+      await page.locator('.tour-question').waitFor();
+    } else await checkFirstUse(app, page);
     assert.equal(await page.locator('.tour-canvas').count(), demo ? 1 : 0);
     console.log('PASS', args[1], 'isolated profile, desktop, new research');
   } finally { await app.close(); }

@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { ArrowRight, Folder, Search, Sparkle } from 'lucide-react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { reportBookmarksAtom } from '../../research/reportBookmarks';
-import { openTrackingAtom, openReviewAtom, selectDesktopSymbolAtom, workspaceRefreshAtom } from '../../../atoms';
+import { DraftLink, NextLink, SampleLink, StartCard, WorkspaceStatus } from './WorkspaceStart';
+import { desktopPageAtom, openTrackingAtom, openReviewAtom, selectDesktopSymbolAtom, workspaceRefreshAtom } from '../../../atoms';
 import { useFinagentClient } from '../../../client';
 import { ResearchList, type DeskProps } from './ResearchDesk';
 import { PairAssistant, usePair, useReviewText } from './ReviewWorkspace';
@@ -11,6 +12,7 @@ export function Archive({ index, names, aside, company }: Pick<DeskProps, 'index
   aside: HTMLDivElement | null; company: string;
 }) {
   const { tr, date, t } = useReviewText();
+  const go = useSetAtom(desktopPageAtom);
   const track = useSetAtom(openTrackingAtom);
   const open = useSetAtom(openReviewAtom);
   const select = useSetAtom(selectDesktopSymbolAtom);
@@ -53,6 +55,16 @@ export function Archive({ index, names, aside, company }: Pick<DeskProps, 'index
     change(undefined);
     refresh(n => n+1);
   }
+  if (!index.versions?.length && !archive.length) return <div data-testid="archive-view">
+    <div data-testid="desktop-list-archive">
+      {index.loading || index.incomplete || !index.versions
+        ? <WorkspaceStatus error={index.loading ? undefined : t('workspaceStart.graphFailed')}/>
+        : <StartCard kind="archive">
+          <DraftLink/><SampleLink/>
+          {!!index.runs?.length && <NextLink onClick={() => go('tasks')}>{t('workspaceStart.graphRuns')}</NextLink>}
+        </StartCard>}
+    </div>
+  </div>;
   return <div className="rv ar" data-testid="archive-view">
     <header><h1>{t('navigation.archive')} <span>{stocks.length} {tr('companies')}</span></h1>
       <label><Search size={16}/><input aria-label={tr('search')} placeholder={tr('search')} data-testid="archive-search" value={query}
@@ -96,8 +108,13 @@ export function Archive({ index, names, aside, company }: Pick<DeskProps, 'index
       </div>
     </article>}
     {pair && <PairAssistant key={pair.current.reportId} pair={pair} aside={aside}/>}
-    <ResearchList page="archive" names={names} index={!index.archive ? index : { ...index,
+    {archive.length > 0 && !versions.length ? <div className="ws-filter" data-testid="desktop-list-archive">
+      <Search size={22}/><p role="status">{t('workspaceStart.noResults')}</p>
+      <button className="td-outline" onClick={() => { filter('all'); search(''); groupBy(''); change(undefined); }}>
+        {t('workspaceStart.reset')}
+      </button>
+    </div> : <ResearchList page="archive" names={names} index={!index.archive ? index : { ...index,
       versions: (index.versions ?? []).filter(v => list.has(v.id)).sort((a,b) => sort === 'company' ? a.symbol.localeCompare(b.symbol) : 0),
-      allVersions: index.versions }} />
+      allVersions: index.versions }} />}
   </div>;
 }
