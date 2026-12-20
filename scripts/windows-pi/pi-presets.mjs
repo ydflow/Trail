@@ -39,7 +39,7 @@ export default function trailPresets(pi) {
     } : {
       api: 'trail-local-setup-' + provider, apiKey: 'LOCAL_SETUP_ONLY', baseUrl: 'local://setup',
       streamSimple() {
-        throw new Error('请先在「设置 → LLM → 凭据」中保存 ' + provider + ' 的 API 密钥。');
+        throw new Error('请先在「设置 → 模型服务」中保存 ' + provider + ' 的 API 密钥。');
       }
     };
     pi.registerProvider(provider, { ...transport, models });

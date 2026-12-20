@@ -1,438 +1,294 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useAtom, useSetAtom } from 'jotai';
+import React, { useEffect, useRef, useState } from 'react';
+import { useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
-import type {
-  CredentialInfo,
-  CustomProviderConfig,
-  CustomProviderModel,
-  LlmTestResult,
-  ProviderStatus,
-  ProviderStatusKind,
-} from '@finagent/core';
-import {
-  groupModelsByProvider,
-  llmModelsAtom,
-  llmStateAtom,
-  refreshLlmProvidersAtom,
-} from '../../atoms';
+import { Check, ChevronRight, Eye, EyeOff, KeyRound, LoaderCircle, Plus, RefreshCw, Server, Sparkles } from 'lucide-react';
+import type { ApiResult, ProviderDetails } from '@finagent/core';
+import { llmStateAtom, llmModelsAtom, llmProvidersAtom, llmCredentialsAtom, refreshLlmSettingsAtom, setLlmModelAtom } from '../../atoms';
 import { useFinagentClient } from '../../client';
 import { ModelSelector } from '../agent/ModelSelector';
 import { ThinkingSelector } from '../agent/ThinkingSelector';
+import { ModelEditor } from './ModelEditor';
+import { modelError, apiLabel, presets } from './modelSettings';
+import './modelServices.css';
 
-const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <section className="space-y-3">
-    <h2 className="text-[15px] font-semibold text-foreground">{title}</h2>
-    {children}
-  </section>
-);
-
-const Spinner: React.FC = () => (
-  <svg className="h-3.5 w-3.5 animate-spin text-accent" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
-    <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-  </svg>
-);
-
-const statusBadge = (status: ProviderStatusKind): { labelKey: string; className: string } => {
-  switch (status) {
-    case 'connected':
-      return {
-        labelKey: 'settings.model.statusConnected',
-        className: 'border-success/30 bg-success/10 text-success',
-      };
-    case 'missing_credential':
-      return {
-        labelKey: 'settings.model.statusMissingCredential',
-        className: 'border-info/30 bg-info/10 text-info',
-      };
-    case 'unavailable':
-      return {
-        labelKey: 'settings.model.statusUnavailable',
-        className: 'border-destructive/30 bg-destructive/10 text-destructive',
-      };
-    case 'runtime_error':
-      return {
-        labelKey: 'settings.model.statusRuntimeError',
-        className: 'border-destructive/30 bg-destructive/10 text-destructive',
-      };
-  }
+// Bundled Lobe Icons, @lobehub/icons-static-svg 1.107.0 (MIT).
+const marks: Record<string, string> = {
+  '蚂蚁百灵': new URL('../../assets/providers/ling-color.svg', import.meta.url).href,
+  DeepSeek: new URL('../../assets/providers/deepseek-color.svg', import.meta.url).href,
+  '通义千问': new URL('../../assets/providers/qwen-color.svg', import.meta.url).href,
+  Kimi: new URL('../../assets/providers/kimi-color.svg', import.meta.url).href,
+  '智谱 GLM': new URL('../../assets/providers/zhipu-color.svg', import.meta.url).href,
+  OpenAI: new URL('../../assets/providers/openai.svg', import.meta.url).href,
+  Anthropic: new URL('../../assets/providers/anthropic.svg', import.meta.url).href,
+  Gemini: new URL('../../assets/providers/gemini-color.svg', import.meta.url).href,
 };
 
-const emptyCustomForm = {
-  name: '',
-  displayName: '',
-  baseUrl: '',
-  apiKey: '',
-  modelId: '',
-  modelName: '',
-  contextWindow: '',
-  reasoning: false,
-};
-
-/** Core LLM settings: runtime/model, reasoning, providers, credentials, custom providers. */
-export const ModelsTab: React.FC = () => {
-  const { t } = useTranslation();
-  const client = useFinagentClient();
-  const [llmState] = useAtom(llmStateAtom);
-  const [models] = useAtom(llmModelsAtom);
-  const refreshProviders = useSetAtom(refreshLlmProvidersAtom);
-
-  const [providers, setProviders] = useState<ProviderStatus[]>([]);
-  const [credentials, setCredentials] = useState<CredentialInfo[]>([]);
-  const [loadingProviders, setLoadingProviders] = useState(true);
-  const [providersError, setProvidersError] = useState<string | null>(null);
-
-  const [credentialInputs, setCredentialInputs] = useState<Record<string, string>>({});
-  const [credentialBusy, setCredentialBusy] = useState<Record<string, boolean>>({});
-  const [credentialErrors, setCredentialErrors] = useState<Record<string, string>>({});
-  const [testBusy, setTestBusy] = useState<Record<string, boolean>>({});
-  const [testResults, setTestResults] = useState<Record<string, LlmTestResult>>({});
-
-  const [customForm, setCustomForm] = useState(emptyCustomForm);
-  const [customBusy, setCustomBusy] = useState(false);
-  const [customError, setCustomError] = useState<string | null>(null);
-  const [customSuccess, setCustomSuccess] = useState<string | null>(null);
-
-  const loadProviders = useCallback(async () => {
-    setLoadingProviders(true);
-    setProvidersError(null);
-    const [p, c] = await Promise.all([client.llm.getProviders(), client.llm.listCredentials()]);
-    if (p.ok) setProviders(p.data);
-    else setProvidersError(p.error.message);
-    if (c.ok) setCredentials(c.data);
-    setLoadingProviders(false);
-  }, [client]);
-
-  useEffect(() => {
-    void loadProviders();
-  }, [loadProviders]);
-
-  const testModelIdFor = (provider: string): string | null => {
-    const current = llmState.model;
-    if (current && current.provider === provider) return current.id;
-    const group = groupModelsByProvider(models).find((g) => g.provider === provider);
-    return group?.models[0]?.id ?? null;
-  };
-
-  const isCredentialConfigured = (provider: string): boolean =>
-    credentials.some((c) => c.provider === provider && c.configured);
-
-  const saveCredential = async (provider: string) => {
-    const key = (credentialInputs[provider] ?? '').trim();
-    if (!key) return;
-    setCredentialBusy((b) => ({ ...b, [provider]: true }));
-    setCredentialErrors((e) => ({ ...e, [provider]: '' }));
-    const result = await client.llm.setCredential(provider, key);
-    setCredentialBusy((b) => ({ ...b, [provider]: false }));
-    if (result.ok) {
-      setCredentialInputs((i) => ({ ...i, [provider]: '' }));
-      await loadProviders();
-    } else {
-      setCredentialErrors((e) => ({ ...e, [provider]: result.error.message }));
-    }
-  };
-
-  const removeCredential = async (provider: string) => {
-    setCredentialBusy((b) => ({ ...b, [provider]: true }));
-    const result = await client.llm.removeCredential(provider);
-    setCredentialBusy((b) => ({ ...b, [provider]: false }));
-    if (result.ok) {
-      await loadProviders();
-    } else {
-      setCredentialErrors((e) => ({ ...e, [provider]: result.error.message }));
-    }
-  };
-
-  const testProvider = async (provider: string) => {
-    const modelId = testModelIdFor(provider);
-    if (!modelId) return;
-    setTestBusy((b) => ({ ...b, [provider]: true }));
-    const result = await client.llm.testProvider(provider, modelId);
-    setTestBusy((b) => ({ ...b, [provider]: false }));
-    if (result.ok) {
-      setTestResults((r) => ({ ...r, [provider]: result.data }));
-    } else {
-      setTestResults((r) => ({
-        ...r,
-        [provider]: { ok: false, message: result.error.message, provider, modelId },
-      }));
-    }
-  };
-
-  const submitCustomProvider = async () => {
-    const { name, displayName, baseUrl, apiKey, modelId, modelName, contextWindow, reasoning } =
-      customForm;
-    setCustomError(null);
-    setCustomSuccess(null);
-    if (!name.trim() || !baseUrl.trim() || !modelId.trim()) {
-      setCustomError(t('settings.model.customProviderRequired'));
-      return;
-    }
-    const model: CustomProviderModel = {
-      id: modelId.trim(),
-      name: modelName.trim() || modelId.trim(),
-      ...(contextWindow.trim() ? { contextWindow: Number(contextWindow) } : {}),
-      ...(reasoning ? { reasoning: true } : {}),
-    };
-    const config: CustomProviderConfig = {
-      name: name.trim(),
-      displayName: displayName.trim() || name.trim(),
-      baseUrl: baseUrl.trim(),
-      api: 'openai-completions',
-      ...(apiKey ? { apiKey } : {}),
-      models: [model],
-    };
-    setCustomBusy(true);
-    const result = await client.llm.setCustomProvider(config);
-    setCustomBusy(false);
-    if (result.ok) {
-      setCustomForm(emptyCustomForm);
-      setCustomSuccess(t('settings.model.customProviderAdded'));
-      await loadProviders();
-      void refreshProviders(client);
-    } else {
-      setCustomError(result.error.message);
-    }
-  };
-
-  const removeCustomProvider = async (name: string) => {
-    const result = await client.llm.removeCustomProvider(name);
-    if (result.ok) {
-      await loadProviders();
-      void refreshProviders(client);
-    }
-  };
-
-  const customProviders = credentials.filter((c) => c.custom === true);
-  const currentModel = llmState.model;
-
-  return (
-    <div className="max-w-4xl space-y-7">
-      <Section title={t('settings.model.runtimeDefaultModel')}>
-        <div className="rounded-xl border border-border bg-surface p-5 shadow-sm">
-          <div className="mb-3 flex items-center justify-between">
-            <span className="text-[12px] text-foreground/54">{t('settings.model.agentRuntime')}</span>
-            <span className="text-[12px] font-semibold text-foreground">{llmState.runtimeProvider}</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <ModelSelector />
-            <ThinkingSelector />
-          </div>
-          {currentModel && (
-            <div className="mt-4 border-t border-border pt-3 text-[12px] text-foreground/54">
-              {t('settings.model.activeModel')}: <span className="font-medium text-foreground">{currentModel.name || `${currentModel.provider}/${currentModel.id}`}</span>
-            </div>
-          )}
-        </div>
-      </Section>
-
-      <Section title={t('settings.model.providerStatus')}>
-        <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
-          <div className="p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <span className="text-[12px] text-foreground/54">
-              {loadingProviders ? t('settings.model.loadingProviders') : t('settings.model.providersCount', { count: providers.length })}
-            </span>
-            <button
-              type="button"
-              onClick={() => void loadProviders()}
-              disabled={loadingProviders}
-              className="flex h-8 items-center gap-1.5 rounded-[8px] border border-input bg-transparent px-3 text-[12px] font-medium text-foreground transition-smooth hover:bg-surface-hover disabled:opacity-50"
-            >
-              {loadingProviders ? <Spinner /> : null}
-              {t('settings.model.refresh')}
-            </button>
-          </div>
-          {providersError && <div className="mb-3 text-[12px] text-destructive">{providersError}</div>}
-          </div>
-          <div className="divide-y divide-border border-t border-border">
-            {!loadingProviders &&
-              providers.map((provider) => {
-                const badge = statusBadge(provider.status);
-                return (
-                  <div key={provider.provider} className="flex items-center justify-between gap-3 px-5 py-3.5">
-                    <div className="min-w-0">
-                      <div className="truncate text-[13px] font-medium text-foreground">
-                        {provider.displayName || provider.provider}
-                      </div>
-                      {provider.message && (
-                        <div className="truncate text-[11px] text-foreground/48">{provider.message}</div>
-                      )}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {provider.modelCount != null && (
-                        <span className="text-[11px] text-foreground/42">{t('settings.model.modelsCount', { count: provider.modelCount })}</span>
-                      )}
-                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${badge.className}`}>
-                        {t(badge.labelKey)}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            {!loadingProviders && providers.length === 0 && !providersError && (
-              <div className="text-[12px] text-foreground/48">{t('settings.model.noProvidersConfigured')}</div>
-            )}
-          </div>
-        </div>
-      </Section>
-
-      <Section title={t('settings.model.credentials')}>
-        <div className="rounded-xl border border-border bg-surface p-5 shadow-sm">
-          {providers.length === 0 && !loadingProviders ? (
-            <div className="text-[12px] text-foreground/48">{t('settings.model.noProvidersAvailable')}</div>
-          ) : (
-            <div className="divide-y divide-border">
-              {providers.map((provider) => {
-                const id = provider.provider;
-                const busy = credentialBusy[id] ?? false;
-                const testing = testBusy[id] ?? false;
-                const testResult = testResults[id];
-                const modelId = testModelIdFor(id);
-                return (
-                  <div key={id} className="space-y-2.5 py-4 first:pt-0 last:pb-0">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-[13px] font-medium text-foreground">
-                        {provider.displayName || id}
-                      </span>
-                      {isCredentialConfigured(id) && (
-                        <span className="rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-semibold text-success">{t('settings.model.configured')}</span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="password"
-                        value={credentialInputs[id] ?? ''}
-                        onChange={(e) =>
-                          setCredentialInputs((i) => ({ ...i, [id]: e.target.value }))
-                        }
-                        placeholder={t('settings.model.apiKey')}
-                        className="h-9 flex-1 rounded-[8px] border border-input bg-background px-3 text-[12px] text-foreground placeholder:text-foreground/38 focus:outline-none focus:ring-2 focus:ring-ring"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => void saveCredential(id)}
-                        disabled={busy || !(credentialInputs[id] ?? '').trim()}
-                        className="h-9 rounded-[8px] bg-primary px-3 text-[12px] font-semibold text-primary-foreground transition-smooth hover:bg-primary/88 disabled:cursor-not-allowed disabled:opacity-45"
-                      >
-                        {busy ? <Spinner /> : t('common.save')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void removeCredential(id)}
-                        disabled={busy || !isCredentialConfigured(id)}
-                        className="h-9 rounded-[8px] border border-input bg-transparent px-3 text-[12px] font-medium text-foreground transition-smooth hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-45"
-                      >
-                        {t('common.remove')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void testProvider(id)}
-                        disabled={testing || !modelId}
-                        className="flex h-9 items-center gap-1.5 rounded-[8px] border border-input bg-transparent px-3 text-[12px] font-medium text-foreground transition-smooth hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-45"
-                      >
-                        {testing ? <Spinner /> : null}
-                        {t('settings.model.test')}
-                      </button>
-                    </div>
-                    {credentialErrors[id] && (
-                      <div className="text-[11px] text-destructive">{credentialErrors[id]}</div>
-                    )}
-                    {testResult && (
-                      <div
-                        className={`text-[11px] ${
-                          testResult.ok ? 'text-success' : 'text-destructive'
-                        }`}
-                      >
-                        {testResult.ok ? '✓' : '✗'} {testResult.message}
-                        {testResult.ok && testResult.latencyMs != null && (
-                          <span className="text-foreground/48"> · {testResult.latencyMs}ms</span>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </Section>
-
-      <Section title={t('settings.model.customProviders')}>
-        <div className="space-y-4 rounded-xl border border-border bg-surface p-5 shadow-sm">
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={t('settings.model.name')} value={customForm.name} onChange={(v) => setCustomForm((f) => ({ ...f, name: v }))} placeholder="my-provider" />
-            <Field label={t('settings.model.displayName')} value={customForm.displayName} onChange={(v) => setCustomForm((f) => ({ ...f, displayName: v }))} placeholder="My Provider" />
-            <Field label={t('settings.model.baseUrl')} value={customForm.baseUrl} onChange={(v) => setCustomForm((f) => ({ ...f, baseUrl: v }))} placeholder="https://api.example.com/v1" className="col-span-2" />
-            <Field label={t('settings.model.apiKey')} type="password" value={customForm.apiKey} onChange={(v) => setCustomForm((f) => ({ ...f, apiKey: v }))} placeholder="sk-…" />
-            <Field label={t('settings.model.contextWindowOptional')} value={customForm.contextWindow} onChange={(v) => setCustomForm((f) => ({ ...f, contextWindow: v }))} placeholder="128000" />
-            <Field label={t('settings.model.modelId')} value={customForm.modelId} onChange={(v) => setCustomForm((f) => ({ ...f, modelId: v }))} placeholder="model-id" />
-            <Field label={t('settings.model.modelDisplayName')} value={customForm.modelName} onChange={(v) => setCustomForm((f) => ({ ...f, modelName: v }))} placeholder="My Model" />
-          </div>
-          <label className="flex items-center gap-2 text-[12px] text-foreground/72">
-            <input
-              type="checkbox"
-              checked={customForm.reasoning}
-              onChange={(e) => setCustomForm((f) => ({ ...f, reasoning: e.target.checked }))}
-              className="accent-accent"
-            />
-            {t('settings.model.reasoningModel')}
-          </label>
-          {customError && <div className="text-[11px] text-destructive">{customError}</div>}
-          {customSuccess && <div className="text-[11px] text-success">{customSuccess}</div>}
-          <button
-            type="button"
-            onClick={() => void submitCustomProvider()}
-            disabled={customBusy}
-            className="flex h-9 items-center gap-2 rounded-[8px] bg-primary px-4 text-[13px] font-semibold text-primary-foreground transition-smooth hover:bg-primary/88 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            {customBusy ? <Spinner /> : null}
-            {t('settings.model.addCustomProvider')}
-          </button>
-
-          {customProviders.length > 0 && (
-            <div className="space-y-1.5 border-t border-border pt-4">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-foreground/42">
-                {t('settings.model.existingCustomProviders')}
-              </div>
-              {customProviders.map((cred) => (
-                <div key={cred.provider} className="flex items-center justify-between gap-3 rounded-lg px-2 py-2 hover:bg-surface-hover">
-                  <span className="truncate text-[13px] text-foreground">{cred.provider}</span>
-                  <button
-                    type="button"
-                    onClick={() => void removeCustomProvider(cred.provider)}
-                    className="h-8 rounded-[8px] border border-input bg-transparent px-3 text-[12px] font-medium text-foreground transition-smooth hover:bg-surface-hover"
-                  >
-                    {t('common.remove')}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </Section>
-    </div>
-  );
-};
-
-interface FieldProps {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  type?: string;
-  placeholder?: string;
-  className?: string;
+function ProviderMark({ label }: { label?: string }) {
+  return label && Object.hasOwn(marks, label)
+    ? <span className="ms-mark"><img src={marks[label]} width="26" height="26" alt="" /></span>
+    : <span className="ms-symbol"><Server/></span>;
 }
 
-const Field: React.FC<FieldProps> = ({ label, value, onChange, type = 'text', placeholder, className }) => (
-  <label className={`flex flex-col gap-1.5 ${className ?? ''}`}>
-    <span className="text-[11px] font-medium text-foreground/54">{label}</span>
-    <input
-      type={type}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      className="h-9 rounded-[8px] border border-input bg-background px-3 text-[12px] text-foreground placeholder:text-foreground/38 focus:outline-none focus:ring-2 focus:ring-ring"
-    />
-  </label>
-);
+export const ModelsTab: React.FC<{ compact?: boolean }> = ({ compact }) => {
+  const { t } = useTranslation(undefined, { keyPrefix: 'settings.model' });
+  const { t: text } = useTranslation(undefined, { keyPrefix: 'settings.workspace' });
+  const client = useFinagentClient();
+  const state = useAtomValue(llmStateAtom);
+  const models = useAtomValue(llmModelsAtom);
+  const providers = useAtomValue(llmProvidersAtom);
+  const credentials = useAtomValue(llmCredentialsAtom);
+  const refresh = useSetAtom(refreshLlmSettingsAtom);
+  const changeModel = useSetAtom(setLlmModelAtom);
+  const [editor, setEditor] = useState<{ initial?: ProviderDetails; preset?: number; hasKey?: boolean }>();
+  const [tested, setTested] = useState<Record<string, { ok: number; failed: number }>>({});
+  const [removing, setRemoving] = useState('');
+  const [pausing, setPausing] = useState('');
+  const [expanded, setExpanded] = useState('');
+  const [reveal, setReveal] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [problem, setProblem] = useState('');
+  const [builtin, setBuiltin] = useState('');
+  const keyField = useRef<HTMLInputElement>(null);
+  const [input, setInput] = useState('');
+  const [probe, setProbe] = useState('');
+  const current = state.model;
+  useEffect(() => {
+    if (!notice || busy) return;
+    const timer = setTimeout(() => setNotice(''), 3500);
+    return () => clearTimeout(timer);
+  }, [notice, busy]);
+
+  useEffect(() => {
+    void refresh(client).catch(() => setProblem(t('requestFailed')));
+  }, [client, refresh, t]);
+
+  async function activate(provider: string, modelId: string, label: string) {
+    if (busy || (provider === current?.provider && current.id === modelId)) return;
+    setBusy(true); setProblem(''); setNotice(''); setRemoving(''); setPausing('');
+    try {
+      const result = await changeModel({ client, provider, modelId });
+      if (result.ok) setNotice(t('using', { name: label }));
+      else setProblem(t(modelError(result.error.code).split('.').at(-1)!));
+    } catch { setProblem(t('requestFailed')); }
+    finally { setBusy(false); }
+  }
+  const run = async (operation?: () => Promise<ApiResult<unknown>>, expected?: { name: string; id: string }) => {
+    if (busy) return;
+    setBusy(true); setProblem(''); setNotice(expected ? t('applying') : '');
+    setRemoving(''); setPausing(''); setProbe('');
+    try {
+      const result = await operation?.();
+      if (result && !result.ok) {
+        setProblem(t(modelError(result.error.code).split('.').at(-1)!));
+        return;
+      }
+      if (operation) { setInput(''); setBuiltin(''); setReveal(false); }
+      await refresh(client);
+      if (expected) {
+        const after = await client.llm.getState();
+        if (expected.id && (!after.ok || after.data.model?.id !== expected.id || after.data.model.provider !== expected.name)) {
+          setNotice(''); setProblem(t('unavailable'));
+        } else setNotice(t('saved'));
+      }
+    } catch {
+      setNotice('');
+      setProblem(t(expected ? 'applyingError' : 'requestFailed'));
+    } finally { setBusy(false); }
+  };
+  const stored = credentials.filter(c => c.config);
+  const missing = state.unavailableModel;
+  const native = providers.filter(p => p.provider !== 'runtime' && !stored.some(c => c.provider === p.provider) &&
+    (p.status === 'connected' || credentials.some(c => c.provider === p.provider)
+      || (missing?.provider === p.provider && presets.some(([label]) => label.toLowerCase() === p.provider.toLowerCase()))));
+  const missingBuiltin = native.find(p => p.provider === missing?.provider &&
+    p.status === 'missing_credential' && !credentials.some(c => c.provider === p.provider && c.configured));
+  const listedNative = native.filter(p => p !== missingBuiltin);
+  const missingCustom = stored.find(c => c.provider === missing?.provider)?.config;
+  const openKey = (id: string) => {
+    if (builtin === id) {
+      keyField.current?.focus();
+      return;
+    }
+    setBuiltin(id);
+    setInput(''); setReveal(false); setPausing('');
+    setProbe('');
+    setRemoving('');
+  };
+  const hasIssues = !state.loading && (state.error || providers.some(p => p.provider === 'runtime'));
+  const begin = (initial?: ProviderDetails, preset?: number) => {
+    setReveal(false); setNotice(''); setProblem(''); setRemoving(''); setPausing(''); setEditor({ initial, preset, hasKey: credentials.find(c => c.provider === initial?.name)?.configured });
+  };
+  const rename = (id: string) => stored.find(c => c.provider === id)?.config?.displayName
+    ?? native.find(p => p.provider === id)?.displayName ?? id;
+  const hasProviders = !!(stored.length || listedNative.length);
+  const editCredential = (id: string, label: string, hasKey: boolean) => <div className="ms-flex ms-native">
+    <div className="ms-key ms-name">
+      <input ref={keyField} autoFocus aria-label={text('keyFor', { name: label })}
+        type={reveal ? 'text' : 'password'} autoComplete="new-password" value={input}
+        placeholder={text('keyFor', { name: label })} spellCheck={false} disabled={busy}
+        onChange={e => setInput(e.target.value)}/>
+      <button className="ms-link" aria-label={t(reveal ? 'hide' : 'show')} onClick={() => setReveal(!reveal)}>
+        {reveal ? <EyeOff/> : <Eye/>}
+      </button>
+    </div>
+    <button className="ms-primary" disabled={busy || !input.trim()}
+      onClick={() => void run(() => client.llm.setCredential(id, input.trim()))}>{t('saveKey')}</button>
+    {hasKey && <button className="ms-link" disabled={busy} onClick={() => setRemoving(id)}>{t('deleteKey')}</button>}
+    <button disabled={busy} className="ms-link" onClick={() => openKey('')}>{t('cancel')}</button>
+  </div>;
+  const canSelect = !!(current || models.length);
+  return <div className={"ms-panel ms-home" + (compact ? " ms-compact" : "")} data-testid="model-services">
+    <div className="ms-flex ms-toolbar">
+      <h2>{canSelect || missing ? t('default') : text('access')}</h2>
+      {notice && <span role="status" className="ms-ok ms-flex ms-feedback">
+        {busy ? <LoaderCircle size={14} className="animate-spin"/> : <Check size={14}/>}{notice}
+      </span>}
+      <button className="ms-primary ms-end" data-testid="add-provider" disabled={busy} onClick={() => begin()}><Plus/>{t('add')}</button>
+    </div>
+    <div className="ms-default">
+      {missingBuiltin ? <ProviderMark label={missingBuiltin.displayName}/> : <span className="ms-symbol">{missing ? <KeyRound/> : <Sparkles/>}</span>}
+      <div className="ms-summary">
+        <strong>{current ? rename(current.provider) : missing
+          ? text('defaultMissing', { id: missing.id }) : state.loading ? text('pending')
+            : canSelect ? text('noDefault') : text('first')}</strong>
+        <small>{missing ? text('restore') : !canSelect ? text('providerHint') : text('selectHint')}</small>
+      </div>
+      {missingBuiltin && builtin !== missingBuiltin.provider && <button disabled={busy} onClick={() => openKey(missingBuiltin.provider)}>
+        {text('addKey')}<ChevronRight/>
+      </button>}
+      {missingCustom && <button disabled={busy} onClick={() => begin(missingCustom)}>{t('manage')}<ChevronRight/></button>}
+      {canSelect && <div className="ms-flex ms-pickers">
+        <ModelSelector managed disabled={busy} onChanged={() => { setNotice(''); setProblem(''); }}/> {current && <ThinkingSelector disabled={busy}/>}
+      </div>}
+      {missingBuiltin && builtin === missingBuiltin.provider &&
+        editCredential(builtin, missingBuiltin.displayName ?? builtin, false)}
+    </div>
+    {hasIssues && <div className="ms-ask">
+      <span>{t('runtime')}</span>
+      {client.diagnostics && <button disabled={busy} onClick={() => void run(() => client.diagnostics!.restartRuntime())}>
+        <RefreshCw/>{t('repair')}
+      </button>}
+    </div>}
+    {problem && <div className="ms-bad" role="alert">{problem}</div>}
+    {hasProviders && <div className="ms-flex ms-toolbar">
+      <h2>{t('accounts')} <span className="ms-total">{stored.length + listedNative.length}</span></h2>
+      <button className="ms-link ms-end" disabled={busy || state.loading} onClick={() => void run()}>
+        {busy || state.loading ? <LoaderCircle className="animate-spin"/> : <RefreshCw/>}{t('refresh')}
+      </button>
+    </div>}
+    {hasProviders && <div className="ms-card">
+      {stored.map(({ provider, config: detail, configured }) => {
+        const config = detail!;
+        const off = config.enabled === false;
+        const selected = current?.provider === provider;
+        const available = new Set(models.filter(m => m.provider === provider).map(m => m.id));
+        const ready = available.size > 0;
+        const shortcuts = config.models.filter(m => available.has(m.id));
+        const showing = expanded === provider ? shortcuts : shortcuts.slice(0, 4);
+        if (selected && !showing.some(m => m.id === current.id)) {
+          const active = shortcuts.find(m => m.id === current.id);
+          if (active && showing.length) showing[showing.length - 1] = active;
+        }
+        const protocol = apiLabel[config.api as keyof typeof apiLabel] ?? config.api;
+        const result = tested[provider];
+        return <div key={provider} className="ms-account">
+          <div className="ms-flex">
+            <ProviderMark label={presets.find(([, base]) => base === config.baseUrl)?.[0]}/>
+            <div className="ms-name"><strong>{config.displayName || provider}</strong>
+              {selected && <span className="ms-tag">{t('active')}</span>}
+              <small>{protocol} · {t('modelsCount', { count: config.models.length })} · {
+                off ? t('disabled') : !configured ? t('needsKey') : state.loading ? t('syncing') : !ready ? t('statusUnavailable') :
+                result?.failed ? <span className="ms-bad">{t('testCounts', result)}</span> :
+                result?.ok ? t('tested') + ' ' + result.ok : t('configured') + ' · ' + t('untested')
+              }</small>
+              <small>{config.baseUrl}</small>
+            </div>
+            <div className="ms-flex ms-actions">
+              <button disabled={busy} onClick={() => begin(config)}>{t('manage')}<ChevronRight/></button>
+              <button className="ms-link" disabled={busy} onClick={() => {
+                if (selected && !off) { setRemoving(''); setPausing(provider); }
+                else void run(() => client.llm.setProviderEnabled(provider, off));
+              }}>
+                {t(off ? 'enable' : 'disable')}
+              </button>
+              <button className="ms-link" disabled={busy} onClick={() => { setPausing(''); setRemoving(provider); }}>{t('remove')}</button>
+            </div>
+          </div>
+          {!off && showing.length > 0 && <div className="ms-shortcuts" data-testid="provider-shortcuts">
+            {showing.map(m => {
+              const active = selected && current.id === m.id;
+              const title = active ? t('markUsed') : t('setDefault', { name: m.name });
+              return <button key={m.id} title={title + ' · ' + m.id} disabled={busy || state.loading}
+                aria-pressed={active} aria-label={active ? t('markUsed') + ' · ' + m.name : title}
+                onClick={() => void activate(provider, m.id, m.name)}>
+                {active && <Check/>}<span>{m.name}</span>
+              </button>;
+            })}
+            {shortcuts.length > 4 && <button className="ms-link" aria-expanded={expanded === provider}
+              onClick={() => setExpanded(expanded === provider ? '' : provider)}>
+              {expanded === provider ? t('collapse') : t('moreModels', { count: shortcuts.length - 4 })}
+            </button>}
+          </div>}
+          {pausing === provider && <div className="ms-ask" role="alert">
+            <span>{t('offActive')}</span>
+            <button onClick={() => setPausing('')}>{t('cancel')}</button>
+            <button disabled={busy} onClick={() => void run(() => client.llm.setProviderEnabled(provider, false))}>{t('disable')}</button>
+          </div>}
+          {removing === provider && <div className="ms-ask">
+            <span>{t('removeAsk', { name: config.displayName })}</span>
+            <button onClick={() => setRemoving('')}>{t('cancel')}</button>
+            <button className="ms-bad" onClick={() => void run(() => client.llm.removeCustomProvider(provider))}>{t('remove')}</button>
+          </div>}
+        </div>;
+      })}
+      {listedNative.map(p => {
+          const id = p.provider;
+          const hasKey = credentials.some(c => c.provider === id && c.configured);
+          const model = models.find(m => m.provider === id && (current?.provider !== id || m.id === current.id));
+          return <div className="ms-account" key={id}>
+            <div className="ms-flex">
+              <ProviderMark label={presets.find(([title]) => title.toLowerCase() === id.toLowerCase())?.[0]}/>
+              <div className="ms-name"><strong>{p.displayName ?? id}</strong>
+                {current?.provider === id && <span className="ms-tag">{t('active')}</span>}
+                <small>{t('builtin')} · {t(p.status === 'connected' ? 'configured' : p.status === 'missing_credential' ? 'needsKey' : 'statusUnavailable')}</small>
+              </div>
+              <button disabled={busy} aria-expanded={builtin === id} onClick={() => openKey(id === builtin ? '' : id)}>{t(hasKey ? 'editKey' : 'apiKey')}</button>
+              {model && <button disabled={busy} onClick={() => setProbe(id)}>{t('test')}</button>}
+            </div>
+            {builtin === id && editCredential(id, p.displayName ?? id, hasKey)}
+            {removing === id && <div className="ms-ask"><span>{t('clearKey', { name: p.displayName ?? id })}</span>
+              <button onClick={() => setRemoving('')}>{t('cancel')}</button>
+              <button className="ms-bad" onClick={() => void run(() => client.llm.removeCredential(id))}>{t('remove')}</button>
+            </div>}
+            {probe === id && model && <div className="ms-ask">
+              <span>{t('testInfo', { model: model.id })} · {t('charge', { n: 1 })}</span>
+              <button onClick={() => setProbe('')}>{t('cancel')}</button>
+              <button disabled={busy} onClick={() => void run(async () => {
+                const result = await client.llm.testProvider(id, model.id);
+                if (result.ok && result.data.ok) setNotice(t('tested') + ' · ' + result.data.latencyMs + ' ms');
+                else setProblem(t('testFailed'));
+                return result;
+              })}>{t('proceed')}</button>
+            </div>}
+          </div>;
+        })}
+    </div>}
+    <div className="ms-flex ms-toolbar">
+      <h2>{text('templates')}</h2>
+      {!hasProviders && <button className="ms-link ms-end" disabled={busy || state.loading} onClick={() => void run()}>
+        <RefreshCw className={busy || state.loading ? 'animate-spin' : undefined}/>{t('refresh')}
+      </button>}
+    </div>
+    <div className="ms-presets">
+      {presets.map(([title, , api], index) => <button key={title} onClick={() => begin(undefined, index)} disabled={busy}>
+        <ProviderMark label={title}/><span>{title}<small>{apiLabel[api]}</small></span><Plus/>
+      </button>)}
+    </div>
+    {editor && <ModelEditor {...editor} current={current} close={() => setEditor(undefined)} saved={(name, id, result) => {
+      setEditor(undefined);
+      setTested(previous => ({ ...previous, [name]: result }));
+      void run(undefined, { name, id });
+    }}/>}
+  </div>;
+};

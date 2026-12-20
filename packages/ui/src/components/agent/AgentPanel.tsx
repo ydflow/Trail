@@ -110,6 +110,8 @@ function sameContext(previous: WorkspaceContext, current: WorkspaceContext): boo
 
 export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode; evidence?: React.ReactNode }> = ({ desktopIntro, evidence }) => {
   const desktop = !!desktopIntro;
+  const section = useAtomValue(navSectionAtom);
+  const settings = desktop && section === 'settings';
   const [lookup, setLookup] = useState(false);
   const { t } = useTranslation();
   const client = useFinagentClient();
@@ -143,6 +145,8 @@ export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode; evidence?: R
   const shouldAutoScrollRef = useRef(true);
 
   const isRunning = runView !== null && runView.infraError === undefined;
+  const settingsTab = useAtomValue(settingsTabAtom);
+  const guideTab = settings && !expanded && !isRunning && messages.length === 0 ? settingsTab : undefined;
   const showEvidence = !!evidence && !isRunning && answered !== detail;
 
   // The run_completed event payload does not carry financial evidence (the
@@ -170,6 +174,12 @@ export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode; evidence?: R
   useLayoutEffect(() => {
     const body = bodyRef.current;
     if (!body) return;
+    // Local settings help is read from the top. Never persist its scroll
+    // offset or follow newly expanded answers like a streamed conversation.
+    if (guideTab) {
+      body.scrollTop = 0;
+      return;
+    }
     shouldAutoScrollRef.current = reading.follow;
     body.scrollTop = reading.follow ? body.scrollHeight : reading.top;
     const content = bodyContentRef.current;
@@ -180,9 +190,10 @@ export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode; evidence?: R
     observer.observe(content);
     observer.observe(body);
     return () => observer.disconnect();
-  }, [activeSessionId]);
+  }, [activeSessionId, guideTab]);
 
   const handleBodyScroll = () => {
+    if (guideTab) return;
     const body = bodyRef.current;
     if (!body) return;
     const distanceFromBottom = body.scrollHeight - body.scrollTop - body.clientHeight;
@@ -438,9 +449,9 @@ export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode; evidence?: R
                 <p>{t('agent.empty.subtitle')}</p>
               </>}
               {activeSessionId ? (
-                <SuggestionChips onPick={setInput} />
+                !settings && <SuggestionChips onPick={setInput} />
               ) : (
-                <button type="button" className="mac-primary-button trail-chat-create" disabled={creating || sessionLocked} onClick={() => void newSession()}>
+                <button type="button" className={settings ? "td-outline trail-chat-create" : "mac-primary-button trail-chat-create"} disabled={creating || sessionLocked} onClick={() => void newSession()}>
                   {t('agent.empty.createSession')}
                 </button>
               )}
@@ -580,6 +591,8 @@ function runtimeReasonKey(code: string | undefined): string {
   switch (code) {
     case 'PI_LLM_ENV_MISSING':
       return 'agent.runtime.reasonEnvMissing';
+    case 'PI_UNKNOWN_PROVIDER':
+      return 'agent.runtime.reasonUnknownProvider';
     case 'PI_RUNTIME_NOT_FOUND':
       return 'agent.runtime.reasonCommand';
     default:
@@ -601,8 +614,9 @@ const RuntimeInfraBanner: React.FC<{ error: ApiError; onRetry?: () => void; busy
   const { t } = useTranslation();
   const setNavSection = useSetAtom(navSectionAtom);
   const setSettingsTab = useSetAtom(settingsTabAtom);
-  const openDiagnostics = (): void => {
-    setSettingsTab('diagnostics');
+  const setup = error.code === 'PI_UNKNOWN_PROVIDER' || error.code === 'PI_LLM_ENV_MISSING';
+  const openSettings = (): void => {
+    setSettingsTab(setup ? 'llm' : 'diagnostics');
     setNavSection('settings');
   };
 
@@ -616,7 +630,7 @@ const RuntimeInfraBanner: React.FC<{ error: ApiError; onRetry?: () => void; busy
         <span className="h-1.5 w-1.5 rounded-full bg-destructive" />
         <span className="font-semibold text-foreground">{t('agent.runtime.unavailable')}</span>
       </div>
-      <p className="text-foreground/76">{t('agent.runtime.failedToStart')}</p>
+      {!setup && <p className="text-foreground/76">{t('agent.runtime.failedToStart')}</p>}
       <p className="mt-1 text-foreground/56">{t(runtimeReasonKey(error.code))}</p>
       {error.action && (
         <p className="mt-1 text-[12px] text-foreground/46">{error.action}</p>
@@ -636,10 +650,10 @@ const RuntimeInfraBanner: React.FC<{ error: ApiError; onRetry?: () => void; busy
         </button>
         <button
           type="button"
-          onClick={openDiagnostics}
+          onClick={openSettings}
           className="h-8 rounded-[9px] border mac-section-divider px-3 text-[12px] font-medium text-foreground/72 transition-smooth hover:bg-foreground/6"
         >
-          {t('agent.runtime.openDiagnostics')}
+          {t(setup ? 'agent.runtime.openModels' : 'agent.runtime.openDiagnostics')}
         </button>
       </div>
     </div>

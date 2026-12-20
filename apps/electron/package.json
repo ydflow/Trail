@@ -13,6 +13,7 @@
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "test:e2e": "node e2e/run.mjs",
+    "test:model-services": "node e2e/model-services.mjs",
     "test:research-recovery": "node e2e/research-recovery.mjs",
     "test:research-recovery:kernel": "bun e2e/research-recovery-kernel.ts",
     "test:product-flows": "bun run build && node e2e/product-flows.mjs",
@@ -68,6 +69,8 @@
       "dist/renderer/**/*"
     ],
     "extraResources": [
+      { "from": "../../docs/third-party/lobe-icons-LICENSE.txt", "to": "licenses/lobe-icons.txt" },
+      { "from": "../../docs/third-party/magpie-LICENSE.txt", "to": "licenses/magpie.txt" },
       {
         "from": "../../skills",
         "to": "skills"

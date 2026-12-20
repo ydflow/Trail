@@ -21,6 +21,8 @@ import { AgentPanel } from '../../agent/AgentPanel';
 import { ErrorBoundary } from '../../primitives/ErrorBoundary';
 import { FinanceWorkspace } from '../../workspace/FinanceWorkspace';
 import { DesktopThemeToggle } from './DesktopThemeToggle';
+import { SettingsGuide } from '../../settings/SettingsGuide';
+import { SettingsView } from '../../settings/SettingsView';
 import { WorkspaceTopbar } from '../WorkspaceTopbar';
 import { DesktopRail } from './DesktopRail';
 import { HoldingsDesk } from '../../markets/HoldingsDesk';
@@ -62,7 +64,9 @@ export function Desktop({ focused }: { focused: boolean }) {
   const [page, navigate] = useAtom(desktopPageAtom);
   const accepted = useAtomValue(disclaimersAcceptedAtom);
   const paletteOpen = useAtomValue(commandPaletteOpenAtom);
-  const visible = useAtomValue(agentPanelVisibleAtom);
+  const [visible, setVisible] = useAtom(agentPanelVisibleAtom);
+  const openAssistant = useSetAtom(openAssistantAtom);
+  const { t } = useTranslation();
   const focus = useAtomValue(researchContextAtom);
   const [detail, setDetail] = useAtom(researchDetailAtom);
   const report = useAtomValue(researchReportAtom);
@@ -194,9 +198,14 @@ export function Desktop({ focused }: { focused: boolean }) {
   const content = workspace();
   return <DeskMode.Provider value={mode}><div className="trail-desktop" data-sample={samplePage || undefined} data-testid="desktop" data-page={page} data-docked={docked}>
     <DesktopRail collapsed={collapsed} onToggle={() => setCompact(!collapsed)} index={index} {...watch} />
-    <main className={'td-main' + (content ? ' td-page' : ' trail-workspace-center')}>
+    <main className={'td-main' + (content || page === 'settings' ? ' td-page' : ' trail-workspace-center')}>
       <ErrorBoundary key={page}>
-        {content ? <>
+        {page === 'settings' ? <SettingsView tools={<>
+          <DesktopThemeToggle />
+          {!docked && <button type="button" className="td-icon" data-testid="workspace-agent-toggle"
+            aria-label={t('navigation.openAssistant')} title={t('navigation.openAssistant')}
+            onClick={() => narrow ? void openAssistant(client) : setVisible(true)}><PanelRightOpen size={18} /></button>}
+        </>} /> : content ? <>
           <DesktopBar docked={docked} openSample={samplePage && useOverlay ? () => showChat(true) : undefined} focusAssistant={wide || useOverlay} toolbar={page === 'desk' || page === 'graph' || page === 'lab' || page === 'methodTrial' || page === 'rollout' || page === 'methods' || market ? setToolbar : undefined} />
           <div className="td-scroll" key={page}>{content}</div>
         </> : <>
@@ -224,7 +233,7 @@ export function Desktop({ focused }: { focused: boolean }) {
         <FilingPanel report={report} index={detail.filingIndex} close={() => setDetail(null)} />
       </ErrorBoundary></div>
       : comparison || notes || inspecting ? <div className="td-assistant td-run-aside" ref={setAside} /> : <div className="td-assistant">
-      <ErrorBoundary><AgentPanel desktopIntro={<AssistantIntro index={index} />}
+      <ErrorBoundary><AgentPanel desktopIntro={page === 'settings' ? <SettingsGuide /> : <AssistantIntro index={index} />}
         evidence={focus?.evidenceIndex != null && report && <EvidencePanel report={report} index={focus.evidenceIndex} />} /></ErrorBoundary>
     </div>)}
   </div></DeskMode.Provider>;

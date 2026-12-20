@@ -1,28 +1,42 @@
-import React from 'react';
-import { useAtom } from 'jotai';
+import React, { useEffect } from 'react';
+import { ArrowUpRight, Languages, MonitorCog, Moon, Sun } from 'lucide-react';
+import { useAtomValue, useSetAtom } from 'jotai';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { LOCALE_LABELS, type LocalePreference } from '@finagent/i18n';
-import { llmStateAtom } from '../../atoms';
+import { llmStateAtom, settingsTabAtom, hydrateLlmAtom } from '../../atoms';
+import { useFinagentClient } from '../../client';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
-import { useTheme, type ThemeMode } from '../layout/ThemeProvider';
+import { useTheme } from '../layout/ThemeProvider';
 import { useI18n } from '../../i18n/I18nProvider';
 
 /** Minimal, real app + agent-runtime information. */
 export const GeneralTab: React.FC = () => {
-  const [state] = useAtom(llmStateAtom);
+  const state = useAtomValue(llmStateAtom);
+  const switchTab = useSetAtom(settingsTabAtom);
+  const hydrate = useSetAtom(hydrateLlmAtom);
+  const client = useFinagentClient();
+  useEffect(() => { void hydrate(client); }, [client, hydrate]);
   const { mode, setMode } = useTheme();
   const { t } = useTranslation();
   const { preference, changeLanguage } = useI18n();
   const model = state.model;
 
-  const rows: Array<{ label: string; value: string }> = [
-    { label: t('settings.rows.application'), value: 'Trail' },
-    { label: t('settings.rows.agentRuntime'), value: state.runtimeProvider },
-    { label: t('settings.rows.streaming'), value: state.isStreaming ? t('settings.enabled') : t('settings.disabled') },
-    { label: t('settings.rows.activeModel'), value: model ? (model.name || `${model.provider}/${model.id}`) : '—' },
-    { label: t('settings.rows.thinkingLevel'), value: state.thinkingLevel },
+  const runtime = state.runtimeProvider === 'pi-runtime' ? 'Pi Runtime'
+    : state.runtimeProvider === 'local' ? t('settings.workspace.local')
+    : t(state.loading ? 'settings.workspace.pending' : 'settings.workspace.unknown');
+  const level = t('settings.workspace.' + state.thinkingLevel, { defaultValue: state.thinkingLevel });
+  const rows = [
+    [t('settings.rows.agentRuntime'), runtime],
+    [t('settings.rows.activeModel'), model?.name || model?.id || state.unavailableModel?.id || t('settings.workspace.awaiting')],
+    [t('settings.rows.streaming'), t(state.isStreaming ? 'settings.workspace.streaming' : 'settings.workspace.idle')],
+    [t('settings.rows.thinkingLevel'), model ? level : '—'],
   ];
+  const themes = [
+    { id: 'light', label: t('settings.themeLight'), icon: Sun },
+    { id: 'dark', label: t('settings.themeDark'), icon: Moon },
+    { id: 'system', label: t('settings.themeSystem'), icon: MonitorCog },
+  ] as const;
 
   const changeLanguagePreference = async (next: LocalePreference) => {
     await changeLanguage(next);
@@ -34,23 +48,12 @@ export const GeneralTab: React.FC = () => {
   };
 
   return (
-    <div className="max-w-3xl space-y-6">
-      <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
-        <div className="border-b border-border px-5 py-4">
-          <h2 className="text-[15px] font-semibold text-foreground">{t('settings.sections.application')}</h2>
-        </div>
-        <dl className="divide-y divide-border">
-          {rows.map((row) => (
-            <div key={row.label} className="flex items-center justify-between gap-4 px-5 py-3.5">
-              <dt className="text-[13px] text-foreground/54">{row.label}</dt>
-              <dd className="text-right text-[13px] font-medium text-foreground">{row.value}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-      <section className="overflow-hidden rounded-xl border border-border bg-surface p-5 shadow-sm">
-        <div className="flex items-center justify-between gap-4">
-          <div><h2 className="text-[14px] font-semibold text-foreground">{t('settings.language')}</h2><p className="mt-1 text-[12px] text-foreground/48">{t('settings.languageDescription')}</p></div>
+    <div className="ts-general">
+      <h2>{t('settings.workspace.display')}</h2>
+      <section>
+        <div className="ts-field">
+          <Languages size={18} aria-hidden="true" />
+          <div><h3>{t('settings.language')}</h3><p>{t('settings.languageDescription')}</p></div>
           <div className="w-40">
             <Select value={preference} onValueChange={(value) => void changeLanguagePreference(value as LocalePreference)}>
               <SelectTrigger aria-label={t('settings.language')}><SelectValue /></SelectTrigger>
@@ -62,12 +65,24 @@ export const GeneralTab: React.FC = () => {
             </Select>
           </div>
         </div>
-      </section>
-      <section className="rounded-xl border border-border bg-surface p-5 shadow-sm">
-        <div className="flex items-center justify-between gap-4">
-          <div><h2 className="text-[14px] font-semibold text-foreground">{t('settings.theme')}</h2><p className="mt-1 text-[12px] text-foreground/48">{t('settings.themeDescription')}</p></div>
-          <div className="w-40"><Select value={mode} onValueChange={(value) => setMode(value as ThemeMode)}><SelectTrigger aria-label={t('settings.theme')}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="light">{t('settings.themeLight')}</SelectItem><SelectItem value="dark">{t('settings.themeDark')}</SelectItem><SelectItem value="system">{t('settings.themeSystem')}</SelectItem></SelectContent></Select></div>
+        <div className="ts-field">
+          <MonitorCog size={18} aria-hidden="true" />
+          <div><h3>{t('settings.theme')}</h3><p>{t('settings.themeDescription')}</p></div>
+          <div className="ts-theme" role="group" aria-label={t('settings.theme')}>
+            {themes.map(({ id, label, icon: Icon }) => <button key={id} type="button"
+              aria-pressed={mode === id} onClick={() => setMode(id)}>
+              <Icon size={15} aria-hidden="true" />{label}
+            </button>)}
+          </div>
         </div>
+      </section>
+      <div className="ts-section-head">
+        <h2>{t('settings.workspace.live')}</h2>
+        <button type="button" onClick={() => switchTab('llm')}>{t('settings.workspace.configure')}<ArrowUpRight size={15} /></button>
+      </div>
+      <section>
+        <dl>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+        {state.unavailableModel && <p className="ts-setup-note">{t('settings.model.missing', { id: state.unavailableModel.id })}</p>}
       </section>
     </div>
   );

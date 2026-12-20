@@ -24,6 +24,12 @@ describe('loadFinagentEnv', () => {
       delete process.env.FINAGENT_AGENT_PROVIDER;
       loadFinagentEnv({ workspace: true });
       expect(provider()).toBe('local');
+      loadFinagentEnv({ workspace: true, workspaceHasPi: true });
+      expect(provider()).toBe('local'); // an explicit local setting always wins
+      delete process.env.FINAGENT_AGENT_PROVIDER;
+      loadFinagentEnv({ workspace: true, workspaceHasPi: true });
+      expect(provider()).toBe('pi-runtime');
+      process.env.FINAGENT_AGENT_PROVIDER = 'local';
       writeFileSync(file, 'FINAGENT_AGENT_PROVIDER=pi-runtime\n');
       loadFinagentEnv({ workspace: true });
       expect(provider()).toBe('local');

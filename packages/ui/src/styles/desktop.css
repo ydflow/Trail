@@ -40,8 +40,8 @@
 }
 .trail-opt-in:hover { background: var(--surface-hover); }
 
-/* Desktop tokens stay local so going back to classic restores its entire theme. */
-.trail-desktop {
+/* Share desktop tokens with the model menus that Radix portals to document.body. */
+.trail-desktop, body:has(.trail-desktop) :is(.ms-model-menu,.ms-thinking-menu) {
   --background: #faf9f8;
   --surface: #fff;
   --surface-muted: #f6f5f3;
@@ -69,6 +69,8 @@
   --td-gradient: radial-gradient(ellipse at right top, var(--td-warm), transparent 60%),
     linear-gradient(125deg, var(--td-soft), var(--surface) 130%);
   --td-shadow: 0 3px 12px rgb(33 22 49 / 3%);
+}
+.trail-desktop {
   display: flex;
   height: 100%;
   background: var(--background);
@@ -76,7 +78,7 @@
   font: 400 15px/1.5 var(--font-display-stack);
   font-variant-numeric: tabular-nums;
 }
-.dark .trail-desktop {
+.dark .trail-desktop, body:has(.trail-desktop):is(.dark, .dark *) :is(.ms-model-menu,.ms-thinking-menu) {
   --background: #191820;
   --surface: #22212b;
   --surface-muted: #1f1e26;

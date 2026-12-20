@@ -43,6 +43,8 @@ export interface PiRpcClientOptions {
   singleToolTimeoutMs?: number;
   maxToolCalls?: number;
   requiredEnvKeys?: string[];
+  /** Trail resolves the exact provider/model after its extension is registered. */
+  preferredModel?: () => Promise<{ provider: string; id: string } | null | undefined>;
   now?: () => number;
   spawnProcess?: SpawnFn;
   onLog?: (log: PiRuntimeLog) => void;
@@ -118,6 +120,7 @@ export class PiRpcClient {
   private readonly singleToolTimeoutMs: number;
   private readonly maxToolCalls: number;
   private readonly requiredEnvKeys: string[];
+  private readonly deferSelection: boolean;
   private readonly now: () => number;
   private readonly spawnProcess: SpawnFn;
   private readonly onLog: (log: PiRuntimeLog) => void;
@@ -140,7 +143,8 @@ export class PiRpcClient {
 
   constructor(options: PiRpcClientOptions = {}) {
     this.command = options.command ?? readDefaultPiCommand();
-    const defaultArgs = readDefaultPiArgs(options.extensions ?? readDefaultPiExtensions());
+    this.deferSelection = !!options.preferredModel;
+    const defaultArgs = readDefaultPiArgs(options.extensions ?? readDefaultPiExtensions(), this.deferSelection);
     this.args = options.args ?? (
       options.sessionDir
         ? [...defaultArgs, '--session-dir', options.sessionDir]
@@ -170,7 +174,9 @@ export class PiRpcClient {
   /** Read the runtime's current session identity and file. */
   async getState(): Promise<PiState> {
     const data = await this.sendControl<unknown>({ type: 'get_state' }, this.healthTimeoutMs);
-    return readRecord(data) as PiState;
+    const state = readRecord(data) as PiState;
+    if (state.model) state.model = publicModel(state.model);
+    return state;
   }
 
   /**
@@ -193,7 +199,7 @@ export class PiRpcClient {
     if (!Array.isArray(models)) {
       throw createCodeError('PI_PROTOCOL_ERROR', 'Pi get_available_models returned no models list.');
     }
-    return models.map((model) => readRecord(model) as unknown as LlmModel);
+    return models.map(publicModel);
   }
 
   /** Switch the active model. Returns the model descriptor now in effect. */
@@ -202,7 +208,7 @@ export class PiRpcClient {
       { type: 'set_model', provider, modelId },
       this.controlTimeoutMs
     );
-    return readRecord(data) as unknown as LlmModel;
+    return publicModel(data);
   }
 
   /** Set the thinking level. The runtime coerces to the nearest supported level. */
@@ -263,7 +269,7 @@ export class PiRpcClient {
    * apply immediately.
    */
   updateExtensions(extensions: string[]): void {
-    const base = readDefaultPiArgs(extensions);
+    const base = readDefaultPiArgs(extensions, this.deferSelection);
     this.args = this.sessionDir ? [...base, '--session-dir', this.sessionDir] : base;
   }
 
@@ -510,6 +516,12 @@ export class PiRpcClient {
     proc.on('exit', (code, signal) => {
       if (this.process !== proc) return;
       this.lastExitInfo = { code, signal };
+      // Pi rejects an unregistered --provider before the first RPC response.
+      // Only match a startup diagnostic. Never forward arbitrary stderr to IPC.
+      if (!this.runtimeReady && code === 1 && /^Error: Unknown provider "[^"\r\n]+"/m.test(this.stderrHistory)) {
+        this.handleExit(createCodeError('PI_UNKNOWN_PROVIDER', 'The configured provider is not registered in Pi.'));
+        return;
+      }
       this.handleExit(createCodeError(
         'PI_RUNTIME_EXITED',
         `Pi runtime exited${code === null ? '' : ` with code ${code}`}${signal ? ` and signal ${signal}` : ''}.`
@@ -635,10 +647,10 @@ export class PiRpcClient {
 
     if (isPromptResponse(event)) {
       if (event.success === false) {
-        this.finishPrompt(
-          pending,
-          createCodeError('PI_RUNTIME_ERROR', String(event.error ?? event.message ?? 'Pi runtime rejected the prompt.'))
-        );
+        const message = String(event.error ?? event.message ?? 'Pi runtime rejected the prompt.');
+        this.finishPrompt(pending, /^No API key (?:found )?for /i.test(message)
+          ? createCodeError('PI_LLM_ENV_MISSING', 'No API key for the selected model.')
+          : createCodeError('PI_RUNTIME_ERROR', message));
       }
       return;
     }
@@ -863,7 +875,7 @@ function readDefaultPiExtensions(): string[] {
   return legacy ? [legacy] : ['.pi/extensions/finagent/index.ts'];
 }
 
-function readDefaultPiArgs(extensions: string[] = readDefaultPiExtensions()) {
+function readDefaultPiArgs(extensions: string[] = readDefaultPiExtensions(), deferSelection = false) {
   const explicitArgs = parseArgs(process.env.FINAGENT_PI_ARGS);
   if (explicitArgs) return explicitArgs;
 
@@ -871,12 +883,11 @@ function readDefaultPiArgs(extensions: string[] = readDefaultPiExtensions()) {
     '@mariozechner/pi-coding-agent',
     '--mode',
     'rpc',
-    '--provider',
-    process.env.FINAGENT_PI_PROVIDER ?? 'anthropic',
+    ...(deferSelection ? [] : ['--provider', process.env.FINAGENT_PI_PROVIDER ?? 'anthropic']),
   ];
 
   const model = process.env.FINAGENT_PI_MODEL ?? process.env.ANTHROPIC_MODEL;
-  if (model) {
+  if (model && !deferSelection) {
     args.push('--model', model);
   }
 
@@ -961,6 +972,14 @@ function flattenTextContent(content: unknown): string {
   });
 
   return texts.join('').trim();
+}
+
+// SDK descriptors can contain transport headers and other private extensions.
+// Only fields declared by the renderer contract may cross the IPC boundary.
+function publicModel(value: unknown): LlmModel {
+  const model = readRecord(value);
+  const fields = ['provider', 'id', 'name', 'api', 'baseUrl', 'reasoning', 'contextWindow', 'maxTokens', 'thinkingLevelMap'] as const;
+  return Object.fromEntries(fields.filter(k => Object.hasOwn(model, k)).map(k => [k, model[k]])) as unknown as LlmModel;
 }
 
 function readRecord(value: unknown): Record<string, unknown> {

@@ -13,6 +13,8 @@ import type {
   Comparison,
   CredentialInfo,
   CustomProviderConfig,
+  ProviderCheck,
+  ProviderCheckResult,
   FinancialProviderStatus,
   InvestmentThesis,
   LlmModel,
@@ -196,6 +198,8 @@ import {
   type FinancialProviderSummary,
 } from '@finagent/shared/diagnostics';
 import { CredentialStore, redactSecrets } from './credentialStore.ts';
+import { checkRemoteModel, invalid, listRemoteModels, isModelApi, modelId, modelTransport, providerId, validateConfig, validateDraft } from './modelApi.ts';
+import { isLlmProvider, providerStatuses } from './llmProviders.ts';
 import { executeLongBridge } from '@finagent/longbridge-tools';
 
 /** Renderer-facing mirror of the Connections IPC contract (ui/client/connections.ts). */
@@ -396,10 +400,10 @@ export class AgentKernelHost {
       const model = this.usesPi && (await this.requireLlm().getState()).model;
       if (!model) return;
       const custom = await this.credentials.getCustomProvider(model.provider);
-      if (custom && !custom.models.some(item => item.id === model.id)) return;
-      return custom
-        ? researchModel({ ...model, api: custom.api, baseUrl: custom.baseUrl }, custom.apiKey)
-        : researchModel(model, await this.credentials.getCredential(model.provider));
+      if (!custom) return researchModel(model, await this.credentials.getCredential(model.provider));
+      const entry = custom.models.find(item => item.id === model.id);
+      if (!entry || custom.enabled === false) return;
+      return researchModel({ ...model, ...modelTransport(custom, entry) }, custom.apiKey, custom.headers);
     };
     this.filings = new FilingStore(join(userData, 'filings'));
     this.announcements = new AnnouncementSync(join(userData, 'announcements'), this.filings, {
@@ -585,6 +589,7 @@ export class AgentKernelHost {
         cwd: getPiCwd(),
         requiredEnvKeys: readRequiredLlmEnvKeys(),
         env: () => this.buildRuntimeEnv(),
+        preferredModel: () => this.preferredModel(),
         publicMarketTool: async ({ id, toolName, args }, signal) => {
           const tool = marketTools.find(item => item.name === toolName);
           if (!tool || !isPublicMarketTool(toolName, args)) throw new Error('Not a public market read');
@@ -1264,16 +1269,37 @@ export class AgentKernelHost {
     return this.requireLlm().getState();
   }
 
-  listModels(): Promise<LlmModel[]> {
-    return this.requireLlm().listModels();
+  private async preferredModel() {
+    const selected = await this.credentials.getDefaultModel();
+    if (selected !== undefined) {
+      if (selected && (await this.listCredentials()).some(c => c.provider === selected.provider && c.config?.enabled === false)) return null;
+      return selected;
+    }
+    const { FINAGENT_PI_ARGS, FINAGENT_PI_PROVIDER, FINAGENT_PI_MODEL, ANTHROPIC_MODEL } = process.env;
+    const id = FINAGENT_PI_MODEL ?? ANTHROPIC_MODEL;
+    if (!FINAGENT_PI_ARGS && id) return { provider: FINAGENT_PI_PROVIDER ?? 'anthropic', id };
+  }
+
+  private assertModelIdle() {
+    if (this.kernel.runs.isRunning() || this.researchService.hasActiveRuns()) {
+      throw createCodeError('MODEL_BUSY', 'Wait for the active run to finish.');
+    }
+  }
+
+  async listModels(): Promise<LlmModel[]> {
+    const disabled = new Set((await this.listCredentials()).filter(c => c.config?.enabled === false).map(c => c.provider));
+    return (await this.requireLlm().listModels()).filter(m => !disabled.has(m.provider));
   }
 
   async setModel(input: unknown): Promise<LlmRuntimeState> {
     const request = requireObject(input);
-    return this.requireLlm().setModel(
-      requireString(request.provider, 'provider'),
-      requireString(request.modelId, 'modelId')
-    );
+    const provider = providerId(request.provider);
+    const id = modelId(request.modelId);
+    if (!(await this.listModels()).some(m => m.provider === provider && m.id === id && !m.api?.startsWith('trail-local-setup-'))) invalid('INVALID_MODEL');
+    this.assertModelIdle();
+    const state = await this.requireLlm().setModel(provider, id);
+    await this.credentials.setDefaultModel({ provider, id });
+    return state;
   }
 
   listThinkingLevels(): Promise<string[]> {
@@ -1285,105 +1311,96 @@ export class AgentKernelHost {
     return this.requireLlm().setThinkingLevel(requireString(request.level, 'level'));
   }
 
-  /**
-   * Provider status: merges the runtime model registry with the credential
-   * store. `connected` = models listed AND credential present (or no key
-   * required); `missing_credential` = provider known by the runtime but no
-   * key stored; `unavailable` = not in the registry.
-   */
   async getProviders(): Promise<ProviderStatus[]> {
-    let models: LlmModel[] = [];
-    let runtimeError: string | undefined;
+    const credentials = await this.listCredentials();
+    const configured = (await this.preferredModel())?.provider ??
+      (process.env.FINAGENT_PI_ARGS ? undefined : process.env.FINAGENT_PI_PROVIDER);
     try {
-      models = await this.requireLlm().listModels();
+      const llm = this.requireLlm();
+      const models = await llm.listModels();
+      const active = !models.length ? (await llm.getState()).model?.provider : undefined;
+      return providerStatuses(models, credentials, configured ?? active).map(status => {
+        const config = credentials.find(c => c.provider === status.provider)?.config;
+        if (!config) return status;
+        return { ...status, custom: true, displayName: config.displayName, modelCount: config.models.length,
+          status: config.enabled === false ? 'unavailable' : status.status };
+      });
     } catch (error) {
-      runtimeError = error instanceof Error ? error.message : String(error);
+      return providerStatuses([], credentials, configured, toIpcError(error));
     }
-
-    const credentialInfos = await this.credentials.listCredentials();
-    const byProvider = new Map<string, LlmModel[]>();
-    for (const model of models) {
-      const list = byProvider.get(model.provider) ?? [];
-      list.push(model);
-      byProvider.set(model.provider, list);
-    }
-
-    const statuses: ProviderStatus[] = [];
-    for (const [provider, providerModels] of byProvider) {
-      const credential = credentialInfos.find((info) => info.provider === provider);
-      statuses.push({
-        provider,
-        displayName: providerModels[0]?.name ? provider : provider,
-        status: credential?.configured ? 'connected' : 'missing_credential',
-        modelCount: providerModels.length,
-        message: credential?.configured
-          ? undefined
-          : 'No API key stored. Add one in Settings → Models.',
-      });
-    }
-    for (const info of credentialInfos) {
-      if (info.custom || info.provider.startsWith('custom:') || info.provider === 'runtime' || byProvider.has(info.provider)) continue;
-      statuses.push({
-        provider: info.provider,
-        displayName: info.provider,
-        status: 'missing_credential',
-        message: 'Provider is configured but not present in the runtime registry.',
-      });
-    }
-    if (runtimeError) {
-      statuses.push({
-        provider: 'runtime',
-        displayName: 'Pi Runtime',
-        status: 'runtime_error',
-        message: runtimeError,
-      });
-    }
-    return statuses;
   }
 
   async listCredentials(): Promise<CredentialInfo[]> {
-    return this.credentials.listCredentials();
+    return (await this.credentials.listCredentials()).filter(info => isLlmProvider(info.provider));
+  }
+
+  private async llmCredentialKey(provider: string): Promise<string> {
+    if (!isLlmProvider(provider)) throw createCodeError('INVALID_ARGUMENT', 'Invalid LLM provider.');
+    const info = (await this.listCredentials()).find(item => item.provider === provider);
+    return info?.custom ? `custom:${provider}` : provider;
   }
 
   async setCredential(input: unknown): Promise<void> {
     const request = requireObject(input);
-    const provider = requireString(request.provider, 'provider');
+    this.assertModelIdle();
+    const provider = providerId(request.provider);
     const apiKey = requireString(request.apiKey, 'apiKey');
-    await this.credentials.setCredential(provider, apiKey);
+    await this.credentials.setCredential(await this.llmCredentialKey(provider), apiKey);
     // The extension registers providers at Pi startup — respawn to pick up.
     await this.requireLlm().restart();
   }
 
   async removeCredential(input: unknown): Promise<void> {
     const request = requireObject(input);
-    await this.credentials.removeCredential(requireString(request.provider, 'provider'));
+    this.assertModelIdle();
+    await this.credentials.removeCredential(await this.llmCredentialKey(providerId(request.provider)));
     await this.requireLlm().restart();
   }
 
+  async checkProvider(input: unknown): Promise<ProviderCheckResult> {
+    const request = requireObject(input) as unknown as ProviderCheck;
+    const name = providerId(request.name);
+    const existing = await this.credentials.getCustomProvider(name);
+    const draft = validateDraft(request, existing);
+    const signal = AbortSignal.timeout(20_000);
+    if (request.action === 'list') return listRemoteModels(draft, request.api === 'auto', signal);
+    if (request.action !== 'test' && request.action !== 'detect') invalid();
+    return checkRemoteModel(draft, modelId(request.modelId), request.action === 'detect', signal);
+  }
+
   async setCustomProvider(input: unknown): Promise<void> {
-    const request = requireObject(input) as unknown as CustomProviderConfig;
-    const config: CustomProviderConfig = {
-      name: requireString(request.name, 'name'),
-      displayName: requireString(request.displayName, 'displayName'),
-      baseUrl: requireString(request.baseUrl, 'baseUrl'),
-      api: typeof request.api === 'string' ? request.api : 'openai-completions',
-      apiKey: typeof request.apiKey === 'string' ? request.apiKey : undefined,
-      models: Array.isArray(request.models) ? request.models : [],
-    };
-    if (config.models.length === 0) {
-      throw createCodeError('INVALID_ARGUMENT', 'A custom provider needs at least one model.');
-    }
-    await this.credentials.setCustomProvider(config);
-    await this.requireLlm().restart();
+    const request = requireObject(input);
+    const name = providerId(request.name);
+    const existing = await this.credentials.getCustomProvider(name);
+    if (!isLlmProvider(name) || (existing && request.create === true) ||
+        (!existing && (await this.listCredentials()).some(c => c.provider === name))) invalid('MODEL_DUPLICATE');
+    const config = validateConfig(request as unknown as CustomProviderConfig, existing);
+    const selected = request.defaultId ? modelId(request.defaultId) : undefined;
+    if (selected && (!config.enabled || !config.models.some(m => m.id === selected))) invalid('INVALID_MODEL');
+    if (existing && !request.apiKey) delete config.apiKey;
+    if (existing && request.headers === undefined && config.headers === existing.headers) delete config.headers;
+    this.assertModelIdle();
+    await this.credentials.setCustomProvider(config, selected);
+    await this.kernel.getLlmApi()?.restart();
+  }
+
+  async setProviderEnabled(input: unknown): Promise<void> {
+    const request = requireObject(input);
+    if (typeof request.enabled !== 'boolean') invalid();
+    this.assertModelIdle();
+    await this.credentials.setEnabled(providerId(request.name), request.enabled);
+    await this.kernel.getLlmApi()?.restart();
   }
 
   async removeCustomProvider(input: unknown): Promise<void> {
     const request = requireObject(input);
-    await this.credentials.removeCustomProvider(requireString(request.name, 'name'));
-    await this.requireLlm().restart();
+    this.assertModelIdle();
+    await this.credentials.removeCustomProvider(providerId(request.name));
+    await this.kernel.getLlmApi()?.restart();
   }
 
   async testProvider(input: unknown): Promise<LlmTestResult> {
+    this.assertModelIdle();
     const request = requireObject(input);
     return this.requireLlm().testProvider(
       requireString(request.provider, 'provider'),
@@ -1957,6 +1974,7 @@ export class AgentKernelHost {
 
   /** V8.1 §40: restart the Pi runtime from Diagnostics. Best-effort. */
   async restartRuntime(): Promise<void> {
+    this.assertModelIdle();
     if (!(this.kernel.runtime instanceof PiRuntimeAdapter)) return;
     await this.kernel.runtime.restart();
   }
@@ -2902,22 +2920,20 @@ export class AgentKernelHost {
       overrides.push({ provider: 'anthropic', baseUrl: baseUrlEnv });
     }
     for (const provider of await this.credentials.listCustomProviders()) {
+      // Pi rejects model definitions without an API key during extension loading.
+      if (!provider.apiKey || provider.enabled === false || (provider.api && !isModelApi(provider.api))
+        || !Array.isArray(provider.models) || !provider.models.length) continue;
+      // An unusable legacy entry must not prevent other providers from starting.
+      const models = provider.models.filter(model => model && (!model.api || isModelApi(model.api)));
+      if (!models.length) continue;
       overrides.push({
-        provider: provider.name,
-        baseUrl: provider.baseUrl,
-        apiKey: provider.apiKey,
-        api: provider.api,
-        // Most third-party OpenAI-compatible gateways still reject the
-        // newer `developer` role. Use `system` unless a provider explicitly
-        // opts into developer messages.
-        models: provider.models.map((model) => ({
-          ...model,
-          compat: { supportsDeveloperRole: false, ...(model.compat ?? {}) },
-        })),
+        provider: provider.name, baseUrl: provider.baseUrl, apiKey: provider.apiKey,
+        headers: provider.headers, api: provider.api ?? 'openai-completions',
+        models: models.map(model => ({ ...model, ...modelTransport(provider, model) })),
       });
     }
-    for (const info of await this.credentials.listCredentials()) {
-      if (info.custom || info.provider.startsWith('custom:') || info.provider === 'runtime') continue;
+    for (const info of await this.listCredentials()) {
+      if (info.custom) continue;
       const apiKey = await this.credentials.getCredential(info.provider);
       if (!apiKey) continue;
       overrides.push({ provider: info.provider, apiKey });

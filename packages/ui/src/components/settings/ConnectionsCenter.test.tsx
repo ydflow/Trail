@@ -181,6 +181,34 @@ describe('Tushare Pro settings', () => {
 });
 
 describe('ConnectionsCenter', () => {
+  it('hides serialized empty account names and labels coverage and routing in Chinese', async () => {
+    const entry: ConnectionEntry = {
+      ...ENTRY, routingRole: 'primary', accountLabel: 'null',
+      health: { ...ENTRY.health!, account: 'undefined' },
+      recentResult: { capabilityId: 'market.status', ok: true, at: 123, providerId: 'longbridge', fallbackUsed: false },
+    };
+    const { container, root } = await render(clientWith({ list: async () => ({ ok: true, data: [entry] }) }), 'zh-CN');
+    try {
+      expect(container.textContent).not.toMatch(/null|undefined|market\.status/);
+      expect(container.textContent).toContain('市场状态');
+      expect(container.querySelector('thead')?.textContent).toContain('行情');
+      expect(container.querySelector('[data-testid="primary-longbridge"]')?.getAttribute('aria-pressed')).toBe('true');
+      expect(container.querySelector('[data-testid="status-longbridge"]')?.textContent).toBe('已连接');
+    } finally { await act(async () => root.unmount()); container.remove(); }
+  });
+
+  it('does not mark a completed test as successful when the provider reports an error', async () => {
+    const { container, root } = await render(clientWith({
+      test: async () => ({ ok: true, data: { status: 'error', lastCheck: 123, latencyMs: 5 } }),
+    }), 'zh-CN');
+    try {
+      await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="test-longbridge"]')!.click());
+      const summary = container.querySelector('[role="status"]');
+      expect(summary?.textContent).toContain('连接异常');
+      expect(summary?.textContent).not.toContain('✓');
+    } finally { await act(async () => root.unmount()); container.remove(); }
+  });
+
   it('cancels the real pending flow and does not claim authorization before a URL exists', async () => {
     let entry = { ...ENTRY, status: 'connecting' as ConnectionEntry['status'] };
     let cancelled = false;

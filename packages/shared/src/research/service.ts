@@ -122,6 +122,8 @@ export class ResearchService {
     void this.ready.catch(() => undefined);
   }
 
+  hasActiveRuns() { return this.active.size > 0; }
+
   private command<T>(work: () => Promise<T>): Promise<T> {
     const result = this.commands.then(async () => { await this.ready; return work(); });
     this.commands = result.catch(() => undefined);

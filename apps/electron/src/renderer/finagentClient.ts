@@ -154,6 +154,8 @@ function createElectronClient(): FinagentClient {
       listCredentials: () => ipcResult(window.electronAPI.llm.listCredentials()),
       setCredential: (provider, apiKey) => ipcResult(window.electronAPI.llm.setCredential({ provider, apiKey })),
       removeCredential: (provider) => ipcResult(window.electronAPI.llm.removeCredential({ provider })),
+      checkProvider: (input) => ipcResult(window.electronAPI.llm.checkProvider(input)),
+      setProviderEnabled: (name, enabled) => ipcResult(window.electronAPI.llm.setProviderEnabled({ name, enabled })),
       setCustomProvider: (config: CustomProviderConfig) => ipcResult(window.electronAPI.llm.setCustomProvider(config)),
       removeCustomProvider: (name) => ipcResult(window.electronAPI.llm.removeCustomProvider({ name })),
       testProvider: (provider, modelId) => ipcResult(window.electronAPI.llm.testProvider({ provider, modelId })),
