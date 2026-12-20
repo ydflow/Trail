@@ -366,7 +366,11 @@ function composePortfolioRiskAnswer(
 
 function selectTopRiskPositions(holdings: PortfolioSnapshot['holdings'], limit = 5) {
   return [...holdings]
-    .sort((a, b) => (b.marketValueBase ?? b.marketValue ?? 0) - (a.marketValueBase ?? a.marketValue ?? 0))
+    .sort(
+      (a, b) =>
+        (b.marketValueBase ?? b.marketValue ?? 0) - (a.marketValueBase ?? a.marketValue ?? 0) ||
+        a.symbol.localeCompare(b.symbol)
+    )
     .slice(0, limit);
 }
 
