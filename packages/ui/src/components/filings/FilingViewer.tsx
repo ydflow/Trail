@@ -174,7 +174,7 @@ export function FilingViewer({ documentId, segmentId, symbol, cutoffMs, editing,
     <span>/ {doc.pageCount}</span>
     <button type="button" className="td-icon" disabled={pending || edit || actual >= doc.pageCount} data-testid="filing-next"
       aria-label={t('filings.next')} onClick={() => setPage(actual + 1)}><ChevronRight size={16} /></button>
-    {segmentId && !selected && <button type="button" className="td-link" disabled={pending}
+    {segmentId && selected?.id !== segmentId && <button type="button" className="td-link" disabled={pending}
       onClick={() => {
         if (page !== undefined) setPage(undefined);
         else { setSearch(''); pick(segmentId); }

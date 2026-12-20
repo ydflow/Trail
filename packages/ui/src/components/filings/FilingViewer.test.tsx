@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, it, mock } from 'bun:test';
 import React, { act } from 'react';
-import type { FilingReference, FilingResponse } from '@finagent/core';
+import type { FilingCommand, FilingReference, FilingResponse } from '@finagent/core';
 import { fallbackClient, FinagentClientProvider } from '../../client';
 import { installHappyDom } from '../../test/setupHappyDom';
 import { withI18n } from '../../test/i18n';
@@ -14,9 +14,11 @@ async function mountViewer(segmentId?: string) {
   const { createRoot } = await import('react-dom/client');
   const { FilingViewer } = await import('./FilingViewer');
   const symbol = '600519.SH', documentId = 'quarter';
+  const cutoffMs = Date.UTC(2026, 0, 1);
+  const calls: FilingCommand[] = [];
   const reply: FilingResponse = {
     document: { id: documentId, symbol, name: 'sample.pdf', published: '2025-10-31', hash: 'sample',
-      warnings: [], bytes: 1, pageCount: 1, segmentCount: 2, importedAt: 1, source: 'local', access: 'local-only' },
+      warnings: [], bytes: 1, pageCount: 2, segmentCount: 3, importedAt: 1, source: 'local', access: 'local-only' },
     page: 1, bytes: new Uint8Array([1]),
     segments: ['营业收入', '合同负债'].map((text, i) => ({
       id: String(i), text, paragraph: i + 1, kind: 'paragraph', page: 1,
@@ -24,7 +26,14 @@ async function mountViewer(segmentId?: string) {
     })),
   };
   const client = { ...fallbackClient, filings: {
-    command: async () => ({ ok: true as const, data: reply }),
+    command: async (input: FilingCommand) => {
+      calls.push(input);
+      const data: FilingResponse = input.action === 'open' && input.page === 2
+        ? { ...reply, page: 2, segments: [{ id: '2', text: '附注', paragraph: 1, kind: 'paragraph', page: 2,
+          bounds: { x: 0, y: 0, width: 1, height: .2 } }] }
+        : reply;
+      return { ok: true as const, data };
+    },
     drop: async () => { throw Error('Unexpected drop'); },
   } };
   const changes: FilingReference[] = [];
@@ -39,10 +48,10 @@ async function mountViewer(segmentId?: string) {
   });
   const first = { documentId, segmentId: '0' };
   await act(async () => root.render(withI18n(<FinagentClientProvider client={client}>
-    <FilingViewer documentId={documentId} symbol={symbol} close={() => {}} segmentId={segmentId}
+    <FilingViewer documentId={documentId} symbol={symbol} cutoffMs={cutoffMs} close={() => {}} segmentId={segmentId}
       inspect={!!segmentId} editing={segmentId ? undefined : { refs: [first], toggle: ref => changes.push(ref) }} />
   </FinagentClientProvider>, 'zh-CN')));
-  return { container, documentId, button, search, changes, close: async () => {
+  return { container, documentId, symbol, cutoffMs, calls, button, search, changes, close: async () => {
     await act(async () => root.unmount());
     container.remove();
   } };
@@ -80,5 +89,37 @@ it('can return to an original citation hidden by the filter without changing pag
     expect(button('viewer')?.getAttribute('data-segment-id')).toBe('1');
     expect(button('location')?.textContent).toContain('合同负债');
     expect(!!button('toggle')).toBe(false);
+  } finally { await close(); }
+});
+
+it('returns to the exact cited segment after selecting another segment on either page', async () => {
+  const { container, button, documentId, symbol, cutoffMs, calls, close } = await mountViewer('0');
+  const back = () => Array.from(container.querySelectorAll('button')).find(b => b.textContent === '回到引用');
+  const segment = (id: string) => container.querySelector<HTMLElement>('[data-testid="filing-segment"][data-segment-id="' + id + '"]');
+  const page = () => container.querySelector<HTMLInputElement>('[data-testid=filing-page]')?.value;
+  try {
+    expect(back()).toBeUndefined();
+    await act(async () => segment('1')!.click());
+    expect(button('viewer')?.getAttribute('data-segment-id')).toBe('1');
+    expect(page()).toBe('1');
+    expect(back()).toBeDefined();
+    await act(async () => back()!.click());
+    expect(button('viewer')?.getAttribute('data-segment-id')).toBe('0');
+    expect(segment('0')?.getAttribute('aria-pressed')).toBe('true');
+    expect(back()).toBeUndefined();
+
+    await act(async () => button('next')!.click());
+    expect(page()).toBe('2');
+    expect(back()).toBeDefined();
+    await act(async () => segment('2')!.click());
+    expect(button('viewer')?.getAttribute('data-segment-id')).toBe('2');
+    expect(back()).toBeDefined();
+    await act(async () => back()!.click());
+    expect(page()).toBe('1');
+    expect(button('viewer')?.getAttribute('data-segment-id')).toBe('0');
+    expect(segment('0')?.getAttribute('aria-pressed')).toBe('true');
+    expect(back()).toBeUndefined();
+    expect(calls.every(call => call.action === 'open' && call.symbol === symbol &&
+      call.documentId === documentId && call.cutoffMs === cutoffMs)).toBe(true);
   } finally { await close(); }
 });
