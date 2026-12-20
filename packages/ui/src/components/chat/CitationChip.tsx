@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCitations } from './citationsContext';
+import { semanticToolLabelKey } from '../../lib/agentPresentation';
 
 /**
  * One inline citation superscript (`[n]`). A marker is rendered as a
@@ -10,16 +11,20 @@ import { useCitations } from './citationsContext';
  */
 export const CitationChip: React.FC<{ sourceId: string; label?: string }> = ({ sourceId, label }) => {
   const { t } = useTranslation();
-  const { numbers, sourceIds, onOpenSource } = useCitations();
+  const { numbers, sourceIds, sourceById, onOpenSource } = useCitations();
   const resolved = sourceIds !== null && sourceIds.has(sourceId);
   const number = resolved ? numbers.get(sourceId) : undefined;
+  const source = sourceById?.get(sourceId);
+  const title = label ?? (source && number
+    ? [number, source.provider, t(semanticToolLabelKey(source.toolName))].filter(Boolean).join(' · ')
+    : t('agent.citation.unresolved'));
 
   if (number === undefined || !onOpenSource) {
     return (
       <sup
         data-citation-id={sourceId}
         data-citation-resolved={resolved ? 'true' : undefined}
-        title={t('agent.citation.unresolved')}
+        title={title}
         className="mx-0.5 select-none rounded-[3px] bg-foreground/[0.07] px-0.5 font-mono text-[10px] leading-none text-foreground/34"
       >
         {number !== undefined ? number : '?'}
@@ -34,7 +39,7 @@ export const CitationChip: React.FC<{ sourceId: string; label?: string }> = ({ s
       data-citation-resolved="true"
       aria-label={label ?? t('agent.citation.openSource', { id: sourceId })}
       aria-haspopup="dialog"
-      title={label ?? t('agent.citation.open')}
+      title={title}
       onClick={(event) => {
         event.stopPropagation();
         onOpenSource(sourceId);

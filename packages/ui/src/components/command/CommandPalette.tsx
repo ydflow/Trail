@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Command as CommandPrimitive } from 'cmdk'
 import {
   Activity, ArrowDown, ArrowUp, Bell, Bot, BriefcaseBusiness, CalendarDays, ChartCandlestick,
@@ -14,7 +14,7 @@ import { useFinagentClient } from '../../client'
 import { matchingFullName } from './stockCommands'
 import { parseSearch, scopes, searchDirectory, searchGroups, type Scope, type SearchItem } from './searchResults'
 import {
-  activeSymbolAtom, activeViewAtom, desktopEnabledAtom, desktopPageAtom, navSectionAtom,
+  activeSymbolAtom, activeViewAtom, agentPanelExpandedAtom, agentSessionsDrawerAtom, desktopEnabledAtom, desktopPageAtom, navSectionAtom,
   selectDesktopSymbolAtom, settingsTabAtom, watchlistAtom,
 } from '../../atoms'
 import { commandPaletteOpenAtom, paletteStartAtom } from '../../atoms/commandPaletteAtoms'
@@ -73,6 +73,8 @@ function SearchDialog({ initial }: { initial: Scope }) {
   const page = useAtomValue(desktopPageAtom)
   const select = useSetAtom(selectDesktopSymbolAtom)
   const navigate = useSetAtom(desktopPageAtom)
+  const setExpanded = useSetAtom(agentPanelExpandedAtom)
+  const setDrawer = useSetAtom(agentSessionsDrawerAtom)
   const setActiveSymbol = useSetAtom(activeSymbolAtom)
   const setActiveView = useSetAtom(activeViewAtom)
   const setNavSection = useSetAtom(navSectionAtom)
@@ -95,6 +97,12 @@ function SearchDialog({ initial }: { initial: Scope }) {
   const ticker = selected?.kind === 'symbol' ? selected.symbol : undefined
   const watching = !!ticker && watchlist.includes(ticker)
   const close = () => setOpen(false)
+  // Only navigation leaves an expanded chat. Escape and watchlist edits stay in place.
+  const finishNavigation = () => {
+    setDrawer(false)
+    setExpanded(false)
+    close()
+  }
   const labelFor = (symbol: string) => stocks.get(symbol)?.name || symbol
 
   useEffect(() => {
@@ -106,11 +114,11 @@ function SearchDialog({ initial }: { initial: Scope }) {
     return () => { active = false }
   }, [tushare, retry])
 
-  useEffect(() => {
+  // Focus before the next keystroke can reach the underlying conversation.
+  useLayoutEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const frame = requestAnimationFrame(() => input.current?.focus())
+    input.current?.focus()
     return () => {
-      cancelAnimationFrame(frame)
       if (opener?.isConnected) opener.focus({ preventScroll: true })
     }
   }, [])
@@ -147,7 +155,7 @@ function SearchDialog({ initial }: { initial: Scope }) {
       else if (desktop) navigate('entry')
       else setNavSection('research')
     }
-    close()
+    finishNavigation()
   }
   function toggleWatch(symbol: string) {
     const previous = watchlist.indexOf(symbol)
@@ -186,10 +194,10 @@ function SearchDialog({ initial }: { initial: Scope }) {
       return
     }
     if (event.key === 'Escape' || (mod && key === 'k')) close()
-    else if (mod && desktop && key === 'n') { navigate('entry'); close() }
+    else if (mod && desktop && key === 'n') { navigate('entry'); finishNavigation() }
     else if (mod && ticker && key === 'd') { if (!event.repeat) toggleWatch(ticker) }
     else if (mod && change?.query === query && key === 'z') undo()
-    else if (mod && ticker && key === 'enter') { openSymbol(ticker, true); close() }
+    else if (mod && ticker && key === 'enter') { openSymbol(ticker, true); finishNavigation() }
     else if (event.altKey && !event.ctrlKey && /^[1-4]$/.test(key)) switchTo(scopes[Number(key) - 1])
     else if (key === 'enter' && event.target instanceof HTMLButtonElement) event.target.click()
     else return
@@ -274,7 +282,7 @@ function SearchDialog({ initial }: { initial: Scope }) {
               {item}
               <div className="tk-quick">
                 <button type="button" tabIndex={-1} title={researchLabel} aria-label={researchLabel}
-                  onClick={() => { openSymbol(symbol, true); close() }}><FileSearch size={16}/></button>
+                  onClick={() => { openSymbol(symbol, true); finishNavigation() }}><FileSearch size={16}/></button>
                 <button type="button" tabIndex={-1} title={watchLabel} aria-label={watchLabel + ' · ' + name}
                   aria-pressed={followed} onClick={() => toggleWatch(symbol)}>
                   <Star size={15} fill={followed ? 'currentColor' : 'none'}/>
@@ -301,7 +309,7 @@ function SearchDialog({ initial }: { initial: Scope }) {
             <Star size={14} fill={watching ? 'currentColor' : 'none'}/>
             {t(watching ? 'navigation.paletteRemove' : 'navigation.paletteAdd')}<kbd>{modifier()} D</kbd>
           </button>
-          <button type="button" data-testid="search-research" onClick={() => { openSymbol(ticker, true); close() }}>
+          <button type="button" data-testid="search-research" onClick={() => { openSymbol(ticker, true); finishNavigation() }}>
             <FileSearch size={15}/>{t('navigation.paletteEnterResearch')}<kbd>{modifier()} ↵</kbd>
           </button>
         </div>}
