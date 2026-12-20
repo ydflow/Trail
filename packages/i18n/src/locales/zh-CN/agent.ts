@@ -76,6 +76,8 @@ export const agent = {
     unavailable: '当前运行时不可用思考等级',
   },
   tool: {
+    callCount_one: '调用了 {{count}} 次工具',
+    callCount_other: '调用了 {{count}} 次工具',
     running: '正在处理市场数据',
     analyzedSources_one: '分析了 {{count}} 个数据源',
     analyzedSources_other: '分析了 {{count}} 个数据源',
@@ -156,6 +158,12 @@ export const agent = {
     level: { HIGH: '高', MED: '中', LOW: '低' },
   },
   chat: {
+    copyCode: '复制代码',
+    copy: '复制回答',
+    copyFailed: '复制失败，请选中文字后手动复制。',
+    sourceCount_one: '{{count}} 个来源',
+    sourceCount_other: '{{count}} 个来源',
+    duration: '用时 {{seconds}} 秒',
     insufficientBalance: '模型服务余额不足，未能回答。请切换到其他可用模型，或在服务商处检查余额后重新发送问题。',
     noMessages: '还没有消息，开始对话吧！',
     expandFull: '展开全文',

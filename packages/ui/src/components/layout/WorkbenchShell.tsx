@@ -2,16 +2,21 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Allotment } from 'allotment';
 import 'allotment/dist/style.css';
 import { Desktop } from './desktop/Desktop';
-import { useAtom, useAtomValue } from 'jotai';
+import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { desktopEnabledAtom, agentPanelExpandedAtom, agentPanelVisibleAtom, agentSessionsDrawerAtom } from '../../atoms';
 import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { SessionUndo } from './SidebarSessions';
+import { useFinagentClient } from '../../client';
+import { focusCreateErrorAtom, historyQueryAtom, newFocusSessionAtom, railFoldedAtom } from '../../atoms/assistantAtoms';
+import { sessionInteractionLockedAtom } from '../../atoms/sessionAtoms';
 import { AssistantSessionRail } from './AssistantSessionRail';
 import { readPersisted, writePersisted } from '../../lib/persistedPrefs';
 import { ErrorBoundary } from '../primitives/ErrorBoundary';
 import { Sidebar } from './Sidebar';
 import { FinanceWorkspace } from '../workspace/FinanceWorkspace';
+import { FollowUpDispatch } from '../agent/FollowUps';
 import { AgentPanel } from '../agent/AgentPanel';
 import { WorkspaceTopbar } from './WorkspaceTopbar';
 
@@ -31,6 +36,12 @@ export const WorkbenchShell: React.FC = () => {
   const [windowWidth, setWindowWidth] = useState(layoutWidth);
   const isNarrow = windowWidth < 900;
   const focused = expanded && agentPanelVisible;
+  const [folded, setFolded] = useAtom(railFoldedAtom);
+  const client = useFinagentClient();
+  const create = useSetAtom(newFocusSessionAtom);
+  const setQuery = useSetAtom(historyQueryAtom);
+  const setCreateError = useSetAtom(focusCreateErrorAtom);
+  const locked = useAtomValue(sessionInteractionLockedAtom);
   const showDocked = agentPanelVisible && !isNarrow;
   const workbench = useRef<HTMLDivElement>(null);
   const focusSurface = useRef<HTMLDivElement>(null);
@@ -42,7 +53,10 @@ export const WorkbenchShell: React.FC = () => {
     if (!workspace) return;
     workspace.inert = focused;
     if (focused) {
-      if (!wasFocused.current) focusSurface.current?.focus({ preventScroll: true });
+      if (!wasFocused.current) {
+        const input = focusSurface.current?.querySelector<HTMLElement>('[data-testid="agent-input"]:enabled');
+        (input ?? focusSurface.current)?.focus({ preventScroll: true });
+      }
     } else if (wasFocused.current) {
       const opener = lastWorkbenchFocus.current;
       const restoredButton = opener?.dataset.testid === 'assistant-expand'
@@ -60,17 +74,38 @@ export const WorkbenchShell: React.FC = () => {
   useEffect(() => { if (!isNarrow) setDrawer(false); }, [isNarrow, setDrawer]);
 
   useEffect(() => {
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || !expanded || drawer) return;
-      const overlays = document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="menu"], .trail-session-editor');
+    if (!focused) return;
+    const keydown = async (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || drawer || event.repeat) return;
+      const overlays = document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="menu"], .trail-session-editor, [data-command-list], [cmdk-input]');
       if (Array.from(overlays).some(element => !element.closest('[inert]'))) return;
-      const target = event.target;
-      if (target instanceof HTMLElement && target.matches('input, textarea, [contenteditable="true"]')) return;
-      setExpanded(false);
+      if (event.key === 'Escape') {
+        if (!(event.target instanceof HTMLInputElement)) setExpanded(false);
+        return;
+      }
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      const key = event.key.toLowerCase();
+      if (!['b', 'n', 'f'].includes(key)) return;
+      event.preventDefault();
+      if (key === 'b') {
+        if (isNarrow) setDrawer(true); else setFolded(value => !value);
+      } else if (key === 'f') {
+        if (isNarrow) setDrawer(true); else setFolded(false);
+        requestAnimationFrame(() => document.querySelector<HTMLInputElement>('[data-testid="session-search"]')?.select());
+      } else if (!locked) {
+        setCreateError(false);
+        if (!await create(client).catch(() => null)) {
+          setCreateError(true);
+          if (isNarrow) setDrawer(true); else setFolded(false);
+        } else {
+          setQuery('');
+          requestAnimationFrame(() => focusSurface.current?.querySelector<HTMLTextAreaElement>('[data-testid="agent-input"]')?.focus());
+        }
+      }
     };
-    window.addEventListener('keydown', onEscape);
-    return () => window.removeEventListener('keydown', onEscape);
-  }, [expanded, drawer, setExpanded]);
+    window.addEventListener('keydown', keydown);
+    return () => window.removeEventListener('keydown', keydown);
+  }, [focused, drawer, locked, isNarrow, client, setExpanded, setDrawer, setFolded, create, setQuery, setCreateError]);
 
   useEffect(() => {
     const onResize = () => setWindowWidth(layoutWidth());
@@ -132,7 +167,7 @@ export const WorkbenchShell: React.FC = () => {
       </div>
       {focused && <div ref={focusSurface} role="region" aria-label={t('navigation.agentPanel')} tabIndex={-1}
         className="trail-assistant-focus absolute inset-0 outline-none" data-testid="assistant-focus">
-        {!isNarrow && <aside className="trail-assistant-session-rail"><AssistantSessionRail /></aside>}
+        {!isNarrow && !folded && <aside className="trail-assistant-session-rail"><AssistantSessionRail /></aside>}
         {isNarrow && <Dialog.Root open={drawer} onOpenChange={setDrawer}>
           <Dialog.Portal>
             <Dialog.Overlay className="trail-assistant-drawer-overlay" />
@@ -146,6 +181,8 @@ export const WorkbenchShell: React.FC = () => {
         </Dialog.Root>}
         <div className="trail-assistant-focus-main"><ErrorBoundary><AgentPanel /></ErrorBoundary></div>
       </div>}
+      <SessionUndo />
+      <FollowUpDispatch />
     </div>
   );
 };

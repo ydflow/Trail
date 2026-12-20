@@ -50,8 +50,9 @@ async function launch() {
   page = await app.firstWindow();
   page.on('pageerror', error => errors.push(error.message));
   await resize(1536, 1024); console.log('LAUNCHED');
-  await page.locator('[data-testid="sidebar"]').waitFor();
+  await page.waitForFunction(() => Boolean(window.electronAPI?.kernel));
   await page.evaluate(() => {
+    localStorage.setItem('trail.prefs.desktop2', 'false');
     localStorage.setItem('trail.prefs.navSection', JSON.stringify('watchlist'));
     localStorage.setItem('trail.prefs.allotmentSizes', JSON.stringify([280, 866, 390]));
   });
@@ -152,16 +153,17 @@ try {
  const input=()=>page.getByTestId('agent-input');
  assert.equal(await input().count(),1);
  assert.equal(await page.getByTestId('assistant-starter-prompts').locator('button').count(),3);
- await page.getByRole('button',{name:'梳理一份财报',exact:true}).click();
- assert.equal(await input().inputValue(),'梳理一份财报');
+ await page.getByRole('button',{name:'拆解财报',exact:true}).click();
+ assert.match(await input().inputValue(),/600519\.SH.*财报/);
  assert.equal(await page.getByTestId('assistant-start').isVisible(),true);
+ const financialDraft = await input().inputValue();
  const inputBox=await input().boundingBox();assert.ok(inputBox.y<1024*.7);
  await capture({path:join(out,'codex-trail-new.png')});
  const current=await page.locator('.trail-session-row--active').getAttribute('data-session-id');
  await page.getByRole('button',{name:'返回工作台',exact:true}).click();
  await page.getByTestId('sidebar').waitFor();
  await page.getByTestId('sidebar').getByRole('button',{name:'研迹助手',exact:true}).click();
- assert.equal(await input().inputValue(),'梳理一份财报');
+ assert.equal(await input().inputValue(),financialDraft);
  assert.equal(await page.locator('.trail-session-row--active').getAttribute('data-session-id'),current);
  console.log('PASS navigation placement, focused entry, new conversation, suggestions and preserved draft');
  await input().fill('请介绍一个清晰的研究流程');
