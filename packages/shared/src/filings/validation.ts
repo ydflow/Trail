@@ -21,13 +21,20 @@ const fraction = Type.Number({ minimum: 0, maximum: 1 });
 const strict = { additionalProperties: false };
 const scope = { symbol: stock, documentId: identifier, cutoffMs };
 export const queryText = Type.String({ minLength: 1, maxLength: 2000, pattern: '\\S' });
+export const decisionRoute = Type.Optional(Type.Object({
+  provider: Type.String({ pattern: '^[a-z]{2,24}$' }),
+  model: Type.String({ pattern: '^[a-zA-Z0-9_./:-]{1,96}$' }),
+  origin: Type.String({ pattern: '^https://[a-z0-9.:-]{1,253}$' }),
+  revision: identifier,
+}, strict));
 const searchSchema = Type.Object({
+  decisionRoute,
   decision: Type.Optional(Type.Union([Type.Literal('single'), Type.Literal('multi')])),
   symbol: stock, query: queryText, cutoffMs,
   documentIds: Type.Array(identifier, { minItems: 1, maxItems: 12, uniqueItems: true }),
 }, strict);
 export function validateSearch(input: unknown) {
-  if (!Value.Check(searchSchema, input)) reject();
+  if (!Value.Check(searchSchema, input) || (input.decisionRoute && !input.decision)) reject();
   return input;
 }
 const schema = Type.Union([

@@ -16,6 +16,7 @@ import { focusedRunIdAtom } from '../../../atoms/workspaceAtoms';
 import { researchRunsAtom } from '../../../atoms/researchAtoms';
 import { mergeRun } from '../../research/useRunFeed';
 import { strategyNameKey } from '../../research/StrategyPicker';
+import { withDecisionDefault } from '../../filings/DecisionPicker';
 import { PlanReview } from '../../research/PlanReview';
 import { sourceLabels } from '../../research/ResearchRequest';
 import { useFinagentClient } from '../../../client';
@@ -120,6 +121,7 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
   const [draft, setDraft] = useAtom(entryDraft);
   const { question, attachment, settings, automatic } = draft;
   const [plan, setPlan] = useState<EffectiveResearchPlan>();
+  const reviewedSearch = useRef(false);
   const [dialog, setDialog] = useState<'picker' | 'attachment' | 'filings' | ResearchReport>();
   const [dropped, setDropped] = useState<File[]>();
   const [panel, setPanel] = useState('');
@@ -149,6 +151,7 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
     const keepTools = !('question' in changes || 'symbol' in changes || 'attachment' in changes ||
       'mode' in patch || 'strategyId' in patch || 'allowedSources' in patch);
     const next = updateScope({ ...settings, ...patch }, 'symbol' in changes);
+    if (!next.filingRefs?.length) reviewedSearch.current = false;
     setDraft({ ...draft, symbol: ticker, ...changes, settings: resetAccess(next, keepTools) });
   }
   function append(text: string) {
@@ -161,6 +164,7 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
     const prior = report.plan?.request;
     if (!prior || prior.symbol !== report.symbol) return;
     const { question, symbol, ...saved } = prior;
+    reviewedSearch.current = true;
     setDraft({ ...empty, symbol, question, settings: resetAccess(saved, true), automatic: false });
     setDialog(undefined);
     setPanel('');
@@ -194,7 +198,9 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
     setCreating(true);
     try {
       if (!assistant) {
-        const result = await client.research?.preview?.({ ...settings, mode, symbol, question: prompt });
+        const draftRequest = { ...settings, mode, symbol, question: prompt };
+        const request = reviewedSearch.current ? draftRequest : await withDecisionDefault(client, draftRequest);
+        const result = await client.research?.preview?.(request);
         if (!result?.ok) setError(result ? t(requestError(result.error.code), result.error.message) : t('research.notAvailable'));
         else setPlan(result.data);
         return;
@@ -241,6 +247,7 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
   if (plan) return <PlanReview suggestion={suggestion} name={name} plan={plan} busy={creating} error={error} onStart={() => void start(plan)}
     onChange={next => { setError(''); setPlan(next); }} onBack={() => {
       const { symbol, question: reviewed, ...settings } = plan.request;
+      reviewedSearch.current = !!settings.filingRefs?.length && !settings.options?.decision;
       setDraft({ ...draft, symbol, settings, automatic: automatic && suggestion === settings.mode,
         ...(reviewed !== prompt && { question: reviewed, attachment: '' }) });
       setError('');

@@ -99,6 +99,7 @@ function createElectronClient(): FinagentClient {
       command: input => ipcResult(window.electronAPI.announcements!.command(input)),
     },
     filings: window.electronAPI.filings && {
+      decisions: input => ipcResult(window.electronAPI.filings!.decisions(input)),
       disclosures: symbol => ipcResult(window.electronAPI.filings!.disclosures(symbol)),
       study: input => ipcResult(window.electronAPI.filings!.study(input)),
       search: input => ipcResult(window.electronAPI.filings!.search(input)),

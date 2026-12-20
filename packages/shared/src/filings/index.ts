@@ -272,9 +272,12 @@ export class FilingStore {
   }
 
   /** Local, explicitly invoked tool. No transcript or model can request a path. */
-  async search(input: unknown) {
+  async search(input: unknown, authorize?: (query: import('@finagent/core').FilingQuery) =>
+    Promise<import('../retrieval/decisions.ts').Decide | null>) {
     const request = validateSearch(input);
-    return this.exclusive(async () => retrieve(request, await this.snapshots(request, request.documentIds)));
+    if (request.decisionRoute && !authorize) reject('FILING_DENIED');
+    const decide = request.decision && authorize ? await authorize(request) : undefined;
+    return this.exclusive(async () => retrieve(request, await this.snapshots(request, request.documentIds), { decide }));
   }
 
   private async snapshots(scope: FilingScope, ids: string[]) {

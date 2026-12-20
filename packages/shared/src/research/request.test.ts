@@ -30,6 +30,22 @@ describe('resolveResearchPlan', () => {
     }
   });
 
+  it('binds the cloud route to the reviewed originals and rejects credentials and unscoped dispatch', () => {
+    const ref = { documentId: '00000000-0000-4000-8000-000000000001', segmentId: 'p1-s1' };
+    const route = { provider: 'typesafe', model: 'jev-latest', origin: 'https://api.typesafe.ai', revision: ref.documentId };
+    const scope = { filingRefs: [ref], allowedSources: ['company'], strategyId: 'value',
+      budget: { toolCalls: 3, modelCalls: 4 } };
+    const options = { decision: 'multi', decisionRoute: route };
+    const first = plan({ ...scope, options });
+    expect(first.id).not.toBe(plan({ ...scope, options: { decision: 'multi' } }).id);
+    expect(first.id).not.toBe(plan({ ...scope, options: { ...options, decisionRoute: { ...route, model: 'other' } } }).id);
+    rejects({ ...scope, options: { decisionRoute: route } }, 'RESEARCH_PERMISSION_DENIED');
+    rejects({ ...scope, options, filingRefs: undefined }, 'RESEARCH_PERMISSION_DENIED');
+    for (const extra of [{ endpoint: '/v1' }, { key: 'secret' }, { origin: 'http://localhost' }]) {
+      rejects({ ...scope, options: { ...options, decisionRoute: { ...route, ...extra } } }, 'RESEARCH_REQUEST_INVALID');
+    }
+  });
+
   it('requires a separate, fully funded grant for both filing branches', () => {
     const filingRefs = [{ documentId: '00000000-0000-4000-8000-000000000001', segmentId: 'p1-s1' }];
     const scope = { filingRefs, allowedSources: ['company'], strategyId: 'value' };

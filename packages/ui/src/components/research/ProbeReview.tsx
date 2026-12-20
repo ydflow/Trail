@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ArrowRight, ArrowUp, BookOpen, Check, ChevronLeft, ChevronRight, FileText,
   GitFork, List, LockKeyhole, MessageCircle, Scale, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { decisionLabel } from '@finagent/core';
 import type { FilingReference, ResearchReport } from '@finagent/core';
 import { FilingViewer } from '../filings/FilingViewer';
 import type { useChecks } from './NumberReview';
@@ -104,7 +105,7 @@ export function ProbeReview({ report, audit, page, select, back, lookup }: {
         <small>{t('lookup.pFees')}</small>
       </section>
       <section><h3><SlidersHorizontal size={16} />{t('lookup.pRules')}</h3>
-        <p>{t('lookup.local')}</p><p>{t('lookup.pFair')}</p></section>
+        <p>{plan.request.options?.decisionRoute ? decisionLabel(plan.request.options.decisionRoute) : t('lookup.local')}</p><p>{t('lookup.pFair')}</p></section>
       {branches.length > 0 && <section><h3><Scale size={16} />{t('lookup.pFresh')}</h3>
         <p>{t('lookup.pReviewing')}</p><p>{t('lookup.pDistinct')}</p></section>}
     </> : !blocked && claims.map(c => <section key={c.id}>
@@ -134,7 +135,7 @@ export function ProbeReview({ report, audit, page, select, back, lookup }: {
     </div>
     <h1>{compare ? plan.request.question : t(demand ? 'lookup.pQDemand' : 'lookup.pQTerms')}</h1>
     <div className="tx-line">
-      <span>{report.symbol}　·　{plan.request.cutoff ?? new Date(report.generatedAt).toLocaleDateString()}　·　{t('lookup.local')}</span>
+      <span>{report.symbol}　·　{plan.request.cutoff ?? new Date(report.generatedAt).toLocaleDateString()}　·　{plan.request.options?.decisionRoute ? decisionLabel(plan.request.options.decisionRoute) : t('lookup.local')}</span>
       {!compare && <div className="tx-switch">
         {t('lookup.pSwitch', { n: index + 1, count: review.before.length })}
         <button disabled={!index} aria-label={t('lookup.pPrevious')} onClick={() => go('review', index - 1)}><ChevronLeft size={17} /></button>
