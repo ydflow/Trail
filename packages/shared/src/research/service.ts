@@ -107,8 +107,6 @@ export class ResearchService {
   private readonly runner: ResearchRunner;
   private readonly now: () => number;
   private readonly active = new Map<string, ActiveRun>();
-
-  hasActiveRuns() { return this.active.size > 0; }
   private worker?: ActiveRun;
   /** Never serialized. A persisted plan or a renderer digest is not consent. */
   private readonly grants = new Map<string, PlanGrant>();
@@ -123,6 +121,8 @@ export class ResearchService {
     this.ready = this.reconcile();
     void this.ready.catch(() => undefined);
   }
+
+  hasActiveRuns() { return this.active.size > 0; }
 
   private command<T>(work: () => Promise<T>): Promise<T> {
     const result = this.commands.then(async () => { await this.ready; return work(); });

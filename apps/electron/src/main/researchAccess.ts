@@ -90,10 +90,20 @@ export function researchModel(model: LlmModel, apiKey?: string, headers: Record<
   if (url.username || url.password || url.search || url.hash) return;
   const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
   if (url.protocol !== 'https:' && !(loopback && url.protocol === 'http:')) return;
-  if (api === 'anthropic-messages') url.pathname = url.pathname.replace(/\/(?:v1\/)?messages\/?$/, '');
+  // Keep the identity of existing approved plans across an app upgrade.
+  const transport = api === 'openai-completions' ? 'openai-compatible' : api === 'anthropic-messages' ? 'anthropic' : api;
+  const target = new URL(url);
+  if (api === 'anthropic-messages') {
+    if (!/\/messages\/?$/.test(target.pathname)) {
+      target.pathname = target.pathname.replace(/\/+$/, '').replace(/\/v1$/, '') + '/v1/messages';
+    }
+    url.pathname = url.pathname.replace(/\/(?:v1\/)?messages\/?$/, '');
+  }
+  const signature: unknown[] = [transport, target.href];
+  if (Object.keys(headers).length) signature.push(Object.entries(headers).sort());
   const identity = {
     model: model.id, provider: model.provider,
-    config: createHash('sha256').update(JSON.stringify([api, url.href, Object.entries(headers).sort()])).digest('hex'),
+    config: createHash('sha256').update(JSON.stringify(signature)).digest('hex'),
   };
   return {
     identity,
@@ -117,7 +127,8 @@ export function researchModel(model: LlmModel, apiKey?: string, headers: Record<
           method: 'POST', signal, redirect: 'error', credentials: 'omit',
           headers: { ...headers, authorization: 'Bearer ' + apiKey, 'content-type': 'application/json' },
           body: JSON.stringify({
-            model: identity.model, stream: true, temperature: 0.7, max_tokens: 1024,
+            model: identity.model, stream: true,
+            ...(url.hostname === 'api.openai.com' ? { max_completion_tokens: 1024 } : { temperature: 0.7, max_tokens: 1024 }),
             // This role returns two JSON fields. DeepSeek V4 can otherwise spend
             // the entire completion allowance on reasoning and emit no answer.
             ...(/^deepseek-v4(?:\.\d+)?-flash(?:-\d+)?$/i.test(identity.model) && { thinking: { type: 'disabled' } }),

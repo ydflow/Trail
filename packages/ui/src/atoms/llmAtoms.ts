@@ -17,6 +17,7 @@ export interface LlmState {
   error: string | null;
   runtimeProvider: string;
   model?: LlmModel;
+  unavailableModel?: LlmRuntimeState['unavailableModel'];
   thinkingLevel: string;
   availableThinkingLevels: string[];
   isStreaming: boolean;
@@ -60,6 +61,7 @@ export const hydrateLlmAtom = atom(
         error: null,
         runtimeProvider: runtimeState.runtimeProvider,
         model: runtimeState.model,
+        unavailableModel: runtimeState.unavailableModel,
         thinkingLevel: runtimeState.thinkingLevel,
         availableThinkingLevels: runtimeState.availableThinkingLevels,
         isStreaming: runtimeState.isStreaming,
@@ -80,7 +82,7 @@ export const refreshLlmModelsAtom = atom(
   null,
   async (_get, set, client: FinagentClient) => {
     const result = await client.llm.listModels();
-    set(llmModelsAtom, result.ok ? result.data : []);
+    set(llmModelsAtom, result.ok ? result.data.filter(model => !model.api?.startsWith('trail-local-setup-')) : []);
     return result;
   }
 );
@@ -88,12 +90,12 @@ export const refreshLlmModelsAtom = atom(
 export const refreshLlmProvidersAtom = atom(
   null,
   async (_get, set, client: FinagentClient) => {
-    const [providers, credentials] = await Promise.all([
-      client.llm.getProviders(),
-      client.llm.listCredentials(),
-    ]);
+    // Disk metadata must remain accessible while Pi is starting or unavailable.
+    const pending = client.llm.getProviders();
+    const credentials = await client.llm.listCredentials();
+    if (credentials.ok) set(llmCredentialsAtom, credentials.data);
+    const providers = await pending;
     set(llmProvidersAtom, providers.ok ? providers.data : []);
-    set(llmCredentialsAtom, credentials.ok ? credentials.data : []);
     return providers;
   }
 );
@@ -126,6 +128,7 @@ export const setLlmModelAtom = atom(
       set(llmStateAtom, (state) => ({
         ...state,
         model: result.data.model,
+        unavailableModel: undefined,
         thinkingLevel: result.data.thinkingLevel,
         availableThinkingLevels: result.data.availableThinkingLevels,
       }));

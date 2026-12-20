@@ -12,6 +12,8 @@ import type {
   Comparison,
   CredentialInfo,
   CustomProviderConfig,
+  ProviderCheck,
+  ProviderCheckResult,
   EvaluationBaseline,
   EvaluationCase,
   EvaluationExperiment,
@@ -335,7 +337,9 @@ export interface FinagentClient {
     listCredentials: () => Promise<ApiResult<CredentialInfo[]>>;
     setCredential: (provider: string, apiKey: string) => Promise<ApiResult<void>>;
     removeCredential: (provider: string) => Promise<ApiResult<void>>;
-    setCustomProvider: (config: CustomProviderConfig) => Promise<ApiResult<void>>;
+    checkProvider: (input: ProviderCheck) => Promise<ApiResult<ProviderCheckResult>>;
+    setProviderEnabled: (name: string, enabled: boolean) => Promise<ApiResult<void>>;
+    setCustomProvider: (config: CustomProviderConfig & { defaultId?: string; create?: boolean }) => Promise<ApiResult<void>>;
     removeCustomProvider: (name: string) => Promise<ApiResult<void>>;
     testProvider: (provider: string, modelId: string) => Promise<ApiResult<LlmTestResult>>;
   };
@@ -453,6 +457,8 @@ export const fallbackClient: FinagentClient = {
     listCredentials: missingClient('llm.listCredentials'),
     setCredential: missingClient('llm.setCredential'),
     removeCredential: missingClient('llm.removeCredential'),
+    checkProvider: missingClient('llm.checkProvider'),
+    setProviderEnabled: missingClient('llm.setProviderEnabled'),
     setCustomProvider: missingClient('llm.setCustomProvider'),
     removeCustomProvider: missingClient('llm.removeCustomProvider'),
     testProvider: missingClient('llm.testProvider'),

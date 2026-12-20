@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
@@ -101,6 +101,46 @@ describe('CredentialStore', () => {
     await store.removeCredential('custom:myproxy');
     expect(await store.listCredentials()).toMatchObject([{ provider: 'myproxy', custom: true, configured: false }]);
     expect((await store.getCustomProvider('myproxy'))?.apiKey).toBeUndefined();
+  });
+
+  it('upgrades an existing v1 model list in place without rewriting its encrypted key', async () => {
+    const store = new CredentialStore(file);
+    const original = { name: 'proxy', displayName: 'My Proxy', baseUrl: 'https://relay.example/v1',
+      models: [{ id: 'old', name: 'Legacy', reasoning: true }] };
+    const encrypted = 'v1:' + Buffer.from('enc:' + Buffer.from('legacy-secret').toString('base64')).toString('base64');
+    const entry = { encrypted, updatedAt: 1 };
+    await writeFile(file, JSON.stringify({ version: 1, credentials: { 'custom:proxy': entry, deepseek: entry },
+      customProviders: { proxy: { ...original, updatedAt: 1 } } }));
+    expect(await store.getDefaultModel()).toBeUndefined();
+    expect((await store.getCustomProvider('proxy'))?.apiKey).toBe('legacy-secret');
+    await store.setCustomProvider({ ...original, headers: { 'x-group': 'private-group' },
+      models: [...original.models, { id: 'new', name: 'New Model', api: 'openai-responses' }] }, 'new');
+    await store.setEnabled('proxy', false);
+    const reloaded = new CredentialStore(file);
+    const list = await reloaded.listCredentials();
+    expect(list.find(c => c.custom)?.config).toMatchObject({ enabled: false, hasHeaders: true, models: [
+      { id: 'old', reasoning: true }, { id: 'new', api: 'openai-responses' },
+    ] });
+    expect(await reloaded.getDefaultModel()).toEqual({ provider: 'proxy', id: 'new' });
+    expect((await reloaded.getCustomProvider('proxy'))?.headers).toEqual({ 'x-group': 'private-group' });
+    const disk = await readFile(file, 'utf8');
+    expect(JSON.parse(disk).credentials).toEqual({ 'custom:proxy': entry, deepseek: entry });
+    for (const secret of ['private-group', 'legacy-secret']) {
+      expect(disk).not.toContain(secret);
+      expect(JSON.stringify(list)).not.toContain(secret);
+    }
+    await reloaded.removeCustomProvider('proxy');
+    expect(await reloaded.getDefaultModel()).toBeNull();
+    expect(await reloaded.getCredential('custom:proxy')).toBeUndefined();
+    expect(await reloaded.getCredential('deepseek')).toBe('legacy-secret');
+  });
+
+  it('never replaces damaged or unknown vaults with empty credentials', async () => {
+    for (const original of ['{', '{"version":2,"credentials":{}}', '{"version":1,"credentials":[]}']) {
+      await writeFile(file, original);
+      await expect(new CredentialStore(file).setCredential('openai', 'new-key')).rejects.toThrow('credential storage');
+      expect(await readFile(file, 'utf8')).toBe(original);
+    }
   });
 
   it('survives reload from disk (encryption is deterministic per machine)', async () => {

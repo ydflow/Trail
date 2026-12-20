@@ -5,6 +5,7 @@ interface LoadFinagentEnvOptions {
   cwd?: string;
   roots?: string[];
   workspace?: boolean;
+  workspaceHasPi?: boolean;
 }
 
 export function loadFinagentEnv(options: LoadFinagentEnvOptions = {}) {
@@ -20,7 +21,7 @@ export function loadFinagentEnv(options: LoadFinagentEnvOptions = {}) {
     }
   }
   if (options.workspace && !process.env.FINAGENT_AGENT_PROVIDER) {
-    process.env.FINAGENT_AGENT_PROVIDER = 'local';
+    process.env.FINAGENT_AGENT_PROVIDER = options.workspaceHasPi ? 'pi-runtime' : 'local';
   }
 }
 

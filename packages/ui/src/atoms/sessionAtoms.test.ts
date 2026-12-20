@@ -94,6 +94,8 @@ function makeClient(): FinagentClient {
       listCredentials: async () => ({ ok: false as const, error: { code: 'TEST', message: 'no-op' } }),
       setCredential: async () => ({ ok: false as const, error: { code: 'TEST', message: 'no-op' } }),
       removeCredential: async () => ({ ok: false as const, error: { code: 'TEST', message: 'no-op' } }),
+      checkProvider: async () => ({ ok: false as const, error: { code: 'TEST', message: 'no-op' } }),
+      setProviderEnabled: async () => ({ ok: false as const, error: { code: 'TEST', message: 'no-op' } }),
       setCustomProvider: async () => ({ ok: false as const, error: { code: 'TEST', message: 'no-op' } }),
       removeCustomProvider: async () => ({ ok: false as const, error: { code: 'TEST', message: 'no-op' } }),
       testProvider: async () => ({ ok: false as const, error: { code: 'TEST', message: 'no-op' } }),

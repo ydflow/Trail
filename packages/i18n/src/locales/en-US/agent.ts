@@ -25,7 +25,7 @@ export const agent = {
     failedToStart: 'Pi runtime failed to start.',
     reasonNoModel: 'No model configured.',
     reasonEnvMissing: 'Provider credential is missing.',
-    reasonUnknownProvider: 'Pi does not recognize the default provider. Add it in Settings → LLM or update the launch configuration.',
+    reasonUnknownProvider: 'Pi does not recognize the default provider. Add it in Settings → Model services or update the launch configuration.',
     reasonExtension: 'A runtime extension failed to load.',
     reasonCommand: 'Runtime command was not found.',
     reasonUnknown: 'The agent runtime is unavailable.',

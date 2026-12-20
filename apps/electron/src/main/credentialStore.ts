@@ -186,6 +186,7 @@ export class CredentialStore {
 
   async removeCustomProvider(name: string): Promise<void> {
     await this.mutate((store) => {
+      if (store.defaultModel?.provider === name) store.defaultModel = null;
       delete store.customProviders[name];
       delete store.credentials[`custom:${name}`];
     });
@@ -200,6 +201,11 @@ export class CredentialStore {
     try {
       const contents = await readFile(this.filePath, 'utf8');
       const parsed = JSON.parse(contents) as Partial<StoreShape>;
+      const isRecord = (value: unknown) => !!value && typeof value === 'object' && !Array.isArray(value);
+      if (parsed.version !== 1 || !isRecord(parsed.credentials) ||
+          (parsed.customProviders !== undefined && !isRecord(parsed.customProviders))) {
+        throw new Error('Unsupported credential storage.');
+      }
       this.cache = {
         version: 1,
         defaultModel: parsed.defaultModel,

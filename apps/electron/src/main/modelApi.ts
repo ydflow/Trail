@@ -29,9 +29,11 @@ function cleanUrl(raw: unknown) {
 
 export function inferApi(raw: string): ModelApi {
   const { hostname, pathname } = cleanUrl(raw);
+  if (/\/chat\/completions\/?$|\/openai\/?$/.test(pathname)) return 'openai-completions';
+  if (/\/responses\/?$/.test(pathname)) return 'openai-responses';
   if (hostname === 'generativelanguage.googleapis.com' || /\/v1beta\b|:generateContent$/.test(pathname)) return 'google-generative-ai';
   if (hostname === 'api.anthropic.com' || /\/(anthropic|messages)(\/|$)/.test(pathname)) return 'anthropic-messages';
-  if (/\/responses\/?$/.test(pathname) || hostname === 'api.openai.com' && !pathname.includes('/chat/')) return 'openai-responses';
+  if (hostname === 'api.openai.com') return 'openai-responses';
   return 'openai-completions';
 }
 
@@ -42,7 +44,7 @@ export function detectBase(raw: string, api: ModelApi) {
     .replace(/\/(?:chat\/completions|responses|(?:v1\/)?messages|models(?:\/[^/]+:(?:streamG|g)enerateContent)?)$/, '');
   if (api === 'anthropic-messages') path = path.replace(/\/v1$/, '');
   else if (api === 'google-generative-ai') {
-    if (path === '/v1') path = '/v1beta';
+    if (path === '/v1' && url.hostname !== 'generativelanguage.googleapis.com') path = '/v1beta';
     else if (!/\/v\d+(?:alpha|beta)?\d*$/.test(path)) path += '/v1beta';
   } else if (!path && url.hostname !== 'api.deepseek.com') path = '/v1';
   return url.origin + path;
@@ -187,10 +189,14 @@ export async function listRemoteModels(draft: Draft, auto: boolean, signal: Abor
   let failure = 'MODEL_NO_LIST';
   for (const api of options) {
     const base = draft.endpoints[api] ?? detectBase(draft.baseUrl, api);
-    const bases = [base];
-    if (api.startsWith('openai-') && !/\/v\d+$/.test(base)) bases.push(base + '/v1');
-    for (const baseUrl of bases) {
-      const at = baseUrl + (api === 'anthropic-messages' ? '/v1/models' : '/models');
+    // A catalog may be mounted beside the versioned completion endpoint.
+    const routes = [{ baseUrl: base, at: base + (api === 'anthropic-messages' ? '/v1/models' : '/models') }];
+    if (api === 'anthropic-messages') routes.push({ baseUrl: base, at: base + '/models' });
+    if (api.startsWith('openai-')) {
+      if (/\/v1$/.test(base)) routes.push({ baseUrl: base, at: base.slice(0, -3) + '/models' });
+      else if (!/\/v\d+$/.test(base)) routes.push({ baseUrl: base + '/v1', at: base + '/v1/models' });
+    }
+    for (const { baseUrl, at } of routes) {
       const gemini = api === 'google-generative-ai';
       const found = new Map<string, CustomProviderModel>();
       const seen = new Set<string>();
@@ -201,13 +207,17 @@ export async function listRemoteModels(draft: Draft, auto: boolean, signal: Abor
           if (cursor) target.searchParams.set(gemini ? 'pageToken' : 'after_id', cursor);
           const res = await fetch(target, { headers: requestHeaders(draft, api), signal, redirect: 'error', credentials: 'omit' });
           const body = await readBody(res);
-          if (body.includes(draft.apiKey) && draft.apiKey.length >= 8) invalid('MODEL_BAD_RESPONSE');
           const page = JSON.parse(body);
+          // A misconfigured or untrusted gateway may echo headers as a model label.
+          const secrets = [draft.apiKey, ...Object.values(draft.headers)].filter(value => value.length >= 8);
           const rows = page?.data ?? page?.models ?? page;
           if (!Array.isArray(rows)) invalid('MODEL_BAD_RESPONSE');
           for (const raw of rows) {
             const item = toModel(raw, gemini);
-            if (item && !found.has(item.id)) found.set(item.id, item);
+            if (!item) continue;
+            if (secrets.some(value => item.id.includes(value) || item.name.includes(value))) invalid('MODEL_BAD_RESPONSE');
+            if (!found.has(item.id)) found.set(item.id, item);
+            if (found.size > 10_000) invalid('MODEL_BAD_RESPONSE');
           }
           cursor = gemini ? page.nextPageToken : page.has_more ? page.last_id ?? rows.at(-1)?.id : '';
           if (!cursor) break;
@@ -247,8 +257,9 @@ export function completionRequest(api: ModelApi, baseUrl: string, id: string, ke
     url: base + '/responses', headers: auth,
     body: { model: id, input: prompt, instructions: system, store: false, max_output_tokens: maxTokens },
   };
+  const maxField = new URL(base).hostname === 'api.openai.com' ? 'max_completion_tokens' : 'max_tokens';
   return { url: base + '/chat/completions', headers: auth,
-    body: { model: id, max_tokens: maxTokens, messages: [{ role: 'user', content: prompt }] } };
+    body: { model: id, [maxField]: maxTokens, messages: [{ role: 'user', content: prompt }] } };
 }
 
 export async function readCompletion(api: ModelApi, res: Response, test = false) {
@@ -266,7 +277,8 @@ export async function readCompletion(api: ModelApi, res: Response, test = false)
     if (!test && candidate?.finishReason && candidate.finishReason !== 'STOP') invalid('MODEL_BAD_RESPONSE');
     text = candidate?.content?.parts?.filter((p: {thought?:boolean}) => !p.thought).map((p: {text:string}) => p.text).join('');
   } else if (api === 'anthropic-messages') {
-    text = data.content?.find((x: {type:string}) => x.type === 'text')?.text;
+    if (!test && data.stop_reason && !['end_turn', 'stop_sequence'].includes(data.stop_reason)) invalid('MODEL_BAD_RESPONSE');
+    text = data.content?.filter((x: {type:string}) => x.type === 'text').map((x: {text:string}) => x.text).join('');
   } else text = data.choices?.[0]?.message?.content;
   if (typeof text !== 'string' || !text.trim()) invalid('MODEL_BAD_RESPONSE');
   return text;

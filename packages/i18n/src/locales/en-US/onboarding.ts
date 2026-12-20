@@ -29,7 +29,7 @@ export const onboarding = {
   connectAi: {
     title: 'Connect AI',
     titleShort: 'Connect AI',
-    subtitle: 'Choose an LLM provider, add its credential, and pick a model.',
+    subtitle: 'Choose a provider, enter your API key and select a model from the list.',
     model: 'Model',
     providersCredentials: 'Providers & credentials',
     loadingProviders: 'Loading providers…',
