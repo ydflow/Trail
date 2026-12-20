@@ -14,7 +14,7 @@ const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = resolve(appRoot, '../..');
 const userData = process.env.FINAGENT_RECOVERY_USER_DATA;
 if (!userData) throw new Error('Configure a separate live profile and set FINAGENT_RECOVERY_USER_DATA. No fixtures are accepted.');
-const symbol = process.env.FINAGENT_RECOVERY_SYMBOL ?? 'NVDA.US';
+const symbol = process.env.FINAGENT_RECOVERY_SYMBOL ?? '600276.SH';
 const output = resolve(process.env.FINAGENT_RECOVERY_OUTPUT ?? join(appRoot, 'e2e/artifacts/research-recovery'));
 await mkdir(output, { recursive: true });
 let processHandle;

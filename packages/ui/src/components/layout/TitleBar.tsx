@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { useAtom } from 'jotai';
+import { desktopEnabledAtom } from '../../atoms';
 import { Info } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '../primitives/Dialog';
@@ -8,13 +10,18 @@ const trailLogoUrl = new URL('../../assets/trail-logo.png', import.meta.url).hre
 
 export const TitleBar: React.FC = () => {
   const { t } = useTranslation();
+  const [desktop, setDesktop] = useAtom(desktopEnabledAtom);
   const [aboutOpen, setAboutOpen] = useState(false);
 
+  if (desktop && !/Mac/.test(navigator.platform)) return null;
   return (
     <header className="mac-titlebar z-titlebar flex items-center justify-between">
       {/* BrowserWindow owns the native macOS traffic lights. Reserve their area
           instead of drawing a second set inside the renderer. */}
-      <div className="h-full w-20 shrink-0" aria-hidden="true" />
+      <div className="w-44 shrink-0 pl-20">
+        {!desktop && <button type="button" data-testid="enable-trail-desktop" className="trail-opt-in"
+          onClick={() => setDesktop(true)}>{t('navigation.tryDesktop')}</button>}
+      </div>
 
       <div
         data-tauri-drag-region
@@ -31,7 +38,7 @@ export const TitleBar: React.FC = () => {
         </div>
       </div>
 
-      <div className="flex h-full w-[4.8rem] items-center justify-end pr-3">
+      <div className="flex h-full w-44 items-center justify-end pr-3">
         <button
           type="button"
           onClick={() => setAboutOpen(true)}

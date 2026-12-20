@@ -4,7 +4,7 @@ import type { NamespaceResource } from '../keys.ts';
 export const compare = {
   metric: 'Metric',
   title: 'Compare symbols (2–4)',
-  symbolPlaceholder: 'Symbol, e.g. AAPL.US',
+  symbolPlaceholder: 'Symbol, e.g. 300750.SZ',
   addTwo: 'Add at least two symbols to build a comparison.',
   agentContext: 'The agent context carries these symbols while the Compare workspace is focused.',
   unavailable: 'Comparison is unavailable in this environment.',

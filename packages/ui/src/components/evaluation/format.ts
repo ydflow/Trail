@@ -209,7 +209,7 @@ export function regressionFor(
   const deltas: Array<{ metricId: EvaluationMetricId; delta: number }> = [];
   let deltaSum = 0;
   for (const aggregate of summary.metricAggregates) {
-    const baselineScore = comparable.metrics[aggregate.metric];
+    const baselineScore = comparable.metrics?.[aggregate.metric];
     if (aggregate.score === null || typeof baselineScore !== 'number') continue;
     const delta = aggregate.score - baselineScore;
     deltas.push({ metricId: aggregate.metric, delta });
@@ -217,7 +217,7 @@ export function regressionFor(
   }
   const regressed = deltas.filter(({ metricId, delta }) => {
     const maxDelta =
-      comparable.thresholds[metricId] ??
+      comparable.thresholds?.[metricId] ??
       EVALUATION_METRICS.find((metric) => metric.id === metricId)?.defaultMaxDelta ??
       0.05;
     return delta + 1e-12 < -maxDelta;

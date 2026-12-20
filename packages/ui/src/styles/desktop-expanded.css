@@ -1,0 +1,34 @@
+/* Evaluation center */
+.td-lab-header { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: center; }
+.td-lab-header p, .td-lab-records p { color: var(--foreground-muted); margin-top: 9px; font-size: 14px; }
+.td-lab-summary {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 24px 0 18px;
+  padding: 22px 0; background: linear-gradient(110deg, var(--td-soft), var(--surface) 34%);
+}
+.td-lab-summary > div { padding: 0 26px; }
+.td-lab-summary > div + div { border-left: 1px solid var(--border); }
+.td-lab-summary dt, .td-lab-areas li { display: flex; gap: 10px; align-items: center; color: var(--foreground-muted); font-size: 14px; }
+.td-lab-summary dd { margin-top: 6px; font-weight: 625; font-size: 28px; }
+.td-lab-summary > div:first-child dd, .td-lab-areas svg { color: var(--td-ink); }
+.td-lab-summary > div:last-child dd { color: var(--td-green); }
+.td-lab-records { display: grid; gap: 18px; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+.td-lab-records .td-card { padding: 22px; }
+.td-lab-records .td-empty { border: 1px dashed var(--border-strong); border-radius: 10px; margin-top: 16px; }
+.td-lab-records .td-row { margin-bottom: 12px; }
+.td-lab-records .td-row h3 { color: var(--foreground); }
+.td-lab-records li { gap: 8px; padding: 14px 0; overflow-wrap: anywhere; }
+.td-lab-records li + li { border-top: 1px solid var(--border); }
+.td-lab-records li:last-child { padding-bottom: 0; }
+.td-lab-records li > span { flex: none; color: var(--foreground-muted); font-size: 13px; }
+.td-lab-areas li svg { margin-right: 4px; }
+@container (max-width: 960px) {
+  .td-expanded { padding: 24px; }
+  .td-lab-summary > div { padding: 0 14px; }
+  .td-lab-summary dt { font-size: 13px; }
+  .td-lab-records { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+@container (max-width: 770px) {
+  .td-lab-records { grid-template-columns: minmax(0, 1fr); }
+  .td-lab-summary { grid-template-columns: 1fr 1fr; row-gap: 20px; }
+  .td-lab-summary > div:nth-child(3) { border-left: none; }
+}

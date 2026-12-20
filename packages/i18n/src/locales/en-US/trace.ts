@@ -16,6 +16,7 @@ export const trace = {
   status: {
     success: 'Success',
     error: 'Failed',
+    cancelled: 'Cancelled',
   },
   completeness: {
     complete: 'Complete',

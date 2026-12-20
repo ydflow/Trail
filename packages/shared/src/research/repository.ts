@@ -1,10 +1,10 @@
 import type { ResearchReport, ResearchRunSummary, ResearchStance } from '@finagent/core';
 import type { JsonFileStore } from '../storage/json-file-store.ts';
 import { createCodeError } from '../agent/errors.ts';
-import { mkdir, open, readFile, readdir, rename, unlink } from 'node:fs/promises';
+import { mkdir, open, readFile, readdir, unlink } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { setTimeout as delay } from 'node:timers/promises';
+import { replaceFile } from '../storage/atomic-replace.ts';
 import { decodeCheckpoint, encodeCheckpoint, type ResearchCheckpoint } from './checkpoint.ts';
 
 /**
@@ -71,7 +71,7 @@ export class ResearchReportRepository {
   async getCheckpoint(runId: string): Promise<ResearchCheckpoint | undefined> {
     const file = this.checkpointFile(runId);
     try {
-      return decodeCheckpoint(await readFile(file, 'utf8'), runId);
+      return decodeCheckpoint(await readFile(file, 'utf8'), runId, this.counterOnlyPin);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
       throw error;
@@ -80,7 +80,7 @@ export class ResearchReportRepository {
 
   async saveCheckpoint(cp: ResearchCheckpoint): Promise<void> {
     // Serialize and validate now: workers must not mutate an enqueued snapshot.
-    const data = encodeCheckpoint(cp);
+    const data = encodeCheckpoint(cp, this.counterOnlyPin);
     const file = this.checkpointFile(cp.summary.id);
     return this.serialize(async () => {
       await mkdir(dirname(file), { recursive: true });
@@ -91,16 +91,7 @@ export class ResearchReportRepository {
           await handle.writeFile(data, 'utf8');
           await handle.sync();
         } finally { await handle.close(); }
-        // Windows readers/AV can briefly hold a destination without delete sharing.
-        // Retry the atomic replacement; never unlink the last good checkpoint.
-        for (let attempt = 0; ; attempt++) {
-          try { await rename(tmp, file); break; }
-          catch (error) {
-            const code = (error as NodeJS.ErrnoException).code;
-            if (process.platform !== 'win32' || attempt === 5 || !['EPERM', 'EACCES', 'EBUSY'].includes(code ?? '')) throw error;
-            await delay(20 * 2 ** attempt);
-          }
-        }
+        await replaceFile(tmp, file);
         // Windows does not support opening directories for fsync.
         if (process.platform !== 'win32') {
           const directory = await open(dirname(file), 'r');
@@ -114,7 +105,7 @@ export class ResearchReportRepository {
     });
   }
 
-  constructor(store: JsonFileStore) {
+  constructor(store: JsonFileStore, private readonly counterOnlyPin?: string) {
     this.store = store;
   }
 
@@ -129,26 +120,39 @@ export class ResearchReportRepository {
         stance: report.stance,
         confidence: report.confidence,
       };
-      await this.store.write(INDEX_FILE, {
-        reports: [entry, ...index.reports.filter((r) => r.id !== report.id)],
-      });
+      // Reconciliation replays completed checkpoints in file-system order.
+      // Keep the original position of a replayed entry to break timestamp ties.
+      const position = index.reports.findIndex((r) => r.id === report.id);
+      if (position === -1) index.reports.unshift(entry);
+      else index.reports[position] = entry;
+      await this.store.write(INDEX_FILE, index);
     });
   }
 
   async getReport(reportId: string): Promise<ResearchReport | undefined> {
-    return this.store.read<ResearchReport | undefined>(reportFile(reportId), undefined);
+    reportFile(reportId); // Validate even when the ID isn't in the active profile's index.
+    const index = await this.store.read<IndexFile>(INDEX_FILE, { reports: [] });
+    const entry = index.reports.find(({ id }) => id === reportId);
+    return entry && this.readVersion(entry);
   }
 
-  async listBySymbol(symbol: string): Promise<ResearchReport[]> {
-    const index = await this.store.read<IndexFile>(INDEX_FILE, { reports: [] });
-    const ids = index.reports.filter((r) => r.symbol === symbol).map((r) => r.id);
-    const reports = await Promise.all(ids.map((id) => this.getReport(id)));
+  private async readVersion(entry: ReportSummary): Promise<ResearchReport | undefined> {
+    const report = await this.store.read<ResearchReport | undefined>(reportFile(entry.id), undefined);
+    if (!report || report.id !== entry.id || report.symbol !== entry.symbol ||
+        !Number.isFinite(report.generatedAt) || report.generatedAt !== entry.generatedAt) return undefined;
+    return report;
+  }
+
+  async listBySymbol(symbol?: string): Promise<ResearchReport[]> {
+    const entries = await this.listSummaries(symbol);
+    const reports = await Promise.all(entries.map((entry) => this.readVersion(entry)));
     return reports.filter((report): report is ResearchReport => report !== undefined);
   }
 
-  async listSummaries(): Promise<ReportSummary[]> {
+  async listSummaries(symbol?: string): Promise<ReportSummary[]> {
     const index = await this.store.read<IndexFile>(INDEX_FILE, { reports: [] });
-    return index.reports;
+    const entries = symbol === undefined ? index.reports : index.reports.filter((entry) => entry.symbol === symbol);
+    return entries.sort((a, b) => b.generatedAt - a.generatedAt);
   }
 
   async saveRunSummary(summary: ResearchRunSummary): Promise<void> {

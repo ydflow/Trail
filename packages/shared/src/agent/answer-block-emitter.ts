@@ -118,11 +118,17 @@ export function buildPortfolioTableBlock(
 ): AnswerBlock | null {
   const holdings = snapshot.holdings ?? [];
   if (holdings.length === 0) return null;
-  const currency = (snapshot.baseCurrency ?? 'USD').toUpperCase();
+  const baseCurrency = snapshot.baseCurrency?.trim().toUpperCase();
+  const currency = baseCurrency || 'USD';
   const totalAssets = snapshot.totalAssets;
 
   const rows = holdings.map((holding) => {
-    const value = holding.marketValueBase ?? holding.marketValue;
+    // Local-currency marketValue is only comparable with the base-currency
+    // column (and totalAssets) when the snapshot states a base currency and
+    // the holding is in that same currency.
+    const holdingCurrency = holding.currency?.trim().toUpperCase();
+    const value = holding.marketValueBase
+      ?? (baseCurrency && holdingCurrency === baseCurrency ? holding.marketValue : undefined);
     const weight = value !== undefined && totalAssets !== undefined && totalAssets > 0
       ? value / totalAssets
       : null;

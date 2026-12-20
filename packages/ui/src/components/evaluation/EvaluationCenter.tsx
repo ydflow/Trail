@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useAtomValue, useSetAtom } from 'jotai';
+import { desktopEnabledAtom, desktopPageAtom } from '../../atoms/workspaceAtoms';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, ExternalLink, RefreshCw } from 'lucide-react';
+import { ChevronRight, ExternalLink, FlaskConical, GitCompare, PlayCircle, RefreshCw } from 'lucide-react';
 import type {
   EvaluationBaseline,
   EvaluationExperiment,
 } from '@finagent/core';
 import { useFinagentClient, type EvaluationExperimentDetail } from '../../client';
+import { SampleLink, StartCard, WorkspaceStatus } from '../layout/desktop/WorkspaceStart';
 import { Button } from '../primitives/Button';
 import {
   buildModelMetricRows,
@@ -56,6 +59,8 @@ const Spinner: React.FC = () => (
 export const EvaluationCenter: React.FC = () => {
   const { t } = useTranslation();
   const client = useFinagentClient();
+  const desktop = useAtomValue(desktopEnabledAtom);
+  const navigate = useSetAtom(desktopPageAtom);
   const [experiments, setExperiments] = useState<EvaluationExperiment[]>([]);
   const [baselines, setBaselines] = useState<EvaluationBaseline[]>([]);
   const [details, setDetails] = useState<Record<string, EvaluationExperimentDetail>>({});
@@ -70,8 +75,8 @@ export const EvaluationCenter: React.FC = () => {
     setLoading(true);
     setLoadError(null);
     const [experimentsResult, baselinesResult] = await Promise.all([
-      client.evaluation?.listExperiments(),
-      client.evaluation?.listBaselines(),
+      client.evaluation?.listExperiments().catch(() => null),
+      client.evaluation?.listBaselines().catch(() => null),
     ]);
     if (experimentsResult?.ok) setExperiments(experimentsResult.data);
     else setLoadError(experimentsResult?.error.message ?? t('evaluation.loadExperimentsFailed'));
@@ -144,6 +149,32 @@ export const EvaluationCenter: React.FC = () => {
     );
   }
 
+  if (desktop && !experiments.length) {
+    return <div className="ws-evaluation" data-testid="evaluation-center">
+      {loading || loadError
+        ? <WorkspaceStatus error={loadError ?? undefined} retry={() => void refresh()}/>
+        : <>
+          <StartCard kind="evaluation">
+            <SampleLink/>
+            <button className="td-link" onClick={() => void refresh()}><RefreshCw size={15}/>{t('evaluation.refresh')}</button>
+          </StartCard>
+          <div className="ws-eval-options">
+            {client.evaluation?.runResearchReplay &&
+              <button data-testid="open-replay" onClick={() => navigate('replay')}>
+                <PlayCircle/><span><strong>{t('navigation.replay')}</strong>{t('workspaceStart.evalReplay')}</span><ChevronRight/>
+              </button>}
+            {client.evaluation?.methodTrial &&
+              <button data-testid="open-method-trial" onClick={() => navigate('methodTrial')}>
+                <GitCompare/><span><strong>{t('navigation.methodTrial')}</strong>{t('workspaceStart.evalTrial')}</span><ChevronRight/>
+              </button>}
+            <button onClick={() => navigate('lab')}>
+              <FlaskConical/><span><strong>{t('navigation.lab')}</strong>{t('workspaceStart.evalLab')}</span><ChevronRight/>
+            </button>
+          </div>
+        </>}
+    </div>;
+  }
+
   return (
     <div className="trail-evaluation-view flex h-full flex-col bg-[#f6f8fb]" data-testid="evaluation-center">
       <header className="trail-evaluation-header flex items-center justify-between border-b border-[var(--mac-border)] bg-white px-5 py-4">
@@ -151,6 +182,16 @@ export const EvaluationCenter: React.FC = () => {
           <h2 className="text-[15px] font-semibold text-foreground">{t('evaluation.center')}</h2>
           <p className="mt-0.5 text-[11.5px] text-text-muted">{t('evaluation.centerDescription')}</p>
         </div>
+        {desktop && client.evaluation?.methodTrial && (
+          <Button size="sm" className="ml-auto mr-2" data-testid="open-method-trial" onClick={() => navigate('methodTrial')}>
+            {t('navigation.methodTrial')}
+          </Button>
+        )}
+        {desktop && client.evaluation?.runResearchReplay && (
+          <Button size="sm" className="ml-auto mr-2" data-testid="open-replay" onClick={() => navigate('replay')}>
+            {t('navigation.replay')}
+          </Button>
+        )}
         <Button variant="secondary" size="sm" disabled={loading} onClick={() => void refresh()}>
           {loading ? <Spinner /> : <RefreshCw className="h-3.5 w-3.5" />}
           {t('evaluation.refresh')}

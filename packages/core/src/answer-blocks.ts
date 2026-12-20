@@ -124,7 +124,18 @@ function isFiniteNumber(value: unknown): value is number {
 }
 
 function isIsoString(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0 && value.length <= 40 && Number.isFinite(Date.parse(value));
+  if (typeof value !== 'string' || value.length > 40 || !Number.isFinite(Date.parse(value))) return false;
+
+  // Date.parse can roll February 29 into March. Check the written day separately
+  // because applying the timestamp's offset can also legitimately change the day.
+  const date = /^(\d{4}|[+-]\d{6})-(\d{2})-(\d{2})/.exec(value);
+  if (!date) return false;
+  const year = Number(date[1]);
+  const month = Number(date[2]);
+  const day = Number(date[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth[month - 1];
 }
 
 function isCurrencyCode(value: unknown): value is string {
@@ -205,21 +216,30 @@ function validateTimeSeriesChart(value: Record<string, unknown>): boolean {
   if (value.currency !== undefined && !isCurrencyCode(value.currency)) return false;
   if (value.asOf !== undefined && !isIsoString(value.asOf)) return false;
   if (!Array.isArray(value.points) || value.points.length < 2 || value.points.length > MAX_POINTS) return false;
-  let previous = '';
+  let previous = -Infinity;
+  let previousSubMs = '';
   for (const point of value.points) {
     if (!isRecord(point)) return false;
     if (!isIsoString(point.t) || !isFiniteNumber(point.v)) return false;
-    if (previous !== '' && point.t <= previous) return false; // ascending, strictly
-    previous = point.t;
+    const instant = Date.parse(point.t); // offsets make string order unreliable
+    // Date.parse drops digits past milliseconds; they break ties.
+    const subMs = /:\d{2}\.\d{3}(\d+)/.exec(point.t)?.[1].replace(/0+$/, '') ?? '';
+    if (instant < previous || (instant === previous && subMs <= previousSubMs)) return false; // ascending, strictly
+    previous = instant;
+    previousSubMs = subMs;
   }
   return true;
 }
 
 function validateComparisonTable(value: Record<string, unknown>): boolean {
   if (!Array.isArray(value.columns) || value.columns.length < 2 || value.columns.length > MAX_COLUMNS) return false;
+  const ids = new Set<string>();
   for (const column of value.columns) {
     if (!isRecord(column)) return false;
     if (!isShortString(column.id) || !isShortString(column.label)) return false;
+    // The React header and cells key off this id; two columns sharing one cannot be told apart.
+    if (ids.has(column.id)) return false;
+    ids.add(column.id);
   }
   if (!Array.isArray(value.rows) || value.rows.length === 0 || value.rows.length > MAX_ROWS) return false;
   for (const row of value.rows) {

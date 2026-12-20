@@ -16,8 +16,8 @@ import type { MarketPulseSnapshot } from '../client/pulse';
  * Used as the default display data when the app is NOT connected to a live
  * market-data provider (LongBridge/Massive) or an LLM runtime. Every surface
  * that falls back to this data MUST render a `DemoBadge` ("Sample data") so
- * sample content is never mistaken for live data. Sample values mirror the
- * Stitch "Minimalist Personal Portfolio" design explorations.
+ * sample content is never mistaken for live data. The portfolio and market
+ * pulse share one set of mainland sample prices.
  *
  * Pure data + pure functions: no client calls, no clock writes — the only
  * time-dependence is relative event/brief timestamps so demo content never
@@ -29,7 +29,7 @@ function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-/** Static spec per demo symbol (prices mirror the Stitch designs). */
+/** Keep prices in sync with the offline agent's demo-market-data.ts. */
 interface DemoQuoteSpec {
   lastPrice: number;
   changePercent: number;
@@ -37,6 +37,11 @@ interface DemoQuoteSpec {
 }
 
 const DEMO_QUOTE_SPECS: Record<string, DemoQuoteSpec> = {
+  '600519.SH': { lastPrice: 1439.1, changePercent: 1.26, volume: 3_270_000 },
+  '300750.SZ': { lastPrice: 292.56, changePercent: -0.83, volume: 12_600_000 },
+  '600276.SH': { lastPrice: 56.09, changePercent: 2.15, volume: 32_100_000 },
+  '688981.SH': { lastPrice: 93.38, changePercent: -1.32, volume: 28_700_000 },
+  // Existing sample prices remain available for explicitly selected US symbols.
   'AAPL.US': { lastPrice: 189.43, changePercent: 1.2, volume: 52_400_000 },
   'TSLA.US': { lastPrice: 175.22, changePercent: -2.1, volume: 98_100_000 },
   'NVDA.US': { lastPrice: 880.12, changePercent: 4.2, volume: 41_300_000 },
@@ -44,16 +49,6 @@ const DEMO_QUOTE_SPECS: Record<string, DemoQuoteSpec> = {
   'AMZN.US': { lastPrice: 132.45, changePercent: 0.8, volume: 38_900_000 },
   'GOOGL.US': { lastPrice: 138.9, changePercent: -1.2, volume: 26_500_000 },
   'META.US': { lastPrice: 318.65, changePercent: -0.5, volume: 14_800_000 },
-};
-
-const DEMO_SYMBOL_NAMES: Record<string, string> = {
-  'AAPL.US': 'Apple Inc.',
-  'TSLA.US': 'Tesla, Inc.',
-  'NVDA.US': 'NVIDIA Corporation',
-  'MSFT.US': 'Microsoft Corporation',
-  'AMZN.US': 'Amazon.com, Inc.',
-  'GOOGL.US': 'Alphabet Inc.',
-  'META.US': 'Meta Platforms, Inc.',
 };
 
 /** True when the symbol has built-in sample data. */
@@ -70,6 +65,7 @@ export function demoQuote(symbol: string, nowMs: number = Date.now()): Quote | n
   if (spec == null) return null;
   const prevClose = round2(spec.lastPrice / (1 + spec.changePercent / 100));
   const change = round2(spec.lastPrice - prevClose);
+  const open = round2(prevClose * 1.002);
   return {
     symbol,
     lastPrice: spec.lastPrice,
@@ -77,57 +73,40 @@ export function demoQuote(symbol: string, nowMs: number = Date.now()): Quote | n
     changePercent: spec.changePercent,
     volume: spec.volume,
     timestamp: Math.floor(nowMs / 1000),
-    high: round2(spec.lastPrice * 1.004),
-    low: round2(prevClose * 0.995),
-    open: round2(prevClose * 1.002),
+    high: round2(Math.max(spec.lastPrice, open) * 1.004),
+    low: round2(Math.min(spec.lastPrice, open) * 0.995),
+    open,
     prevClose,
   };
 }
 
 interface DemoHoldingSpec {
   symbol: string;
+  name: string;
   quantity: number;
   costPrice: number;
 }
 
-/** Holdings proportions echo the Stitch "Portfolio Analytics" exploration. */
 const DEMO_HOLDING_SPECS: DemoHoldingSpec[] = [
-  { symbol: 'AAPL.US', quantity: 120, costPrice: 142.5 },
-  { symbol: 'MSFT.US', quantity: 35, costPrice: 288.4 },
-  { symbol: 'NVDA.US', quantity: 60, costPrice: 402.1 },
-  { symbol: 'JPM.US', quantity: 80, costPrice: 141.3 },
+  { symbol: '600519.SH', name: '贵州茅台', quantity: 100, costPrice: 1350.2 },
+  { symbol: '300750.SZ', name: '宁德时代', quantity: 400, costPrice: 305.33 },
+  { symbol: '600276.SH', name: '恒瑞医药', quantity: 1800, costPrice: 48.12 },
+  { symbol: '688981.SH', name: '中芯国际', quantity: 800, costPrice: 98.18 },
 ];
 
 const DEMO_CASH = 23_500;
 
-/**
- * A complete sample portfolio snapshot at personal scale. Holdings are priced
- * from `demoQuote` (JPM gets its own inline spec because it is not on the
- * default watchlist), so every derived number is internally consistent.
- */
+/** The same CNY quotes supply holdings, market values and daily P&L. */
 export function demoPortfolioSnapshot(nowMs: number = Date.now()): PortfolioSnapshot {
-  const specs: DemoHoldingSpec[] = [
-    ...DEMO_HOLDING_SPECS,
-  ];
-  const jpmLast = 192.15;
-  const jpmPrev = 191.38;
-
-  const holdings: Holding[] = specs.map((spec) => {
-    const isJpm = spec.symbol === 'JPM.US';
-    const quote = isJpm
-      ? {
-          lastPrice: jpmLast,
-          prevClose: jpmPrev,
-          changePercent: round2((jpmLast - jpmPrev) / jpmPrev * 100),
-        }
-      : demoQuote(spec.symbol, nowMs)!;
+  const holdings: Holding[] = DEMO_HOLDING_SPECS.map((spec) => {
+    const quote = demoQuote(spec.symbol, nowMs)!;
     const marketValue = round2(quote.lastPrice * spec.quantity);
     const cost = round2(spec.costPrice * spec.quantity);
     const pnl = round2(marketValue - cost);
     return {
       symbol: spec.symbol,
-      name: DEMO_SYMBOL_NAMES[spec.symbol] ?? spec.symbol,
-      currency: 'USD',
+      name: spec.name,
+      currency: 'CNY',
       quantity: spec.quantity,
       availableQuantity: spec.quantity,
       costPrice: spec.costPrice,
@@ -153,8 +132,8 @@ export function demoPortfolioSnapshot(nowMs: number = Date.now()): PortfolioSnap
   const account: PortfolioAccount = {
     id: 'demo-account',
     name: 'Sample Account',
-    market: 'US',
-    currency: 'USD',
+    market: 'CN',
+    currency: 'CNY',
     netAssets: totalAssets,
     marketValue,
     cash: DEMO_CASH,
@@ -163,7 +142,7 @@ export function demoPortfolioSnapshot(nowMs: number = Date.now()): PortfolioSnap
   };
 
   return {
-    baseCurrency: 'USD',
+    baseCurrency: 'CNY',
     totalAssets,
     marketValue,
     cash: DEMO_CASH,
@@ -198,42 +177,41 @@ function localDateKey(date: Date): string {
  */
 export function demoCalendarEvents(t: TFunction, nowMs: number = Date.now()): CalendarEvent[] {
   const earnings = futureDate(2, 17, 0, nowMs);
-  const pce = futureDate(4, 8, 30, nowMs);
-  const fomc = futureDate(6, 14, 0, nowMs);
+  const cpi = futureDate(4, 9, 30, nowMs);
+  const lpr = futureDate(6, 9, 0, nowMs);
   return [
     {
-      id: 'demo-event-aapl-earnings',
+      id: 'demo-event-600519-earnings',
       date: Math.floor(earnings.getTime() / 1000),
       type: 'report',
-      symbol: 'AAPL.US',
+      symbol: '600519.SH',
       name: t('demo.events.earningsName'),
       content: t('demo.events.earningsContent'),
       localDate: localDateKey(earnings),
     },
     {
-      id: 'demo-event-pce',
-      date: Math.floor(pce.getTime() / 1000),
+      id: 'demo-event-cpi',
+      date: Math.floor(cpi.getTime() / 1000),
       type: 'macrodata',
       symbol: '',
       name: t('demo.events.macroName'),
       content: t('demo.events.macroContent'),
-      localDate: localDateKey(pce),
+      localDate: localDateKey(cpi),
     },
     {
-      id: 'demo-event-fomc',
-      date: Math.floor(fomc.getTime() / 1000),
+      id: 'demo-event-lpr',
+      date: Math.floor(lpr.getTime() / 1000),
       type: 'macrodata',
       symbol: '',
       name: t('demo.events.fomcName'),
       content: t('demo.events.fomcContent'),
-      localDate: localDateKey(fomc),
+      localDate: localDateKey(lpr),
     },
   ];
 }
 
 /**
- * Sample daily brief used when the automation/LLM runtime is unavailable —
- * the two headline items mirror the Stitch Today dashboard exploration.
+ * Sample daily brief used when the automation/LLM runtime is unavailable.
  */
 export function demoDailyBrief(t: TFunction, nowMs: number = Date.now()): DailyBrief {
   return {
@@ -241,7 +219,7 @@ export function demoDailyBrief(t: TFunction, nowMs: number = Date.now()): DailyB
     items: [
       {
         id: 'demo-brief-risk',
-        symbol: 'AAPL.US',
+        symbol: '600519.SH',
         title: t('demo.brief.riskTitle'),
         message: t('demo.brief.riskMessage'),
         source: 'Portfolio',
@@ -260,47 +238,46 @@ export function demoDailyBrief(t: TFunction, nowMs: number = Date.now()): DailyB
   };
 }
 
-function demoMover(symbol: string, changePercent: number): ScreeningCandidate {
+function demoMover({ symbol, name }: DemoHoldingSpec): ScreeningCandidate {
   return {
     symbol,
-    name: DEMO_SYMBOL_NAMES[symbol] ?? symbol,
-    market: 'US',
+    name,
+    market: 'CN',
     reasons: [],
-    metrics: { changePercent },
+    metrics: { changePercent: DEMO_QUOTE_SPECS[symbol].changePercent },
     evidence: [],
   };
 }
 
 /**
  * Sample market-pulse snapshot for when the `pulse:snapshot` channel is
- * missing or fails. Index prices echo the Stitch Markets exploration; movers
+ * missing or fails. Index prices echo the Trail dashboard design; movers
  * reuse the demo quote set. Temperature label is intentionally omitted
  * (language-neutral; the chip renders the score alone).
  */
 export function demoPulseSnapshot(nowMs: number = Date.now()): MarketPulseSnapshot {
   return {
     indices: [
-      { symbol: 'SPX.US', name: 'S&P 500', lastPrice: 5123.45, changePercent: 1.24 },
-      { symbol: 'NDX.US', name: 'NASDAQ', lastPrice: 16234.12, changePercent: 1.85 },
-      { symbol: 'HSI.HK', name: 'Hang Seng', lastPrice: 7932.8, changePercent: -0.45 },
+      { symbol: '000001.SH', name: '上证指数', lastPrice: 3865.42, changePercent: 0.86 },
+      { symbol: '000300.SH', name: '沪深300', lastPrice: 4507.16, changePercent: -0.21 },
+      { symbol: '399006.SZ', name: '创业板指', lastPrice: 2984.35, changePercent: 1.18 },
     ],
     marketStatus: [
-      { market: 'US', status: 'open' },
-      { market: 'HK', status: 'closed' },
+      { market: 'CN', status: 'closed' },
     ],
-    temperature: { score: 62, market: 'US' },
-    movers: [
-      demoMover('NVDA.US', 4.2),
-      demoMover('AMZN.US', 0.8),
-      demoMover('TSLA.US', -2.1),
-      demoMover('GOOGL.US', -1.2),
-    ],
+    temperature: { score: 62, market: 'CN' },
+    movers: DEMO_HOLDING_SPECS.map(demoMover),
     personalImpact: {
       scope: 'watchlist',
-      items: [
-        { symbol: 'NVDA.US', changePercent: 4.2, watchlistExposurePercent: 33.3, impact: 'positive' },
-        { symbol: 'TSLA.US', changePercent: -2.1, watchlistExposurePercent: 33.3, impact: 'negative' },
-      ],
+      items: DEMO_HOLDING_SPECS.slice(0, 2).map(({ symbol }) => {
+        const { changePercent } = DEMO_QUOTE_SPECS[symbol];
+        return {
+          symbol,
+          changePercent,
+          watchlistExposurePercent: 100 / DEMO_HOLDING_SPECS.length,
+          impact: changePercent > 0 ? 'positive' : 'negative',
+        };
+      }),
     },
     failures: [],
     generatedAt: nowMs,

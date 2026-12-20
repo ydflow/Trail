@@ -27,10 +27,20 @@ export function buildWizardSteps(inputs: { llmConfigured: boolean }): WizardStep
   return steps;
 }
 
-/** Advance one step, clamping at the final step. */
+const STEP_ORDER: readonly WizardStep[] = ['welcome', 'connect-ai', 'connect-data', 'broker', 'environment'];
+
+/**
+ * Advance one step, clamping at the final step. A `current` that is no longer in
+ * the sequence (Connect AI drops out once a model is chosen) advances to the step
+ * that follows it in the full order, so the user is not sent back to the start.
+ */
 export function nextStep(steps: readonly WizardStep[], current: WizardStep): WizardStep {
   const index = steps.indexOf(current);
-  if (index < 0 || index >= steps.length - 1) return current;
+  if (index < 0) {
+    const following = STEP_ORDER.slice(STEP_ORDER.indexOf(current) + 1).find((step) => steps.includes(step));
+    return following ?? current;
+  }
+  if (index >= steps.length - 1) return current;
   return steps[index + 1];
 }
 

@@ -30,7 +30,9 @@ describe('checkSymbol', () => {
     const check = checkSymbol('aapl')
     expect(check.ambiguous).toBe(true)
     expect(check.symbol).toBe('AAPL')
-    expect(check.issue).toContain('AAPL.US')
+    expect(check.issue).toContain('600519.SH')
+    expect(check.issue).toContain('300750.SZ')
+    expect(checkSymbol('600519').issue).not.toContain('600519.US')
   })
 
   it('flags garbage as ambiguous', () => {
@@ -255,6 +257,77 @@ describe('parsePaste (spec §46)', () => {
     expect(row.confidence).toBe(0.6)
   })
 
+  it('keeps a leading empty symbol column in tab-delimited paste', () => {
+    const [row] = parsePaste('\t10\t180.5\tUSD')
+    expect(row.issues).toContain('Missing symbol')
+    expect(row).toMatchObject({ quantity: 10, costPrice: 180.5, currency: 'USD' })
+  })
+
+  it('keeps trailing empty columns in tab-delimited paste', () => {
+    const [row] = parsePaste('AAPL.US\t10\t\t')
+    expect(row.quantity).toBe(10)
+    expect(row.costPrice).toBeUndefined()
+    expect(row.issues).toContain('Cost price missing')
+  })
+
+  it('parses tab columns when a cell contains a thousands comma', () => {
+    const [row] = parsePaste('AAPL.US\t10\t1,180.50\tUSD')
+    expect(row).toMatchObject({ symbol: 'AAPL.US', quantity: 10, costPrice: 1180.5, currency: 'USD', issues: [] })
+  })
+
+  it('keeps every column when a TSV row has thousands commas in two cells', () => {
+    const [row] = parsePaste('AAPL.US\t1,000,000\t1,180,000.50\tUSD')
+    expect(row).toMatchObject({ symbol: 'AAPL.US', quantity: 1000000, costPrice: 1180000.5, currency: 'USD', issues: [] })
+  })
+
+  it('keeps each field when the commas define the cells and the tabs only pad them', () => {
+    const [row] = parsePaste('AAPL.US,\t\t10,\t180.5,\tUSD\t')
+    expect(row).toMatchObject({ symbol: 'AAPL.US', quantity: 10, costPrice: 180.5, currency: 'USD', issues: [] })
+  })
+
+  it('treats a tab after a comma as whitespace padding, not a TSV delimiter (CSV compatibility)', () => {
+    const [row] = parsePaste('AAPL.US,\t 10, 180.5, USD')
+    expect(row).toMatchObject({ symbol: 'AAPL.US', quantity: 10, costPrice: 180.5, currency: 'USD', issues: [] })
+  })
+
+  it('treats a leading indent tab as whitespace on a CSV row', () => {
+    const [row] = parsePaste('\tAAPL.US, 10, 180.5, USD')
+    expect(row).toMatchObject({ symbol: 'AAPL.US', quantity: 10, costPrice: 180.5, currency: 'USD', issues: [] })
+  })
+
+  it('keeps a real TSV row without a symbol beside an indented CSV row', () => {
+    const [row] = parsePaste('\t10\t1,180.50\tUSD')
+    expect(row).toMatchObject({ symbol: '', quantity: 10, costPrice: 1180.5, currency: 'USD' })
+    expect(row.issues).toContain('Missing symbol')
+  })
+
+  it('keeps grouped quantities in their column when the TSV symbol is empty', () => {
+    const [row] = parsePaste('\t1,000,000\t1,180,000.50\tUSD')
+    expect(row).toMatchObject({
+      symbol: '', quantity: 1000000, costPrice: 1180000.5, currency: 'USD', issues: ['Missing symbol'],
+    })
+  })
+
+  it('keeps an empty cost after a grouped quantity with no symbol', () => {
+    const [row] = parsePaste('\t1,000\t')
+    expect(row).toMatchObject({ symbol: '', quantity: 1000, issues: ['Missing symbol'] })
+    expect(row.costPrice).toBeUndefined()
+  })
+
+  it('keeps a numeric ticker in an indented CSV row with tab padding', () => {
+    const [row] = parsePaste('\t700,\t10,\t180.5,\tHKD')
+    expect(row).toMatchObject({ symbol: '700', quantity: 10, costPrice: 180.5, currency: 'HKD' })
+  })
+
+  it('keeps blank quantity column in tab-delimited paste', () => {
+    const [row] = parsePaste('AAPL.US\t\t180.5\tUSD')
+    expect(row.quantity).toBeUndefined()
+    expect(row.costPrice).toBe(180.5)
+    expect(row.currency).toBe('USD')
+    expect(row.issues).toEqual(['Quantity missing'])
+    expect(row.confidence).toBe(0.6)
+  })
+
   it('keeps currency in place when cost is empty', () => {
     const [row] = parsePaste('AAPL.US,100, ,USD')
     expect(row.quantity).toBe(100)
@@ -372,5 +445,29 @@ describe('flagDuplicates', () => {
     expect(flagged).toBe(copy)
     expect(flagged[0].issues).toEqual([])
     expect(flagged[1].issues).toEqual([])
+  })
+})
+
+describe('parseCsv quote handling', () => {
+  it('flags unterminated quote at EOF and preserves prior rows', () => {
+    const csv = 'Symbol,Quantity,Cost,Name\nNVDA.US,1,100,NVIDIA\nAAPL.US,10,125.5,"Apple\nMSFT.US,8,405,Microsoft'
+    const rows = parseCsv(csv)
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toMatchObject({ symbol: 'NVDA.US', quantity: 1, costPrice: 100, name: 'NVIDIA', confidence: 1, issues: [] })
+    expect(rows[1]).toMatchObject({ symbol: 'AAPL.US', confidence: 0 })
+    expect(rows[1].issues.some((i) => /unterminated.*quote/i.test(i) && /line\s*3\b/i.test(i))).toBe(true)
+  })
+  it('parses valid CRLF multiline quoted fields', () => {
+    const csv = 'Symbol,Quantity,Cost,Name\r\nAAPL.US,10,125.5,"Apple\r\nInc."\r\nMSFT.US,8,405,Microsoft\r\n'
+    const rows = parseCsv(csv)
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toMatchObject({ symbol: 'AAPL.US', quantity: 10, costPrice: 125.5, name: 'Apple\nInc.', confidence: 1, issues: [] })
+    expect(rows[1]).toMatchObject({ symbol: 'MSFT.US', quantity: 8, costPrice: 405, name: 'Microsoft', confidence: 1, issues: [] })
+  })
+  it('parses escaped double quotes inside quoted fields', () => {
+    const csv = 'Symbol,Quantity,Cost,Name\r\nNVDA.US,2,100,"NVDA ""AI"" Corp"\r\n'
+    const rows = parseCsv(csv)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ symbol: 'NVDA.US', quantity: 2, costPrice: 100, name: 'NVDA "AI" Corp', confidence: 1, issues: [] })
   })
 })

@@ -37,7 +37,7 @@ export function resolveElectronBinary(appRoot, repoRoot) {
   const candidates = [
     process.env.ELECTRON_BINARY,
     tryResolve(join(appRoot, 'node_modules/electron')),
-    join(repoRoot, 'node_modules/.bun/electron@39.8.9/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'),
+    tryResolve(join(repoRoot, 'node_modules/electron')),
   ].filter(Boolean);
 
   const binary = candidates.find((candidate) => {

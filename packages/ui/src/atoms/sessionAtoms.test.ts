@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it } from 'bun:test';
 import { createStore } from 'jotai';
 import type { FinagentClient } from '../client';
 import type { AgentEvent, Message, Run, SessionMeta } from '@finagent/core';
+import { newFocusSessionAtom } from './assistantAtoms';
 import { applyAgentEventAtom } from './runAtoms';
 import {
-  activeMessagesAtom,
+  activeMessagesAtom, deferDeleteAtom, restoreSessionAtom, pendingRemovalsAtom, deleteFailedAtom,
   activeSessionIdAtom,
   answerExpansionAtomFamily,
   createSessionAtom,
@@ -94,6 +95,8 @@ function makeClient(): FinagentClient {
       listCredentials: async () => ({ ok: false as const, error: { code: 'TEST', message: 'no-op' } }),
       setCredential: async () => ({ ok: false as const, error: { code: 'TEST', message: 'no-op' } }),
       removeCredential: async () => ({ ok: false as const, error: { code: 'TEST', message: 'no-op' } }),
+      checkProvider: async () => ({ ok: false as const, error: { code: 'TEST', message: 'no-op' } }),
+      setProviderEnabled: async () => ({ ok: false as const, error: { code: 'TEST', message: 'no-op' } }),
       setCustomProvider: async () => ({ ok: false as const, error: { code: 'TEST', message: 'no-op' } }),
       removeCustomProvider: async () => ({ ok: false as const, error: { code: 'TEST', message: 'no-op' } }),
       testProvider: async () => ({ ok: false as const, error: { code: 'TEST', message: 'no-op' } }),
@@ -379,5 +382,53 @@ describe('session atoms', () => {
 
     expect(store.get(messagesAtomFamily('s1'))[0].content).toBe('from A');
     expect(store.get(messagesAtomFamily('s2'))[0].content).toBe('from B');
+  });
+
+  it('reuses only an empty, unnamed session without a draft', async () => {
+    const store = createStore();
+    const client = makeClient();
+    savedSessions = [makeSession('New Session'), makeSession('Named'), makeSession('New Session')];
+    await store.set(hydrateSessionsAtom, client);
+    store.set(sessionDraftAtomFamily('s1'), 'unsent');
+    expect((await store.set(newFocusSessionAtom, client))?.id).toBe('s3');
+    expect((await store.set(newFocusSessionAtom, client))?.id).toBe('s3');
+    expect(savedSessions.length).toBe(3);
+    expect(store.get(sessionDraftAtomFamily('s1'))).toBe('unsent');
+  });
+
+  it('defers destructive IPC, restores on failure and never deletes an undone chat', async () => {
+    const store = createStore();
+    const client = makeClient();
+    savedSessions = [makeSession('One'), makeSession('Two'), makeSession('Three')];
+    await store.set(hydrateSessionsAtom, client);
+    store.set(sessionDraftAtomFamily('s1'), 'unsent');
+    const original = globalThis.setTimeout;
+    const release: Array<() => void> = [];
+    const deleted: string[] = [];
+    client.kernel.deleteSession = async id => {
+      deleted.push(id);
+      return id === 's2' ? { ok: false, error: { code: 'OFFLINE', message: 'Offline' } } : { ok: true, data: undefined };
+    };
+    const requests: Promise<void>[] = [];
+    try {
+      globalThis.setTimeout = ((fn: () => void, duration: number) => {
+        expect(duration).toBe(10_000);
+        release.push(fn);
+        return 1;
+      }) as unknown as typeof setTimeout;
+      for (const session of savedSessions) requests.push(store.set(deferDeleteAtom, client, session.id));
+    } finally { globalThis.setTimeout = original; }
+    expect(store.get(activeSessionIdAtom)).toBeNull();
+    expect(store.get(sessionsAtom)).toEqual([]);
+    expect(deleted).toEqual([]);
+    store.set(restoreSessionAtom, store.get(pendingRemovalsAtom)[0]);
+    expect(store.get(activeSessionIdAtom)).toBe('s1');
+    release.forEach(resolve => resolve());
+    await Promise.all(requests);
+    expect(deleted).toEqual(['s2', 's3']);
+    expect(store.get(deleteFailedAtom)).toBe(true);
+    expect(store.get(sessionsAtom).map(session => session.id).sort()).toEqual(['s1', 's2']);
+    expect(store.get(sessionDraftAtomFamily('s1'))).toBe('unsent');
+    expect(store.get(pendingRemovalsAtom)).toHaveLength(0);
   });
 });

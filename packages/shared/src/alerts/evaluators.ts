@@ -10,6 +10,7 @@ import type {
   Quote,
   SymbolAlertRuleBase,
 } from '@finagent/core';
+import { currencyForSymbol } from '../agent/answer-block-emitter.ts';
 import type { AlertRuleSnapshot } from './rules-repository.ts';
 
 /**
@@ -69,6 +70,7 @@ export interface CalendarEventData {
   date: number; // epoch seconds
   type?: string; // raw calendar type; earnings announcements carry 'financial'
   symbol?: string;
+  localDate?: string; // feed calendar date (`ext.local_date`), e.g. '2026-05-20'
 }
 
 /** `portfolio.positions` → raw account holdings (no market value). */
@@ -126,6 +128,48 @@ function formatCalendarDate(epochSeconds: number): string {
   return new Date(secondsToMs(epochSeconds)).toLocaleDateString(undefined, {
     timeZone: 'UTC',
   });
+}
+
+const LOCAL_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * A calendar event's date string: the feed's own calendar date when it is a
+ * valid `YYYY-MM-DD`, otherwise the UTC calendar date of the timestamp.
+ *
+ * The calendar feed reports the announcement day in `ext.local_date` (parsed to
+ * `localDate`), so the alert shows that day rather than deriving one from the
+ * timestamp. The day is rendered through `formatCalendarDate`, so the wording
+ * matches the ex-dividend alert. Events without a usable `localDate` (older
+ * records, malformed or impossible dates such as 2026-02-30) fall back to the
+ * UTC calendar date of the timestamp.
+ */
+function formatEventDate(event: CalendarEventData): string {
+  const match = typeof event.localDate === 'string' ? LOCAL_DATE_RE.exec(event.localDate) : null;
+  if (match) {
+    const year = Number(match[1]);
+    const month = Number(match[2]) - 1;
+    const day = Number(match[3]);
+    const utcMidnight = new Date(Date.UTC(year, month, day));
+    if (
+      utcMidnight.getUTCFullYear() === year &&
+      utcMidnight.getUTCMonth() === month &&
+      utcMidnight.getUTCDate() === day
+    ) {
+      return formatCalendarDate(utcMidnight.getTime() / SECOND_MS);
+    }
+  }
+  return formatCalendarDate(event.date);
+}
+
+/**
+ * Epoch ms → whole days since the epoch on the UTC calendar.
+ *
+ * A date-only ex-date is stored as UTC midnight (see `formatCalendarDate`), so
+ * the reminder window compares UTC calendar days, not instants: the record for
+ * June 4 stays a candidate for all of June 4 (UTC), not only until midnight.
+ */
+function utcCalendarDay(epochMs: number): number {
+  return Math.floor(epochMs / DAY_MS);
 }
 
 function ruleSymbol(rule: AlertRule): string | undefined {
@@ -207,11 +251,27 @@ async function evaluatePrice(
   const crossed = rule.type === 'price_above' ? lastPrice > targetPrice : lastPrice < targetPrice;
   if (!crossed) return null;
   const direction = rule.type === 'price_above' ? 'above' : 'below';
+  const formattedTarget = formatAlertPrice(rule.symbol, targetPrice);
+  const formattedLast = formatAlertPrice(rule.symbol, lastPrice);
   return makeEvent(rule, ctx.now(), {
-    title: `${rule.symbol} crossed ${direction} $${targetPrice.toFixed(2)}`,
-    message: `Last price $${lastPrice.toFixed(2)} crossed ${direction} target $${targetPrice.toFixed(2)}.`,
+    title: `${rule.symbol} crossed ${direction} ${formattedTarget}`,
+    message: `Last price ${formattedLast} crossed ${direction} target ${formattedTarget}.`,
     payload: { price: lastPrice, targetPrice },
   });
+}
+
+function formatAlertPrice(symbol: string, price: number): string {
+  const formatted = price.toFixed(2);
+  switch (currencyForSymbol(symbol)) {
+    case 'CNY':
+      return `¥${formatted}`;
+    case 'HKD':
+      return `HK$${formatted}`;
+    case 'SGD':
+      return `S$${formatted}`;
+    default:
+      return `$${formatted}`;
+  }
 }
 
 async function evaluateNews(
@@ -260,7 +320,7 @@ async function evaluateEarnings(
   const next = upcoming[0];
   return makeEvent(rule, now, {
     title: `${rule.symbol} earnings upcoming`,
-    message: `Earnings expected ${new Date(secondsToMs(next.date)).toLocaleDateString()}.`,
+    message: `Earnings expected ${formatEventDate(next)}.`,
     payload: { date: secondsToMs(next.date) },
   });
 }
@@ -301,11 +361,12 @@ async function evaluateDividend(
   );
   if (!records || records.length === 0) return null;
   const now = ctx.now();
-  const windowEnd = now + 7 * DAY_MS;
+  const today = utcCalendarDay(now);
+  const windowEnd = today + 7;
   const upcoming = records
     .filter((record) => {
-      const exDateMs = secondsToMs(record.exDate);
-      return exDateMs >= now && exDateMs <= windowEnd;
+      const exDay = utcCalendarDay(secondsToMs(record.exDate));
+      return exDay >= today && exDay <= windowEnd;
     })
     .sort((a, b) => a.exDate - b.exDate);
   if (upcoming.length === 0) return null;

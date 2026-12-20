@@ -6,7 +6,7 @@ import type { TFunction } from 'i18next';
 import { useAtomValue, useSetAtom } from 'jotai'
 import type { AlertTriggerEvent, ApiResult, CalendarEvent, InvestmentThesis, ResearchReport } from '@finagent/core'
 import {
-  activeSymbolAtom,
+  activeSymbolAtom, selectedReportAtom,
   alertStateAtom,
   fetchPortfolioAtom,
   fetchQuoteAtom,
@@ -26,6 +26,7 @@ import { loadSymbolReports } from '../../atoms/researchAtoms'
 import { loadTheses } from '../../client/thesis'
 import { useFinagentClient, type FinagentClient } from '../../client'
 import { formatMoney, formatPercent } from '../../lib/money'
+import { quoteCurrency } from '../workspace/quoteCurrency'
 import { PortfolioCard } from '../portfolio/PortfolioCard'
 import { Button } from '../primitives/Button'
 import { Dialog } from '../primitives/Dialog'
@@ -79,6 +80,7 @@ export const TodayView: React.FC = () => {
   const alertState = useAtomValue(alertStateAtom)
   const activeSymbol = useAtomValue(activeSymbolAtom)
 
+  const selectReport = useSetAtom(selectedReportAtom)
   const setActiveSymbol = useSetAtom(activeSymbolAtom)
   const setNavSection = useSetAtom(navSectionAtom)
   const setResearchOrigin = useSetAtom(researchOriginAtom)
@@ -193,7 +195,7 @@ export const TodayView: React.FC = () => {
               data-testid={`today-mover-${mover.symbol}`} className="text-left text-[12.5px] font-medium text-foreground hover:text-accent hover:underline">{mover.symbol}</button>
             <span className="flex items-center gap-4">
               <span className="tnum text-[12.5px] text-foreground/78">
-                {mover.lastPrice !== undefined ? formatMoney(mover.lastPrice, 'USD') : DASH}
+                {mover.lastPrice !== undefined ? formatMoney(mover.lastPrice, quoteCurrency(mover.symbol)) : DASH}
               </span>
               <span className={`tnum w-16 text-right text-[12.5px] font-semibold ${(mover.changePercent ?? 0) >= 0 ? 'text-[var(--mac-green)]' : 'text-[var(--mac-red)]'}`}>
                 {formatPercent(mover.changePercent)}
@@ -279,7 +281,7 @@ export const TodayView: React.FC = () => {
           <li key={report.id} className="flex items-start justify-between gap-3 py-2 first:pt-0 last:pb-0">
             <div className="min-w-0">
               <div className="truncate text-[12.5px] font-medium text-foreground">
-                {report.symbol} · <span className="capitalize">{report.stance}</span>
+                {report.symbol} · <span className="capitalize">{report.stance}</span> · {new Date(report.generatedAt).toLocaleString()}
               </div>
               <div className="truncate text-[12px] text-foreground/54">{report.summary}</div>
             </div>
@@ -289,7 +291,9 @@ export const TodayView: React.FC = () => {
                 setActiveSymbol(report.symbol)
                 setResearchOrigin({ from: 'today', label: t('today.continueLabel') })
                 setNavSection('research')
+                selectReport({ symbol: report.symbol, reportId: report.id })
               }}
+              data-report-id={report.id}
               data-testid={`today-continue-${report.symbol}`}
               className="shrink-0 rounded-[7px] border border-[var(--mac-blue)]/25 px-2 py-1 text-[11.5px] font-medium text-accent transition-smooth hover:border-[var(--mac-blue)]/50 hover:bg-[var(--mac-blue-soft)]"
             >

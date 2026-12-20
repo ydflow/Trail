@@ -1,5 +1,25 @@
+import { markets } from './markets.ts';
+import { interval } from './interval.ts';
+import { holdings } from './holdings.ts';
+import { plan } from './plan.ts';
+import { entry } from './entry.ts';
+import { filings } from './filings.ts';
+import { checks } from './checks.ts';
+import { judgment } from './judgment.ts';
+import { decisions } from './decisions.ts';
+import { tracking } from './tracking.ts';
+import { learning } from './learning.ts';
+import { lab } from './lab.ts';
+import { rollout } from './rollout.ts';
+import { tuning } from './tuning.ts';
+import { trial } from './trial.ts';
+import { lookup } from './lookup.ts';
+import { announcements } from './announcements.ts';
+import { run } from './run.ts';
+import { runTrace } from './runTrace.ts';
 import { common } from './common.ts';
 import { navigation } from './navigation.ts';
+import { workspaceStart } from './workspaceStart.ts';
 import { settings } from './settings.ts';
 import { errors } from './errors.ts';
 import { evaluation } from './evaluation.ts';
@@ -27,9 +47,29 @@ import { demo } from './demo.ts';
  * discover, research, …) alongside the matching zh-CN entry.
  */
 export const enUsResources = {
+  markets,
+  interval,
+  holdings,
+  plan,
+  entry,
+  filings,
+  checks,
+  judgment,
+  decisions,
+  tracking,
+  learning,
+  trial,
+  lab,
+  rollout,
+  tuning,
+  lookup,
+  announcements,
+  run,
+  runTrace,
   common,
   demo,
   navigation,
+  workspaceStart,
   settings,
   errors,
   evaluation,

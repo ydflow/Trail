@@ -1,12 +1,23 @@
 import React, { useMemo } from 'react';
 import type { AnswerBlock, Message } from '@finagent/core';
-import { CITATION_MARKER_START, parseAnswerBlock, parseCitationSegments } from '@finagent/core';
+import { CITATION_MARKER_START, isCitationSourceId, parseAnswerBlock, parseCitationSegments } from '@finagent/core';
 import { parseAnswerSegments } from './blocks/parseAnswerSegments';
 import { AnswerBlockView } from './blocks/AnswerBlockView';
 import { MarkdownContent } from './MarkdownContent';
-import { CitationChip } from './CitationChip';
 import { CitationsContext } from './citationsContext';
-import { assignCitationNumbers, collectBlockEvidenceIds, collectCitationSources } from '../../lib/citations';
+import { assignCitationNumbers, collectCitationSources, type CitationIndex } from '../../lib/citations';
+
+/** Don't flash an incomplete citation and its internal ID between deltas. */
+function streamingText(content: string) {
+  const start = content.lastIndexOf(CITATION_MARKER_START[0]);
+  if (start < 0) return content;
+  const tail = content.slice(start);
+  if (CITATION_MARKER_START.startsWith(tail) ||
+    (tail.startsWith(CITATION_MARKER_START) && isCitationSourceId(tail.slice(CITATION_MARKER_START.length)))) {
+    return content.slice(0, start);
+  }
+  return content;
+}
 
 /**
  * Copilot answer renderer: Markdown text interleaved with typed financial
@@ -23,22 +34,24 @@ import { assignCitationNumbers, collectBlockEvidenceIds, collectCitationSources 
 export const AnswerContent: React.FC<{
   content: string;
   streaming?: boolean;
+  focused?: boolean;
+  sourceIndex?: CitationIndex;
   className?: string;
   /** Owning message, used to resolve citation ids into numbered sources. */
   message?: Message;
   /** Deep-link handler for resolved citations (opens the SourceInspector). */
   onOpenSource?: (sourceId: string) => void;
-}> = ({ content, streaming, className = '', message, onOpenSource }) => {
-  const segments = useMemo(() => parseAnswerSegments(content), [content]);
+}> = ({ content, streaming, focused, sourceIndex, className = '', message, onOpenSource }) => {
+  const segments = useMemo(() => parseAnswerSegments(streaming ? streamingText(content) : content), [content, streaming]);
   // Citations resolve whenever the message carries evidence records — not only
   // when the text contains inline markers: a deterministic local-backend answer
   // has no markers but its typed blocks still reference real tool calls.
-  const hasCitations = content.includes(CITATION_MARKER_START) || Boolean(message?.toolCalls?.length);
+  const hasCitations = content.includes(CITATION_MARKER_START) || Boolean(sourceIndex?.sources.length || message?.toolCalls?.length);
   const baseClass = `break-words text-[14px] leading-relaxed ${className}`;
 
   const citations = useMemo(() => {
     if (!hasCitations) return null;
-    const sources = message ? collectCitationSources(message) : null;
+    const sources = sourceIndex ?? (message ? collectCitationSources(message) : null);
     const knownIds = sources ? new Set(sources.sources.map((source) => source.id)) : null;
     const inlineOrder: string[] = [];
     for (const segment of segments) {
@@ -55,40 +68,24 @@ export const AnswerContent: React.FC<{
       .map((block) => (knownIds ? filterBlockEvidenceIds(block, knownIds) : block));
     const numbers = assignCitationNumbers(inlineOrder, blocks);
     return { numbers, sources };
-  }, [segments, hasCitations, message]);
+  }, [segments, hasCitations, message, sourceIndex]);
 
   const contextValue = useMemo(
     () => ({
       numbers: citations?.numbers ?? new Map<string, number>(),
       sourceIds: citations?.sources ? new Set(citations.sources.sources.map((source) => source.id)) : null,
+      sourceById: citations?.sources?.byId,
       ...(onOpenSource && citations?.sources ? { onOpenSource: (sourceId: string) => onOpenSource(sourceId) } : {}),
     }),
     [citations, onOpenSource]
   );
-
-  const renderTextSegment = (text: string, keyPrefix: string): React.ReactNode[] => {
-    if (!text.includes(CITATION_MARKER_START)) {
-      return [<MarkdownContent key={keyPrefix} content={text} streaming={streaming} />];
-    }
-    return parseCitationSegments(text).map((part, index) =>
-      part.kind === 'text' ? (
-        <MarkdownContent key={`${keyPrefix}-${index}`} content={part.text} streaming={streaming} />
-      ) : (
-        <CitationChip key={`${keyPrefix}-${index}`} sourceId={part.sourceId} />
-      )
-    );
-  };
-
-  if (!citations && segments.every((segment) => segment.kind === 'text')) {
-    return <MarkdownContent content={content} streaming={streaming} className={baseClass} />;
-  }
 
   return (
     <CitationsContext.Provider value={contextValue}>
       <div className={`markdown-content ${baseClass}`}>
         {segments.map((segment, index) =>
           segment.kind === 'text' ? (
-            <React.Fragment key={index}>{renderTextSegment(segment.text, `t-${index}`)}</React.Fragment>
+            <MarkdownContent key={index} answer={focused ? 'full' : 'panel'} content={segment.text} streaming={streaming} />
           ) : (
             <AnswerBlockView key={index} body={segment.body} closed={segment.closed} />
           )

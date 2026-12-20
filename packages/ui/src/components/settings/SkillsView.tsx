@@ -52,12 +52,25 @@ export const SkillsView: React.FC = () => {
     void loadSkillReadiness().then(setSkillReadiness);
   }, [setSkillReadiness]);
 
+  // Show concise, searchable summaries for bundled skills. Keep the source
+  // descriptions and trigger terms in the search index, outside the labels.
+  const displaySkills = useMemo(() => skills.map(skill => {
+    const source = /^[|>][-+]?$/.test(skill.description.trim()) ? '' : skill.description;
+    const description = /^longbridge(?:-[a-z-]+)?$/.test(skill.id) && skill.id === skill.name
+      ? t('settings.skills.summaries.' + skill.id, { defaultValue: source }) : source;
+    return description === skill.description ? skill :
+      { ...skill, description };
+  }), [skills, t]);
   const filtered = useMemo(
-    () => filterSkills(skills, skillReadiness, query, status),
-    [skills, skillReadiness, query, status]
+    () => {
+      const searchable = displaySkills.map((skill, index) => skill === skills[index] ? skill
+        : { ...skill, keywords: [...skill.keywords, skills[index].description] });
+      return filterSkills(searchable, skillReadiness, query, status);
+    },
+    [skills, displaySkills, skillReadiness, query, status]
   );
 
-  const openSkill = openSkillId ? skills.find((skill) => skill.id === openSkillId) : undefined;
+  const openSkill = openSkillId ? displaySkills.find((skill) => skill.id === openSkillId) : undefined;
 
   const openDrawer = useCallback((skill: SkillListItem, trigger: HTMLElement) => {
     triggerRef.current = trigger;

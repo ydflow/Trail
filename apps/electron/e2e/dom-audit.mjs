@@ -98,7 +98,7 @@ async function main() {
     }
 
     await page.locator('[aria-label="工作台"], [aria-label="Workspace"]').first().click();
-    await page.locator('[data-testid="watchlist-row-NVDA.US"]').first().click();
+    await page.locator('[data-testid="watchlist-row-600276.SH"]').first().click();
     await page.locator('[aria-label="研究"], [aria-label="Research"]').first().click();
     await page.locator('[data-testid="research-panel"]').waitFor({ timeout: 15_000 });
     await page.waitForTimeout(1000);

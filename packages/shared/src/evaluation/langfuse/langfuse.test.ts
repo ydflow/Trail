@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'bun:test';
-import type { EvaluationScore, ResearchReport } from '@finagent/core';
+import type { EvaluationScore, ResearchReport, ToolCallRecord } from '@finagent/core';
 import { NoopEvaluationBackend } from '../backend.ts';
 import { TraceCorrelationService } from '../correlation.ts';
 import { EvaluationStore } from '../store.ts';
@@ -7,6 +7,7 @@ import { JsonFileStore } from '../../storage/json-file-store.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { LangfuseClient } from './client.ts';
 import {
   LangfuseEvaluationBackend,
   buildAgentTraceBatch,
@@ -271,6 +272,29 @@ describe('langfuse scores', () => {
     expect(mapped.some((score) => score.name === 'task_completion')).toBe(true);
   });
 
+  it('uses successful calls, not tool selection scores, for evaluation retrieval success', () => {
+    const scores: EvaluationScore[] = [
+      { metric: 'tool_recall', metricVersion: '1.0.0', score: 1 },
+      { metric: 'tool_precision', metricVersion: '1.0.0', score: 0 },
+    ];
+    const failed: ToolCallRecord = {
+      id: 'quote', toolName: 'get_quote', args: { symbol: 'AAPL.US' }, startedAt: 1, status: 'error',
+    };
+    const succeeded: ToolCallRecord = {
+      id: 'market', toolName: 'get_market_status', args: {}, startedAt: 2, status: 'success',
+    };
+    const retrieval = (calls?: ToolCallRecord[]) =>
+      scoresFromEvaluation(scores, calls).filter((score) => score.name === 'tool_retrieval_success');
+
+    expect(retrieval([failed, succeeded])).toEqual([
+      { name: 'tool_retrieval_success', value: 0.5, comment: '1/2 tools succeeded' },
+    ]);
+    expect(retrieval([succeeded])[0]?.value).toBe(1);
+    expect(retrieval([failed])[0]?.value).toBe(0);
+    expect(retrieval([])[0]?.value).toBe(0);
+    expect(retrieval()).toEqual([]);
+  });
+
   it('writes tool success and completion scores for agent runs', () => {
     const scores = scoresFromAgentRun({
       completed: true,
@@ -385,5 +409,16 @@ describe('langfuse backend', () => {
   it('keeps a Noop backend typed as EvaluationBackend', () => {
     const backend = new NoopEvaluationBackend();
     expect(backend.kind).toBe('none');
+  });
+
+  it('builds traceUrl using the actual host for EU, US regional cloud, and self-hosted instances', () => {
+    const euClient = new LangfuseClient({ publicKey: 'pk', secretKey: 'sk', host: 'https://cloud.langfuse.com' });
+    expect(euClient.traceUrl('abc')).toBe('https://cloud.langfuse.com/trace/abc');
+
+    const usClient = new LangfuseClient({ publicKey: 'pk', secretKey: 'sk', host: 'https://us.cloud.langfuse.com' });
+    expect(usClient.traceUrl('abc')).toBe('https://us.cloud.langfuse.com/trace/abc');
+
+    const localClient = new LangfuseClient({ publicKey: 'pk', secretKey: 'sk', host: 'http://localhost:3000/' });
+    expect(localClient.traceUrl('abc')).toBe('http://localhost:3000/trace/abc');
   });
 });

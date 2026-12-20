@@ -9,16 +9,11 @@ import type { Comparison } from '@finagent/core';
 export const compareSymbolsAtom = atom<string[]>([]);
 
 export interface ComparisonState {
+  symbols: string[];
   data: Comparison | null;
-  loading: boolean;
-  error: string | null;
 }
 
-export const comparisonStateAtom = atom<ComparisonState>({
-  data: null,
-  loading: false,
-  error: null,
-});
+export const comparisonStateAtom = atom<ComparisonState | null>(null);
 
 /** Pure: replace one symbol in the compare set (used by the 2–4 picker). */
 export function withComparisonSymbols(current: string[], symbol: string, add: boolean): string[] {

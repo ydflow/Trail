@@ -7,6 +7,8 @@ import { installHappyDom } from '../../test/setupHappyDom';
 import { makeAnswerBlockTestI18n } from '../../test/answerBlockI18nTest';
 import { I18nextProvider } from 'react-i18next';
 import { AnswerContent } from './AnswerContent';
+import { answerForClipboard, tableForClipboard } from './CopyAnswer';
+import { collectCitationSources } from '../../lib/citations';
 import { SourceInspector } from './SourceInspector';
 
 let restoreDom: (() => void) | undefined;
@@ -15,7 +17,10 @@ beforeAll(() => {
   restoreDom = installHappyDom().restore;
 });
 
-afterAll(() => {
+afterAll(async () => {
+  // Radix schedules the dialog's focus restoration on the next task. Keep CustomEvent
+  // and the rest of this DOM alive until that callback has run.
+  await new Promise(resolve => setTimeout(resolve, 0));
   restoreDom?.();
 });
 
@@ -76,6 +81,63 @@ async function renderElement(element: React.ReactElement): Promise<HTMLElement> 
 }
 
 describe('AnswerContent citations', () => {
+  it('keeps punctuation and citations in the same paragraph, numbered list and financial table', async () => {
+    const content = [
+      '**来源**：财务报表⟦cite:get_quote-1⟧；合并口径⟦cite:get_quote-1⟧。',
+      '',
+      '3. 现金流**增长⟦cite:get_quote-1⟧**。',
+      '4. 查看附注。',
+      '',
+      '| 指标 | 金额 | 同比 | 口径 |',
+      '| --- | --- | ---: | :--- |',
+      '| 营收 | **1,234.50**⟦cite:get_quote-1⟧ | +12.3% | 2026 |',
+      '| 利润 | — | -0.25% | 2025 |',
+    ].join('\n');
+    const container = await renderElement(
+      <AnswerContent content={content} message={MESSAGE} focused onOpenSource={() => {}} />
+    );
+    expect(container.querySelectorAll('p')).toHaveLength(1);
+    expect(container.querySelector('p')?.textContent).toBe('来源：财务报表1；合并口径1。');
+    expect(container.querySelector('ol')?.start).toBe(3);
+    expect(container.querySelectorAll('ol li')).toHaveLength(2);
+    expect(container.querySelector('li strong button')?.textContent).toBe('1');
+    expect(container.querySelector('td button')?.textContent).toBe('1');
+    const table = container.querySelector('table')!;
+    expect(table.querySelectorAll('th')[1].style.textAlign).toBe('right');
+    expect(table.querySelectorAll('td')[1].style.textAlign).toBe('right');
+    expect(table.querySelectorAll('td')[2].style.textAlign).toBe('right');
+    expect(table.querySelectorAll('td')[3].style.textAlign).toBe('left');
+    expect(tableForClipboard(table)).toBe('指标\t金额\t同比\t口径\n营收\t1,234.50\t+12.3%\t2026\n利润\t—\t-0.25%\t2025');
+    const copy = answerForClipboard(content, container, collectCitationSources(MESSAGE));
+    expect(copy).toContain('财务报表[1]；合并口径[1]。');
+    expect(copy).toContain('**1,234.50**[1]');
+    expect(copy).not.toContain('⟦cite:');
+  });
+
+  it('leaves literal code alone and never puts a source button inside a link', async () => {
+    const content = [
+      '`⟦cite:get_quote-1⟧` or [⟦cite:get_quote-1⟧](https://example.org)',
+      '', '```text', '⟦cite:get_quote-1⟧', '```',
+    ].join('\n');
+    const container = await renderElement(
+      <AnswerContent content={content} message={MESSAGE} focused onOpenSource={() => {}} />
+    );
+    expect(container.querySelectorAll('[data-citation-id]')).toHaveLength(0);
+    expect(container.querySelector('p code')?.textContent).toBe('⟦cite:get_quote-1⟧');
+    expect(container.querySelector('pre code')?.textContent).toBe('⟦cite:get_quote-1⟧');
+    expect(container.querySelector('a button')).toBeNull();
+    expect(container.querySelectorAll('[data-testid="copy-code"]')).toHaveLength(1);
+  });
+
+  it('keeps partial streamed tool IDs out of the reply and numbers a completed citation before it is clickable', async () => {
+    const view = (content: string) => <AnswerContent content={content} sourceIndex={collectCitationSources(MESSAGE)} streaming />;
+    const pending = await renderElement(view('变化⟦cite:get_quo'));
+    expect(pending.textContent).toBe('变化');
+    const ready = await renderElement(view('变化⟦cite:get_quote-1⟧。'));
+    expect(ready.querySelector('p')?.textContent).toBe('变化1。');
+    expect(ready.querySelector('button')).toBeNull();
+  });
+
   it('renders resolved markers as numbered clickable chips', async () => {
     let clicked: string | undefined;
     const container = await renderElement(

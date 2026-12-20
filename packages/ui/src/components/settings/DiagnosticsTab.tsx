@@ -20,7 +20,7 @@ const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title
 const Row: React.FC<{ label: string; value: string }> = ({ label, value }) => (
   <div className="flex items-baseline justify-between gap-4 border-b mac-section-divider py-1.5">
     <span className="text-[12px] text-foreground/52">{label}</span>
-    <span className="text-right font-mono text-[12px] text-foreground">{value}</span>
+    <span className="min-w-0 text-right font-mono text-[12px] text-foreground [overflow-wrap:anywhere]">{value}</span>
   </div>
 );
 
@@ -85,11 +85,11 @@ export const DiagnosticsTab: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="text-[13px] text-foreground/72">
           {t('diagnostics.subtitle')}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="secondary" size="sm" onClick={() => void refresh()}>
             {t('diagnostics.refresh')}
           </Button>

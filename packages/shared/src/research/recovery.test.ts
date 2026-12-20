@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import type { ResearchSynthesizer } from '@finagent/core';
+import type { ResearchRunSummary, ResearchSynthesizer } from '@finagent/core';
 import { createCapabilityRegistry } from '../capabilities/index.ts';
 import { JsonFileStore } from '../storage/json-file-store.ts';
 import { ResearchService, type ResearchServiceOptions } from './service.ts';
@@ -40,6 +40,75 @@ async function interrupted() {
 }
 
 describe('durable research recovery', () => {
+  it('emits committed progress once per change and isolates a failing observer', async () => {
+    const events: ResearchRunSummary[] = [];
+    const svc = service({
+      onProgress(run) {
+        events.push(structuredClone(run));
+        run.completedCapabilities.push('observer-mutation');
+        if (run.status === 'queued') throw new Error('closed window');
+        return Promise.reject(new Error('renderer disconnected'));
+      },
+    });
+    const run = await svc.start('NVDA.US');
+    const terminal = await settled(svc, run.id);
+    expect(events.map(e => [e.status, e.completedCapabilities.length])).toEqual([
+      ['queued', 0], ['fetching', 0], ['fetching', 1], ['fetching', 2], ['synthesizing', 2], ['partial', 2],
+    ]);
+    expect(events.every(e => e.id === run.id && e.symbol === run.symbol)).toBe(true);
+    expect(events.slice(0, -1).every(e => !e.reportId)).toBe(true);
+    expect(events.at(-1)).toEqual(terminal);
+    expect((await repository().getReport(terminal.reportId!))?.id).toBe(terminal.reportId!);
+  });
+
+  it('emits one cancellation and no report, including simultaneous cancel requests', async () => {
+    const events: ResearchRunSummary[] = [];
+    const svc = service({
+      registry: createCapabilityRegistry([fakeCap('company.profile', 'slow')]),
+      onProgress(run) { events.push(run); },
+    });
+    const run = await svc.start('NVDA.US');
+    await Promise.all([svc.cancel(run.id), svc.cancel(run.id)]);
+    expect(events.filter(e => e.status === 'cancelled')).toHaveLength(1);
+    expect(events.at(-1)).toEqual(await svc.getRun(run.id));
+    expect(events.at(-1)?.reportId).toBeUndefined();
+    expect(events.at(-1)?.failedCapabilities).toEqual([]);
+    expect(await svc.listReports()).toEqual([]);
+  });
+
+  it('does not report cancellation once publication has started', async () => {
+    const events: ResearchRunSummary[] = [];
+    let cancellation: Promise<string> | undefined;
+    const svc = service({
+      onProgress(run) { events.push(run); },
+      onReport() {
+        cancellation = svc.cancel(run.id).then(() => 'cancelled', error => error.code);
+      },
+    });
+    const run = await svc.start('NVDA.US');
+    const terminal = await settled(svc, run.id);
+    expect(await cancellation).toBe('RESEARCH_RUN_FINISHED');
+    expect(terminal.status).toBe('partial');
+    expect(events.filter(e => e.finishedAt)).toEqual([terminal]);
+    expect((await service().getRun(run.id))?.status).toBe('partial');
+  });
+
+  it('allows a retry after terminal progress even while telemetry is pending', async () => {
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    const events: ResearchRunSummary[] = [];
+    const svc = service({ onRunComplete: () => pending, onProgress(run) { events.push(run); } });
+    const first = await svc.start('NVDA.US');
+    await settled(svc, first.id);
+    try {
+      expect(events.at(-1)?.status).toBe('partial');
+      const second = await svc.start(first.symbol);
+      expect(second.id).not.toBe(first.id);
+      await svc.cancel(second.id);
+      expect(events.at(-1)?.status).toBe('cancelled');
+    } finally { release(); }
+  });
+
   it('exports the committed terminal result without letting telemetry failure interrupt it', async () => {
     const repo = repository();
     let observed: ResearchRunResult | undefined;

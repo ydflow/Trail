@@ -8,9 +8,10 @@ export interface RoutedIntent {
   symbol?: string;
 }
 
-const SYMBOL_REGEX = /\b[A-Z0-9]{1,6}\.(US|HK|SG|SH|SZ|HAS)\b/i;
+// Optional single-letter class segment keeps share classes such as BRK.B.US whole.
+const SYMBOL_REGEX = /\b[A-Z0-9]{1,6}(?:\.[A-Z])?\.(US|HK|SG|SH|SZ|HAS)\b/i;
 const UNSUPPORTED_CONTENT =
-  '当前 MVP 支持 quote/行情/价格、K-line/K线 和 portfolio/持仓/组合 查询。请带上标的代码，例如 AAPL.US 或 0700.HK。';
+  '当前 MVP 支持 quote/行情/价格、K-line/K线 和 portfolio/持仓/组合 查询。请带上标的代码，例如 600519.SH 或 300750.SZ。';
 
 export function routeFinanceIntent(
   message: string,
@@ -45,7 +46,7 @@ export function routeFinanceIntent(
     return { intent: 'kline', text, symbol };
   }
 
-  if (symbol && hasAny(text, ['quote', '行情', '价格', '多少钱', 'price'])) {
+  if (symbol && hasAny(text, ['quote', '行情', '价格', '多少钱', 'price', '股价', '报价'])) {
     return { intent: 'quote', text, symbol };
   }
 

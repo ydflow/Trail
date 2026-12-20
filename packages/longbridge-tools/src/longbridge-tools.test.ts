@@ -311,7 +311,7 @@ describe('LongBridge status', () => {
       status: 'available',
     });
     expect(execaMock).toHaveBeenNthCalledWith(1, 'longbridge', ['--version'], { timeout: 5000 });
-    expect(execaMock).toHaveBeenNthCalledWith(2, 'longbridge', ['quote', 'AAPL.US', '--format', 'json'], {
+    expect(execaMock).toHaveBeenNthCalledWith(2, 'longbridge', ['quote', '600519.SH', '--format', 'json'], {
       timeout: 5000,
     });
   });

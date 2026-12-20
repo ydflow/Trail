@@ -67,6 +67,11 @@ export interface CapabilityFetchResult<T> {
  * needs source provenance for a traceable product flow.
  */
 export interface CapabilityFetchers {
+  getKlineResult?: (options: GetKlineOptions, signal?: AbortSignal) => Promise<CapabilityFetchResult<Kline[]>>;
+  getStaticInfoResult?: (symbol: string, signal?: AbortSignal) => Promise<CapabilityFetchResult<StaticInfo>>;
+  getCalcIndexResult?: (symbol: string, signal?: AbortSignal) => Promise<CapabilityFetchResult<CalcIndex>>;
+  getCapitalFlowResult?: (symbol: string, signal?: AbortSignal) => Promise<CapabilityFetchResult<CapitalFlow>>;
+  getFinancialReportResult?: (symbol: string, kind?: 'IS' | 'BS' | 'CF' | 'ALL', report?: string, signal?: AbortSignal) => Promise<CapabilityFetchResult<FinancialReport>>;
   getQuote: (symbol: string) => Promise<Quote>;
   getQuoteResult?: (symbol: string, signal?: AbortSignal) => Promise<CapabilityFetchResult<Quote>>;
   getKline: (options: GetKlineOptions) => Promise<Kline[]>;

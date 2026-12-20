@@ -20,6 +20,12 @@ const TAB_KEYS: Array<{ id: TraceTab; labelKey: string }> = [
   { id: 'details', labelKey: 'trace.tabs.details' },
 ];
 
+const TRACE_STATUS_KEY: Record<Exclude<TrailTrace['status'], 'running'>, 'success' | 'error' | 'cancelled'> = {
+  completed: 'success',
+  failed: 'error',
+  cancelled: 'cancelled',
+};
+
 const SOURCE_BADGE: Record<string, string> = {
   event: 'bg-accent/10 text-accent',
   message: 'bg-foreground/6 text-foreground/60',
@@ -123,7 +129,7 @@ export const TraceInspector: React.FC<{
           <span className="font-medium text-foreground">
             {trace.status === 'running'
               ? t('agent.tool.statusRunning')
-              : t(`trace.status.${trace.status === 'failed' ? 'error' : 'success'}`)}
+              : t(`trace.status.${TRACE_STATUS_KEY[trace.status]}`)}
           </span>
           <span className="text-foreground/30">·</span>
           <span className="rounded-full border border-border bg-surface-muted px-2 py-0.5 font-medium text-foreground/60">

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, ChevronDown, LoaderCircle, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, LoaderCircle, X } from 'lucide-react';
 import type { ApiError, ToolCall } from '@finagent/core';
 import { semanticToolLabelKey } from '../../lib/agentPresentation';
 
@@ -8,7 +8,7 @@ type ToolActivityCall = Pick<ToolCall, 'id' | 'toolName' | 'args' | 'startedAt' 
   error?: ApiError;
 };
 
-interface ToolActivityProps { toolCalls: ToolActivityCall[]; }
+interface ToolActivityProps { toolCalls: ToolActivityCall[]; compact?: boolean; }
 
 const StatusIcon: React.FC<{ status: ToolActivityCall['status'] }> = ({ status }) => {
   if (status === 'running') return <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-accent" />;
@@ -18,7 +18,10 @@ const StatusIcon: React.FC<{ status: ToolActivityCall['status'] }> = ({ status }
 
 function formatDuration(startedAt: number, completedAt: number | undefined): string | null {
   if (!Number.isFinite(startedAt) || !Number.isFinite(completedAt) || completedAt! < startedAt) return null;
-  return `${((completedAt! - startedAt) / 1000).toFixed(1)}s`;
+  const ms = completedAt! - startedAt;
+  // toFixed(1) would round 0-49ms to "0.0s"; a call within one clock tick (0ms) still took time.
+  if (ms < 50) return '<0.1s';
+  return `${(ms / 1000).toFixed(1)}s`;
 }
 
 function displaySymbol(args: Record<string, unknown>): string | null {
@@ -29,17 +32,24 @@ function displaySymbol(args: Record<string, unknown>): string | null {
 }
 
 /** Compact, collapsible tool timeline for live and persisted agent runs. */
-export const ToolActivity: React.FC<ToolActivityProps> = ({ toolCalls }) => {
+export const ToolActivity: React.FC<ToolActivityProps> = ({ toolCalls, compact }) => {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   if (toolCalls.length === 0) return null;
-  const running = toolCalls.some((call) => call.status === 'running');
+  const running = toolCalls.find((call) => call.status === 'running');
   const failed = toolCalls.some((call) => call.status === 'error');
-  return <div className="rounded-[9px] border border-border bg-surface-muted px-3 py-2">
+  return <div className={compact ? 'focus-activity' : 'rounded-[9px] border border-border bg-surface-muted px-3 py-2'}>
     <button data-testid="tool-activity-toggle" type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)} className="flex w-full items-center gap-2 text-left text-[11px] text-foreground/64">
+      {compact ? <>
+        {running ? <><LoaderCircle size={14} className="animate-spin" aria-hidden="true" />{t(semanticToolLabelKey(running.toolName))}</>
+          : t('agent.tool.callCount', { count: toolCalls.length })}
+        {failed && <span className="text-negative">{t('agent.tool.failed')}</span>}
+        <ChevronRight size={14} className={expanded ? 'rotate-90' : ''} aria-hidden="true" />
+      </> : <>
       <span className={`h-1.5 w-1.5 rounded-full ${running ? 'animate-pulse bg-accent' : failed ? 'bg-negative' : 'bg-positive'}`} />
       <span className="font-medium">{running ? t('agent.tool.running') : t('agent.tool.analyzedSources', { count: toolCalls.length })}</span>
       <span className="flex-1" /><ChevronDown className={`h-3.5 w-3.5 text-foreground/34 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+      </>}
     </button>
     {expanded && <div className="mt-2 space-y-1.5 border-t border-border pt-2">
       {toolCalls.map((toolCall) => {

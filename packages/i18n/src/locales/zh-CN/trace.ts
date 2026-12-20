@@ -13,6 +13,7 @@ export const trace = {
   status: {
     success: '成功',
     error: '失败',
+    cancelled: '已取消',
   },
   completeness: {
     complete: '完整',

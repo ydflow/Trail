@@ -50,7 +50,7 @@ export async function getLongBridgeStatus(): Promise<LongBridgeStatus> {
   }
 
   try {
-    await executeLongBridge(['quote', 'AAPL.US', '--format', 'json'], { timeout: 5000 });
+    await executeLongBridge(['quote', '600519.SH', '--format', 'json'], { timeout: 5000 });
     return {
       installed: true,
       authed: true,
