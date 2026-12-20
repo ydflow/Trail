@@ -87,15 +87,14 @@ export class CredentialStore {
   /** Renderer-safe metadata: no secrets. */
   async listCredentials(): Promise<CredentialInfo[]> {
     const store = await this.load();
-    const infos: CredentialInfo[] = Object.entries(store.credentials).filter(([id]) =>
-      !id.startsWith('custom:') && !Object.hasOwn(store.customProviders, id)).map(
-      ([provider, entry]) => ({
+    const infos: CredentialInfo[] = Object.entries(store.credentials)
+      .filter(([provider]) => !provider.startsWith('custom:') && !Object.hasOwn(store.customProviders, provider))
+      .map(([provider, entry]) => ({
         provider,
         configured: true,
         updatedAt: entry.updatedAt,
         custom: false,
-      })
-    );
+      }));
     for (const [name, record] of Object.entries(store.customProviders)) {
       infos.push({
         provider: name,

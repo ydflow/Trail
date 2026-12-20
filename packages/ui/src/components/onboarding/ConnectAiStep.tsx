@@ -3,10 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { useAtom, useSetAtom } from 'jotai';
 import type { LlmTestResult, ProviderStatus } from '@finagent/core';
 import {
+  acceptsCredential,
   llmCredentialsAtom,
   llmProvidersAtom,
   llmStateAtom,
   refreshLlmProvidersAtom,
+  refreshLlmSettingsAtom,
 } from '../../atoms';
 import { useFinagentClient } from '../../client';
 import { ModelSelector } from '../agent/ModelSelector';
@@ -28,6 +30,8 @@ export const ConnectAiStep: React.FC = () => {
   const [providers] = useAtom(llmProvidersAtom);
   const [credentials] = useAtom(llmCredentialsAtom);
   const refreshProviders = useSetAtom(refreshLlmProvidersAtom);
+  const refreshSettings = useSetAtom(refreshLlmSettingsAtom);
+  const [loading, setLoading] = useState(true);
 
   const [inputs, setInputs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<Record<string, boolean>>({});
@@ -35,7 +39,7 @@ export const ConnectAiStep: React.FC = () => {
   const [tests, setTests] = useState<Record<string, LlmTestResult>>({});
 
   useEffect(() => {
-    void refreshProviders(client);
+    void refreshProviders(client).finally(() => setLoading(false));
   }, [client, refreshProviders]);
 
   const configured = (provider: string): boolean =>
@@ -51,12 +55,13 @@ export const ConnectAiStep: React.FC = () => {
       setBusy((b) => ({ ...b, [provider]: false }));
       if (result.ok) {
         setInputs((i) => ({ ...i, [provider]: '' }));
-        await refreshProviders(client);
+        setTests({});
+        await refreshSettings(client);
       } else {
         setErrors((e) => ({ ...e, [provider]: result.error.message }));
       }
     },
-    [client, inputs, refreshProviders]
+    [client, inputs, refreshSettings]
   );
 
   const testProvider = useCallback(
@@ -101,11 +106,16 @@ export const ConnectAiStep: React.FC = () => {
       <div className="space-y-2">
         <div className="text-[12px] font-semibold text-foreground">{t('onboarding.connectAi.providersCredentials')}</div>
         {providers.length === 0 ? (
-          <div className="text-[12px] text-foreground/48">{t('onboarding.connectAi.loadingProviders')}</div>
+          <div className="text-[12px] text-foreground/48">{t(loading ? 'onboarding.connectAi.loadingProviders' : 'agent.runtime.reasonNoModel')}</div>
         ) : (
           <div className="overflow-hidden rounded-[8px] border border-border bg-surface-raised">
             {providers.map((provider: ProviderStatus) => {
             const id = provider.provider;
+            if (!acceptsCredential(provider)) {
+              return <div key={id} className="p-3.5 text-[12px] text-foreground/70">
+                {provider.displayName || id} · {provider.message || t('agent.runtime.reasonUnknownProvider')}
+              </div>;
+            }
             const saving = busy[id] ?? false;
             const testResult = tests[id];
             return (
@@ -130,7 +140,7 @@ export const ConnectAiStep: React.FC = () => {
                   <Button size="sm" onClick={() => void saveCredential(id)} disabled={saving || !(inputs[id] ?? '').trim()}>
                     {saving ? <Spinner /> : t('onboarding.connectAi.save')}
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => void testProvider(id)} disabled={saving}>
+                  <Button size="sm" variant="outline" onClick={() => void testProvider(id)} disabled={saving || provider.status !== 'connected' || activeModel?.provider !== id}>
                     {t('onboarding.connectAi.test')}
                   </Button>
                 </div>

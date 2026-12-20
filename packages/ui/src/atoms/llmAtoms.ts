@@ -47,6 +47,8 @@ export const hydrateLlmAtom = atom(
       if (!result.ok) {
         set(llmStateAtom, (state) => ({
           ...state,
+          model: undefined,
+          availableThinkingLevels: [],
           loading: false,
           error: result.error.message,
         }));
@@ -65,6 +67,8 @@ export const hydrateLlmAtom = atom(
     } catch (error) {
       set(llmStateAtom, (state) => ({
         ...state,
+        model: undefined,
+        availableThinkingLevels: [],
         loading: false,
         error: error instanceof Error ? error.message : 'Failed to load LLM state.',
       }));
@@ -76,9 +80,7 @@ export const refreshLlmModelsAtom = atom(
   null,
   async (_get, set, client: FinagentClient) => {
     const result = await client.llm.listModels();
-    if (result.ok) {
-      set(llmModelsAtom, result.data);
-    }
+    set(llmModelsAtom, result.ok ? result.data : []);
     return result;
   }
 );
@@ -90,11 +92,29 @@ export const refreshLlmProvidersAtom = atom(
       client.llm.getProviders(),
       client.llm.listCredentials(),
     ]);
-    if (providers.ok) set(llmProvidersAtom, providers.data);
-    if (credentials.ok) set(llmCredentialsAtom, credentials.data);
+    set(llmProvidersAtom, providers.ok ? providers.data : []);
+    set(llmCredentialsAtom, credentials.ok ? credentials.data : []);
     return providers;
   }
 );
+
+/** A credential change restarts Pi, invalidating the active model and the picker as well. */
+export const refreshLlmSettingsAtom = atom(
+  null,
+  async (_get, set, client: FinagentClient) => {
+    const [providers] = await Promise.all([
+      set(refreshLlmProvidersAtom, client),
+      set(hydrateLlmAtom, client),
+      set(refreshLlmModelsAtom, client),
+    ]);
+    return providers;
+  }
+);
+
+export function acceptsCredential(provider: ProviderStatus): boolean {
+  return provider.provider !== 'runtime' &&
+    (provider.status === 'connected' || provider.status === 'missing_credential');
+}
 
 export const setLlmModelAtom = atom(
   null,

@@ -358,6 +358,7 @@ const RUNTIME_INFRA_CODES = new Set([
   'PI_REQUEST_TIMEOUT',
   'PI_HEALTH_TIMEOUT',
   'PI_LLM_ENV_MISSING',
+  'PI_UNKNOWN_PROVIDER',
 ] as const);
 
 export function isRuntimeInfraCode(code: string | undefined): boolean {

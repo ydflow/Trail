@@ -196,6 +196,7 @@ import {
   type FinancialProviderSummary,
 } from '@finagent/shared/diagnostics';
 import { CredentialStore, redactSecrets } from './credentialStore.ts';
+import { isLlmProvider, providerStatuses } from './llmProviders.ts';
 import { executeLongBridge } from '@finagent/longbridge-tools';
 
 /** Renderer-facing mirror of the Connections IPC contract (ui/client/connections.ts). */
@@ -1285,78 +1286,41 @@ export class AgentKernelHost {
     return this.requireLlm().setThinkingLevel(requireString(request.level, 'level'));
   }
 
-  /**
-   * Provider status: merges the runtime model registry with the credential
-   * store. `connected` = models listed AND credential present (or no key
-   * required); `missing_credential` = provider known by the runtime but no
-   * key stored; `unavailable` = not in the registry.
-   */
   async getProviders(): Promise<ProviderStatus[]> {
-    let models: LlmModel[] = [];
-    let runtimeError: string | undefined;
+    const credentials = await this.listCredentials();
+    const configured = process.env.FINAGENT_PI_ARGS ? undefined : process.env.FINAGENT_PI_PROVIDER;
     try {
-      models = await this.requireLlm().listModels();
+      const llm = this.requireLlm();
+      const models = await llm.listModels();
+      const active = !models.length ? (await llm.getState()).model?.provider : undefined;
+      return providerStatuses(models, credentials, active && active !== 'unknown' ? active : configured);
     } catch (error) {
-      runtimeError = error instanceof Error ? error.message : String(error);
+      return providerStatuses([], credentials, configured, toIpcError(error));
     }
-
-    const credentialInfos = await this.credentials.listCredentials();
-    const byProvider = new Map<string, LlmModel[]>();
-    for (const model of models) {
-      const list = byProvider.get(model.provider) ?? [];
-      list.push(model);
-      byProvider.set(model.provider, list);
-    }
-
-    const statuses: ProviderStatus[] = [];
-    for (const [provider, providerModels] of byProvider) {
-      const credential = credentialInfos.find((info) => info.provider === provider);
-      statuses.push({
-        provider,
-        displayName: providerModels[0]?.name ? provider : provider,
-        status: credential?.configured ? 'connected' : 'missing_credential',
-        modelCount: providerModels.length,
-        message: credential?.configured
-          ? undefined
-          : 'No API key stored. Add one in Settings → Models.',
-      });
-    }
-    for (const info of credentialInfos) {
-      if (info.custom || info.provider.startsWith('custom:') || info.provider === 'runtime' || byProvider.has(info.provider)) continue;
-      statuses.push({
-        provider: info.provider,
-        displayName: info.provider,
-        status: 'missing_credential',
-        message: 'Provider is configured but not present in the runtime registry.',
-      });
-    }
-    if (runtimeError) {
-      statuses.push({
-        provider: 'runtime',
-        displayName: 'Pi Runtime',
-        status: 'runtime_error',
-        message: runtimeError,
-      });
-    }
-    return statuses;
   }
 
   async listCredentials(): Promise<CredentialInfo[]> {
-    return this.credentials.listCredentials();
+    return (await this.credentials.listCredentials()).filter(info => isLlmProvider(info.provider));
+  }
+
+  private async llmCredentialKey(provider: string): Promise<string> {
+    if (!isLlmProvider(provider)) throw createCodeError('INVALID_ARGUMENT', 'Invalid LLM provider.');
+    const info = (await this.listCredentials()).find(item => item.provider === provider);
+    return info?.custom ? `custom:${provider}` : provider;
   }
 
   async setCredential(input: unknown): Promise<void> {
     const request = requireObject(input);
     const provider = requireString(request.provider, 'provider');
     const apiKey = requireString(request.apiKey, 'apiKey');
-    await this.credentials.setCredential(provider, apiKey);
+    await this.credentials.setCredential(await this.llmCredentialKey(provider), apiKey);
     // The extension registers providers at Pi startup — respawn to pick up.
     await this.requireLlm().restart();
   }
 
   async removeCredential(input: unknown): Promise<void> {
     const request = requireObject(input);
-    await this.credentials.removeCredential(requireString(request.provider, 'provider'));
+    await this.credentials.removeCredential(await this.llmCredentialKey(requireString(request.provider, 'provider')));
     await this.requireLlm().restart();
   }
 
@@ -1370,6 +1334,7 @@ export class AgentKernelHost {
       apiKey: typeof request.apiKey === 'string' ? request.apiKey : undefined,
       models: Array.isArray(request.models) ? request.models : [],
     };
+    if (!isLlmProvider(config.name)) throw createCodeError('INVALID_ARGUMENT', 'Invalid LLM provider.');
     if (config.models.length === 0) {
       throw createCodeError('INVALID_ARGUMENT', 'A custom provider needs at least one model.');
     }
@@ -2902,6 +2867,8 @@ export class AgentKernelHost {
       overrides.push({ provider: 'anthropic', baseUrl: baseUrlEnv });
     }
     for (const provider of await this.credentials.listCustomProviders()) {
+      // Pi rejects model definitions without an API key during extension loading.
+      if (!provider.apiKey) continue;
       overrides.push({
         provider: provider.name,
         baseUrl: provider.baseUrl,
@@ -2916,8 +2883,8 @@ export class AgentKernelHost {
         })),
       });
     }
-    for (const info of await this.credentials.listCredentials()) {
-      if (info.custom || info.provider.startsWith('custom:') || info.provider === 'runtime') continue;
+    for (const info of await this.listCredentials()) {
+      if (info.custom) continue;
       const apiKey = await this.credentials.getCredential(info.provider);
       if (!apiKey) continue;
       overrides.push({ provider: info.provider, apiKey });

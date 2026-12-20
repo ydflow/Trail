@@ -580,6 +580,8 @@ function runtimeReasonKey(code: string | undefined): string {
   switch (code) {
     case 'PI_LLM_ENV_MISSING':
       return 'agent.runtime.reasonEnvMissing';
+    case 'PI_UNKNOWN_PROVIDER':
+      return 'agent.runtime.reasonUnknownProvider';
     case 'PI_RUNTIME_NOT_FOUND':
       return 'agent.runtime.reasonCommand';
     default:
@@ -601,8 +603,9 @@ const RuntimeInfraBanner: React.FC<{ error: ApiError; onRetry?: () => void; busy
   const { t } = useTranslation();
   const setNavSection = useSetAtom(navSectionAtom);
   const setSettingsTab = useSetAtom(settingsTabAtom);
-  const openDiagnostics = (): void => {
-    setSettingsTab('diagnostics');
+  const setup = error.code === 'PI_UNKNOWN_PROVIDER' || error.code === 'PI_LLM_ENV_MISSING';
+  const openSettings = (): void => {
+    setSettingsTab(setup ? 'llm' : 'diagnostics');
     setNavSection('settings');
   };
 
@@ -616,7 +619,7 @@ const RuntimeInfraBanner: React.FC<{ error: ApiError; onRetry?: () => void; busy
         <span className="h-1.5 w-1.5 rounded-full bg-destructive" />
         <span className="font-semibold text-foreground">{t('agent.runtime.unavailable')}</span>
       </div>
-      <p className="text-foreground/76">{t('agent.runtime.failedToStart')}</p>
+      {!setup && <p className="text-foreground/76">{t('agent.runtime.failedToStart')}</p>}
       <p className="mt-1 text-foreground/56">{t(runtimeReasonKey(error.code))}</p>
       {error.action && (
         <p className="mt-1 text-[12px] text-foreground/46">{error.action}</p>
@@ -636,10 +639,10 @@ const RuntimeInfraBanner: React.FC<{ error: ApiError; onRetry?: () => void; busy
         </button>
         <button
           type="button"
-          onClick={openDiagnostics}
+          onClick={openSettings}
           className="h-8 rounded-[9px] border mac-section-divider px-3 text-[12px] font-medium text-foreground/72 transition-smooth hover:bg-foreground/6"
         >
-          {t('agent.runtime.openDiagnostics')}
+          {t(setup ? 'agent.runtime.openModels' : 'agent.runtime.openDiagnostics')}
         </button>
       </div>
     </div>
