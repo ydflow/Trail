@@ -1,6 +1,6 @@
 // Usage: node e2e/windows-package-smoke.mjs <installed or unpacked Trail.exe>
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { _electron as electron } from 'playwright-core';
@@ -47,12 +47,27 @@ for (const restart of [false, true]) {
     assert.match(info.build, /^[a-f0-9]{40}$/);
     if (state.name === 'trail-desktop-v2' || state.name === 'Trail 2') {
       assert.equal(info.channel, 'stable');
-      assert.match(info.version, /^2\.\d+\.\d+$/);
+      assert.equal(info.version, JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
       assert.equal(state.data, join(home, 'Trail 2', 'profile-v2'));
       await page.getByTestId('sample-desk').waitFor();
       assert.equal(await page.getByTestId('desk-source').getAttribute('data-feed'), 'sample');
       const models = await invoke('llm', 'listModels');
       assert.ok(models.length > 0);
+      if (restart) {
+        // Exercise the shipped personal assistant, without sending a prompt to a provider.
+        await page.getByTestId('desk-source').click();
+        await page.getByTestId('desk-sample-toggle').click();
+        await page.getByTestId('sample-desk').waitFor({ state: 'detached' });
+        await page.getByTestId('assistant-expand').or(page.getByTestId('workspace-agent-toggle')).first().click();
+        const focus = page.getByTestId('assistant-focus');
+        const input = focus.getByTestId('agent-input');
+        await input.fill('/');
+        await page.getByRole('listbox').getByRole('option').first().waitFor();
+        await input.press('Enter');
+        assert.ok((await input.inputValue()).trim().length > 1);
+        assert.equal(await focus.locator('.trail-chat-turn--user').count(), 0);
+        console.log('PASS packaged full-screen assistant and editable research command');
+      }
       console.log('PASS Windows stable', { ...info, restart, models: models.length });
       continue;
     }
