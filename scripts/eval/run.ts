@@ -812,6 +812,17 @@ async function main(): Promise<number> {
       return 1;
     }
   }
+  // Validate against the entire dataset before tags or limits can hide a typo.
+  if (options.caseIds?.length) {
+    const known = new Set(dataset.cases.map((item) => item.id));
+    const requested = new Set(options.caseIds.map((id) => id.trim()));
+    const invalid = [...requested].filter((id) => !id || !known.has(id));
+    if (invalid.length > 0) {
+      const ids = invalid.map((id) => id ? JSON.stringify(id) : '<empty>');
+      console.error(`Invalid --case ID(s) for ${dataset.id}: ${ids.join(', ')}.`);
+      return 1;
+    }
+  }
   const cases = selectCases(dataset, options.smoke, options.maxCases, {
     caseIds: options.caseIds,
     tags: options.tags,
