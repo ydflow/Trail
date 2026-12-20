@@ -27,7 +27,7 @@ import {
   type NavSection,
 } from '../../atoms';
 import { useFinagentClient } from '../../client';
-import { commandPaletteOpenAtom } from '../../atoms/commandPaletteAtoms';
+import { openStockSearchAtom } from '../../atoms/commandPaletteAtoms';
 import { MessageList } from '../chat/MessageList';
 import { AnswerContent } from '../chat/AnswerContent';
 import { ModelSelector } from './ModelSelector';
@@ -128,7 +128,7 @@ export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode; evidence?: R
   const workspaceContext = useAtomValue(workspaceContextAtom);
   const detail = useAtomValue(researchDetailAtom);
   const [answered, setAnswered] = useState<typeof detail>(null);
-  const setCommandPaletteOpen = useSetAtom(commandPaletteOpenAtom);
+  const setCommandPaletteOpen = useSetAtom(openStockSearchAtom);
 
   const [sessionLocked, setSessionLocked] = useAtom(sessionInteractionLockedAtom);
   const [expanded, setExpanded] = useAtom(agentPanelExpandedAtom);
@@ -291,7 +291,7 @@ export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode; evidence?: R
   const memoryPanel = client.memory && (
     workspaceContext.activeSymbol
       ? <ResearchMemoryPanel key={workspaceContext.activeSymbol} memory={client.memory} symbol={workspaceContext.activeSymbol} />
-      : <button type="button" className="rounded px-2 py-1 text-[11px] text-foreground/65 hover:text-accent" onClick={() => setCommandPaletteOpen(true)}>{t('agent.memory.selectSecurity')}</button>
+      : <button type="button" className="rounded px-2 py-1 text-[11px] text-foreground/65 hover:text-accent" onClick={() => setCommandPaletteOpen()}>{t('agent.memory.selectSecurity')}</button>
   );
 
   const [creating, setCreating] = useState(false);

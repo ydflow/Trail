@@ -10,8 +10,16 @@ import type { NavSection } from './workspaceAtoms'
  * without a DOM or a React tree.
  */
 
-/** Whether the ⌘K / Ctrl+K palette is open. */
-export const commandPaletteOpenAtom = atom<boolean>(false)
+/** The opening context for a new search. A closed palette has no scope. */
+export const paletteStartAtom = atom<'all' | 'symbol' | null>(null)
+export const commandPaletteOpenAtom = atom(
+  get => get(paletteStartAtom) !== null,
+  (get, set, next: boolean | ((open: boolean) => boolean)) => {
+    const open = typeof next === 'function' ? next(get(paletteStartAtom) !== null) : next
+    set(paletteStartAtom, open ? 'all' : null)
+  },
+)
+export const openStockSearchAtom = atom(null, (_get, set) => set(paletteStartAtom, 'symbol'))
 
 export type PaletteCommandKind = 'symbol' | 'navigation' | 'action'
 
@@ -124,8 +132,8 @@ function matchScore(needle: string, command: PaletteCommand): number {
   for (const keyword of command.keywords ?? []) terms.push(keyword.toLowerCase())
 
   // Substring matching on 1–2 char queries is too noisy ("ts" → "alerTS");
-  // short queries match on exact/prefix only.
-  const allowSubstring = needle.length >= 3
+  // short Han fragments such as 安全 are meaningful within a longer label.
+  const allowSubstring = needle.length >= 3 || /\p{Script=Han}/u.test(needle)
   for (const term of terms) {
     if (term === needle) best = Math.max(best, 100)
     else if (term.startsWith(needle)) best = Math.max(best, 80)
