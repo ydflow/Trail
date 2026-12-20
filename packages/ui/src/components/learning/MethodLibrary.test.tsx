@@ -218,4 +218,27 @@ describe('MethodLibrary manual method retry', () => {
 
     await cleanup();
   });
+
+  it('leaves the existing-version failure path unchanged', async () => {
+    const commands: MethodCommand[] = [];
+    const { container, cleanup } = await render(
+      methodClient(async (cmd) => {
+        commands.push(cmd);
+        if (cmd.action === 'list') return { ok: true, data: [savedMethod] };
+        return { ok: false, error: { code: 'VERSION_CONFLICT', message: 'stale version' } };
+      }),
+    );
+
+    await click(container, 'method-edit');
+    await click(container, 'method-save');
+    await flushAsync();
+
+    const saves = saveInputs(commands);
+    expect(saves).toHaveLength(1);
+    expect(saves[0]).toEqual({ action: 'save', parent: 'method_1', recipe: savedMethod.recipe });
+    expect(find(container, 'method-card')).toBeNull();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Unable to read or save');
+
+    await cleanup();
+  });
 });
