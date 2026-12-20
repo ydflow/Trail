@@ -104,7 +104,7 @@ jobs:
 
           BASE='${{ github.event.pull_request.base.sha }}'
           HEAD='${{ github.event.pull_request.head.sha }}'
-          git diff --name-only "$BASE" "$HEAD" > /tmp/changed-files.txt
+          git diff --name-only "$BASE...$HEAD" > /tmp/changed-files.txt
 
           echo 'Changed files:'
           cat /tmp/changed-files.txt

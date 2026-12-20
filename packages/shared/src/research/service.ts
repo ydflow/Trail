@@ -15,10 +15,16 @@ import {
   appendSupplement, closeRunningSteps, invalidControl, markUnknown, parseControl, project, recordEvent, requestApproval, retryable,
 } from './session.ts';
 import { ResearchReportRepository } from './repository.ts';
+import { reviewStored, searchStored, type ReadSources } from './verification.ts';
 import { ResearchRunner, type ResearchRunResult } from './runner.ts';
 
 export interface ResearchServiceOptions {
+  /** Trusted offline host only. Never read from a renderer request or persisted plan. */
+  replaySearch?: import('./filing-search.ts').ReplaySearch;
+  methods?: Pick<import('./methods.ts').MethodLibrary, 'resolve'>;
+  readSources?: ReadSources;
   registry: CapabilityRegistry;
+  assertFilings?: (plan: EffectiveResearchPlan) => Promise<void>;
   synthesizer: ResearchSynthesizer;
   repository: ResearchReportRepository;
   now?: () => number;
@@ -30,6 +36,8 @@ export interface ResearchServiceOptions {
   onRunComplete?: (result: ResearchRunResult) => Promise<void> | void;
   /** Hash of the current public data routing settings. Does not load a model. */
   getSourceConfig?: () => Promise<string>;
+  /** A cloud scorer must be resolved again before every dispatch. */
+  getDecision?: (route?: import('@finagent/core').DecisionRoute) => Promise<import('../retrieval/decisions.ts').Decide | null>;
   getRoleModel?: () => Promise<ResearchExecutionIdentity | undefined>;
   runRole?: (role: ResearchRole, identity: ResearchExecutionIdentity, prompt: string, signal?: AbortSignal) => Promise<string>;
   readNotes?: (symbol: string) => Promise<string[]>;
@@ -55,13 +63,17 @@ interface PlanGrant {
 }
 
 function sensitive(request: ResearchRequestV1) {
-  return request.permissions.personalNotes || request.permissions.externalModel;
+  return request.permissions.personalNotes || request.permissions.externalModel || !!request.options?.decisionRoute;
 }
 
 function accessNarrowed(current: EffectiveResearchPlan, next: ResearchRequestV1) {
   const { request } = current;
   const tools = next.options?.tools;
-  return (request.permissions.personalNotes && !next.permissions.personalNotes) ||
+  return request.options?.decisionRoute?.revision !== next.options?.decisionRoute?.revision ||
+    (request.permissions.personalNotes && !next.permissions.personalNotes) ||
+    (request.options?.probe && !next.options?.probe) ||
+    (!!request.options?.decision && (request.options.decision !== next.options?.decision ||
+      request.filingRefs?.some(ref => !next.filingRefs?.some(nextRef => nextRef.documentId === ref.documentId)))) ||
     configuredRoles(request).some(role => next.options?.roles?.[role] !== 'configured') ||
     request.allowedSources.some(source => !next.allowedSources.includes(source)) ||
     (tools && current.capabilityIds.some(key => !tools.includes(key))) ||
@@ -113,6 +125,8 @@ export class ResearchService {
     void this.ready.catch(() => undefined);
   }
 
+  hasActiveRuns() { return this.active.size > 0; }
+
   private command<T>(work: () => Promise<T>): Promise<T> {
     const result = this.commands.then(async () => { await this.ready; return work(); });
     this.commands = result.catch(() => undefined);
@@ -127,15 +141,34 @@ export class ResearchService {
     return { provider: 'local', model: 'local-research-v1', config: await this.options.getSourceConfig?.() ?? 'v1' };
   }
 
+  private async verifyFilings(plan: EffectiveResearchPlan) {
+    if (!plan.request.filingRefs?.length) return;
+    if (!this.options.assertFilings) throw createCodeError('FILING_DENIED', 'Local filings unavailable.');
+    await this.options.assertFilings(plan);
+  }
+
+  private async authorizeMethod(plan: EffectiveResearchPlan) {
+    const current = await this.options.methods?.resolve(plan.request);
+    if (!current || current.pin !== plan.methodPin) {
+      throw createCodeError('RESEARCH_PLAN_CHANGED', 'Review method access and start a new plan.');
+    }
+    return current.target;
+  }
+
   private async resolve(request: ResearchRequestV1) {
     let roleModel: ResearchExecutionIdentity | undefined;
     if (request.options && this.options.runRole) {
       try { roleModel = await this.options.getRoleModel?.(); }
       catch { /* The local plan is still usable. Explicit configured roles fail below. */ }
     }
+    if (request.options?.decisionRoute && !await this.options.getDecision?.(request.options.decisionRoute)) {
+      throw createCodeError('RESEARCH_MODEL_UNAVAILABLE', 'Review decision model settings.');
+    }
+    const method = await this.options.methods?.resolve(request);
     const plan = resolveResearchPlan(request, this.options.registry, await this.localIdentity(), this.now(),
-      roleModel, !!this.options.readNotes);
+      roleModel, !!this.options.readNotes, method?.pin);
     this.limits(plan);
+    if (request.filingRefs) await this.verifyFilings(plan);
     return { plan, roleModel };
   }
 
@@ -147,7 +180,7 @@ export class ResearchService {
     const active = this.active.get(symbol);
     if (!active) this.grants.delete(symbol);
     const current = active && this.memory.get(active.runId)?.plan;
-    const revocable = active && !active.publishing && current && sensitive(current.request);
+    const revocable = active && !active.publishing && current && (sensitive(current.request) || current.request.options?.decision);
     let request: ResearchRequestV1;
     try {
       request = parseRequest(input);
@@ -275,6 +308,8 @@ export class ResearchService {
     const now = this.now();
     if (saved) {
       verifyPublicScope(saved, this.options.registry, now);
+      if (saved.methodPin) await this.authorizeMethod(saved);
+      if (saved.request.filingRefs) await this.verifyFilings(saved);
     } else {
       const { strategyId, symbol } = cp.summary;
       if (!/^[A-Z0-9]{1,6}\.(US|HK|SG|SH|SZ|HAS)$/.test(symbol) ||
@@ -294,7 +329,7 @@ export class ResearchService {
     }
     const legacyModel = !saved && cp.retry.synthesisAttempts > 0 &&
       (cp.events.some(e => e.agentRunId) || !['injected', 'local'].includes(cp.identity.provider));
-    const remote = saved?.request.permissions.externalModel && cp.budget.usage.modelCalls > (cp.version === 2 ? 0 : 1);
+    const remote = saved?.request.permissions.externalModel && cp.retry.synthesisAttempts > (cp.version === 2 ? 0 : 1);
     if (!cp.localOnly && !cp.synthesis && (legacyModel || remote)) {
       requestApproval(cp, { kind: 'uncertain', model: true }, now);
       await this.persist(cp);
@@ -372,8 +407,7 @@ export class ResearchService {
       if (input.action === 'retry') {
         if (!saved || !cp.summary.retryable || cp.retriedFrom ||
             !['partial', 'failed'].includes(cp.summary.status) || !cp.outcomes.some(retryable)) invalidControl();
-        if (sensitive(saved.request)) await this.preview(saved.request);
-        const plan = await this.confirm(saved.request, saved.id);
+        const plan = await this.confirmRerun(saved);
         return this.startNew(summary.symbol, summary.strategyId, summary.locale, plan, cp);
       }
       const approval = cp.summary.approval;
@@ -414,12 +448,19 @@ export class ResearchService {
     });
   }
 
+  private async confirmRerun(saved: EffectiveResearchPlan) {
+    // Grants are single-use. Recheck the saved plan ID and ask for consent
+    // again before replacing the old task or spending any new budget.
+    if (sensitive(saved.request)) await this.preview(saved.request);
+    return this.confirm(saved.request, saved.id);
+  }
+
   restart(runId: string): Promise<ResearchRunSummary> {
     return this.command(async () => {
       const summary = await this.getRun(runId);
       if (!summary) throw createCodeError('RESEARCH_RUN_NOT_FOUND', 'Research run not found.');
       this.assertInactive(summary.symbol, runId);
-      const plan = summary.plan && await this.confirm(summary.plan.request, summary.plan.id);
+      const plan = summary.plan && await this.confirmRerun(summary.plan);
       await this.discardRun(runId);
       return this.startNew(plan?.request.symbol ?? summary.symbol, plan?.request.strategyId ?? summary.strategyId, summary.locale, plan);
     });
@@ -478,6 +519,34 @@ export class ResearchService {
     return structuredClone([...this.memory.values()].reverse().sort((a, b) => b.startedAt - a.startedAt));
   }
 
+  async searchReport(input: unknown) {
+    await this.ready;
+    return searchStored(this.options.repository, this.options.readSources, input);
+  }
+
+  // Also called inside plan resolution. A queued checkReport here would wait on itself.
+  async methodSource(reportId: string) {
+    const report = await this.options.repository.getReport(reportId);
+    if (!report?.plan || !report.verification || report.verification.blocked) return;
+    await this.verifyFilings(report.plan);
+    const checks = await reviewStored(this.options.repository, this.options.readSources,
+      { action: 'read', reportId }, this.now);
+    return checks.blocked ? undefined : report;
+  }
+
+  checkReport(input: unknown) {
+    return this.command(() => reviewStored(this.options.repository, this.options.readSources, input, this.now));
+  }
+
+  async assertFinal(report: ResearchReport) {
+    if (!report.verification) return;
+    const checks = await this.checkReport({ action: 'read', reportId: report.id });
+    if (report.verification.blocked || checks.blocked) {
+      throw createCodeError('REPORT_BLOCKED', 'Recheck the evidence before using this report.');
+    }
+    return checks;
+  }
+
   async getReport(reportId: string): Promise<ResearchReport | undefined> {
     await this.ready;
     return this.options.repository.getReport(reportId);
@@ -520,6 +589,8 @@ export class ResearchService {
     this.memory.set(summary.id, structuredClone(summary));
     // Budget and execution metadata can change without any new UI progress.
     if ((!summary.plan || previous?.events?.length === summary.events?.length) && previous?.status === summary.status &&
+        previous.decisionProgress?.rounds === summary.decisionProgress?.rounds &&
+        previous.decisionProgress?.active === summary.decisionProgress?.active &&
         previous.completedCapabilities.length === summary.completedCapabilities.length &&
         previous.failedCapabilities.length === summary.failedCapabilities.length) return;
     notify(this.options.onProgress, summary);
@@ -565,6 +636,8 @@ export class ResearchService {
     try {
       checkTime();
       if (plan) verifyPublicScope(plan, this.options.registry, this.now());
+      if (plan?.methodPin) await this.authorizeMethod(plan);
+      if (plan?.request.filingRefs) await this.verifyFilings(plan);
       const verifyGrant = () => {
         checkTime();
         signal.throwIfAborted();
@@ -590,7 +663,15 @@ export class ResearchService {
           throw createCodeError('RESEARCH_IDENTITY_CHANGED', 'Provider/model/config changed while fetching. Restore it before resuming.');
         }
       };
+      const route = plan?.request.options?.decisionRoute;
       const result = await this.runner.run({
+        decide: route ? async (...args) => {
+          verifyGrant();
+          const score = await this.options.getDecision?.(route);
+          verifyGrant();
+          if (!score) throw createCodeError('RESEARCH_PLAN_CHANGED', 'Decision service changed.');
+          return score(...args);
+        } : plan?.request.options?.decision ? await this.options.getDecision?.() : undefined,
         runId: cp.summary.id, symbol: cp.summary.symbol, strategyId: cp.summary.strategyId,
         locale: cp.summary.locale, signal, checkpoint: cp,
         elapsedMs: elapsed,
@@ -629,16 +710,18 @@ export class ResearchService {
           checkTime();
           if (!signal.aborted) await this.persist(snapshot);
         },
+        authorizeMethod: plan?.methodPin ? () => this.authorizeMethod(plan) : undefined,
         beforeSynthesis: verifyIdentity,
         verifySource: verifyIdentity,
       });
+      if (result.report && plan?.methodPin) await this.authorizeMethod(plan);
       checkTime();
       clearTimeout(timer);
       if (result.report && !active.controller.signal.aborted) {
         // Once publication starts, the report must not be labelled cancelled.
         active.publishing = true;
         await this.options.repository.saveReport(result.report);
-        if (!cp.localOnly) await this.options.onReport?.(result.report);
+        if (!cp.localOnly && !result.report.verification?.blocked) await this.options.onReport?.(result.report);
         cp.summary = { ...cp.summary, status: result.report.runStatus,
           reportId: result.report.id, finishedAt: this.now(), recoverable: false };
         cp.events.push({ runId: cp.summary.id, parentRunId: cp.summary.id, spanId: randomUUID(), type: 'published', at: this.now() });

@@ -1,7 +1,7 @@
 import { createCodeError } from '../../agent/errors.ts';
 import { isRecord } from '../../guards.ts';
 
-const endpoints = new Set(['stock_basic', 'daily', 'daily_basic', 'income', 'balancesheet', 'cashflow', 'moneyflow']);
+const endpoints = new Set(['stock_basic', 'daily', 'daily_basic', 'income', 'balancesheet', 'cashflow', 'moneyflow', 'anns_d', 'adj_factor', 'index_daily']);
 const maxBytes = 6 * 1024 * 1024;
 const invalid = () => createCodeError('PARSE_FAILURE', 'Unexpected Tushare Pro response');
 const authError = () => createCodeError('AUTH_EXPIRED', 'Check your Tushare Pro token');

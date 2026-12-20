@@ -4,6 +4,7 @@ import {
 import type { FinancialReport } from '@finagent/core/market-data';
 import { z } from 'zod';
 import { createCodeError } from '../../agent/errors.ts';
+import type { NoticeQuery } from '../../filings/sources.ts';
 import { isRecord } from '../../guards.ts';
 import type { JsonFileStore } from '../../storage/json-file-store.ts';
 import { withWriteLock } from '../../storage/write-lock.ts';
@@ -23,6 +24,7 @@ const stockList = z.object({
   items: z.array(z.object({
     symbol: z.string().refine(isMainlandStockSymbol),
     name: z.string().min(1).max(100),
+    fullName: z.string().min(1).max(256).optional(),
     industry: z.string().optional(), area: z.string().optional(), listDate: z.string().optional(),
   })).max(15000),
 });
@@ -110,12 +112,19 @@ export class TushareService {
       if (enabled && (!state.configured || !(await this.vault.getCredential('tushare').catch(storageError)))) {
         throw createCodeError('CONFIG_MISSING', 'Configure Tushare Pro first');
       }
-      if (state.enabled === enabled) return state;
-      this.reset();
-      const next = { ...state, enabled };
-      await this.store.write(preference, next).catch(storageError);
-      return next;
+      if (state.enabled === enabled) {
+        if (!enabled) this.reset(); // An explicit disable also cancels a pending connection test.
+        return state;
+      }
+      return this.writeEnabled(state, enabled);
     });
+  }
+
+  private async writeEnabled(state: TushareStatus, enabled: boolean) {
+    this.reset();
+    const next = { ...state, enabled };
+    await this.store.write(preference, next).catch(storageError);
+    return next;
   }
 
   /** Keep all other markets and unsupported capabilities on the existing provider chain. */
@@ -129,7 +138,36 @@ export class TushareService {
     await this.requireEnabled();
     // An explicit probe verifies the actual transport even if this quote is cached.
     this.recent.clear();
-    const result = await this.provider.execute<Quote>('market.quote', { symbol: '600519.SH' });
+    return this.probe(this.provider);
+  }
+
+  /** Test only the saved token. No routing or polling until this exact credential has passed. */
+  async testAndEnable() {
+    const signal = this.lifetime.signal;
+    const token = await this.locked(async () => {
+      if (this.disposed || signal.aborted) throw cancelled();
+      const state = await this.readStatus();
+      if (state.enabled) throw invalid();
+      const key = state.configured && await this.vault.getCredential('tushare').catch(storageError);
+      if (!key) throw createCodeError('CONFIG_MISSING', 'Configure Tushare Pro first');
+      return key;
+    });
+
+    // Do not hold the preference lock during I/O. Replacement, removal or disable aborts this generation.
+    const probe = new TushareFinancialDataProvider({ getApiKey: async () => token, request: this.request });
+    const quote = await this.probe(probe, signal);
+    return this.locked(async () => {
+      const state = await this.readStatus();
+      if (signal.aborted || !state.configured || state.enabled) throw cancelled();
+      const current = await this.vault.getCredential('tushare').catch(storageError);
+      if (this.disposed || signal.aborted || current !== token) throw cancelled();
+      const status = await this.writeEnabled(state, true);
+      return { status, quote };
+    });
+  }
+
+  private async probe(provider: TushareFinancialDataProvider, signal?: AbortSignal): Promise<Quote> {
+    const result = await provider.execute<Quote>('market.quote', { symbol: '600519.SH' }, signal);
     if (!result.ok) throw createCodeError(result.error.code, result.error.message);
     return result.data;
   }
@@ -168,10 +206,59 @@ export class TushareService {
     return result.data;
   }
 
+  /** On demand only. No free-form endpoint, symbol or field list from the renderer. */
+  async reference(symbol: unknown) {
+    const index = symbol === '000300.SH';
+    if (!index && !isMainlandStockSymbol(symbol)) throw invalid();
+    const signal = this.lifetime.signal;
+    await this.requireEnabled();
+    const token = await this.vault.getCredential('tushare').catch(storageError);
+    if (!token || signal.aborted) throw cancelled();
+    const field = index ? 'close' : 'adj_factor';
+    const rows = await this.query(index ? 'index_daily' : 'adj_factor', { ts_code: symbol, limit: 1000 },
+      ['ts_code','trade_date',field],token,signal);
+    if (signal.aborted) throw cancelled();
+    const result: Record<string,number> = {};
+    for (const row of rows) {
+      const date = String(row.trade_date).replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3');
+      const value = row[field];
+      if (row.ts_code !== symbol || !z.string().date().safeParse(date).success || result[date] != null ||
+          typeof value !== 'number' || !Number.isFinite(value) || value<=0) throw invalid();
+      result[date]=value;
+    }
+    if (!rows.length) throw createCodeError('NO_DATA','No matching data');
+    return result;
+  }
+
   async moneyflow(symbol: unknown) {
     if (!isMainlandStockSymbol(symbol)) throw invalid();
     await this.requireEnabled();
     return this.provider.moneyflow(symbol, this.lifetime.signal);
+  }
+
+  /** Only the separately authorized filing synchronizer calls this. A fresh
+   * announcement window must never reuse the quote cache or an earlier grant. */
+  async announcements(input: NoticeQuery, signal: AbortSignal): Promise<Rows> {
+    const { symbol, from, through, page } = input;
+    const day = z.string().date();
+    if (!isMainlandStockSymbol(symbol) || page !== 1 || !day.safeParse(from).success ||
+        !day.safeParse(through).success || from > through) throw invalid();
+    const active = AbortSignal.any([signal, this.lifetime.signal]);
+    if (active.aborted) throw cancelled();
+    await this.requireEnabled();
+    if (active.aborted) throw cancelled();
+    const token = await this.vault.getCredential('tushare').catch(storageError);
+    if (active.aborted) throw cancelled();
+    if (!token) throw createCodeError('CONFIG_MISSING', 'Configure Tushare Pro first');
+    const params: Record<string, string> = { ts_code: symbol };
+    if (from === through) params.ann_date = from.replaceAll('-', '');
+    else {
+      params.start_date = from.replaceAll('-', '');
+      params.end_date = through.replaceAll('-', '');
+    }
+    const rows = await this.request('anns_d', params, ['ts_code', 'ann_date', 'name', 'title', 'url', 'rec_time'], token, active);
+    if (active.aborted) throw cancelled();
+    return rows;
   }
 
   private async query(...[api, params, fields, token, signal]: Parameters<typeof requestTushare>): Promise<Rows> {

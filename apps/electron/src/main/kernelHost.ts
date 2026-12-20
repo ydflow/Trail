@@ -1,3 +1,7 @@
+import { DecisionModels } from './decisionModels.ts';
+import { decisionLabel } from '@finagent/core';
+import { validateStudy, buildSeries } from '@finagent/shared/compare';
+import { AnnouncementSync, discoverTushare, downloadOriginal, FilingStore } from '@finagent/shared/filings';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -11,6 +15,8 @@ import type {
   Comparison,
   CredentialInfo,
   CustomProviderConfig,
+  ProviderCheck,
+  ProviderCheckResult,
   FinancialProviderStatus,
   InvestmentThesis,
   LlmModel,
@@ -76,6 +82,7 @@ import { DEFAULT_INSTRUMENT_CATALOG, DEFAULT_WATCHLIST_SYMBOLS, InstrumentResolv
 import { isLocalePreference } from '@finagent/i18n';
 import { createAppPreferencesService, type AppPreferencesService } from './app-preferences.ts';
 import { accessDialog, researchModel } from './researchAccess.ts';
+import { createCapabilityTools, isPublicMarketTool } from '@finagent/shared/capabilities';
 import { createMem0Memory } from './mem0-memory.ts';
 import { buildImpactPrompt, buildRiskSummaryPrompt, buildSynthesisPrompt } from './research-prompts.ts';
 import {
@@ -107,6 +114,9 @@ import {
   ProviderRouter,
   ResearchReportRepository,
   ResearchService,
+  MethodLibrary,
+  ReviewService,
+  TrackingService,
   ThesisImpactRepository,
   ThesisRepository,
   ThesisService,
@@ -190,6 +200,8 @@ import {
   type FinancialProviderSummary,
 } from '@finagent/shared/diagnostics';
 import { CredentialStore, redactSecrets } from './credentialStore.ts';
+import { checkRemoteModel, invalid, listRemoteModels, isModelApi, modelId, modelTransport, providerId, validateConfig, validateDraft } from './modelApi.ts';
+import { isLlmProvider, providerStatuses } from './llmProviders.ts';
 import { executeLongBridge } from '@finagent/longbridge-tools';
 
 /** Renderer-facing mirror of the Connections IPC contract (ui/client/connections.ts). */
@@ -270,6 +282,12 @@ export class AgentKernelHost {
   /** Full Trail V3 capability registry: agent tools + UI + product workflows. */
   private readonly registry: CapabilityRegistry;
   private readonly executor: CapabilityExecutor;
+  readonly filings: FilingStore;
+  readonly decisionModels: DecisionModels;
+  readonly announcements: AnnouncementSync;
+  private readonly trackingService: TrackingService;
+  private readonly reviewService: ReviewService;
+  private readonly methods: MethodLibrary;
   private readonly researchService: ResearchService;
   private readonly outcomeRepository: OutcomeRepository;
   private readonly outcomeService: OutcomeService;
@@ -298,6 +316,7 @@ export class AgentKernelHost {
   private window: BrowserWindow | null = null;
 
   // V7 evaluation & observability (spec §15, §52-55, §62-63).
+  private readonly trialStore: JsonFileStore;
   private readonly evaluationStore: EvaluationStore;
 
   /** V8: main-owned locale preference (independent of any single store). */
@@ -384,12 +403,46 @@ export class AgentKernelHost {
       const model = this.usesPi && (await this.requireLlm().getState()).model;
       if (!model) return;
       const custom = await this.credentials.getCustomProvider(model.provider);
-      if (custom && !custom.models.some(item => item.id === model.id)) return;
-      return custom
-        ? researchModel({ ...model, api: custom.api, baseUrl: custom.baseUrl }, custom.apiKey)
-        : researchModel(model, await this.credentials.getCredential(model.provider));
+      if (!custom) return researchModel(model, await this.credentials.getCredential(model.provider));
+      const entry = custom.models.find(item => item.id === model.id);
+      if (!entry || custom.enabled === false) return;
+      return researchModel({ ...model, ...modelTransport(custom, entry) }, custom.apiKey, custom.headers);
     };
+    this.decisionModels = new DecisionModels(userData);
+    this.filings = new FilingStore(join(userData, 'filings'));
+    this.announcements = new AnnouncementSync(join(userData, 'announcements'), this.filings, {
+      connections: async () => {
+        const state = await this.tushare.status();
+        return { tushare: state.enabled ? 'ready' : state.configured ? 'disabled' : 'missing' };
+      },
+      confirm: async ({ symbol, from, through, allowHostedPdf }) => {
+        const zh = (await this.effectiveRunLocale()) === 'zh-CN';
+        const originals = allowHostedPdf
+          ? (zh ? '另允许从 static.cninfo.com.cn 保存 Tushare 返回的公开 PDF，每轮最多 12 份，不转发凭据。请确认有自动下载及保存权限。'
+            : 'Also save up to 12 public PDFs linked by Tushare from static.cninfo.com.cn per check without forwarding credentials. Confirm your right to automate and retain copies.')
+          : (zh ? '只保存 Tushare 公告目录，不访问外站或下载 PDF。' : 'Only save the Tushare catalog. No external hosts or PDF downloads.');
+        if (!this.window || this.window.isDestroyed()) return false;
+        const { response } = await dialog.showMessageBox(this.window, {
+          type: 'question', defaultId: 0, cancelId: 0,
+          buttons: zh ? ['取消', '允许更新'] : ['Cancel', 'Allow updates'],
+          message: zh ? '允许定期查询 ' + symbol + ' 的公告？' : 'Allow scheduled announcement checks for ' + symbol + '?',
+          detail: 'Tushare anns_d (api.tushare.pro)\n' + from + ' – ' + (through ?? (zh ? '持续至今' : 'current date')) + '\n' +
+            (zh ? '向 Tushare 发送凭据、证券代码、日期和查询字段。立即查询，应用运行时每 6 小时查询一次，每轮最多一页。可能产生服务费用，请确认有自动查询权限。'
+              : 'Send credentials, ticker, dates and requested fields to Tushare now and every six hours while running, up to one page per check. Charges may apply. Confirm your right to automate queries.') +
+            '\n' + originals,
+        });
+        return response === 1;
+      },
+      discover: (_, input, signal) => discoverTushare(this.tushare, input, signal),
+      download: downloadOriginal,
+    });
+    this.methods = new MethodLibrary(new JsonFileStore(join(userData, 'store')),
+      reportId => this.researchService.methodSource(reportId));
     this.researchService = new ResearchService({
+      methods: this.methods,
+      getDecision: route => this.decisionModels.scorer(route),
+      assertFilings: plan => this.filings.assertReferences(plan),
+      readSources: plan => this.filings.readSources(plan),
       getRoleModel: async () => (await roleAdapter())?.identity,
       runRole: async (role, identity, prompt, signal) => {
         const adapter = await roleAdapter();
@@ -463,6 +516,27 @@ export class AgentKernelHost {
       executor: this.executor,
       repository: new ScreeningRunRepository(new JsonFileStore(userData)),
     });
+    this.reviewService = new ReviewService(new JsonFileStore(join(userData, 'store')), this.researchService);
+    this.trackingService = new TrackingService(new JsonFileStore(join(userData, 'store')), {
+      graph: async reportId => (await this.reviewService.command({ action: 'read', reportId })).pair?.current,
+      sources: async (symbol, now, scope) => this.filings.trackingSources(symbol, now,
+        scope === 'authorized' ? await this.announcements.trackingIds(symbol) : new Set()),
+      history: () => this.reviewService.disclosureHistory(),
+      record: (event, graph, reason, text) => this.reviewService.confirmDisclosure(event, graph, reason, text),
+      changed: () => this.trackingChanged(),
+      notify: async event => {
+        if (!Notification.isSupported()) return false;
+        const zh = (await this.effectiveRunLocale()) === 'zh-CN';
+        const note = new Notification({ title: 'Trail · ' + event.symbol,
+          body: zh ? '新披露影响了跟踪中的判断，点击复核。' : 'New filing. Click to review the linked judgment.' });
+        note.on('click', () => {
+          this.window?.show();
+          this.trackingChanged(event.id);
+        });
+        note.show();
+        return true;
+      },
+    });
     this.diffRepository = new ResearchDiffRepository(new JsonFileStore(userData));
     this.importRepository = new ManualPortfolioRepository(new JsonFileStore(userData));
 
@@ -506,7 +580,31 @@ export class AgentKernelHost {
       synthesizer: provider === 'local' ? defaultPortfolioRiskSynthesizer : this.runRiskSummary,
     });
 
+    const marketTools = createCapabilityTools(this.registry.list().filter(cap => cap.auth === 'public' && cap.riskLevel === 'read'));
     this.kernel = new AgentKernel({
+      searchFilings: input => this.filings.search(input, async query => {
+        const route = query.decisionRoute;
+        if (!route) return this.decisionModels.scorer();
+        const owner = this.window;
+        const denied = () => createCodeError('FILING_DENIED', 'Cloud search not authorized.');
+        if (!owner || owner.isDestroyed() || !await this.decisionModels.scorer(route)) throw denied();
+        const zh = (await this.effectiveRunLocale()) === 'zh-CN';
+        const calls = query.decision === 'multi' ? 3 : 1;
+        const result = await dialog.showMessageBox(owner, {
+          type: 'question', message: zh ? '允许本次查原文使用云端决策模型吗？' : 'Allow cloud scoring for this search?',
+          detail: [decisionLabel(route), route.origin, query.symbol, query.query,
+            zh ? '将发送问题、检索词和所选 ' + query.documentIds.length + ' 份原件中的候选与已选片段。最多 ' + calls + ' 次，可能产生费用。'
+               : 'Send the question, search terms and candidate and retained excerpts from ' + query.documentIds.length +
+                 ' selected files. Up to ' + calls + ' calls. Charges may apply.'].join('\n'),
+          buttons: zh ? ['拒绝', '仅允许本次'] : ['Deny', 'Allow once'], defaultId: 0, cancelId: 0, noLink: true,
+        });
+        if (result.response !== 1) throw denied();
+        return async (...args) => {
+          const score = await this.decisionModels.scorer(route);
+          if (!score || owner.isDestroyed() || owner !== this.window) throw denied();
+          return score(...args);
+        };
+      }),
       storageDir: join(userData, 'store'),
       piSessionDir: join(userData, 'pi-sessions'),
       provider,
@@ -518,12 +616,20 @@ export class AgentKernelHost {
         cwd: getPiCwd(),
         requiredEnvKeys: readRequiredLlmEnvKeys(),
         env: () => this.buildRuntimeEnv(),
+        preferredModel: () => this.preferredModel(),
+        publicMarketTool: async ({ id, toolName, args }, signal) => {
+          const tool = marketTools.find(item => item.name === toolName);
+          if (!tool || !isPublicMarketTool(toolName, args)) throw new Error('Not a public market read');
+          if (!(await this.tushare.status()).enabled) return null;
+          return tool.execute(id, args, signal);
+        },
       },
     });
 
     // V7 evaluation & observability: settings load synchronously so the Pi
     // extension list is correct before the first runtime spawn; tracing is
     // off by default (spec §11, §58).
+    this.trialStore = new JsonFileStore(join(userData, 'store'));
     this.evaluationStore = new EvaluationStore(new JsonFileStore(userData));
     this.evaluationSettings = this.evaluationStore.getSettingsSync();
     this.evaluationBackend = resolveBackend(this.evaluationSettings, undefined);
@@ -918,6 +1024,54 @@ export class AgentKernelHost {
     );
   }
 
+  async disclosures(input: unknown) {
+    const symbol = requireString(input,'symbol');
+    if (!/^\d{6}\.(SH|SZ)$/.test(symbol)) throw createCodeError('INVALID_INPUT','Invalid security');
+    const files = await this.filings.trackingSources(symbol, Date.now(), await this.announcements.trackingIds(symbol));
+    return files.map(({document:{id,period,published,name}}) => ({id,period,published,name}));
+  }
+
+  async studyStatements(input: unknown) {
+    const { symbols, period, cutoffMs } = validateStudy(input);
+    const rows = [];
+    for (const symbol of symbols) {
+      const scope = await this.announcements.trackingIds(symbol);
+      const files = await this.filings.trackingSources(symbol, cutoffMs, scope);
+      rows.push({ symbol, series: buildSeries(symbol, files, period) });
+    }
+    return rows;
+  }
+
+  searchFilings(input: unknown) {
+    return input && typeof input === 'object' && 'reportId' in input
+      ? this.researchService.searchReport(input)
+      : this.kernel.searchFilings(input);
+  }
+
+  trackingChanged(id?: string) {
+    if (this.window && !this.window.isDestroyed()) this.window.webContents.send('research:tracking-changed', id);
+  }
+
+  researchTracking(input: unknown) {
+    return this.trackingService.command(input);
+  }
+
+  scanTracking() {
+    return this.trackingService.scan().catch(() => undefined);
+  }
+
+  researchReview(input: unknown) {
+    return this.reviewService.command(input);
+  }
+
+  researchMethods(input: unknown) {
+    return this.methods.command(input);
+  }
+
+  researchCheckReport(input: unknown) {
+    return this.researchService.checkReport(input);
+  }
+
   async researchGetReport(input: unknown): Promise<ResearchReport | undefined> {
     const request = requireObject(input);
     return this.researchService.getReport(requireString(request.reportId, 'reportId'));
@@ -949,6 +1103,7 @@ export class AgentKernelHost {
         'No research report for this symbol. Run Deep Research first.'
       );
     }
+    if (report.verification) await this.researchService.assertFinal(report);
     return this.thesisService.saveFromReport(report);
   }
 
@@ -1141,16 +1296,37 @@ export class AgentKernelHost {
     return this.requireLlm().getState();
   }
 
-  listModels(): Promise<LlmModel[]> {
-    return this.requireLlm().listModels();
+  private async preferredModel() {
+    const selected = await this.credentials.getDefaultModel();
+    if (selected !== undefined) {
+      if (selected && (await this.listCredentials()).some(c => c.provider === selected.provider && c.config?.enabled === false)) return null;
+      return selected;
+    }
+    const { FINAGENT_PI_ARGS, FINAGENT_PI_PROVIDER, FINAGENT_PI_MODEL, ANTHROPIC_MODEL } = process.env;
+    const id = FINAGENT_PI_MODEL ?? ANTHROPIC_MODEL;
+    if (!FINAGENT_PI_ARGS && id) return { provider: FINAGENT_PI_PROVIDER ?? 'anthropic', id };
+  }
+
+  private assertModelIdle() {
+    if (this.kernel.runs.isRunning() || this.researchService.hasActiveRuns()) {
+      throw createCodeError('MODEL_BUSY', 'Wait for the active run to finish.');
+    }
+  }
+
+  async listModels(): Promise<LlmModel[]> {
+    const disabled = new Set((await this.listCredentials()).filter(c => c.config?.enabled === false).map(c => c.provider));
+    return (await this.requireLlm().listModels()).filter(m => !disabled.has(m.provider));
   }
 
   async setModel(input: unknown): Promise<LlmRuntimeState> {
     const request = requireObject(input);
-    return this.requireLlm().setModel(
-      requireString(request.provider, 'provider'),
-      requireString(request.modelId, 'modelId')
-    );
+    const provider = providerId(request.provider);
+    const id = modelId(request.modelId);
+    if (!(await this.listModels()).some(m => m.provider === provider && m.id === id && !m.api?.startsWith('trail-local-setup-'))) invalid('INVALID_MODEL');
+    this.assertModelIdle();
+    const state = await this.requireLlm().setModel(provider, id);
+    await this.credentials.setDefaultModel({ provider, id });
+    return state;
   }
 
   listThinkingLevels(): Promise<string[]> {
@@ -1162,105 +1338,96 @@ export class AgentKernelHost {
     return this.requireLlm().setThinkingLevel(requireString(request.level, 'level'));
   }
 
-  /**
-   * Provider status: merges the runtime model registry with the credential
-   * store. `connected` = models listed AND credential present (or no key
-   * required); `missing_credential` = provider known by the runtime but no
-   * key stored; `unavailable` = not in the registry.
-   */
   async getProviders(): Promise<ProviderStatus[]> {
-    let models: LlmModel[] = [];
-    let runtimeError: string | undefined;
+    const credentials = await this.listCredentials();
+    const configured = (await this.preferredModel())?.provider ??
+      (process.env.FINAGENT_PI_ARGS ? undefined : process.env.FINAGENT_PI_PROVIDER);
     try {
-      models = await this.requireLlm().listModels();
+      const llm = this.requireLlm();
+      const models = await llm.listModels();
+      const active = !models.length ? (await llm.getState()).model?.provider : undefined;
+      return providerStatuses(models, credentials, configured ?? active).map(status => {
+        const config = credentials.find(c => c.provider === status.provider)?.config;
+        if (!config) return status;
+        return { ...status, custom: true, displayName: config.displayName, modelCount: config.models.length,
+          status: config.enabled === false ? 'unavailable' : status.status };
+      });
     } catch (error) {
-      runtimeError = error instanceof Error ? error.message : String(error);
+      return providerStatuses([], credentials, configured, toIpcError(error));
     }
-
-    const credentialInfos = await this.credentials.listCredentials();
-    const byProvider = new Map<string, LlmModel[]>();
-    for (const model of models) {
-      const list = byProvider.get(model.provider) ?? [];
-      list.push(model);
-      byProvider.set(model.provider, list);
-    }
-
-    const statuses: ProviderStatus[] = [];
-    for (const [provider, providerModels] of byProvider) {
-      const credential = credentialInfos.find((info) => info.provider === provider);
-      statuses.push({
-        provider,
-        displayName: providerModels[0]?.name ? provider : provider,
-        status: credential?.configured ? 'connected' : 'missing_credential',
-        modelCount: providerModels.length,
-        message: credential?.configured
-          ? undefined
-          : 'No API key stored. Add one in Settings → Models.',
-      });
-    }
-    for (const info of credentialInfos) {
-      if (info.custom || info.provider.startsWith('custom:') || info.provider === 'runtime' || byProvider.has(info.provider)) continue;
-      statuses.push({
-        provider: info.provider,
-        displayName: info.provider,
-        status: 'missing_credential',
-        message: 'Provider is configured but not present in the runtime registry.',
-      });
-    }
-    if (runtimeError) {
-      statuses.push({
-        provider: 'runtime',
-        displayName: 'Pi Runtime',
-        status: 'runtime_error',
-        message: runtimeError,
-      });
-    }
-    return statuses;
   }
 
   async listCredentials(): Promise<CredentialInfo[]> {
-    return this.credentials.listCredentials();
+    return (await this.credentials.listCredentials()).filter(info => isLlmProvider(info.provider));
+  }
+
+  private async llmCredentialKey(provider: string): Promise<string> {
+    if (!isLlmProvider(provider)) throw createCodeError('INVALID_ARGUMENT', 'Invalid LLM provider.');
+    const info = (await this.listCredentials()).find(item => item.provider === provider);
+    return info?.custom ? `custom:${provider}` : provider;
   }
 
   async setCredential(input: unknown): Promise<void> {
     const request = requireObject(input);
-    const provider = requireString(request.provider, 'provider');
+    this.assertModelIdle();
+    const provider = providerId(request.provider);
     const apiKey = requireString(request.apiKey, 'apiKey');
-    await this.credentials.setCredential(provider, apiKey);
+    await this.credentials.setCredential(await this.llmCredentialKey(provider), apiKey);
     // The extension registers providers at Pi startup — respawn to pick up.
     await this.requireLlm().restart();
   }
 
   async removeCredential(input: unknown): Promise<void> {
     const request = requireObject(input);
-    await this.credentials.removeCredential(requireString(request.provider, 'provider'));
+    this.assertModelIdle();
+    await this.credentials.removeCredential(await this.llmCredentialKey(providerId(request.provider)));
     await this.requireLlm().restart();
   }
 
+  async checkProvider(input: unknown): Promise<ProviderCheckResult> {
+    const request = requireObject(input) as unknown as ProviderCheck;
+    const name = providerId(request.name);
+    const existing = await this.credentials.getCustomProvider(name);
+    const draft = validateDraft(request, existing);
+    const signal = AbortSignal.timeout(20_000);
+    if (request.action === 'list') return listRemoteModels(draft, request.api === 'auto', signal);
+    if (request.action !== 'test' && request.action !== 'detect') invalid();
+    return checkRemoteModel(draft, modelId(request.modelId), request.action === 'detect', signal);
+  }
+
   async setCustomProvider(input: unknown): Promise<void> {
-    const request = requireObject(input) as unknown as CustomProviderConfig;
-    const config: CustomProviderConfig = {
-      name: requireString(request.name, 'name'),
-      displayName: requireString(request.displayName, 'displayName'),
-      baseUrl: requireString(request.baseUrl, 'baseUrl'),
-      api: typeof request.api === 'string' ? request.api : 'openai-completions',
-      apiKey: typeof request.apiKey === 'string' ? request.apiKey : undefined,
-      models: Array.isArray(request.models) ? request.models : [],
-    };
-    if (config.models.length === 0) {
-      throw createCodeError('INVALID_ARGUMENT', 'A custom provider needs at least one model.');
-    }
-    await this.credentials.setCustomProvider(config);
-    await this.requireLlm().restart();
+    const request = requireObject(input);
+    const name = providerId(request.name);
+    const existing = await this.credentials.getCustomProvider(name);
+    if (!isLlmProvider(name) || (existing && request.create === true) ||
+        (!existing && (await this.listCredentials()).some(c => c.provider === name))) invalid('MODEL_DUPLICATE');
+    const config = validateConfig(request as unknown as CustomProviderConfig, existing);
+    const selected = request.defaultId ? modelId(request.defaultId) : undefined;
+    if (selected && (!config.enabled || !config.models.some(m => m.id === selected))) invalid('INVALID_MODEL');
+    if (existing && !request.apiKey) delete config.apiKey;
+    if (existing && request.headers === undefined && config.headers === existing.headers) delete config.headers;
+    this.assertModelIdle();
+    await this.credentials.setCustomProvider(config, selected);
+    await this.kernel.getLlmApi()?.restart();
+  }
+
+  async setProviderEnabled(input: unknown): Promise<void> {
+    const request = requireObject(input);
+    if (typeof request.enabled !== 'boolean') invalid();
+    this.assertModelIdle();
+    await this.credentials.setEnabled(providerId(request.name), request.enabled);
+    await this.kernel.getLlmApi()?.restart();
   }
 
   async removeCustomProvider(input: unknown): Promise<void> {
     const request = requireObject(input);
-    await this.credentials.removeCustomProvider(requireString(request.name, 'name'));
-    await this.requireLlm().restart();
+    this.assertModelIdle();
+    await this.credentials.removeCustomProvider(providerId(request.name));
+    await this.kernel.getLlmApi()?.restart();
   }
 
   async testProvider(input: unknown): Promise<LlmTestResult> {
+    this.assertModelIdle();
     const request = requireObject(input);
     return this.requireLlm().testProvider(
       requireString(request.provider, 'provider'),
@@ -1374,6 +1541,22 @@ export class AgentKernelHost {
   }
 
   // Renderer cannot supply a provider, credentials, a dataset or an execution callback.
+  runLab(input: unknown) {
+    return ExperimentService.runLab(this.trialStore, this.methods, input);
+  }
+
+  runRollout(input: unknown) {
+    return ExperimentService.runRollout(this.trialStore, this.methods, input);
+  }
+
+  runTuning(input: unknown) {
+    return ExperimentService.runTuning(this.trialStore, this.methods, input);
+  }
+
+  runMethodTrial(input: unknown) {
+    return ExperimentService.runMethodTrial(this.trialStore, this.methods, input);
+  }
+
   runResearchReplay() {
     return ExperimentService.runResearchReplay();
   }
@@ -1818,6 +2001,7 @@ export class AgentKernelHost {
 
   /** V8.1 §40: restart the Pi runtime from Diagnostics. Best-effort. */
   async restartRuntime(): Promise<void> {
+    this.assertModelIdle();
     if (!(this.kernel.runtime instanceof PiRuntimeAdapter)) return;
     await this.kernel.runtime.restart();
   }
@@ -2507,13 +2691,15 @@ export class AgentKernelHost {
     const request = requireObject(input);
     const report = await this.researchService.getReport(requireString(request.reportId, 'reportId'));
     if (!report) throw createCodeError('REPORT_NOT_FOUND', 'Unknown research report.');
-    return reportToMarkdown(redactForShare(report));
+    const checks = await this.researchService.assertFinal(report);
+    return reportToMarkdown(redactForShare(report), { checks });
   }
 
   async exportShareCard(input: unknown): Promise<ShareCard> {
     const request = requireObject(input);
     const report = await this.researchService.getReport(requireString(request.reportId, 'reportId'));
     if (!report) throw createCodeError('REPORT_NOT_FOUND', 'Unknown research report.');
+    await this.researchService.assertFinal(report);
     return reportToShareCard(redactForShare(report));
   }
 
@@ -2581,6 +2767,7 @@ export class AgentKernelHost {
 
   private startAutomationScheduler(): void {
     this.automationTimer = setInterval(() => {
+      void this.scanTracking();
       void this.tickAutomations();
     }, 60_000);
   }
@@ -2760,22 +2947,20 @@ export class AgentKernelHost {
       overrides.push({ provider: 'anthropic', baseUrl: baseUrlEnv });
     }
     for (const provider of await this.credentials.listCustomProviders()) {
+      // Pi rejects model definitions without an API key during extension loading.
+      if (!provider.apiKey || provider.enabled === false || (provider.api && !isModelApi(provider.api))
+        || !Array.isArray(provider.models) || !provider.models.length) continue;
+      // An unusable legacy entry must not prevent other providers from starting.
+      const models = provider.models.filter(model => model && (!model.api || isModelApi(model.api)));
+      if (!models.length) continue;
       overrides.push({
-        provider: provider.name,
-        baseUrl: provider.baseUrl,
-        apiKey: provider.apiKey,
-        api: provider.api,
-        // Most third-party OpenAI-compatible gateways still reject the
-        // newer `developer` role. Use `system` unless a provider explicitly
-        // opts into developer messages.
-        models: provider.models.map((model) => ({
-          ...model,
-          compat: { supportsDeveloperRole: false, ...(model.compat ?? {}) },
-        })),
+        provider: provider.name, baseUrl: provider.baseUrl, apiKey: provider.apiKey,
+        headers: provider.headers, api: provider.api ?? 'openai-completions',
+        models: models.map(model => ({ ...model, ...modelTransport(provider, model) })),
       });
     }
-    for (const info of await this.credentials.listCredentials()) {
-      if (info.custom || info.provider.startsWith('custom:') || info.provider === 'runtime') continue;
+    for (const info of await this.listCredentials()) {
+      if (info.custom) continue;
       const apiKey = await this.credentials.getCredential(info.provider);
       if (!apiKey) continue;
       overrides.push({ provider: info.provider, apiKey });
@@ -2789,6 +2974,10 @@ export class AgentKernelHost {
       // (spec §60) — always set so the level is unambiguous.
       FINAGENT_PRIVACY_LEVEL: this.evaluationSettings.privacyLevel,
     };
+    // The Windows beta ships a pinned Pi CLI. Only its child runs Electron as Node.
+    if (app.isPackaged && process.env.FINAGENT_PI_COMMAND === process.execPath) {
+      env.ELECTRON_RUN_AS_NODE = '1';
+    }
     // V7: LangSmith tracing env (spec §13). Config comes from safeStorage-backed
     // settings; the extension reads these at Pi process start, so toggling
     // tracing restarts the runtime (see setEvaluationSettings). Trace metadata
@@ -2813,6 +3002,10 @@ export class AgentKernelHost {
   }
 
   async dispose() {
+    if (this.automationTimer) clearInterval(this.automationTimer);
+    this.announcements.dispose();
+    this.decisionModels.dispose();
+    this.filings.dispose();
     this.tushare.dispose();
     this.alertEngine.stop();
     this.unsubscribe?.();

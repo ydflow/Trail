@@ -55,6 +55,22 @@ async function setup() {
   return { service, context, enable, router, fetchers, keys, vault, store, create };
 }
 
+test('reference prices and factors require an enabled connection and a matching symbol', async () => {
+  const {service,enable,context} = await setup();
+  await expect(service.reference(symbol)).rejects.toMatchObject({code:'TUSHARE_DISABLED'});
+  await enable();
+  context.reply = async (api,params) => [{ts_code:params.ts_code,trade_date:'20261211',
+    [api==='index_daily'?'close':'adj_factor']: 1.23}];
+  expect(await service.reference(symbol)).toEqual({'2026-12-11':1.23});
+  expect(await service.reference('000300.SH')).toEqual({'2026-12-11':1.23});
+  expect(context.calls).toEqual(['adj_factor','index_daily']);
+  await expect(service.reference('X.US')).rejects.toMatchObject({code:'INVALID_INPUT'});
+  context.reply = async () => [{ts_code:symbol,trade_date:'20261211',adj_factor:1}];
+  await expect(service.reference('300750.SZ')).rejects.toMatchObject({code:'INVALID_INPUT'});
+  await service.setEnabled(false);
+  await expect(service.reference(symbol)).rejects.toMatchObject({code:'TUSHARE_DISABLED'});
+});
+
 test('consent and credentials are separate, and changing keys disables the connection', async () => {
   const { service, store, context, keys, create } = await setup();
   expect(await service.status()).toEqual({ configured: false, enabled: false });
@@ -71,6 +87,83 @@ test('consent and credentials are separate, and changing keys disables the conne
   expect(keys.size).toBe(0);
   expect(context.calls).toEqual([]);
 });
+
+test('test and enable checks the replacement token without exposing the route until a valid close arrives', async () => {
+  const { service, context, create } = await setup();
+  await expect(service.testAndEnable()).rejects.toMatchObject({ code: 'CONFIG_MISSING' });
+  await service.setToken('previous');
+  await service.setEnabled(true);
+  await service.setToken('test-only');
+  expect(context.calls).toEqual([]);
+  const started = Promise.withResolvers<void>();
+  const result = Promise.withResolvers<typeof bar[]>();
+  context.reply = async (api, params) => {
+    expect(api).toBe('daily');
+    expect(params.ts_code).toBe(symbol);
+    started.resolve();
+    return result.promise;
+  };
+  const attempt = service.testAndEnable();
+  await started.promise;
+  expect(await service.route('market.quote', { symbol })).toBeUndefined();
+  expect((await create().status()).enabled).toBe(false);
+  result.resolve([bar]);
+  const activated = await attempt;
+  expect(activated).toMatchObject({ status: { enabled: true, configured: true }, quote: { symbol, lastPrice: bar.close } });
+  expect(JSON.stringify(activated)).not.toContain('test-only');
+  expect((await service.route('market.quote', { symbol }))?.id).toBe('tushare');
+  expect(await create().status()).toEqual(activated.status);
+  expect(context.calls).toEqual(['daily']);
+});
+
+test('bad credentials, empty data and mismatched quotes leave the saved token disabled for retry', async () => {
+  const { service, context } = await setup();
+  await service.setToken('test-only');
+  const retry = context.reply;
+  context.reply = async () => { throw createCodeError('AUTH_EXPIRED', 'server echoed test-only'); };
+  const error = await service.testAndEnable().catch(e => e);
+  expect(error.code).toBe('AUTH_EXPIRED');
+  expect(error.message).not.toContain('test-only');
+  for (const invalid of [[], [{ ...bar, ts_code: '300750.SZ' }], [{ ...bar, close: null }]]) {
+    context.reply = async () => invalid;
+    await expect(service.testAndEnable()).rejects.toThrow();
+    expect(await service.status()).toEqual({ configured: true, enabled: false });
+  }
+  context.reply = retry;
+  expect((await service.testAndEnable()).status.enabled).toBe(true);
+});
+
+test('a probe cannot enable a different credential saved by another service instance', async () => {
+  const { service, context, create } = await setup();
+  await service.setToken('test-only');
+  context.reply = async () => {
+    await create().setToken('different-credential');
+    return [bar];
+  };
+  await expect(service.testAndEnable()).rejects.toMatchObject({ code: 'ABORTED' });
+  expect(await service.status()).toEqual({ enabled: false, configured: true });
+});
+
+for (const action of ['replace', 'remove', 'disable'] as const) {
+  test('a late successful connection test cannot undo ' + action, async () => {
+    const { service, context, create } = await setup();
+    await service.setToken('test-only');
+    const started = Promise.withResolvers<AbortSignal>();
+    const result = Promise.withResolvers<typeof bar[]>();
+    context.reply = async (_api, _params, _fields, _token, signal) => {
+      started.resolve(signal!);
+      return result.promise;
+    };
+    const attempt = service.testAndEnable();
+    const signal = await started.promise;
+    if (action === 'disable') await service.setEnabled(false);
+    else await service.setToken(action === 'replace' ? 'replacement' : null);
+    expect(signal.aborted).toBe(true);
+    result.resolve([bar]);
+    await expect(attempt).rejects.toMatchObject({ code: 'ABORTED' });
+    expect(await create().status()).toEqual({ configured: action !== 'remove', enabled: false });
+  });
+}
 
 test('failed encrypted-key writes disable the connection without echoing the failing secret', async () => {
   const { service, vault, enable } = await setup();
@@ -114,6 +207,20 @@ test('manual directory survives restart and failed refresh; profiles can reuse c
   await expect(service.stocks(true)).rejects.toMatchObject({ code: 'NO_DATA' });
   await service.setEnabled(false);
   expect(await create().stocks(false)).toEqual(saved);
+});
+
+test('reads legacy stock directories offline and persists both names on the next manual update', async () => {
+  const { store, service, create, context, enable } = await setup();
+  const legacy = { updatedAt: 1, items: [{ symbol, name: 'XD示例科' }] };
+  await store.write('stocks.json', legacy);
+  expect(await service.stocks(false)).toEqual(legacy);
+  expect(context.calls).toEqual([]);
+  await enable();
+  context.reply = async () => [{ ...stock, name: 'XD示例科', fullname: '示例科技股份有限公司' }];
+  await service.stocks(true);
+  const saved = await create().stocks(false);
+  expect(saved.items[0]).toMatchObject({ symbol, name: 'XD示例科', fullName: '示例科技股份有限公司' });
+  expect(context.calls).toEqual(['stock_basic']);
 });
 
 test('simultaneous quote and K-line calls share a request but testing probes the transport', async () => {
@@ -200,4 +307,47 @@ test('clearing the market cache suppresses stale in-flight writes after a provid
   await old;
   expect(await market.getQuote(symbol)).toEqual(fresh);
   expect(count).toBe(2);
+});
+
+test('announcements are scoped, fresh and independent of market result caching', async () => {
+  const { service, enable, context } = await setup();
+  const query = { symbol, from: '2026-04-24', through: '2026-04-24', page: 1 };
+  const request = (args = query) => service.announcements(args, new AbortController().signal);
+  await expect(request()).rejects.toMatchObject({ code: 'TUSHARE_DISABLED' });
+  await enable();
+  for (const patch of [{ symbol: '600519.SZ' }, { from: '2026-02-30' }, { through: '2025-01-01' }, { page: 2 }]) {
+    await expect(request({ ...query, ...patch })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  }
+  const params: unknown[] = [];
+  context.reply = async (api, input, fields) => {
+    expect(api).toBe('anns_d');
+    expect(fields).toEqual(['ts_code', 'ann_date', 'name', 'title', 'url', 'rec_time']);
+    params.push(input);
+    return [{ ts_code: symbol, title: '公告' }];
+  };
+  await request();
+  await request();
+  await request({ ...query, through: '2026-04-30' });
+  expect(params).toEqual([
+    { ts_code: symbol, ann_date: '20260424' },
+    { ts_code: symbol, ann_date: '20260424' },
+    { ts_code: symbol, start_date: '20260424', end_date: '20260430' },
+  ]);
+});
+
+test('revocation aborts a running announcements request and fences late replies', async () => {
+  const { service, enable, context } = await setup();
+  await enable();
+  const started = Promise.withResolvers<AbortSignal>();
+  const delayed = Promise.withResolvers<Record<string, unknown>[]>();
+  context.reply = async (_api, _params, _fields, _token, signal) => {
+    started.resolve(signal!);
+    return delayed.promise;
+  };
+  const active = service.announcements({ symbol, from: '2026-01-01', through: '2026-01-01', page: 1 }, new AbortController().signal);
+  const signal = await started.promise;
+  await service.setToken(null);
+  expect(signal.aborted).toBe(true);
+  delayed.resolve([{ title: 'late' }]);
+  await expect(active).rejects.toMatchObject({ code: 'ABORTED' });
 });

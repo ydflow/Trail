@@ -133,6 +133,25 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
+describe('--timeout-ms', () => {
+  it('accepts positive integers up to the supported timer ceiling', () => {
+    for (const valid of [1, 120000, 2147453647]) {
+      expect(parseFlags(['--timeout-ms', String(valid)]).timeoutMs).toBe(valid);
+      expect(parseFlags([`--timeout-ms=${valid}`]).timeoutMs).toBe(valid);
+    }
+  });
+
+  it('rejects fractional, non-positive, non-finite and out-of-range values with the accepted range', () => {
+    const rangePattern = /(?:^|[^-\d])1\b.*2[,_]?147[,_]?453[,_]?647/;
+    for (const bad of ['0.5', '0', '-1', '2147453648', '2147483648', 'NaN', 'Infinity']) {
+      for (const argv of [['--timeout-ms', bad], [`--timeout-ms=${bad}`]]) {
+        expect(() => parseFlags(argv)).toThrow(`Invalid --timeout-ms ${bad}`);
+        expect(() => parseFlags(argv)).toThrow(rangePattern);
+      }
+    }
+  });
+});
+
 describe('--max-cases', () => {
   it('accepts a positive integer', () => {
     expect(parseFlags(['--max-cases', '1']).maxCases).toBe(1);

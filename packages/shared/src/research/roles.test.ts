@@ -111,6 +111,8 @@ describe('editable research plan and read-only role boundaries', () => {
     expect(calls).toEqual([...plan.capabilityIds, 'notes:' + request.symbol]);
     expect(prompts.size).toBe(3);
     expect(prompts.get('market')).toContain('1200.15');
+    expect(prompts.get('market')).toContain('prefix: ["market.quote"');
+    expect(prompts.get('market')).not.toContain('company.valuation');
     expect(prompts.get('market')).not.toContain('22.22');
     expect(prompts.get('company')).toContain('22.22');
     expect(prompts.get('company')).not.toContain('1200.15');
@@ -311,6 +313,40 @@ describe('editable research plan and read-only role boundaries', () => {
     const retry = await svc.startRequest(input, (await svc.preview(input)).id, 'zh-CN');
     expect((await settle(svc, retry.id)).status).toBe('interrupted');
     expect(JSON.stringify(await repository.getCheckpoint(retry.id))).not.toContain(note);
+  });
+
+  it('keeps Tushare filing trends local and preserves the original company and report prompt order', async () => {
+    const income = ['TotalRevenue', 'OperatingRevenue', 'OperatingIncome', 'TotalProfit', 'NetProfit', 'NetProfitToParent'];
+    const balance = ['TotalAssets', 'TotalLiability', 'TotalEquity', 'EquityToParent', 'MonetaryFunds'];
+    const statement = (fields: string[]) => ({ indicators: [{ currency: 'CNY', accounts: fields.map(field => ({
+      field, name: field, values: [{ fpEnd: 1703980800, announcedAt: 1711929600, value: 100 }],
+    })) }] });
+    for (const sparse of [false, true]) {
+      const registry = createCapabilityRegistry([{
+        ...fakeCap('company.financials'), async execute() {
+          const statements = {
+            IS: statement(sparse ? [] : income), BS: statement([...balance, 'ContractLiabilities']),
+            CF: statement(['NetOperateCashFlow', 'CashReceivedFromSales']),
+          };
+          return { data: { symbol: request.symbol, source: 'tushare', statements },
+            provenance: { provider: 'tushare', fetchedAt: 1714521600000, stale: false } };
+        },
+      }]);
+      const { svc, prompts } = setup({ registry });
+      const plan = await svc.preview({ ...request, question: '渠道回款如何？', cutoff: sparse ? '2024-04-30T16:00' : undefined,
+        options: { tools: ['company.financials'], roles: { company: 'configured', report: 'configured' } },
+        budget: { toolCalls: 1, modelCalls: 3 }, permissions: { ...request.permissions, externalModel: true } });
+      const run = await svc.startRequest(plan.request, plan.id, 'zh-CN');
+      expect((await settle(svc, run.id)).status).toBe('completed');
+      const checkpoint = await repository.getCheckpoint(run.id);
+      expect(checkpoint?.report?.summary).toContain('合同负债 0.00 亿元');
+      expect(JSON.stringify(checkpoint?.outcomes)).toContain('CashReceivedFromSales');
+      for (const role of ['company', 'report']) {
+        const { facts } = JSON.parse(prompts.get(role)!.split('\n').at(-1)!);
+        expect(facts['company.financials'].map(({ field }: { field: string }) => field))
+          .toEqual([...(sparse ? [] : income), ...balance, 'NetOperateCashFlow']);
+      }
+    }
   });
 
   it('projects only symbol-matched news and events into the research role', async () => {

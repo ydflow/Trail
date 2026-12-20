@@ -5,7 +5,6 @@ import { useFinagentClient } from '../../client';
 import {
   connectProvider,
   cancelProviderConnect,
-  connectionStatusLabel,
   disconnectProvider,
   hasOpenExternal,
   openExternalUrl,
@@ -66,7 +65,7 @@ export const ConnectionCard: React.FC<{
   const [endpoint, setEndpoint] = useState(entry.endpoint ?? '');
   const [region, setRegion] = useState(entry.region ?? '');
 
-  const [testSummary, setTestSummary] = useState<string | null>(null);
+  const [testSummary, setTestSummary] = useState<{ status: FinancialProviderStatus; latencyMs?: number } | null>(null);
 
   const waiting = verificationUrl !== null || entry.status === 'connecting';
 
@@ -163,12 +162,11 @@ export const ConnectionCard: React.FC<{
   }, [client, entry.providerId, onChanged, run, t]);
 
   const handleTest = useCallback(() => {
+    setTestSummary(null);
     void run('test', async () => {
       const result = await testProvider(client, entry.providerId);
       if (result.ok && result.data) {
-        const health = result.data;
-        const latency = health.latencyMs != null ? ` · ${health.latencyMs}ms` : '';
-        setTestSummary(`${connectionStatusLabel(health.status)}${latency}`);
+        setTestSummary({ status: result.data.status, latencyMs: result.data.latencyMs });
         return { ok: true, error: null };
       }
       return { ok: false, error: result.error?.message ?? t('connections.testFailed') };
@@ -190,7 +188,10 @@ export const ConnectionCard: React.FC<{
   }, [client]);
 
   const status = entry.status;
-  const accountLabel = entry.accountLabel ?? entry.health?.account ?? null;
+  // Older CLI builds can serialize a missing account as the string "null".
+  const accountLabel = [entry.accountLabel, entry.health?.account]
+    .find(value => value?.trim() && !/^(null|undefined)$/i.test(value.trim()));
+  const recent = entry.recentResult;
   const quoteAccess = quoteAccessSummary(entry.health?.permissions);
   const portfolioReady = entry.kind === 'broker-account' && status === 'connected';
   const lastCheck = entry.health?.lastCheck;
@@ -272,33 +273,33 @@ export const ConnectionCard: React.FC<{
   return (
     <div
       className="rounded-xl border border-border bg-surface p-5 shadow-sm"
-      data-testid={`connection-card-${entry.providerId}`}
+      tabIndex={-1} data-connection-provider={entry.providerId} data-testid={`connection-card-${entry.providerId}`}
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h3 className="truncate text-[14px] font-semibold text-foreground">{entry.name}</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="break-words text-[14px] font-semibold text-foreground">{entry.name}</h3>
             <span className="shrink-0 rounded-full border border-border bg-surface-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-foreground/54">
               {t(KIND_LABEL_KEY[entry.kind])}
             </span>
           </div>
-          <div className="mt-1.5 flex items-center gap-1.5">
+          <div className="ts-connection-status" data-status={status}>
             <span
               className={`h-2 w-2 rounded-full ${STATUS_DOT[status]}`}
               aria-hidden="true"
               data-testid={`status-dot-${entry.providerId}`}
             />
-            <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[11px] text-foreground/66" data-testid={`status-${entry.providerId}`}>
-              {connectionStatusLabel(status)}
+            <span data-testid={`status-${entry.providerId}`}>
+              {t('connections.states.' + status)}
             </span>
           </div>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {renderPrimaryAction()}
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-border pt-3 text-[11px] text-foreground/60">
+      <div className="ts-routing">
         <label className="flex items-center gap-1.5">
           <input
             type="checkbox"
@@ -311,40 +312,41 @@ export const ConnectionCard: React.FC<{
         </label>
         <button
           type="button"
-          className={entry.routingRole === 'primary' ? 'text-accent' : 'hover:text-foreground'}
+          aria-pressed={entry.routingRole === 'primary'}
           disabled={busy !== null}
           data-testid={`primary-${entry.providerId}`}
           onClick={() => void updateSetting({ routingRole: 'primary' })}
         >
-          {t('connections.useAsPrimary')}
+          {t(entry.routingRole === 'primary' ? 'connections.primary' : 'connections.useAsPrimary')}
         </button>
         <button
           type="button"
-          className={entry.routingRole === 'fallback' ? 'text-accent' : 'hover:text-foreground'}
+          aria-pressed={entry.routingRole === 'fallback'}
           disabled={busy !== null}
           data-testid={`fallback-${entry.providerId}`}
           onClick={() => void updateSetting({ routingRole: 'fallback' })}
         >
-          {t('connections.useAsFallback')}
+          {t(entry.routingRole === 'fallback' ? 'connections.fallback' : 'connections.useAsFallback')}
         </button>
       </div>
 
       {(accountLabel || quoteAccess || portfolioReady || lastCheck != null) && (
-        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border pt-3 text-[11px] text-foreground/54">
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-foreground/54">
           {accountLabel && <span>{accountLabel}</span>}
           {quoteAccess && <span>{quoteAccess}</span>}
           {portfolioReady && <span className="text-success">{t('connections.portfolioReady')}</span>}
           {lastCheck != null && (
-            <span className="tabular-nums">{new Date(lastCheck).toLocaleString()}</span>
+            <span className="tabular-nums">{t('connections.lastCheck')} {new Date(lastCheck).toLocaleString()}</span>
           )}
         </div>
       )}
 
-      {entry.recentResult && (
-        <div className="mt-2 text-[10px] text-foreground/48">
-          {t('connections.recentRuntime')}: {entry.recentResult.capabilityId} ·{' '}
-          {entry.recentResult.ok ? t('connections.runtimeSucceeded') : entry.recentResult.errorCode}
-          {entry.recentResult.fallbackUsed ? ` · ${t('connections.fallbackUsed')}` : ''}
+      {recent && (
+        <div className="mt-1 break-words text-[12px] text-foreground/54">
+          {t('connections.recentRuntime')} · <span title={recent.capabilityId}>
+            {recent.capabilityId === 'market.status' ? t('connections.marketStatus') : recent.capabilityId}
+          </span> · {recent.ok ? t('connections.runtimeSucceeded') : recent.errorCode || t('connections.runtimeFailed')}
+          {recent.fallbackUsed ? ` · ${t('connections.fallbackUsed')}` : ''}
         </div>
       )}
 
@@ -399,7 +401,10 @@ export const ConnectionCard: React.FC<{
       )}
 
       {testSummary && !error && (
-        <div className="mt-3 text-[11px] text-success">✓ {testSummary}</div>
+        <div role="status" className={`mt-3 text-[12px] ${testSummary.status === 'connected' ? 'text-success' : 'text-foreground'}`}>
+          {t('connections.states.' + testSummary.status)}
+          {testSummary.latencyMs != null && ` · ${testSummary.latencyMs} ms`}
+        </div>
       )}
 
       {error && (

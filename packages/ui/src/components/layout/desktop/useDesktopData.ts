@@ -3,11 +3,12 @@ import { useAtomValue, useSetAtom, useStore } from 'jotai';
 import { isMainlandStockSymbol, type ResearchReport, type ResearchReportVersion, type ResearchRunSummary } from '@finagent/core';
 import {
   desktopPageAtom, selectedReportAtom, fetchQuoteAtom, isQuoteStaleAtom, quoteCacheAtomFamily,
-  mainlandSourceRevisionAtom,
+  deskPreview, mainlandSourceRevisionAtom,
   watchlistAtom, workspaceRefreshAtom,
 } from '../../../atoms';
 import { TERMINAL_RUN_STATUSES } from '../../../atoms/researchAtoms';
 import { thesesNeedingReview } from '../../../atoms/todayAtoms';
+import { isDeskQuote } from './deskFeed';
 import { useWatchlistNames } from '../../stock/useWatchlistNames';
 import { useFinagentClient } from '../../../client';
 
@@ -24,12 +25,16 @@ export function latestBySymbol<T extends { symbol: string }>(items: T[], time: (
 }
 
 interface ResearchIndex {
+  allVersions?: ResearchReportVersion[] | null;
   versions: ResearchReportVersion[] | null;
   reports: ResearchReport[] | null;
   runs: ResearchRunSummary[] | null;
+  tracking?: import('@finagent/core').TrackingResult;
+  archive?: import('@finagent/core').ArchiveItem[];
   reviews: number | null;
   firstReviewSymbol?: string;
   graphReport?: ResearchReport;
+  requestedGraphId?: string;
   loading: boolean;
   incomplete: boolean;
 }
@@ -50,10 +55,12 @@ export function useResearchIndex(): ResearchIndex {
     const updates = new Map<string, ResearchRunSummary>();
     async function load() {
       const request = ++sequence;
-      const [runs, theses, catalog] = await Promise.all([
+      const [runs, theses, catalog, queue, inbox] = await Promise.all([
         research?.listRuns().catch(() => null),
         thesis?.list().catch(() => null),
         research?.listReportVersions?.({}).catch(() => null),
+        research?.review?.({ action: 'index' }).catch(() => null),
+        research?.tracking?.({ action: 'list' }).catch(() => null),
       ]);
       if (disposed || request !== sequence) return;
       const versions = catalog?.ok ? catalog.data : runs?.ok ? runs.data.flatMap(run => run.reportId
@@ -73,14 +80,19 @@ export function useResearchIndex(): ResearchIndex {
       const byId = new Map(records.filter((item): item is ResearchReport => !!item).map(report => [report.id, report]));
       reportCache.current = byId;
       const reviews = theses?.ok ? thesesNeedingReview(theses.data) : null;
+      const tracking = inbox?.ok ? inbox.data : undefined;
+      const archive = queue?.ok ? queue.data.index?.map(v => ({ ...v,
+        pending: v.pending + (tracking?.events.filter(e => e.reportId === v.id && !e.decision && e.next).length ?? 0),
+      })) : undefined;
       setIndex({
-        versions,
+        versions, archive, tracking,
+        requestedGraphId: graphId,
         graphReport: graphId ? byId.get(graphId) : undefined,
         runs: runs?.ok ? [...updates.values(), ...runs.data.filter(run => !updates.has(run.id))] : null,
         reports: versions ? latest.flatMap(entry => byId.get(entry.id) ?? []) : null,
-        incomplete: records.includes(null) || (!!research?.listReportVersions && !catalog?.ok),
-        reviews: reviews?.length ?? null,
-        firstReviewSymbol: reviews?.[0]?.symbol,
+        incomplete: records.includes(null) || (!!research?.tracking && !tracking) || (!!research?.review && !archive) || (!!research?.listReportVersions && !catalog?.ok),
+        reviews: archive ? archive.reduce((n,v) => n+v.pending, reviews?.length ?? 0) : reviews?.length ?? null,
+        firstReviewSymbol: archive?.find(v => v.pending)?.symbol ?? reviews?.[0]?.symbol,
         loading: false,
       });
       if (!research?.onProgress && runs?.ok && runs.data.some(run => !(run.status in TERMINAL_RUN_STATUSES))) {
@@ -101,16 +113,19 @@ export function useResearchIndex(): ResearchIndex {
     });
     return () => { disposed = true; clearTimeout(timer); unsubscribe?.(); };
   }, [page, research, thesis, revision, graphId]);
-  return index;
+  return graphId && index.requestedGraphId !== graphId ? { ...index, loading: true } : index;
 }
 
 export type DesktopIndex = ReturnType<typeof useResearchIndex>;
 
-export function useWatchlist() {
+const noSymbols: string[] = [];
+export function useWatchlist(paused = false) {
   const client = useFinagentClient();
   const store = useStore();
-  const watchlist = useAtomValue(watchlistAtom);
-  const names = useWatchlistNames(watchlist);
+  const saved = useAtomValue(watchlistAtom);
+  const watchlist = paused ? noSymbols : saved;
+  // The desktop also labels research and holdings outside the watchlist.
+  const names = useWatchlistNames(watchlist, !paused);
   const fetchQuote = useSetAtom(fetchQuoteAtom);
   const revision = useAtomValue(workspaceRefreshAtom);
   const sourceRevision = useAtomValue(mainlandSourceRevisionAtom);
@@ -121,10 +136,12 @@ export function useWatchlist() {
     for (const symbol of watchlist) {
       if (store.get(isQuoteStaleAtom(symbol))) void fetchQuote({ client, symbol });
     }
-    const interval = setInterval(() => {
+    const refresh = () => {
       for (const symbol of watchlist) void fetchQuote({ client, symbol });
-    }, 30_000);
-    return () => clearInterval(interval);
+    };
+    const interval = setInterval(refresh, 30_000);
+    const unsubscribe = deskPreview ? client.connections?.onChanged(refresh) : undefined;
+    return () => { clearInterval(interval); unsubscribe?.(); };
   }, [client, fetchQuote, store, watchlist]);
 
   // One short daily series per visible ticker, shared by the rail and desk.
@@ -149,12 +166,12 @@ export function useWatchlist() {
     }
     return () => { disposed = true; };
   }, [client, watchlist, revision, sourceRevision]);
-  return { watchlist, names, series };
+  return { watchlist: saved, names, series };
 }
 
 export function useQuote(symbol: string) {
   const cache = useAtomValue(quoteCacheAtomFamily(symbol));
-  const quote = cache.isDemo ? null : cache.data;
+  const quote = cache.isDemo || (deskPreview && !isDeskQuote(cache.data, symbol)) ? null : cache.data;
   const value = quote?.changePercent;
   const change = value != null && Number.isFinite(value)
     ? (value > 0 ? '+' : '') + value.toFixed(2) + '%' : '—';

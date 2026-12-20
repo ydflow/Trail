@@ -1,12 +1,26 @@
-import type { TushareStock } from '@finagent/core'
+import { isMainlandStockSymbol, type TushareStock } from '@finagent/core'
 import type { PaletteCommand } from '../../atoms/commandPaletteAtoms'
 
-type StockCommand = PaletteCommand & { stock?: TushareStock }
+export type SearchStock = TushareStock & { alias?: string }
+type StockCommand = PaletteCommand & { stock?: SearchStock }
+
+export function normalizeListing(query: string) {
+  const code = query.trim().toUpperCase()
+  if (!/^\d{6}$/.test(code)) return code
+  return [code + '.SH', code + '.SZ'].find(isMainlandStockSymbol) ?? code
+}
+
+/** Show why a result matched when the current trading name is abbreviated. */
+export function matchingFullName(stock: SearchStock, query: string) {
+  const needle = query.trim().toUpperCase()
+  if (!needle || stock.name.toUpperCase().includes(needle)) return
+  return [stock.fullName, stock.alias].find(value => value?.toUpperCase().includes(needle))
+}
 
 /** Keep existing actions and enrich watchlist / fully qualified ticker matches in place. */
 export function addStockCommands(
   commands: PaletteCommand[],
-  stocks: ReadonlyMap<string, TushareStock>,
+  stocks: ReadonlyMap<string, SearchStock>,
   query: string,
   hint: string,
 ): StockCommand[] {
@@ -35,9 +49,11 @@ export function addStockCommands(
     const { symbol } = stock
     if (seen.has(symbol)) continue
     const name = stock.name.toUpperCase()
-    if (name === needle || symbol.slice(0, 6) === needle) exact.push(stock)
-    else if (name.startsWith(needle) || symbol.startsWith(needle)) prefixes.push(stock)
-    else if (name.includes(needle) || (needle.length >= 3 && symbol.includes(needle))) fragments.push(stock)
+    const fullName = stock.fullName?.toUpperCase()
+    const alias = stock.alias?.toUpperCase()
+    if (name === needle || alias === needle || fullName === needle || symbol.slice(0, 6) === needle) exact.push(stock)
+    else if (name.startsWith(needle) || alias?.startsWith(needle) || symbol.startsWith(needle) || fullName?.startsWith(needle)) prefixes.push(stock)
+    else if (name.includes(needle) || alias?.includes(needle) || fullName?.includes(needle) || (needle.length >= 3 && symbol.includes(needle))) fragments.push(stock)
   }
 
   // A ticker in “Start research on …” should not take precedence over opening the stock.

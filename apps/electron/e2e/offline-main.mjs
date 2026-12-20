@@ -30,6 +30,14 @@ function rejectCommand() {
   throw new Error('Offline Electron test: external commands disabled');
 }
 childProcess.spawn = (file, args = [], options = {}) => {
+  // Only the pinned, local CPU scorer may run in the filing decision suite.
+  const script = fileURLToPath(new URL('../build/filings/decisions.py', import.meta.url));
+  if (process.env.TRAIL_DECISION_PYTHON && file === process.env.TRAIL_DECISION_PYTHON &&
+      process.env.TRAIL_DECISION_DIR && options.shell === false &&
+      JSON.stringify(args) === JSON.stringify(['-I', '-B', '-X', 'utf8', script, process.env.TRAIL_DECISION_DIR])) {
+    audit.localDecisions = (audit.localDecisions ?? 0) + 1;
+    return spawn(file, args, options);
+  }
   const command = file === 'longbridge' ? [file, ...args].join(' ')
     : process.platform === 'win32' && /cmd(\.exe)?$/i.test(file)
       ? args.at(-1).replace(/["^]/g, '') : '';
@@ -38,7 +46,7 @@ childProcess.spawn = (file, args = [], options = {}) => {
   const [, method, symbol = ''] = match;
   audit.fixtures[method] = (audit.fixtures[method] ?? 0) + 1;
   const operation = method === 'quote' && globalThis.offlineQuoteFailure ? 'unavailable' : method;
-  return spawn(process.env.TEST_NODE, [fixture, operation, symbol], {
+  return spawn(process.env.TEST_NODE, [fixture, operation, symbol, /--period 1m( |$)/.test(command) ? 'minute' : 'day'], {
     stdio: options.stdio, windowsHide: true, shell: false,
   });
 };

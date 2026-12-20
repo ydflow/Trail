@@ -12,7 +12,19 @@ export interface ClaimVerifierEvidence {
   content: string;
 }
 
-/** Standalone Phase 1 input; integration adapters may map domain claims to it later. */
+/** Local rules only attest to a typed, literal field. A plausible explanation,
+ * a retrieval hit, or a numerical match in some other field is never support. */
+export function verifyLiteral(input: {
+  field: string; sources: Array<{ field: string }>; status: ClaimVerificationStatus;
+  operation: 'peTtm' | 'change' | 'value'; causal?: boolean;
+}): ClaimVerificationStatus {
+  const fields = input.operation === 'peTtm' ? ['lastPrice', 'epsTtm'] :
+    input.operation === 'change' ? [input.field, input.field] : [input.field];
+  if (input.causal || fields.length !== input.sources.length ||
+      fields.some((field, i) => input.sources[i].field !== field)) return 'insufficient_evidence';
+  return input.status;
+}
+
 export interface ClaimVerificationInput {
   claimId: string;
   claimText: string;

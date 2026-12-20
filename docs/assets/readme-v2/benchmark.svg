@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="448" viewBox="0 0 1200 448" role="img" aria-labelledby="title desc">
+  <title id="title">同一执行器的串行与并发取数耗时对照</title>
+  <desc id="desc">每条竖线代表同一任务的一对实测结果。30 对记录中，串行中位数为 4.540 秒，最多四路并发为 1.344 秒。数据来自 2026 年 10 月 19 日归档的 pairs.csv，仅计取数阶段。</desc>
+  <style>
+    text{font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;fill:#264f46;font-size:22px}
+    .stat{font-size:31px;font-weight:650;font-variant-numeric:tabular-nums}
+    .tick{font-size:20px;fill:#57726c}
+  </style>
+  <rect width="1200" height="448" rx="18" fill="#f5f8f6"/>
+  <circle cx="58" cy="53" r="8" fill="#a36a24"/>
+  <text x="80" y="61">串行取数</text>
+  <text x="193" y="62" class="stat" style="fill:#8c571a">4.540 秒</text>
+  <circle cx="402" cy="53" r="8" fill="#0a7c69"/>
+  <text x="424" y="61">最多四路并发</text>
+  <text x="574" y="62" class="stat" style="fill:#006b5c">1.344 秒</text>
+  <text x="848" y="61">中位耗时降低</text>
+  <text x="1151" y="62" text-anchor="end" class="stat" style="fill:#006b5c">70.4%</text>
+  <path d="M45 90H1155" stroke="#d6e3dd" stroke-width="1.6"/>
+  <g stroke="#d9e2de" stroke-width="1.4">
+    <path d="M96 148H1155M96 191H1155M96 234H1155M96 277H1155M96 320H1155M96 363H1155"/>
+    <path d="M452 112V363M810 112V363" stroke="#b8cdc5" stroke-dasharray="5 6"/>
+  </g>
+  <g text-anchor="end">
+    <text x="73" y="155" class="tick">5 秒</text><text x="73" y="198" class="tick">4</text>
+    <text x="73" y="241" class="tick">3</text><text x="73" y="284" class="tick">2</text>
+    <text x="73" y="327" class="tick">1</text><text x="73" y="370" class="tick">0</text>
+  </g>
+  <!-- Ordered as in docs/benchmarks/evidence/2026-10-19/pairs.csv, 43 units per second. -->
+  <g>
+    <g transform="translate(120)"><path d="M0 162.3V301.8" stroke="#adc6bd" stroke-width="3"/><circle cy="162.3" r="6.5" fill="#a36a24"/><circle cy="301.8" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(154)"><path d="M0 165.8V311.6" stroke="#adc6bd" stroke-width="3"/><circle cy="165.8" r="6.5" fill="#a36a24"/><circle cy="311.6" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(188)"><path d="M0 175.8V310.1" stroke="#adc6bd" stroke-width="3"/><circle cy="175.8" r="6.5" fill="#a36a24"/><circle cy="310.1" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(222)"><path d="M0 153.4V306.2" stroke="#adc6bd" stroke-width="3"/><circle cy="153.4" r="6.5" fill="#a36a24"/><circle cy="306.2" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(256)"><path d="M0 159.8V307.3" stroke="#adc6bd" stroke-width="3"/><circle cy="159.8" r="6.5" fill="#a36a24"/><circle cy="307.3" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(290)"><path d="M0 156.2V305.7" stroke="#adc6bd" stroke-width="3"/><circle cy="156.2" r="6.5" fill="#a36a24"/><circle cy="305.7" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(324)"><path d="M0 182.2V304.4" stroke="#adc6bd" stroke-width="3"/><circle cy="182.2" r="6.5" fill="#a36a24"/><circle cy="304.4" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(358)"><path d="M0 178.1V305.7" stroke="#adc6bd" stroke-width="3"/><circle cy="178.1" r="6.5" fill="#a36a24"/><circle cy="305.7" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(392)"><path d="M0 168.4V302.1" stroke="#adc6bd" stroke-width="3"/><circle cy="168.4" r="6.5" fill="#a36a24"/><circle cy="302.1" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(426)"><path d="M0 180.5V306.1" stroke="#adc6bd" stroke-width="3"/><circle cy="180.5" r="6.5" fill="#a36a24"/><circle cy="306.1" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(478)"><path d="M0 144.9V275.1" stroke="#adc6bd" stroke-width="3"/><circle cy="144.9" r="6.5" fill="#a36a24"/><circle cy="275.1" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(512)"><path d="M0 146.9V301.0" stroke="#adc6bd" stroke-width="3"/><circle cy="146.9" r="6.5" fill="#a36a24"/><circle cy="301.0" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(546)"><path d="M0 156.7V303.8" stroke="#adc6bd" stroke-width="3"/><circle cy="156.7" r="6.5" fill="#a36a24"/><circle cy="303.8" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(580)"><path d="M0 145.1V291.7" stroke="#adc6bd" stroke-width="3"/><circle cy="145.1" r="6.5" fill="#a36a24"/><circle cy="291.7" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(614)"><path d="M0 154.7V298.1" stroke="#adc6bd" stroke-width="3"/><circle cy="154.7" r="6.5" fill="#a36a24"/><circle cy="298.1" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(648)"><path d="M0 167.0V266.6" stroke="#adc6bd" stroke-width="3"/><circle cy="167.0" r="6.5" fill="#a36a24"/><circle cy="266.6" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(682)"><path d="M0 164.5V292.3" stroke="#adc6bd" stroke-width="3"/><circle cy="164.5" r="6.5" fill="#a36a24"/><circle cy="292.3" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(716)"><path d="M0 167.2V304.7" stroke="#adc6bd" stroke-width="3"/><circle cy="167.2" r="6.5" fill="#a36a24"/><circle cy="304.7" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(750)"><path d="M0 140.2V303.0" stroke="#adc6bd" stroke-width="3"/><circle cy="140.2" r="6.5" fill="#a36a24"/><circle cy="303.0" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(784)"><path d="M0 158.6V303.4" stroke="#adc6bd" stroke-width="3"/><circle cy="158.6" r="6.5" fill="#a36a24"/><circle cy="303.4" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(836)"><path d="M0 209.6V308.4" stroke="#adc6bd" stroke-width="3"/><circle cy="209.6" r="6.5" fill="#a36a24"/><circle cy="308.4" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(870)"><path d="M0 205.8V309.7" stroke="#adc6bd" stroke-width="3"/><circle cy="205.8" r="6.5" fill="#a36a24"/><circle cy="309.7" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(904)"><path d="M0 207.0V310.6" stroke="#adc6bd" stroke-width="3"/><circle cy="207.0" r="6.5" fill="#a36a24"/><circle cy="310.6" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(938)"><path d="M0 215.3V310.6" stroke="#adc6bd" stroke-width="3"/><circle cy="215.3" r="6.5" fill="#a36a24"/><circle cy="310.6" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(972)"><path d="M0 215.8V303.5" stroke="#adc6bd" stroke-width="3"/><circle cy="215.8" r="6.5" fill="#a36a24"/><circle cy="303.5" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(1006)"><path d="M0 219.5V310.1" stroke="#adc6bd" stroke-width="3"/><circle cy="219.5" r="6.5" fill="#a36a24"/><circle cy="310.1" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(1040)"><path d="M0 212.0V299.9" stroke="#adc6bd" stroke-width="3"/><circle cy="212.0" r="6.5" fill="#a36a24"/><circle cy="299.9" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(1074)"><path d="M0 222.5V309.8" stroke="#adc6bd" stroke-width="3"/><circle cy="222.5" r="6.5" fill="#a36a24"/><circle cy="309.8" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(1108)"><path d="M0 217.4V311.0" stroke="#adc6bd" stroke-width="3"/><circle cy="217.4" r="6.5" fill="#a36a24"/><circle cy="311.0" r="6.5" fill="#0a7c69"/></g>
+    <g transform="translate(1142)"><path d="M0 226.2V311.7" stroke="#adc6bd" stroke-width="3"/><circle cy="226.2" r="6.5" fill="#a36a24"/><circle cy="311.7" r="6.5" fill="#0a7c69"/></g>
+  </g>
+  <g text-anchor="middle">
+    <text x="273" y="411">价值投资　·　10 对</text>
+    <text x="631" y="411">风险复核　·　10 对</text>
+    <text x="989" y="411">成长　·　10 对</text>
+  </g>
+</svg>

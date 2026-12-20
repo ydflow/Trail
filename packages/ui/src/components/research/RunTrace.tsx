@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { ResearchReport, ResearchRunStep, ResearchRunSummary } from '@finagent/core';
+import { decisionLabel } from '@finagent/core';
 import { useTranslation } from 'react-i18next';
 import {
   ChevronRight, Clock, Download, FileText, GitCompare, ListFilter, PanelRightClose, PanelRightOpen, ShieldCheck, Waypoints,
@@ -192,6 +193,15 @@ function TraceView({ source, onBack, initialStepId }: {
         <span><Clock size={14} />{trace.legacy ? '—' : clock(trace.start) + ' – ' + clock(trace.end)}</span>
       </RequestContext> : <h2>{source.symbol} · {t('research.runStatus.' + trace.status)}</h2>}
       <Metrics trace={trace} />
+      {report?.retrieval?.decisions && <details className="tt-reused" data-testid="trace-decisions">
+        <summary>{t('lookup.method')} · {t('lookup.measure', { ...report.decisionProgress })}</summary>
+        {report.retrieval.decisions.steps.map(step => <p key={step.lane + step.round}>
+          {step.lane === 'initial' ? t('lookup.round', { count: step.round }) : t('lookup.probe') + ' ' + step.lane}
+          {' · '}{step.state === 'interrupted' ? '—' : step.elapsedMs + ' ms'} · {
+            step.state === 'judged' && report.plan?.request.options?.decisionRoute ? decisionLabel(report.plan.request.options.decisionRoute) :
+            t('lookup.' + (step.state === 'judged' ? 'local' : step.state === 'pending' ? 'localWait' : step.state))}
+        </p>)}
+      </details>}
       {reused.length > 0 && <details className="tt-reused">
         <summary>{t('runTrace.reused', { count: reused.length })}</summary>
         {reused.map(item => <p key={item.runId}>{t(semanticCapabilityLabelKey(item.capabilityId))} · {item.runId}

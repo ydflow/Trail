@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="706" viewBox="0 0 1200 706" role="img" aria-labelledby="title desc">
+  <title id="title">研迹 2.0 的进程边界和数据流</title>
+  <desc id="desc">渲染进程通过预加载桥调用 Electron 主进程。主进程托管会话、研究执行和财报取证，管理本地文件与凭据。行情、公告和外部模型按配置与权限访问。</desc>
+  <defs>
+    <style>
+      text{font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;fill:#103f39}
+      .title{font-size:26px;font-weight:650}
+      .label{font-size:22px;font-weight:600}
+      .body{font-size:21px;fill:#48635f}
+      .rail{stroke:#597f75;stroke-width:2.4;stroke-linejoin:round;fill:none}
+      .icon{stroke:#167365;fill:none;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}
+      .card{fill:#fff;stroke:#ccded8;stroke-width:1.6}
+    </style>
+    <marker id="arrow" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" viewBox="0 0 10 10">
+      <path d="M1 1L9 5 1 9Z" fill="#597f75"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="706" rx="20" fill="#f3f7f5"/>
+  <rect x="30" y="28" width="1140" height="102" class="card" rx="15"/>
+  <g class="icon" transform="translate(62 59)">
+    <rect width="46" height="36" rx="4"/><path d="M0 10H46M14 10V36M21 19H37M21 26H31"/>
+  </g>
+  <text x="132" y="72" class="title">研究工作台</text>
+  <text x="132" y="103" class="body">React · Jotai · TypeScript</text>
+  <text x="1132" y="72" text-anchor="end" class="label">渲染进程</text>
+  <text x="1132" y="103" text-anchor="end" class="body">计划确认　·　证据定位　·　判断复核</text>
+  <path d="M600 134V189" class="rail" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="574" y="169" text-anchor="end" class="body">预加载桥　contextBridge</text>
+  <text x="626" y="169" class="body">白名单 IPC　请求与事件</text>
+  <rect x="30" y="193" width="1140" height="84" rx="14" fill="#0c443e"/>
+  <g transform="translate(63 217)" fill="none" stroke="#a5e2cf" stroke-width="2.5">
+    <rect width="38" height="36" rx="6"/><rect x="10" y="9" width="18" height="18" rx="3"/>
+    <path d="M10 -6V0M19 -6V0M28 -6V0M10 36V42M19 36V42M28 36V42M-6 10H0M-6 18H0M-6 26H0M38 10H44M38 18H44M38 26H44"/>
+  </g>
+  <text x="132" y="244" class="title" style="fill:#fffaf0">Electron 主进程　AgentKernelHost</text>
+  <text x="1132" y="243" text-anchor="end" font-size="22" style="fill:#c4e4d9">权限检查　·　服务调度　·　凭据访问</text>
+  <g class="rail" marker-end="url(#arrow)">
+    <path d="M212 277V311"/><path d="M600 277V311"/><path d="M988 277V311"/>
+  </g>
+  <g class="card">
+    <rect x="30" y="315" width="364" height="164" rx="14"/>
+    <rect x="418" y="315" width="364" height="164" rx="14"/>
+    <rect x="806" y="315" width="364" height="164" rx="14"/>
+  </g>
+  <g class="icon">
+    <path d="M58 346h32v22H71l-10 8v-8h-3zM66 354h16M66 360h10"/>
+    <path d="M451 343h23m-23 6h23m-27 1v24h31v-24M453 361l6 5 12-11"/>
+    <path d="M836 374v-31h19l10 10v21zM855 343v10h10M843 360h15M843 367h10"/>
+  </g>
+  <text x="106" y="368" class="title">会话与工具</text>
+  <text x="495" y="368" class="title">研究执行</text>
+  <text x="882" y="368" class="title">财报取证</text>
+  <g class="label">
+    <text x="58" y="413">AgentKernel · Pi RPC</text>
+    <text x="446" y="413">ResearchService</text>
+    <text x="834" y="413">PDF.js · SQLite FTS5</text>
+  </g>
+  <g class="body">
+    <text x="58" y="450">技能、工具调用、事件流</text>
+    <text x="446" y="450">计划、预算、检查点、报告</text>
+    <text x="834" y="450">原页检索、表格定位、复算</text>
+  </g>
+  <g class="rail">
+    <path d="M212 479v34h776v-34M600 479v34"/>
+    <path d="M308 513v33M892 513v33" marker-end="url(#arrow)"/>
+  </g>
+  <rect x="30" y="551" width="558" height="127" rx="14" fill="#e0f1ea" stroke="#bbdacf" stroke-width="1.6"/>
+  <rect x="612" y="551" width="558" height="127" rx="14" fill="#fff7e8" stroke="#d5b471" stroke-dasharray="7 4" stroke-width="1.8"/>
+  <g class="icon" transform="translate(58 582)">
+    <ellipse cx="17" cy="5" rx="16" ry="6"/><path d="M1 5v20c0 8 32 8 32 0V5M1 15c0 8 32 8 32 0"/>
+  </g>
+  <g class="icon" transform="translate(642 582)" style="stroke:#916225">
+    <circle cx="16" cy="15" r="16"/><ellipse cx="16" cy="15" rx="7" ry="16"/><path d="M0 15h32"/>
+  </g>
+  <text x="106" y="605" class="title">本机存储</text>
+  <text x="58" y="647" class="body">会话、研究档案、原件与索引、加密凭据</text>
+  <text x="690" y="605" class="title" style="fill:#805321">外部服务</text>
+  <text x="1138" y="604" text-anchor="end" font-size="21" style="fill:#805321">按配置与权限</text>
+  <text x="642" y="647" class="body">行情与公告、模型推理、可选追踪</text>
+</svg>

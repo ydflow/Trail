@@ -1,4 +1,5 @@
 import React from 'react';
+import type { CitationSource } from '@finagent/core';
 
 /**
  * citation render context. `AnswerContent` computes the message-stable
@@ -13,6 +14,7 @@ export interface CitationsContextValue {
   numbers: Map<string, number>;
   /** Known source ids; null = no message context (nothing is resolvable). */
   sourceIds: Set<string> | null;
+  sourceById?: ReadonlyMap<string, CitationSource>;
   onOpenSource?: (sourceId: string) => void;
 }
 

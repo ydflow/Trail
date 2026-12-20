@@ -1,15 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Search } from 'lucide-react';
+import { useSetAtom } from 'jotai';
+import { FileText, Mic, MicOff, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { TushareStock } from '@finagent/core';
+import { isMainlandStockSymbol, type TushareStock } from '@finagent/core';
+import { mainlandDirectoryRevisionAtom } from '../../../atoms/quoteAtoms';
 import { useFinagentClient } from '../../../client';
-import { addStockCommands } from '../../command/stockCommands';
+import { addStockCommands, matchingFullName, normalizeListing } from '../../command/stockCommands';
 import { Dialog } from '../../primitives/Dialog';
+import { TushareError } from '../../workspace/TushareData';
 
-export function searchListings(query: string, watchlist: string[], names: Record<string, string>, stocks: TushareStock[]) {
-  const directory = new Map(watchlist.map(symbol => [symbol, { symbol, name: names[symbol] || symbol }]));
+export { normalizeListing };
+
+export function searchListings(query: string, watchlist: string[], names: Record<string, string>, stocks: TushareStock[]): TushareStock[] {
+  const directory = new Map<string, TushareStock>(watchlist.map(symbol => [symbol, { symbol, name: names[symbol] || symbol }]));
   for (const stock of stocks) directory.set(stock.symbol, stock);
-  const needle = query.trim().toUpperCase();
+  const needle = normalizeListing(query);
   if (!needle) return [...directory.values()].slice(0, 20);
   const exact = directory.get(needle);
   if (exact) return [exact];
@@ -19,23 +24,40 @@ export function searchListings(query: string, watchlist: string[], names: Record
   return addStockCommands([], directory, needle, '').flatMap(item => item.stock ? [item.stock] : []);
 }
 
-export function ListingPicker({ names, watchlist, onPick, close }: {
+export function ListingPicker({ names, watchlist, onPick, close, mainlandOnly, initialQuery = '' }: {
+  mainlandOnly?: boolean;
+  initialQuery?: string;
   names: Record<string, string>; watchlist: string[]; onPick: (stock: TushareStock) => void; close: () => void;
 }) {
   const { t } = useTranslation();
   const { tushare } = useFinagentClient();
-  const [query, setQuery] = useState('');
-  const [stocks, setStocks] = useState<TushareStock[] | undefined>(tushare ? undefined : []);
+  const refreshNames = useSetAtom(mainlandDirectoryRevisionAtom);
+  const [query, setQuery] = useState(initialQuery);
+  const [request, load] = useState({ refresh: false });
+  const [directory, setDirectory] = useState({
+    stocks: [] as TushareStock[], enabled: false, busy: !!tushare, error: '',
+  });
+  const { stocks, enabled, busy, error } = directory;
   useEffect(() => {
     if (!tushare) return;
     let disposed = false;
-    // Same read-only directory as the command palette. Never send the query.
-    void tushare.stocks(false).then(result => {
-      if (!disposed) setStocks(result.ok ? result.data.items : []);
-    }).catch(() => { if (!disposed) setStocks([]); });
+    // Only the explicit update button requests a download. Search terms stay local.
+    setDirectory(prev => ({ ...prev, busy: true, error: '' }));
+    void Promise.all([tushare.status().catch(() => null), tushare.stocks(request.refresh).catch(() => null)])
+      .then(([status, result]) => {
+        if (disposed) return;
+        setDirectory(prev => ({
+          stocks: result?.ok ? result.data.items : prev.stocks,
+          enabled: !!(status?.ok && status.data.enabled),
+          busy: false,
+          error: !status?.ok ? 'TUSHARE_STORAGE' : result?.ok ? '' : result?.error.code || 'NETWORK_ERROR',
+        }));
+        if (request.refresh && result?.ok) refreshNames(value => value + 1);
+      });
     return () => { disposed = true; };
-  }, [tushare]);
-  const matches = searchListings(query, watchlist, names, stocks ?? []);
+  }, [tushare, request, refreshNames]);
+  const matches = searchListings(query, watchlist, names, stocks)
+    .filter(stock => !mainlandOnly || isMainlandStockSymbol(stock.symbol));
   const list = useRef<HTMLDivElement>(null);
   function move(index: number) {
     const items = list.current?.querySelectorAll('button');
@@ -53,13 +75,21 @@ export function ListingPicker({ names, watchlist, onPick, close }: {
             move(event.key === 'ArrowDown' ? 0 : -1);
           }
           // A partial result may still have namesakes in the local directory.
-          if (event.key === 'Enter' && matches.length === 1 && stocks) onPick(matches[0]);
+          if (event.key === 'Enter' && matches.length === 1 && !busy) onPick(matches[0]);
         }} />
     </label>
     <p className="td-entry-help" role="status">
-      {t(!stocks ? 'navigation.pending' : !matches.length ? 'entry.notFound'
+      {t(busy ? (request.refresh ? 'settings.tushare.refreshing' : 'navigation.pending') : query && !matches.length ? 'entry.notFound'
         : query && matches.length > 1 ? 'entry.chooseCode' : stocks.length ? 'entry.localScope' : 'entry.watchScope')}
     </p>
+    {(enabled || error || stocks.length > 0) && <div className="td-row td-entry-help" data-testid="entry-directory">
+      <span>Tushare Pro · {t('settings.tushare.catalogInfo', { count: stocks.length })}</span>
+      {(enabled || error) && <button type="button" className="td-link" data-testid="entry-directory-refresh"
+        disabled={busy} onClick={() => load({ refresh: enabled })}>
+        {t(error && (!enabled || request.refresh) ? 'common.retry' : 'settings.tushare.refresh')}
+      </button>}
+    </div>}
+    {error && <TushareError code={error} testId="entry-directory-error" />}
     <div ref={list} className="td-entry-matches">
       {matches.map((stock, index) => <button key={stock.symbol} type="button"
         data-testid={'entry-pick-' + stock.symbol} onClick={() => onPick(stock)} onKeyDown={event => {
@@ -68,7 +98,11 @@ export function ListingPicker({ names, watchlist, onPick, close }: {
             move(index + (event.key === 'ArrowDown' ? 1 : -1));
           }
         }}>
-        <b>{stock.name === stock.symbol ? t('entry.byCode') : stock.name}</b><span>{stock.symbol}</span>
+        <div title={stock.fullName}>
+          <b>{stock.name === stock.symbol ? t('entry.byCode') : stock.name}</b>
+          <small className="block text-text-muted empty:hidden">{matchingFullName(stock, query)}</small>
+        </div>
+        <span>{stock.symbol}</span>
       </button>)}
     </div>
   </Dialog>;
@@ -90,8 +124,8 @@ export async function readQuestionFile(file: File, room: number) {
   return text;
 }
 
-export function AttachmentPicker({ room, attach, close }: {
-  room: number; attach: (text: string) => void; close: () => void;
+export function AttachmentPicker({ room, attach, close, filings }: {
+  room: number; attach: (text: string) => void; close: () => void; filings?: () => void;
 }) {
   const { t } = useTranslation();
   const [text, setText] = useState('');
@@ -107,6 +141,9 @@ export function AttachmentPicker({ room, attach, close }: {
     finally { setReading(false); }
   }
   return <Dialog open title={t('entry.attach')} onClose={close}>
+    {filings && <button className="tf-launch" data-testid="entry-filings" type="button" onClick={filings}>
+      <FileText size={19} /><span><strong>{t('filings.library')}</strong><small>{t('filings.launch')}</small></span>
+    </button>}
     <p className="td-entry-help">{t('entry.fileConsent')}</p>
     <input data-testid="entry-file" aria-label={t('entry.attach')} type="file" accept=".txt,.md"
       className="td-question-file" disabled={reading} onChange={e => void read(e.target.files?.[0])} />

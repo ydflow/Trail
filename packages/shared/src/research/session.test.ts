@@ -217,6 +217,30 @@ describe('durable task control', () => {
     expect(calls).toEqual(tools);
   });
 
+  it('requires a fresh access decision on every restart of a cancelled research plan', async () => {
+    let prompts = 0;
+    let reads = 0;
+    const { id, svc } = await pauseDuringValuation({ permissions: { ...base.permissions, personalNotes: true } }, {
+      confirmAccess: async () => ++prompts !== 2,
+      readNotes: async () => { reads++; return []; },
+    });
+    await svc.cancel(id);
+    const cancelled = await waitUntil(svc, id, 'cancelled');
+    await expect(svc.restart(id)).rejects.toThrow(expect.objectContaining({ code: 'RESEARCH_PERMISSION_DENIED' }));
+    expect(prompts).toBe(2);
+    expect(await svc.getRun(id)).toEqual(cancelled);
+    expect(calls).toEqual(tools);
+    expect(reads).toBe(0);
+
+    const next = await svc.restart(id);
+    expect(prompts).toBe(3);
+    expect(next.id).not.toBe(id);
+    expect(next.plan).toEqual(cancelled.plan);
+    await waitUntil(svc, next.id, 'completed');
+    expect(calls).toEqual([...tools, ...tools]);
+    expect(reads).toBe(1);
+  });
+
   it('allows only existing public materials after notes are revoked across a restart', async () => {
     let noteReads = 0;
     const { id } = await pauseDuringValuation({ permissions: { ...base.permissions, personalNotes: true } },

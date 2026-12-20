@@ -182,6 +182,14 @@ describe('regression (spec §75–78)', () => {
     metrics: { ...baselineMetrics(0.8), task_completion: 0.8, groundedness: 0.7 },
   };
 
+  function legacyBaseline(omit: 'metrics' | 'thresholds'): EvaluationBaseline {
+    const record: Record<string, unknown> = { ...baseline };
+    delete record[omit];
+    // Stored records can lack the maps: EvaluationStore.load() validates only
+    // that `baselines` is an array (packages/shared/src/evaluation/store.ts).
+    return record as unknown as EvaluationBaseline;
+  }
+
   it('computes a composite delta against a same-version baseline', () => {
     const exp = experiment(
       'exp-new',
@@ -228,5 +236,26 @@ describe('regression (spec §75–78)', () => {
       [aggregate('task_completion', 0.7, 10)] // → −0.10, task_completion is critical
     );
     expect(regressionText(regressed, [baseline])).toBe('▼ 0.10 (1)');
+  });
+
+  it('uses the default max delta when a stored baseline lacks thresholds', () => {
+    const legacy = legacyBaseline('thresholds');
+    const regressedExp = experiment('exp-new', {}, [aggregate('task_completion', 0.7, 10)]);
+    const withinExp = experiment('exp-new', {}, [aggregate('task_completion', 0.78, 10)]);
+    expect(regressionFor(regressedExp, [legacy])?.regressed.map((entry) => entry.metricId)).toEqual([
+      'task_completion',
+    ]);
+    expect(regressionFor(withinExp, [legacy])?.regressed).toEqual([]);
+  });
+
+  it('returns the no-data state when a stored baseline lacks metrics', () => {
+    const legacy = legacyBaseline('metrics');
+    const exp = experiment('exp-new', {}, [aggregate('task_completion', 0.7, 10)]);
+    const info = regressionFor(exp, [legacy]);
+    expect(info).not.toBeNull();
+    expect(info?.compositeDelta).toBeNull();
+    expect(info?.comparedMetrics).toBe(0);
+    expect(info?.regressed).toEqual([]);
+    expect(regressionText(exp, [legacy])).toBe('—');
   });
 });

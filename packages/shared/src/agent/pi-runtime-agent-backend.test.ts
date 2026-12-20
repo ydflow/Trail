@@ -245,6 +245,37 @@ describe('PiRpcClient', () => {
     finally { await client.dispose(); }
   });
 
+  it('classifies only the unknown-provider startup diagnostic without forwarding stderr', async () => {
+    let starts = 0;
+    const client = new PiRpcClient({
+      spawnProcess: createSpawn(() => new FakePiProcess((_, proc) => {
+        if (++starts === 1) {
+          proc.stderr.write('private-value\nError: Unknown prov');
+          proc.stderr.write('ider "removed". Use --list-models to see available providers/models.\n');
+        }
+        proc.emit('exit', 1, null);
+      })),
+    });
+    await expect(client.getAvailableModels()).rejects.toMatchObject({
+      code: 'PI_UNKNOWN_PROVIDER', message: 'The configured provider is not registered in Pi.',
+    });
+    await expect(client.getAvailableModels()).rejects.toMatchObject({ code: 'PI_RUNTIME_EXITED' });
+  });
+
+  it('distinguishes a missing prompt key from runtime failure', async () => {
+    const client = new PiRpcClient({
+      spawnProcess: createSpawn(() => new FakePiProcess((line, proc) => {
+        proc.writeEvent({ id: line.id, type: 'response', command: 'prompt', success: false,
+          error: 'No API key found for "example".\n\nSee auth settings.' });
+      })),
+    });
+    try {
+      await expect(client.prompt('hello')).rejects.toMatchObject({ code: 'PI_LLM_ENV_MISSING' });
+      // Like other failed prompts, retire the process to isolate id-less late events.
+      expect(client.isRuntimeAlive()).toBe(false);
+    } finally { await client.dispose(); }
+  });
+
   it('uses the project default pi runtime command and args', () => {
     process.env.ANTHROPIC_MODEL = 'MiniMax-M2.7';
 

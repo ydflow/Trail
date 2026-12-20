@@ -20,19 +20,21 @@ export function testProfile(locale = 'zh-CN') {
   return profile;
 }
 
-export async function launchOffline(profile, { notes = false } = {}) {
+export async function launchOffline(profile, { notes = false, decisions = false, showcase = false } = {}) {
   const home = dirname(profile);
   const envFile = join(home, 'fixture.env');
   writeFileSync(envFile, 'TRAIL_OFFLINE_PROBE=isolated\n');
   const system = ['SystemRoot', 'WINDIR', 'COMSPEC', 'PATHEXT', 'DISPLAY', 'XAUTHORITY', 'WAYLAND_DISPLAY', 'XDG_RUNTIME_DIR'];
   const application = await electron.launch({
     executablePath: resolveElectronBinary(appRoot, repoRoot),
-    args: [join(here, 'offline-main.mjs'), '--disable-gpu', '--disable-background-networking',
+    args: [join(here, 'offline-main.mjs'), ...(showcase ? ['--trail-showcase'] : []), '--disable-gpu', '--disable-background-networking',
       '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
       '--host-resolver-rules=MAP * ~NOTFOUND', '--proxy-server=http://127.0.0.1:1'],
     cwd: repoRoot,
     env: {
       ...Object.fromEntries(system.filter(k => process.env[k]).map(k => [k, process.env[k]])),
+      ...(decisions && { TRAIL_DECISION_PYTHON: process.env.TRAIL_DECISION_PYTHON,
+        TRAIL_DECISION_DIR: process.env.TRAIL_DECISION_DIR }),
       PATH: home, HOME: home, USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home,
       TMPDIR: home, TEMP: home, TMP: home, TEST_NODE: process.execPath,
       FINAGENT_AGENT_PROVIDER: 'local', FINAGENT_FORCE_PROD_LOAD: '1',

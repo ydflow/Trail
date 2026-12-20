@@ -164,7 +164,7 @@ await run(async ({ page, application, id, nav, button, current, pref, research, 
   await button('清除证券').click();
   await id('entry-submit').click();
   await page.locator('.td-entry-note [role="alert"]').waitFor();
-  await button('自选关注').click();
+  await id('entry-picker').click();
   await page.getByRole('dialog').getByText(/600519\.SH/).click();
   assert.equal(await id('entry-ticker').inputValue(), symbols[0]);
   await id('entry-question').fill('');
@@ -184,6 +184,7 @@ await run(async ({ page, application, id, nav, button, current, pref, research, 
     const report = await research('getReport', { reportId: run.reportId });
     assert.equal(report.symbol, symbol);
     assert.equal(report.strategyId, 'value');
+    assert.match(report.summary, /正向信号 \d+ 项，负向信号 \d+ 项，无法判断 \d+ 项/);
     assert.equal(report.capabilityRuns.length, 4);
     assert.ok(report.capabilityRuns.every(item => item.status === 'success'));
     reports.push(report.id);
@@ -205,6 +206,21 @@ await run(async ({ page, application, id, nav, button, current, pref, research, 
     assert.equal(await card.evaluate(el => getComputedStyle(el).color), color);
   }
   const rects = await capture('desk-light');
+  const indices = id('desk-indices');
+  assert.equal(await indices.count(), 1, 'index snapshot control missing');
+  writeFileSync(join(profile, 'desk-indices'), '');
+  await indices.press('Enter');
+  await id('desk-index').first().waitFor();
+  assert.deepEqual(await id('desk-index').evaluateAll(cards => cards.map(card => card.dataset.index)),
+    ['000001.SH', '000300.SH', '399006.SZ', '399001.SZ']);
+  assert.equal(await page.locator('.td-market [data-ticker]').count(), 0);
+  assert.equal(await id('desk-index').first().locator('strong').innerText(), '109.00');
+  assert.equal(await id('desk-index').first().getAttribute('data-direction'), 'up');
+  assert.match(await id('workspace-refresh').innerText(), /自选快照/);
+  await capture('01-indices');
+  await indices.click();
+  await page.locator('.td-market [data-ticker="600519.SH"]').waitFor();
+  assert.equal(await id('desk-index').count(), 0);
   assert.deepEqual(rects['.td-rail'], [0, 0, 222, 960]);
   assert.deepEqual(rects['.td-main'], [222, 0, 941, 960]);
   assert.deepEqual(rects['.td-assistant'], [1163, 0, 373, 960]);
@@ -235,10 +251,16 @@ await run(async ({ page, application, id, nav, button, current, pref, research, 
   await nav('desk');
   await button('查看判断图谱').click();
   await current('graph');
-  await page.locator('.td-graph-column button[aria-pressed]').nth(1).click();
-  const title = await page.locator('.td-graph-column button[aria-pressed="true"] strong').innerText();
-  assert.equal(await page.locator('.td-judgment strong').first().innerText(), title);
-  assert.match(await id('desktop-graph').innerText(), /600519\.SH[\s\S]*影响路径与节点分析尚未接入/);
+  await id('graph-all').click();
+  await id('graph-filter').click();
+  await page.locator('.jg-filter').fill('test-no-matching-judgment');
+  await id('graph-no-results').getByRole('button').click();
+  assert.equal(await page.locator('.jg-filter').inputValue(), '');
+  await id('graph-filter').click();
+  await id('graph-node').nth(1).click();
+  const title = await id('graph-node').nth(1).locator('strong span').innerText();
+  assert.equal(await id('graph-context').innerText(), '@ ' + title);
+  assert.match(await id('desktop-graph').innerText(), /600519\.SH/);
   await capture('graph');
   await id('workspace-agent-toggle').click();
   await id('assistant-focus').waitFor();
@@ -247,9 +269,11 @@ await run(async ({ page, application, id, nav, button, current, pref, research, 
   await page.keyboard.press('Escape');
   await current('graph');
   await nav('lab');
-  await page.waitForFunction(() => document.querySelector('.td-lab-summary dd')?.textContent === '0');
-  assert.match(await id('desktop-lab').innerText(), /尚未接入/);
+  await id('lab-new').waitFor();
+  assert.match(await id('desktop-lab').innerText(), /开发题/);
   await capture('lab');
+  await id('lab-history').click();
+  await page.waitForFunction(() => document.querySelector('.td-lab-summary dd')?.textContent === '0');
   await button('进入评测中心').click();
   await id('evaluation-center').waitFor();
   await nav('methods');
@@ -395,6 +419,11 @@ await run(async ({ page, application, id, button, pref, current, capture }) => {
   await page.getByRole('dialog').locator('input').press('Enter');
   await page.locator('[data-ticker="002594.SZ"]').getByText('暂无报价').waitFor();
   await capture('quote-unavailable');
+  await id('desk-indices').click();
+  await id('desk-indices-unavailable').waitFor();
+  assert.equal(await id('desk-index').count(), 0);
+  await capture('01-indices-unavailable');
+  await id('desk-indices').click();
   await application.evaluate(() => { globalThis.offlineQuoteFailure = false; });
   await id('workspace-refresh').click();
   await page.waitForFunction(() => document.querySelectorAll('.td-market .td-spark').length === 4);

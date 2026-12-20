@@ -100,6 +100,7 @@ class FakeAgentKernel {
 }
 
 mock.module('electron', () => ({
+  net: { fetch: async () => { throw new Error('Unexpected network request'); } },
   dialog: { showMessageBox: async () => ({ response: 0 }) },
   app: {
     getPath: () => '/tmp/finagent-test',
@@ -123,7 +124,10 @@ const noopStore = class {
 
 mock.module('@finagent/shared', () => ({
   AgentKernel: FakeAgentKernel,
+  localDecision: () => null,
+  decisionScores: () => { throw new Error('Unexpected scoring request'); },
   ExperimentService: class {
+    static runMethodTrial() { throw new Error('Unexpected method trial during host test'); }
     static runResearchReplay() { throw new Error('Unexpected replay during host test'); }
   },
   MarketDataService: class extends FakeMarketDataService {
@@ -143,6 +147,16 @@ mock.module('@finagent/shared', () => ({
   createFullRegistry: () => ({ list: () => [] }),
   CapabilityExecutor: class {},
   TushareService: class { dispose() {} },
+  TrackingService: class {
+    async scan() { return { events: [], rules: [] }; }
+  },
+  MethodLibrary: class {
+    command() { throw new Error('Unexpected method access during host test'); }
+    resolve() { throw new Error('Unexpected method resolution during host test'); }
+  },
+  ReviewService: class {
+    command() { throw new Error('Unexpected decision write during host test'); }
+  },
   ResearchService: class {
     control = async (id: string, command: unknown) => ({ id, command });
     start = async () => undefined;

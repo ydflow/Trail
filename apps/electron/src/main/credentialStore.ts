@@ -8,7 +8,7 @@
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { safeStorage } from 'electron';
-import type { CredentialInfo, CustomProviderConfig } from '@finagent/core';
+import type { CredentialInfo, CustomProviderConfig, ModelChoice } from '@finagent/core';
 
 export interface StoredCredential {
   apiKey: string;
@@ -20,11 +20,15 @@ interface CustomProviderRecord {
   baseUrl: string;
   api?: string;
   models: CustomProviderConfig['models'];
+  endpoints?: CustomProviderConfig['endpoints'];
+  encryptedHeaders?: string;
+  enabled?: boolean;
   updatedAt: number;
 }
 
 interface StoreShape {
   version: 1;
+  defaultModel?: ModelChoice | null;
   credentials: Record<string, { encrypted: string; updatedAt?: number }>;
   customProviders: Record<string, CustomProviderRecord>;
 }
@@ -83,18 +87,21 @@ export class CredentialStore {
   /** Renderer-safe metadata: no secrets. */
   async listCredentials(): Promise<CredentialInfo[]> {
     const store = await this.load();
-    const infos: CredentialInfo[] = Object.entries(store.credentials).map(
-      ([provider, entry]) => ({
+    const infos: CredentialInfo[] = Object.entries(store.credentials)
+      .filter(([provider]) => !provider.startsWith('custom:') && !Object.hasOwn(store.customProviders, provider))
+      .map(([provider, entry]) => ({
         provider,
         configured: true,
         updatedAt: entry.updatedAt,
         custom: false,
-      })
-    );
+      }));
     for (const [name, record] of Object.entries(store.customProviders)) {
       infos.push({
         provider: name,
-        configured: true,
+        configured: Boolean(store.credentials[`custom:${name}`]),
+        config: { name, displayName: record.displayName, baseUrl: record.baseUrl, api: record.api,
+          models: record.models, enabled: record.enabled !== false, endpoints: record.endpoints,
+          hasHeaders: Boolean(record.encryptedHeaders) },
         updatedAt: record.updatedAt,
         custom: true,
       });
@@ -103,20 +110,31 @@ export class CredentialStore {
   }
 
   // -------------------------------------------------------------------------
-  // Custom OpenAI-compatible providers
+  // Model settings, stored alongside the original v1 credentials
   // -------------------------------------------------------------------------
+
+  async getDefaultModel() {
+    return (await this.load()).defaultModel;
+  }
+
+  async setDefaultModel(choice: ModelChoice | null) {
+    await this.mutate(store => { store.defaultModel = choice; });
+  }
 
   /** Full config including the decrypted key — main process only. */
   async getCustomProvider(name: string): Promise<CustomProviderConfig | undefined> {
     const store = await this.load();
     const record = store.customProviders[name];
-    if (!record) return undefined;
+    if (!Object.hasOwn(store.customProviders, name) || !record) return undefined;
     const apiKey = await this.getCredential(`custom:${name}`);
     return {
       name,
       displayName: record.displayName,
       baseUrl: record.baseUrl,
       api: record.api,
+      enabled: record.enabled !== false,
+      endpoints: record.endpoints,
+      headers: record.encryptedHeaders ? JSON.parse(this.decrypt(record.encryptedHeaders)) : undefined,
       apiKey,
       models: record.models,
     };
@@ -132,10 +150,16 @@ export class CredentialStore {
     return providers;
   }
 
-  async setCustomProvider(config: CustomProviderConfig): Promise<void> {
+  async setCustomProvider(config: CustomProviderConfig, defaultId?: string): Promise<void> {
     await this.mutate((store) => {
       const updatedAt = Date.now();
+      if (defaultId) store.defaultModel = { provider: config.name, id: defaultId };
+      const old = store.customProviders[config.name];
       store.customProviders[config.name] = {
+        enabled: config.enabled !== false,
+        endpoints: config.endpoints,
+        encryptedHeaders: config.headers === undefined ? old?.encryptedHeaders
+          : Object.keys(config.headers).length ? this.encrypt(JSON.stringify(config.headers)) : undefined,
         displayName: config.displayName,
         baseUrl: config.baseUrl,
         api: config.api ?? 'openai-completions',
@@ -151,8 +175,18 @@ export class CredentialStore {
     });
   }
 
+  async setEnabled(name: string, enabled: boolean) {
+    await this.mutate(store => {
+      const record = store.customProviders[name];
+      if (!record || !Object.hasOwn(store.customProviders, name)) throw new Error('Unknown provider');
+      record.enabled = enabled;
+      record.updatedAt = Date.now();
+    });
+  }
+
   async removeCustomProvider(name: string): Promise<void> {
     await this.mutate((store) => {
+      if (store.defaultModel?.provider === name) store.defaultModel = null;
       delete store.customProviders[name];
       delete store.credentials[`custom:${name}`];
     });
@@ -167,12 +201,19 @@ export class CredentialStore {
     try {
       const contents = await readFile(this.filePath, 'utf8');
       const parsed = JSON.parse(contents) as Partial<StoreShape>;
+      const isRecord = (value: unknown) => !!value && typeof value === 'object' && !Array.isArray(value);
+      if (parsed.version !== 1 || !isRecord(parsed.credentials) ||
+          (parsed.customProviders !== undefined && !isRecord(parsed.customProviders))) {
+        throw new Error('Unsupported credential storage.');
+      }
       this.cache = {
         version: 1,
+        defaultModel: parsed.defaultModel,
         credentials: parsed.credentials ?? {},
         customProviders: parsed.customProviders ?? {},
       };
-    } catch {
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error('Could not read credential storage.');
       this.cache = { version: 1, credentials: {}, customProviders: {} };
     }
     return this.cache;
