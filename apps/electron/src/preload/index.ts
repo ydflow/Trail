@@ -48,6 +48,7 @@ export interface ElectronAPI {
     status: () => Promise<unknown>;
     setEnabled: (enabled: boolean) => Promise<unknown>;
     setToken: (token: string | null) => Promise<unknown>;
+    testAndEnable: () => Promise<unknown>;
     test: () => Promise<unknown>;
     stocks: (refresh: boolean) => Promise<unknown>;
     financials: (symbol: string, kind: 'IS' | 'BS' | 'CF') => Promise<unknown>;
@@ -294,6 +295,7 @@ const electronAPI: ElectronAPI = {
     setEnabled: (enabled) => ipcRenderer.invoke('tushare:setEnabled', enabled),
     setToken: (token) => ipcRenderer.invoke('tushare:setToken', token),
     test: () => ipcRenderer.invoke('tushare:test'),
+    testAndEnable: () => ipcRenderer.invoke('tushare:testAndEnable'),
     stocks: (refresh) => ipcRenderer.invoke('tushare:stocks', refresh),
     financials: (symbol, kind) => ipcRenderer.invoke('tushare:financials', symbol, kind),
     reference: (symbol) => ipcRenderer.invoke('tushare:reference', symbol),

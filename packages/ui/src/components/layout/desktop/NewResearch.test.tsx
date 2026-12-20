@@ -112,7 +112,7 @@ it('finds a company by Chinese name with an empty watchlist and starts only the 
   const client: FinagentClient = {
     ...fallbackClient,
     tushare: {
-      setToken: unused, setEnabled: unused, test: unused, financials: unused, moneyflow: unused,
+      setToken: unused, setEnabled: unused, test: unused, testAndEnable: unused, financials: unused, moneyflow: unused,
       status: async () => ok({ enabled, configured: true }),
       stocks: async refresh => {
         requests.push(refresh);

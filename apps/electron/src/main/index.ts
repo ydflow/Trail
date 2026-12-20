@@ -261,6 +261,9 @@ ipcMain.handle('tushare:setToken', (_event, token: unknown) =>
 ipcMain.handle('tushare:test', () =>
   toIpcResult(() => agentKernelHost.tushare.test())
 );
+ipcMain.handle('tushare:testAndEnable', () =>
+  toIpcResult(() => agentKernelHost.tushare.testAndEnable())
+);
 ipcMain.handle('tushare:stocks', (_event, refresh: unknown) =>
   toIpcResult(() => agentKernelHost.tushare.stocks(refresh))
 );

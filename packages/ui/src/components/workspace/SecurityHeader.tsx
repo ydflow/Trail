@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { isMainlandStockSymbol, type StaticInfo, type MarketStatus } from '@finagent/core';
 import { activeSymbolAtom, fetchQuoteAtom, navSectionAtom, quoteCacheAtomFamily } from '../../atoms';
 import { useFinagentClient } from '../../client';
+import { useMainlandNames } from '../stock/useMainlandNames';
 import { DataFreshness } from '../primitives/DataFreshness';
 import { mainlandChangeColor, TushareClose } from './TushareData';
 const DASH = '\u2014';
@@ -32,6 +33,7 @@ export const SecurityHeader: React.FC = () => {
   const { t } = useTranslation();
   const client = useFinagentClient();
   const symbol = useAtomValue(activeSymbolAtom);
+  const { names } = useMainlandNames(isMainlandStockSymbol(symbol));
   const setNavSection = useSetAtom(navSectionAtom);
   const fetchQuote = useSetAtom(fetchQuoteAtom);
   const cache = useAtomValue(quoteCacheAtomFamily(symbol ?? ''));
@@ -97,7 +99,7 @@ export const SecurityHeader: React.FC = () => {
 
   const isPositive = quote.change >= 0;
   const changeColor = tushare ? mainlandChangeColor(quote.change) : isPositive ? 'var(--td-up, var(--positive))' : 'var(--td-down, var(--negative))';
-  const name = info?.symbol === symbol && info.name !== quote.symbol ? info.name : undefined;
+  const name = names[symbol] ?? (info?.symbol === symbol && info.name !== quote.symbol ? info.name : undefined);
   const priceUnit = isMainlandStockSymbol(symbol) || tushare ? '¥' : '$';
   const formatPrice = (value: number) => priceUnit + value.toFixed(2);
 
