@@ -32,7 +32,7 @@ export const AlertForm: React.FC<AlertFormProps> = ({
 
   const needsSymbol = type !== 'portfolio_drawdown';
   // Validation and the submitted draft must see the same value: a pasted
-  // ` AAPL.US ` is accepted and stored without the surrounding whitespace.
+  // ` 600519.SH ` is accepted and stored without the surrounding whitespace.
   const normalizedSymbol = symbol.trim();
 
   const validate = (): boolean => {
@@ -127,7 +127,7 @@ export const AlertForm: React.FC<AlertFormProps> = ({
           label={t('alerts.form.symbol')}
           value={symbol}
           onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSymbol(e.target.value.toUpperCase())}
-          placeholder="AAPL.US"
+          placeholder="600519.SH"
           error={errors.symbol}
         />
       )}

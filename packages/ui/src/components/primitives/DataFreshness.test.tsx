@@ -50,4 +50,8 @@ describe('DataFreshness', () => {
     expect(renderText(<DataFreshness providerName="Longbridge" updatedAtMs={NaN} />)).toBe('');
     expect(renderText(<DataFreshness providerName="Longbridge" updatedAtMs={0} />)).toBe('');
   });
+
+  it('renders nothing for a finite timestamp outside the Date range', () => {
+    expect(renderText(<DataFreshness providerName="Longbridge" updatedAtMs={8_640_000_000_000_001} delayed />)).toBe('');
+  });
 });

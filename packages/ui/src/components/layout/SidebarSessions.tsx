@@ -2,13 +2,16 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import * as AlertDialog from '@radix-ui/react-alert-dialog';
-import { MessageSquare, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
+import { MessageSquare, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import type { SessionMeta } from '@finagent/core';
 import { sessionInteractionLockedAtom, activeSessionIdAtom, createSessionAtom, deleteSessionAtom, renameSessionAtom, sessionsAtom } from '../../atoms/sessionAtoms';
+import { deferDeleteAtom, pendingRemovalsAtom, restoreSessionAtom, deleteFailedAtom } from '../../atoms/sessionAtoms';
+import { creatingFocusSessionAtom, focusCreateErrorAtom, focusHistoryAtom, historyQueryAtom, newFocusSessionAtom } from '../../atoms/assistantAtoms';
 import { useFinagentClient } from '../../client';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
 
-function SessionRow({ session, active, onSelect, locked, editing, onEdit, onFinish }: {
+function SessionRow({ session, active, onSelect, locked, editing, onEdit, onFinish, onRemove, preview, hasDraft }: {
+  onRemove?: () => void; preview?: string; hasDraft?: boolean;
   session: SessionMeta; active: boolean; onSelect: () => void;
   locked: boolean; editing: boolean; onEdit: () => void; onFinish: () => void;
 }) {
@@ -27,7 +30,7 @@ function SessionRow({ session, active, onSelect, locked, editing, onEdit, onFini
   const movingFocus = useRef(false);
   const restoreFocus = useRef(false);
   const errorId = useId();
-  const title = session.title === 'New Session' ? t('navigation.untitledSession') : session.title;
+  const title = preview || (session.title === 'New Session' ? t('navigation.untitledSession') : session.title);
   const invalidName = !draft.trim() || draft.trim().length > 100
     || draft.trim() === 'Research' || draft.trim().startsWith('__trail_internal_');
 
@@ -81,6 +84,7 @@ function SessionRow({ session, active, onSelect, locked, editing, onEdit, onFini
     } else metadata = count;
   }
 
+  if (hasDraft) metadata = t('navigation.focus.draft');
   return <div ref={row} className={`trail-session-row${active ? ' trail-session-row--active' : ''}${editing ? ' trail-session-row--editing' : ''}`} data-session-id={session.id}>
     {editing ? <form className="trail-session-editor" onSubmit={(event) => { event.preventDefault(); void save(); }}>
       <input ref={input} value={draft} maxLength={100} disabled={pending}
@@ -118,7 +122,11 @@ function SessionRow({ session, active, onSelect, locked, editing, onEdit, onFini
             <Pencil size={16} />{t('navigation.renameSession')}
           </DropdownMenuItem>
           <div role="separator" className="trail-session-menu-divider" />
-          <DropdownMenuItem className="trail-session-danger" onSelect={() => { movingFocus.current = true; setError(''); setDeleting(true); }}>
+          <DropdownMenuItem className="trail-session-danger" disabled={!!onRemove && locked} onSelect={() => {
+            movingFocus.current = true;
+            if (onRemove) return onRemove();
+            setError(''); setDeleting(true);
+          }}>
             <Trash2 size={16} />{t('navigation.deleteSessionAction')}
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -152,23 +160,83 @@ export function SidebarSessions({ onSelected, focused = false }: { onSelected?: 
   const create = useSetAtom(createSessionAtom);
   const client = useFinagentClient();
   const headingId = useId();
+  const history = useAtomValue(focusHistoryAtom);
+  const [query, setQuery] = useAtom(historyQueryAtom);
+  const focusCreate = useSetAtom(newFocusSessionAtom);
+  const [focusError, setFocusError] = useAtom(focusCreateErrorAtom);
+  const focusing = useAtomValue(creatingFocusSessionAtom);
+  const remove = useSetAtom(deferDeleteAtom);
+  const rows = focused ? history.filter(row => !row.blank || row.session.id === activeId)
+    .filter(row => (row.preview || t('navigation.untitledSession')).toLowerCase().includes(query.trim().toLowerCase()))
+    : sessions.map(session => ({ session, preview: '', hasDraft: false }));
+
+  function select() {
+    setEditingId(null);
+    onSelected?.();
+    if (focused) requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.trail-assistant-focus textarea[data-testid="agent-input"]')?.focus());
+  }
+
   return <section className={`trail-sidebar-context${focused ? ' trail-session-history' : ''}`} aria-labelledby={headingId}>
     <div className="trail-session-heading">
-      <h2 id={headingId}>{!focused && <MessageSquare size={18} />}{t(focused ? 'navigation.recentSessions' : 'navigation.sessions')}<span className="trail-session-count">{sessions.length}</span></h2>
-      <button type="button" className="trail-session-new" disabled={creating || locked} aria-label={t('navigation.newSession')} onClick={async () => {
+      <h2 id={headingId}>{!focused && <MessageSquare size={18} />}{t(focused ? 'navigation.recentSessions' : 'navigation.sessions')}<span className="trail-session-count">{rows.length}</span></h2>
+      <button type="button" className="trail-session-new" disabled={creating || locked || focusing} aria-label={t('navigation.newSession')} onClick={async () => {
+        if (focused) {
+          setFocusError(false);
+          if (!await focusCreate(client).catch(() => null)) return setFocusError(true);
+          setQuery(''); select();
+          return;
+        }
         setCreating(true); setCreateError(false);
         try { if (!await create(client)) setCreateError(true); }
         catch { setCreateError(true); }
         finally { setCreating(false); }
-      }}><Plus size={14} />{t(focused ? 'navigation.newSession' : 'navigation.newSessionShort')}</button>
+      }}><Plus size={17} />{t(focused ? 'navigation.newSession' : 'navigation.newSessionShort')}{focused && <kbd>Ctrl N</kbd>}</button>
+      {focused && <label className="focus-search"><Search size={16} />
+        <input type="search" data-testid="session-search" autoComplete="off" placeholder={t('navigation.focus.search')}
+          aria-label={t('navigation.focus.search')} value={query} onChange={e => setQuery(e.target.value)}
+          onKeyDown={e => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === 'Escape') { e.preventDefault(); setQuery(''); }
+            if (e.key === 'ArrowDown' || e.key === 'Enter') {
+              e.preventDefault();
+              const first = e.currentTarget.closest('section')?.querySelector<HTMLButtonElement>('.trail-session-select:enabled');
+              if (e.key === 'Enter') first?.click(); else first?.focus();
+            }
+          }} />
+        {query ? <button type="button" aria-label={t('navigation.focus.clear')} onClick={() => setQuery('')}><X size={14} /></button> : <kbd>Ctrl F</kbd>}
+      </label>}
     </div>
     {locked && <p className="trail-session-lock-hint" role="status">{t('navigation.sessionSwitchLocked')}</p>}
-    {createError && <p className="trail-session-error" role="alert">{t('navigation.createSessionFailed')}</p>}
-    <div className="trail-sidebar-sessions">
-      {sessions.map((session) => <SessionRow key={session.id} locked={locked} session={session} active={session.id === activeId}
-        onSelect={() => { setActiveId(session.id); setEditingId(null); onSelected?.(); }} editing={editingId === session.id}
+    {(focused ? focusError : createError) && <p className="trail-session-error" role="alert">{t('navigation.createSessionFailed')}</p>}
+    <div className="trail-sidebar-sessions" onKeyDown={event => {
+      if (!focused || !(event.target instanceof Element) || !event.target.matches('.trail-session-select')
+        || !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+      event.preventDefault();
+      const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('.trail-session-select:enabled'));
+      buttons[buttons.indexOf(event.target as HTMLButtonElement) + (event.key === 'ArrowDown' ? 1 : -1)]?.focus();
+    }}>
+      {rows.map(({session, preview, hasDraft}) => <SessionRow key={session.id} locked={locked || focusing} session={session} active={session.id === activeId}
+        preview={preview} hasDraft={hasDraft} onRemove={focused ? () => { void remove(client, session.id); onSelected?.(); } : undefined}
+        onSelect={() => { setActiveId(session.id); select(); }} editing={editingId === session.id}
         onEdit={() => setEditingId(session.id)} onFinish={() => setEditingId((current) => current === session.id ? null : current)} />)}
-      {!sessions.length && <p className="trail-session-empty">{t('navigation.noSessions')}</p>}
+      {!rows.length && <p className="trail-session-empty" role="status">{t(focused ? query ? 'navigation.focus.noResults' : 'navigation.focus.empty' : 'navigation.noSessions')}</p>}
     </div>
   </section>;
+}
+
+export function SessionUndo() {
+  const { t } = useTranslation();
+  const pending = useAtomValue(pendingRemovalsAtom);
+  const restore = useSetAtom(restoreSessionAtom);
+  const [failed, setFailed] = useAtom(deleteFailedAtom);
+  if (!pending.length && !failed) return null;
+  return <div className="focus-notices">
+    {pending.map(item => <div role="status" key={item.session.id}>
+      <span>{t('navigation.focus.removed', { title: item.session.title === 'New Session' ? t('navigation.untitledSession') : item.session.title })}</span>
+      <button type="button" onClick={() => restore(item)}>{t('navigation.focus.undo')}</button>
+    </div>)}
+    {failed && <div role="alert">{t('navigation.deleteSessionFailed')}
+      <button type="button" aria-label={t('navigation.focus.dismiss')} onClick={() => setFailed(false)}><X size={16} /></button>
+    </div>}
+  </div>;
 }

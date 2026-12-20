@@ -77,6 +77,9 @@ const SECTION_KEY_CATEGORIES: Record<string, DiffCategory> = {
   'market.sentiment': 'sentiment',
 }
 
+// A monetary amount in a rating or financial report is not a traded price.
+const PRICE_CAPABILITIES = new Set(['market.quote', 'market.kline', 'market.intraday', 'market.trades'])
+
 const VERDICT_SCORE: Record<ResearchVerdict, number> = {
   positive: 1,
   neutral: 0,
@@ -260,7 +263,7 @@ function extractReportMetrics(report: ResearchReport): Partial<Record<MetricKind
         if (rating !== undefined) found.rating = { kind: 'rating', value: rating, source: sourceOf(ref) }
       }
       if (found.targetPrice === undefined) {
-        const target = extractNumber(summary, /\btarget\s*(?:price)?\s*[:=]?\s*\$?([0-9]+(?:\.[0-9]+)?)/i)
+        const target = extractNumber(summary, /\btarget\s*(?:price)?\s*[:=]?\s*[$¥]?([0-9]+(?:\.[0-9]+)?)/i)
         if (target !== undefined) {
           found.targetPrice = { kind: 'targetPrice', value: target, source: sourceOf(ref) }
         }
@@ -269,7 +272,7 @@ function extractReportMetrics(report: ResearchReport): Partial<Record<MetricKind
         const pe = extractNumber(summary, /\bPE\s*[:=]\s*([0-9]+(?:\.[0-9]+)?)/i)
         if (pe !== undefined) found.pe = { kind: 'pe', value: pe, source: sourceOf(ref) }
       }
-      if (found.price === undefined) {
+      if (found.price === undefined && PRICE_CAPABILITIES.has(ref.capabilityId)) {
         const price = extractPrice(summary)
         if (price !== undefined) found.price = { kind: 'price', value: price, source: sourceOf(ref) }
       }
@@ -281,12 +284,14 @@ function extractReportMetrics(report: ResearchReport): Partial<Record<MetricKind
 function extractPrice(summary: string): number | undefined {
   // Target-price summaries would otherwise read the consensus target as price.
   if (/target\b/i.test(summary)) return undefined
-  // Kline summaries render closes as C$123.45 — take the first (deterministic).
-  const close = /\bC\$([0-9]+(?:\.[0-9]+)?)/i.exec(summary)
-  if (close) return Number(close[1])
+  // Kline summaries render one row per day, oldest first, with closes as C$123.45.
+  // The latest close is the last row, so take the last match.
+  const closes = [...summary.matchAll(/\bC[$¥]([0-9]+(?:\.[0-9]+)?)/gi)]
+  const latestClose = closes.at(-1)
+  if (latestClose) return Number(latestClose[1])
   // Quote summaries lead with the last price, e.g. "[up] NVDA.US: $128.45".
-  const dollar = /\$([0-9]+(?:\.[0-9]+)?)/.exec(summary)
-  return dollar ? Number(dollar[1]) : undefined
+  const amount = /[$¥]([0-9]+(?:\.[0-9]+)?)/.exec(summary)
+  return amount ? Number(amount[1]) : undefined
 }
 
 function extractRating(summary: string): string | undefined {

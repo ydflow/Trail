@@ -171,6 +171,47 @@ describe('buildDiff', () => {
     })
   })
 
+  it('uses market evidence for mainland prices even when a rating comes first', () => {
+    const mainland = (id: string, target: string) => report(id, {
+      symbol: '600519.SH',
+      strategyId: 'event-driven',
+      sections: [
+        section('analyst-rating', 'positive', 'Rating', 'Buy', [
+          evidence('company.ratings', id, `Ratings for 600519.SH: consensus buy target ${target}.`),
+        ]),
+      ],
+    })
+    const previous = mainland('previous', '$140.00')
+    const current = mainland('current', '¥150.00')
+    const ratings = buildDiff(previous, current)
+    expect(ratings.changes.map(change => change.label)).toEqual(['Target price'])
+    expect(ratings.material).toBe(false)
+
+    previous.sections.push(section('technical', 'neutral', 'Quote', 'Flat', [
+      evidence('market.quote', 'quote-1', '[up] 600519.SH: $120.00'),
+    ]))
+    current.sections.push(section('technical', 'neutral', 'Quote', 'Flat', [
+      evidence('market.quote', 'quote-2', '[up] 600519.SH: ¥121.00'),
+    ]))
+    const withQuotes = buildDiff(previous, current)
+    expect(findChange(withQuotes, c => c.label === 'Price')).toMatchObject({ before: 120, after: 121, material: false })
+    expect(findChange(withQuotes, c => c.label === 'Target price')).toMatchObject({ before: 140, after: 150 })
+  })
+
+  it('compares a prior dollar-formatted summary with a corrected mainland quote and target', () => {
+    const { previous, current } = fixturePair()
+    for (const report of [previous, current]) {
+      report.symbol = '600519.SH'
+      for (const ref of report.sections.flatMap(section => section.evidence)) {
+        ref.summary = ref.summary?.replace('NVDA.US', report.symbol)
+        if (report === current) ref.summary = ref.summary?.replace('$', '¥')
+      }
+    }
+    const diff = buildDiff(previous, current)
+    expect(findChange(diff, c => c.label === 'Price')).toMatchObject({ before: 120, after: 126 })
+    expect(findChange(diff, c => c.label === 'Target price')).toMatchObject({ before: 140, after: 150 })
+  })
+
   it('extracts rating label change and target price change', () => {
     const { previous, current } = fixturePair()
     const diff = buildDiff(previous, current)
@@ -383,5 +424,34 @@ describe('thesisImpactFromDiff', () => {
   it('leaves thesisImpact undefined when no thesis exists', () => {
     const { previous, current } = fixturePair()
     expect(buildDiff(previous, current).thesisImpact).toBeUndefined()
+  })
+})
+
+describe('buildDiff price from K-line summary', () => {
+  it('reads the latest close from a multi-line K-line summary', () => {
+    const klineSummary = (closes: string[]) =>
+      [
+        'NVDA.US K-Line (1d)',
+        '-----------------',
+        ...closes.map((close, index) => `day${index + 1}: O$220.00 H$230.00 L$218.00 C$${close} V1000`),
+      ].join('\n')
+    const klineSection = (id: string, closes: string[]) =>
+      section('technical', 'neutral', 'Technical', 'Range', [
+        evidence('market.kline', id, klineSummary(closes)),
+      ])
+    const previous = report('report-kline-prev', {
+      sections: [klineSection('run-kline-prev', ['226.32', '220.10', '217.23'])],
+      capabilityRuns: [{ runId: 'run-kline-prev', capabilityId: 'market.kline', status: 'success', fetchedAt: 1_700_000_000_000 }],
+    })
+    const current = report('report-kline-cur', {
+      sections: [klineSection('run-kline-cur', ['226.32', '220.10', '217.23', '214.13'])],
+      capabilityRuns: [{ runId: 'run-kline-cur', capabilityId: 'market.kline', status: 'success', fetchedAt: 1_700_086_400_000 }],
+    })
+
+    const diff = buildDiff(previous, current)
+    const price = findChange(diff, (c) => c.category === 'technical' && c.label === 'Price')
+    expect(price.before).toBe(217.23)
+    expect(price.after).toBe(214.13)
+    expect(price.evidence).toEqual(['capability:market.kline run:run-kline-cur fetchedAt:1700000000000'])
   })
 })

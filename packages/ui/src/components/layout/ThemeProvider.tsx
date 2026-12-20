@@ -1,5 +1,7 @@
 import React, { useLayoutEffect, useState } from 'react';
 
+import { deskPreview, showcase } from '../../atoms/workspaceAtoms';
+
 export type ThemeMode = 'system' | 'light' | 'dark';
 const STORAGE_KEY = 'trail.theme';
 
@@ -9,9 +11,10 @@ function systemIsDark(): boolean {
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [mode, setMode] = useState<ThemeMode>(() => {
+    if (showcase) return 'light';
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY);
-      return saved === 'light' || saved === 'dark' ? saved : 'system';
+      return saved === 'light' || saved === 'dark' ? saved : deskPreview ? 'light' : 'system';
     } catch {
       return 'system';
     }
@@ -20,7 +23,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   useLayoutEffect(() => {
     const apply = () => document.documentElement.classList.toggle('dark', mode === 'dark' || (mode === 'system' && systemIsDark()));
     apply();
-    try { window.localStorage.setItem(STORAGE_KEY, mode); } catch { /* optional persistence */ }
+    try { if (!showcase) window.localStorage.setItem(STORAGE_KEY, mode); } catch { /* optional persistence */ }
     if (mode !== 'system' || typeof window.matchMedia !== 'function') return undefined;
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const listener = () => apply();

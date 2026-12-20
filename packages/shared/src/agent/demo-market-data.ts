@@ -15,6 +15,11 @@ type QuoteResultFetcher = (symbol: string, signal?: AbortSignal) => Promise<Capa
 
 /** Static spec per demo symbol (same values as the renderer demo dataset). */
 const DEMO_QUOTE_SPECS: Record<string, { lastPrice: number; changePercent: number; volume: number }> = {
+  '600519.SH': { lastPrice: 1439.1, changePercent: 1.26, volume: 3_270_000 },
+  '300750.SZ': { lastPrice: 292.56, changePercent: -0.83, volume: 12_600_000 },
+  '600276.SH': { lastPrice: 56.09, changePercent: 2.15, volume: 32_100_000 },
+  '688981.SH': { lastPrice: 93.38, changePercent: -1.32, volume: 28_700_000 },
+  // Existing sample prices remain available for explicitly selected US symbols.
   'AAPL.US': { lastPrice: 189.43, changePercent: 1.2, volume: 52_400_000 },
   'TSLA.US': { lastPrice: 175.22, changePercent: -2.1, volume: 98_100_000 },
   'NVDA.US': { lastPrice: 880.12, changePercent: 4.2, volume: 41_300_000 },
@@ -124,30 +129,39 @@ function demoKlinesFor({ symbol, period = '1d', limit }: KlineOptions): Kline[] 
 }
 
 function demoPortfolioSnapshot(): PortfolioSnapshot {
-  const symbols = ['AAPL.US', 'NVDA.US', 'MSFT.US', 'TSLA.US'];
-  const quantities: Record<string, number> = { 'AAPL.US': 120, 'NVDA.US': 40, 'MSFT.US': 60, 'TSLA.US': 80 };
-  const holdings: Holding[] = symbols.map((symbol, index) => {
+  const positions = [
+    { symbol: '600519.SH', name: '贵州茅台', quantity: 100, costPrice: 1350.2 },
+    { symbol: '300750.SZ', name: '宁德时代', quantity: 400, costPrice: 305.33 },
+    { symbol: '600276.SH', name: '恒瑞医药', quantity: 1800, costPrice: 48.12 },
+    { symbol: '688981.SH', name: '中芯国际', quantity: 800, costPrice: 98.18 },
+  ];
+  const holdings: Holding[] = positions.map(({ symbol, name, quantity, costPrice }) => {
     const quote = demoQuoteFor(symbol);
-    const marketValue = round2(quote.lastPrice * (quantities[symbol] ?? 10));
+    const marketValue = round2(quote.lastPrice * quantity);
+    const cost = round2(costPrice * quantity);
+    const unrealizedPnL = round2(marketValue - cost);
     return {
       symbol,
-      name: symbol,
-      currency: 'USD',
-      quantity: quantities[symbol] ?? 10,
+      name,
+      currency: 'CNY',
+      quantity,
+      availableQuantity: quantity,
       marketPrice: quote.lastPrice,
       marketValue,
       marketValueBase: marketValue,
-      unrealizedPnLPercent: round2((seeded(symbol, index + 151) - 0.3) * 24),
-      costPrice: round2(quote.lastPrice * 0.92),
+      unrealizedPnL,
+      unrealizedPnLPercent: round2(unrealizedPnL / cost * 100),
+      prevClose: quote.prevClose,
+      costPrice,
     };
   });
-  const cash = 12_500;
+  const cash = 23_500;
   const marketValue = round2(holdings.reduce((sum, holding) => sum + (holding.marketValue ?? 0), 0));
   const accounts: PortfolioAccount[] = [
-    { id: 'demo', name: 'Demo Account', market: 'US', currency: 'USD', netAssets: round2(marketValue + cash), cash },
+    { id: 'demo', name: 'Demo Account', market: 'CN', currency: 'CNY', netAssets: round2(marketValue + cash), marketValue, cash },
   ];
   return {
-    baseCurrency: 'USD',
+    baseCurrency: 'CNY',
     totalAssets: round2(marketValue + cash),
     marketValue,
     cash,

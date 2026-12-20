@@ -10,6 +10,8 @@ export type ThesisStance = 'bullish' | 'bearish' | 'neutral';
 export interface InvestmentThesis {
   id: string;
   symbol: string;
+  /** Original report used to create this thesis. Absent on legacy records. */
+  sourceReportId?: string;
   stance: ThesisStance;
   /** Core thesis statement. */
   summary: string;

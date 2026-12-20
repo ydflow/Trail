@@ -52,7 +52,7 @@ export const alerts = {
     drawdownThreshold: 'Drawdown Threshold %',
     create: 'Create Alert',
     symbolRequired: 'Symbol is required',
-    symbolInvalid: 'Invalid format. Use: AAPL.US, 0700.HK',
+    symbolInvalid: 'Invalid format. Include the market suffix, e.g. 600519.SH or 300750.SZ.',
     targetPricePositive: 'Enter a positive target price',
     horizonDaysPositive: 'Enter a positive number of days',
     weightMinMax: 'Enter a min or max weight',

@@ -81,6 +81,7 @@ const DEFAULT_THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhi
 export class PiRuntimeAdapter implements AgentRuntime {
   private readonly registry: FinanceToolRegistry;
   private readonly rpcClient: PiRpcClient;
+  private readonly preferredModel?: PiRpcClientOptions['preferredModel'];
   private readonly sessionDir: string;
   private readonly skillHub?: SkillHub;
   private readonly readinessProvider?: (skillId: string) => SkillReadiness | undefined;
@@ -100,6 +101,7 @@ export class PiRuntimeAdapter implements AgentRuntime {
     const marketData = options.marketData ?? new MarketDataService();
     this.registry = options.registry ?? new FinanceToolRegistry(createPhaseOneRegistry(marketData));
     this.rpcClient = options.rpcClient ?? new PiRpcClient(options.rpc);
+    this.preferredModel = options.rpc?.preferredModel;
     this.sessionDir = options.sessionDir ?? join(homedir(), '.finagent', 'pi-sessions');
     this.skillHub = options.skillHub;
     this.readinessProvider = options.readinessProvider;
@@ -231,6 +233,11 @@ export class PiRuntimeAdapter implements AgentRuntime {
 
     try {
       await this.activate(state);
+      // switch_session may restore a previous model. Never send a prompt to
+      // an implicit fallback when the saved provider no longer exists.
+      if (this.preferredModel && !(await this.getLlmState()).model) {
+        throw createCodeError('PI_UNKNOWN_PROVIDER', 'Select an available model in Settings.');
+      }
     } catch (error) {
       this.activePath = null;
       const emit = yieldInfraFailure || !(await this.isOptionalExtensionFailure(error));
@@ -365,8 +372,24 @@ export class PiRuntimeAdapter implements AgentRuntime {
   // LLM control plane
   // -------------------------------------------------------------------------
 
-  private async getLlmState(): Promise<LlmRuntimeState> {
-    const piState = await this.rpcClient.getState();
+  private async getLlmState(applyPreference = true): Promise<LlmRuntimeState> {
+    let piState = await this.rpcClient.getState();
+    const choice = applyPreference && this.preferredModel ? await this.preferredModel() : undefined;
+    if (choice) {
+      const available = (await this.rpcClient.getAvailableModels()).some(model =>
+        model.provider === choice.provider && model.id === choice.id && !model.api?.startsWith('trail-local-setup-'));
+      if (!available) {
+        return { ...toLlmRuntimeState(piState), model: undefined, unavailableModel: choice, availableThinkingLevels: [] };
+      }
+      if (piState.model?.provider !== choice.provider || piState.model.id !== choice.id) {
+        await this.rpcClient.setModel(choice.provider, choice.id);
+        piState = await this.rpcClient.getState();
+        if (piState.model?.provider !== choice.provider || piState.model.id !== choice.id) {
+          throw createCodeError('PI_UNKNOWN_PROVIDER', 'The configured model did not activate.');
+        }
+      }
+    }
+    if (choice === null || piState.model?.api?.startsWith('trail-local-setup-')) piState.model = undefined;
     const state = toLlmRuntimeState(piState);
     this.cachedState = state;
     return state;
@@ -374,7 +397,7 @@ export class PiRuntimeAdapter implements AgentRuntime {
 
   private async applySetModel(provider: string, modelId: string): Promise<LlmRuntimeState> {
     await this.rpcClient.setModel(provider, modelId);
-    const state = await this.getLlmState();
+    const state = await this.getLlmState(false);
     if (!state.model || state.model.provider !== provider || state.model.id !== modelId) {
       throw createCodeError(
         'PI_RUNTIME_ERROR',
@@ -489,14 +512,28 @@ function buildPrompt(
   if (workspaceContext?.activeSymbol) {
     workspaceLines.push(`- Active symbol: ${workspaceContext.activeSymbol}`);
   }
+  if (workspaceContext?.comparisonSymbols?.length && workspaceContext.comparisonSymbols.every(symbol => /^[A-Z0-9]{1,6}\.(US|HK|SG|SH|SZ|HAS)$/.test(symbol))) {
+    workspaceLines.push(`- Comparison symbols: ${workspaceContext.comparisonSymbols.join(', ')}`);
+  }
   if (workspaceContext?.activeView) {
     workspaceLines.push(`- Active workspace view: ${workspaceContext.activeView}`);
   }
   if (workspaceContext?.selectedPosition) {
     workspaceLines.push(`- Selected position: ${workspaceContext.selectedPosition}`);
   }
+  if (workspaceContext?.activeSymbol && workspaceContext.research) {
+    const { runId, reportId, previousReportId, evidenceRunId, evidenceIndex } = workspaceContext.research;
+    const selection = JSON.stringify({ runId, reportId, previousReportId, evidenceRunId, evidenceIndex });
+    workspaceLines.push(
+      `- Selected research references for this turn only (zero-based evidenceIndex): ${selection}`,
+      'These references identify the selection only. Report contents are unavailable. Never substitute the latest report, live quotes or another turn’s selection for this evidence. State the gap when needed.',
+    );
+  }
+  const symbolInstruction = workspaceContext?.activeSymbol
+    ? 'When the user refers to "this", "the stock", or asks follow-up questions about a symbol without naming it, use the active symbol above.'
+    : '';
   const workspaceSection = workspaceLines.length > 0
-    ? `\nWorkspace context:\n${workspaceLines.join('\n')}\nWhen the user refers to "this", "the stock", or asks follow-up questions about a symbol without naming it, use the active symbol above.`
+    ? `\nWorkspace context:\n${workspaceLines.join('\n')}\n${symbolInstruction}`
     : '';
 
   const skillSection = buildSkillIndexSection(skillHub, readinessProvider);
@@ -524,6 +561,8 @@ function buildPrompt(
     'Never construct LongBridge CLI commands directly.',
     'Plan, call tools, observe results, then provide the final answer.',
     'Keep the final answer concise and include risk/data-gap notes when relevant.',
+    'Unless the user requests a different format, lead with the finding in plain language. Use short Markdown sections only when useful. Skip a repeated title, tool logs and internal identifiers in prose.',
+    'For financial comparisons, give the reporting period, units and basis once, then use one compact table with right-aligned numeric columns. Explain the important changes without repeating the table in a data block.',
     TYPED_BLOCK_INSTRUCTION,
     UNTRUSTED_CONTENT_INSTRUCTION,
     CITATION_INSTRUCTION,
@@ -574,9 +613,9 @@ const UNTRUSTED_CONTENT_INSTRUCTION = [
  * actually observed.
  */
 const CITATION_INSTRUCTION = [
-  'Inline citations: when you state a fact taken from a tool result, append a citation marker immediately after the claim.',
+  'Inline citations: when you state a fact taken from a tool result, append a citation marker immediately after the claim. Keep it on the same line, after any closing punctuation, or inside the relevant table cell.',
   'A marker is exactly ⟦cite:<tool-call-id>⟧ where <tool-call-id> is the id from that tool result\'s EVIDENCE line.',
-  'Example: "AAPL last traded at 182.31 USD.⟦cite:get_quote-1737012345678⟧"',
+  'Example: "600519.SH last traded at 1350.00 CNY.⟦cite:get_quote-1737012345678⟧"',
   'Only cite ids that appeared in this conversation, never invent ids, and never place markers inside trail-block fences or code blocks.',
 ].join('\n');
 

@@ -1,9 +1,17 @@
 import type { FinanceCapability, NewsItem } from '@finagent/core';
+import { isMainlandStockSymbol } from '@finagent/core';
 import { validateInput } from './validate.ts';
+import { dataForModel } from './model-data.ts';
 import { sanitizeNewsItem, sanitizeUntrustedText } from '../research/sanitize.ts';
 
 /** Keep a stalled provider call from holding the Pi agent turn forever. */
 export const CAPABILITY_TOOL_TIMEOUT_MS = 20_000;
+
+/** The desktop owns the data connection. Only public A-share tools can use it. */
+export function isPublicMarketTool(name: string, args: Record<string, unknown>) {
+  return typeof args?.symbol === 'string' && isMainlandStockSymbol(args.symbol.trim().toUpperCase()) &&
+    ['get_quote', 'get_kline', 'get_company_profile', 'get_valuation', 'get_financials', 'get_capital_flow'].includes(name);
+}
 
 /** Shape the Pi Agent runtime expects for a registered tool. */
 export interface CapabilityTool {
@@ -45,7 +53,7 @@ export function createCapabilityTools(
         // Security (defense in depth): external-text payloads such as news are
         // sanitized again at the LLM boundary. The capability manifest already
         // sanitizes at ingestion; this wrapper covers any provider that does not.
-        const data = isNewsItemList(result.data) ? result.data.map(sanitizeNewsItem) : result.data;
+        const data = isNewsItemList(result.data) ? result.data.map(sanitizeNewsItem) : dataForModel(cap.id, result);
         const summary = result.summary ? sanitizeUntrustedText(result.summary).text : undefined;
         const json = JSON.stringify(data);
         const base = summary ? `${summary}\n\nDATA: ${json}` : `DATA: ${json}`;

@@ -4,7 +4,7 @@ export const today = {
   quietWorkspace: 'Quiet workspace',
   greeting: 'Good morning',
   heroSubtitle: 'What do you want to understand about your portfolio today?',
-  searchPlaceholder: 'Search a security, e.g. NVDA.US',
+  searchPlaceholder: 'Search securities, e.g. 600519.SH',
   searchAria: 'Search a security',
   quickActionDeepResearch: 'Deep Research',
   quickActionDeepResearchHint: 'Evidence-backed report',

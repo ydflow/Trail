@@ -143,7 +143,8 @@ export class MarketDataService {
   }
 
   getKline(options: GetKlineOptions) {
-    const key = `kline:${options.symbol}:${options.period ?? '1d'}:${options.limit ?? 100}`;
+    // start/end 与 getKline 取数保持一致：未传或为 0 时都视为不限定范围。
+    const key = `kline:${options.symbol}:${options.period ?? '1d'}:${options.limit ?? 100}:${options.start || ''}:${options.end || ''}`;
     return this.cached(key, this.klineTTL, () => this.fetchers.getKline(options));
   }
 
@@ -191,7 +192,7 @@ export class MarketDataService {
     );
   }
 
-  getMarketTemperature(market = 'US') {
+  getMarketTemperature(market = 'CN') {
     return this.cached(`market-temp:${market}`, this.statusTTL, () =>
       this.fetchers.getMarketTemperature(market)
     );
@@ -260,11 +261,12 @@ export class MarketDataService {
 
     const promise = fetcher()
       .then((data) => {
-        this.cache.set(key, { data, expiresAt: this.now() + ttl });
+        // A provider switch may have invalidated this request while it was running.
+        if (this.inFlight.get(key) === promise) this.cache.set(key, { data, expiresAt: this.now() + ttl });
         return data;
       })
       .finally(() => {
-        this.inFlight.delete(key);
+        if (this.inFlight.get(key) === promise) this.inFlight.delete(key);
       });
 
     this.inFlight.set(key, promise);

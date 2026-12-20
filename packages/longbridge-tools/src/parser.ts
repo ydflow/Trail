@@ -53,6 +53,8 @@ interface RawQuoteResponse {
 
 interface RawKlineResponse {
   symbol?: string;
+  adjustment?: string;
+  adj_factor?: number | string;
   timestamp?: number | string;
   time?: number | string;
   open: number | string;
@@ -84,7 +86,7 @@ export function parseQuoteResponse(output: string): Quote {
       volume: toOptionalNumber(data.volume) ?? 0,
       // CLI 0.30 omits the quote time entirely. Keep the real price usable,
       // with 0 meaning unknown; never invent an exchange timestamp from now().
-      timestamp: data.timestamp === undefined ? 0 : toTimestamp(data.timestamp),
+      ...(data.timestamp === undefined ? { timestamp: 0 } : marketTimestamp(data.timestamp)),
       high: toOptionalNumber(data.high) ?? lastPrice,
       low: toOptionalNumber(data.low) ?? lastPrice,
       open: toOptionalNumber(data.open) ?? lastPrice,
@@ -132,7 +134,9 @@ export function parseKlineResponse(output: string, fallbackSymbol = ''): Kline[]
     const data: RawKlineResponse[] = JSON.parse(output);
     return data.map((k) => ({
       symbol: k.symbol ?? fallbackSymbol,
-      timestamp: toTimestamp(k.timestamp ?? k.time),
+      ...(k.adjustment === 'none' ? { adjustment: 'none' as const } : {}),
+      ...(k.adj_factor != null ? { adjFactor: toOptionalNumber(k.adj_factor) } : {}),
+      ...marketTimestamp(k.timestamp ?? k.time),
       open: toNumber(k.open, 'open'),
       high: toNumber(k.high, 'high'),
       low: toNumber(k.low, 'low'),
@@ -155,7 +159,7 @@ export function parseIntradayResponse(output: string, fallbackSymbol = ''): Intr
     }> = JSON.parse(output);
     return data.map((d) => ({
       symbol: d.symbol ?? fallbackSymbol,
-      timestamp: toTimestamp(d.timestamp ?? d.time),
+      ...marketTimestamp(d.timestamp ?? d.time),
       price: toNumber(d.price, 'price'),
       volume: toNumber(d.volume, 'volume'),
     }));
@@ -278,6 +282,7 @@ export function parseNewsResponse(output: string): NewsItem[] {
       // the documented tradeoff — better than rejecting the whole feed, and
       // never presented as market data.
       timestamp: toEpochSeconds(entry.published_at) ?? Math.floor(Date.now() / 1000),
+      ...(!toEpochSeconds(entry.published_at) ? { timestampUnverified: true as const } : {}),
       symbols: [],
     }));
   } catch (e) {
@@ -326,18 +331,19 @@ function toNumber(value: unknown, field: string): number {
   throw new Error(`Invalid ${field}`);
 }
 
-/**
- * Strict timestamp for required fields, delegating to `toEpochSeconds` so the
- * CLI's shapes (epoch seconds as number or numeric string, `YYYY.MM.DD`, ISO
- * dates) all parse; missing/unparseable values throw instead of being
- * fabricated as the current time.
- */
-function toTimestamp(value: unknown): number {
-  const parsed = toEpochSeconds(value);
-  if (parsed === undefined) {
+/** Keep legacy display values, but mark dates, ambiguous local times and
+ * rounded instants before the raw representation is lost to the cache. */
+function marketTimestamp(value: unknown): Pick<Quote, 'timestamp' | 'timestampUnverified'> {
+  const timestamp = toEpochSeconds(value);
+  if (timestamp === undefined) {
     throw new Error('Invalid timestamp');
   }
-  return parsed;
+  const raw = String(value).trim();
+  // An eight-digit calendar date must not become a quote from 1970.
+  if (/^\d{9,10}$/.test(raw)) return { timestamp };
+  const iso = /^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.0+)?)?(?:Z|[+-]\d\d:\d\d)$/i.exec(raw);
+  if (iso && utcSecondsIfValid(+iso[1], +iso[2], +iso[3]) !== undefined) return { timestamp };
+  return { timestamp, timestampUnverified: true };
 }
 
 // ── Phase-2 parsers ────────────────────────────────────────────────────────
@@ -447,7 +453,7 @@ interface RawMarketTemperatureItem {
   value: string;
 }
 
-export function parseMarketTemperatureResponse(output: string): MarketTemperature {
+export function parseMarketTemperatureResponse(output: string, requestedMarket = 'CN'): MarketTemperature {
   try {
     const items: RawMarketTemperatureItem[] = JSON.parse(output);
     if (!Array.isArray(items)) {
@@ -455,7 +461,7 @@ export function parseMarketTemperatureResponse(output: string): MarketTemperatur
     }
     const field = (name: string) => items.find((i) => i.field === name)?.value ?? '';
     return {
-      market: field('Market') || 'US',
+      market: field('Market') || requestedMarket,
       temperature: toOptionalNumber(field('Temperature')) ?? 0,
       description: field('Description'),
       valuation: toOptionalNumber(field('Valuation')) ?? 0,

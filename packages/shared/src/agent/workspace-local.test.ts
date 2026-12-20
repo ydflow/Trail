@@ -50,6 +50,74 @@ describe('WorkspaceContext → agent run (local)', () => {
     expect(answers.join('')).toContain('NVDA');
   });
 
+  it('locates selected evidence without looking up current prices or remembering it after clearing', async () => {
+    const adapter = new LocalRuntimeAdapter({ backend: new LocalFinanceAgentBackend({ marketData: fakeMarketData() }) });
+    const research = { runId: 'run-B', reportId: 'report-B', evidenceRunId: 'source-2', evidenceIndex: 1 };
+    const ask = async (pinned: boolean) => {
+      let answer = '';
+      for await (const event of adapter.run({
+        sessionId: 's1', runId: pinned ? 'a' : 'b', content: '这条证据里的价格来自哪里？',
+        workspaceContext: pinned ? { activeSymbol: 'AAPL.US', research } : {},
+      })) {
+        expect(event.type).not.toBe('tool_started');
+        if (event.type === 'message_completed') answer = event.payload.answer;
+      }
+      return answer;
+    };
+    const answer = await ask(true);
+    for (const id of ['AAPL.US', 'report-B', 'run-B', 'source-2']) expect(answer).toContain(id);
+    expect(await ask(false)).not.toContain('source-2');
+  });
+
+  it('distinguishes run and comparison references while keeping independent quote questions usable', async () => {
+    const adapter = new LocalRuntimeAdapter({ backend: new LocalFinanceAgentBackend({ marketData: fakeMarketData() }) });
+    const ask = async (content: string, research: { runId?: string; reportId?: string; previousReportId?: string }) => {
+      let answer = '';
+      for await (const event of adapter.run({
+        sessionId: 's1', runId: content, content, locale: 'en-US', workspaceContext: { activeSymbol: 'AAPL.US', research },
+      })) {
+        if (event.type === 'message_completed') answer = event.payload.answer;
+      }
+      return answer;
+    };
+    expect(await ask('Which task?', { runId: 'run-4' })).toContain('Run run-4');
+    const pair = { previousReportId: 'A', reportId: 'B' };
+    expect(await ask('Which report?', pair)).toContain('Report A → B');
+    expect(await ask('Quote NVDA.US', pair)).toContain('NVDA.US');
+  });
+
+  it('keeps implicit price and chart follow-ups on pinned history unless a live query is explicit', async () => {
+    const adapter = new LocalRuntimeAdapter({ marketData: fakeMarketData() });
+    const evidence = { reportId: 'B', evidenceRunId: 'source-2', evidenceIndex: 1 };
+    const pair = { previousReportId: 'A', reportId: 'B' };
+    const ask = async (content: string, research: typeof evidence | typeof pair | { runId: string } = evidence) => {
+      const tools: string[] = [];
+      let answer = '';
+      for await (const event of adapter.run({
+        sessionId: 's1', runId: content, content, workspaceContext: { activeSymbol: 'AAPL.US', research },
+      })) {
+        if (event.type === 'tool_started') tools.push(event.payload.toolCall.toolName);
+        if (event.type === 'message_completed') answer = event.payload.answer;
+      }
+      return { tools, answer };
+    };
+    for (const content of ['当时股价是多少？', 'What was the price then?', '这个价格怎么来的？', '那天的分时走势呢？', '当时用的是实时行情吗？']) {
+      const { tools, answer } = await ask(content);
+      expect(tools).toEqual([]);
+      expect(answer).toContain('source-2');
+    }
+    const comparison = await ask('这两次的走势有什么区别？', pair);
+    expect(comparison.tools).toEqual([]);
+    expect(comparison.answer).toContain('A → B');
+
+    for (const content of ['现在股价是多少？', '查实时行情', 'Latest price for AAPL.US?', 'Quote NVDA.US']) {
+      expect((await ask(content)).tools[0]).toBe('get_quote');
+    }
+    expect((await ask('当前走势如何？', pair)).tools).toEqual(['get_kline']);
+    expect((await ask('股价是多少？', { runId: 'pending' })).tools[0]).toBe('get_quote');
+    expect((await ask('你好')).answer).toContain('标的代码');
+  });
+
   it('without workspace context the same message is unsupported', async () => {
     const backend = new LocalFinanceAgentBackend({ marketData: fakeMarketData() });
     const adapter = new LocalRuntimeAdapter({ backend });

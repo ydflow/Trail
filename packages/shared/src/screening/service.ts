@@ -1,3 +1,4 @@
+import { MAINLAND_LISTINGS } from '@finagent/core'
 import type {
   CapabilityRegistry,
   CalendarEvent,
@@ -35,7 +36,7 @@ import {
  *      `[{ id, name, securities: [{ symbol, name, market, is_pinned }] }]`.
  *      Feed the parsed payload to `universeFromWatchlistGroups` and map the
  *      entries into `UniverseEntry[]`.
- *   3. `STATIC_UNIVERSE`  — the built-in bounded pool of liquid US/HK/SG
+ *   3. `STATIC_UNIVERSE`  — the built-in bounded pool of mainland A-share
  *      names, used when neither of the above is available.
  *
  * Failures never fabricate data: a capability that is missing, unavailable,
@@ -59,50 +60,8 @@ export interface UniverseEntry {
 
 export type UniverseProvider = () => Promise<UniverseEntry[]>
 
-/** Built-in bounded pool of liquid, well-known names (US/HK/SG). */
-export const STATIC_UNIVERSE: UniverseEntry[] = [
-  { symbol: 'AAPL.US', name: 'Apple' },
-  { symbol: 'MSFT.US', name: 'Microsoft' },
-  { symbol: 'NVDA.US', name: 'NVIDIA' },
-  { symbol: 'GOOGL.US', name: 'Alphabet' },
-  { symbol: 'AMZN.US', name: 'Amazon' },
-  { symbol: 'META.US', name: 'Meta Platforms' },
-  { symbol: 'TSLA.US', name: 'Tesla' },
-  { symbol: 'AMD.US', name: 'Advanced Micro Devices' },
-  { symbol: 'INTC.US', name: 'Intel' },
-  { symbol: 'QCOM.US', name: 'Qualcomm' },
-  { symbol: 'NFLX.US', name: 'Netflix' },
-  { symbol: 'DIS.US', name: 'Walt Disney' },
-  { symbol: 'BA.US', name: 'Boeing' },
-  { symbol: 'WMT.US', name: 'Walmart' },
-  { symbol: 'PG.US', name: 'Procter & Gamble' },
-  { symbol: 'KO.US', name: 'Coca-Cola' },
-  { symbol: 'JPM.US', name: 'JPMorgan Chase' },
-  { symbol: 'V.US', name: 'Visa' },
-  { symbol: 'MA.US', name: 'Mastercard' },
-  { symbol: 'CRM.US', name: 'Salesforce' },
-  { symbol: 'ORCL.US', name: 'Oracle' },
-  { symbol: 'ADBE.US', name: 'Adobe' },
-  { symbol: 'PFE.US', name: 'Pfizer' },
-  { symbol: 'MRK.US', name: 'Merck' },
-  { symbol: 'JNJ.US', name: 'Johnson & Johnson' },
-  { symbol: 'XOM.US', name: 'Exxon Mobil' },
-  { symbol: '0700.HK', name: 'Tencent' },
-  { symbol: '9988.HK', name: 'Alibaba' },
-  { symbol: '3690.HK', name: 'Meituan' },
-  { symbol: '1810.HK', name: 'Xiaomi' },
-  { symbol: '0388.HK', name: 'HKEX' },
-  { symbol: '0939.HK', name: 'CCB' },
-  { symbol: '2318.HK', name: 'Ping An' },
-  { symbol: '1299.HK', name: 'AIA' },
-  { symbol: '0005.HK', name: 'HSBC' },
-  { symbol: '9618.HK', name: 'JD.com' },
-  { symbol: 'D05.SG', name: 'DBS' },
-  { symbol: 'C31.SG', name: 'CapitaLand' },
-  { symbol: 'O39.SG', name: 'OCBC' },
-  { symbol: 'U11.SG', name: 'UOB' },
-  { symbol: 'Z74.SG', name: 'Singtel' },
-]
+/** Bounded Shanghai and Shenzhen A-share sample, used only without an explicit universe. */
+export const STATIC_UNIVERSE: UniverseEntry[] = MAINLAND_LISTINGS.map(stock => ({ ...stock }))
 
 /**
  * Pure parser for `longbridge watchlist --format json` output — see the
@@ -194,7 +153,7 @@ export class ScreeningService {
       const candidate = strategy.compute({
         symbol: entry.symbol,
         data: symbolData,
-        market: query.market ?? marketForSymbol(entry.symbol),
+        market: marketForSymbol(entry.symbol),
         nowSeconds: Math.floor(this.now() / 1000),
       })
       if (candidate) candidates.push(candidate)
@@ -266,7 +225,12 @@ export class ScreeningService {
         dedupe.set(symbol, { symbol, ...(entry.name ? { name: entry.name } : {}) })
       }
     }
-    return [...dedupe.values()].slice(0, MAX_UNIVERSE)
+    const market = query.market?.trim().toUpperCase()
+    const values = [...dedupe.values()]
+    const filtered = market
+      ? values.filter((entry) => marketForSymbol(entry.symbol) === market)
+      : values
+    return filtered.slice(0, MAX_UNIVERSE)
   }
 
   private buildSpecs(

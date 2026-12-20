@@ -86,6 +86,8 @@ describe('AlertForm symbol normalization', () => {
       await test.submit();
       expect(test.submitted).toHaveLength(0);
       expect(test.container.textContent).toContain('Invalid format');
+      expect(test.container.textContent).toContain('600519.SH');
+      expect(test.container.textContent).toContain('300750.SZ');
     } finally {
       await test.cleanup();
     }

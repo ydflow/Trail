@@ -51,6 +51,29 @@ function runSummary(id: string, symbol: string): ResearchRunSummary {
 }
 
 describe('ResearchReportRepository', () => {
+  it('orders the history by generation, retaining tie order when checkpoints are replayed', async () => {
+    const repo = new ResearchReportRepository(store);
+    const symbol = 'NVDA.US';
+    for (const [id, time] of [['B', 2], ['A', 1], ['C', 2], ['B', 2], ['A', 1]] as const) {
+      await repo.saveReport(report(id, symbol, time));
+    }
+    expect((await repo.listBySymbol(symbol)).map(({ id }) => id)).toEqual(['C', 'B', 'A']);
+    expect((await repo.listSummaries()).map(({ id }) => id)).toEqual(['C', 'B', 'A']);
+  });
+
+  it('rejects unindexed reports and bodies whose identity differs from the published version', async () => {
+    const repo = new ResearchReportRepository(store);
+    const symbol = 'NVDA.US';
+    await store.write('research/reports/unpublished.json', report('unpublished', symbol));
+    expect(await repo.getReport('unpublished')).toBeUndefined();
+    await repo.saveReport(report('A', symbol));
+    for (const body of [report('B', symbol), report('A', 'AAPL.US'), report('A', symbol, 0)]) {
+      await store.write('research/reports/A.json', body);
+      expect(await repo.getReport('A')).toBeUndefined();
+      expect(await repo.listBySymbol(symbol)).toEqual([]);
+    }
+  });
+
   it('persists reports across repository instances (restart)', async () => {
     const first = new ResearchReportRepository(store);
     await first.saveReport(report('r1', 'NVDA.US'));

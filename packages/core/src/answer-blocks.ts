@@ -124,7 +124,18 @@ function isFiniteNumber(value: unknown): value is number {
 }
 
 function isIsoString(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0 && value.length <= 40 && Number.isFinite(Date.parse(value));
+  if (typeof value !== 'string' || value.length > 40 || !Number.isFinite(Date.parse(value))) return false;
+
+  // Date.parse can roll February 29 into March. Check the written day separately
+  // because applying the timestamp's offset can also legitimately change the day.
+  const date = /^(\d{4}|[+-]\d{6})-(\d{2})-(\d{2})/.exec(value);
+  if (!date) return false;
+  const year = Number(date[1]);
+  const month = Number(date[2]);
+  const day = Number(date[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth[month - 1];
 }
 
 function isCurrencyCode(value: unknown): value is string {

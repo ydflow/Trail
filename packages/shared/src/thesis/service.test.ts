@@ -98,6 +98,24 @@ function makeReport(): ResearchReport {
   };
 }
 
+it('keeps Tushare local chart accounts out of the thesis evaluation bundle', async () => {
+  const accounts = ['TotalLiability', 'ContractLiabilities'].map(field => ({ field }));
+  const data = { source: 'tushare', statements: { BS: { indicators: [{ accounts }] } } };
+  let bundle = '';
+  const service = new ThesisService({
+    ...repositories(), now,
+    registry: createCapabilityRegistry([makeCap('company.financials', 'get_financials', data)]),
+    evaluator: { async evaluate(input) {
+      bundle = input.dataBundle;
+      return createLocalThesisEvaluator(now).evaluate(input);
+    } },
+  });
+  const thesis = await service.saveFromReport({ ...makeReport(), symbol: '600519.SH' });
+  await service.reEvaluate(thesis.symbol);
+  expect(bundle).toContain('TotalLiability');
+  expect(bundle).not.toContain('ContractLiabilities');
+});
+
 function buildService(overrides: Record<string, unknown> = {}) {
   const { repository, impactRepository } = repositories();
   const service = new ThesisService({
@@ -124,6 +142,7 @@ describe('ThesisService', () => {
 
     const reopened = new ThesisRepository({ storageDir: dir });
     const loaded = await reopened.get(thesis.id);
+    expect(loaded?.sourceReportId).toBe('report-1');
     expect(loaded?.symbol).toBe('NVDA.US');
     expect(loaded?.summary).toBe('NVDA leads the AI compute build-out.');
     expect(loaded?.evidenceRefs).toHaveLength(1);
@@ -252,13 +271,17 @@ describe('ThesisService', () => {
     });
   });
 
-  it('updateThesis persists a user edit and bumps updatedAt', async () => {
+  it('updateThesis preserves the original report on edits and rejects a mismatched symbol', async () => {
     const { service } = buildService();
     const thesis = await service.saveFromReport(makeReport());
     currentNow = 3000;
 
-    const edited = await service.updateThesis({ ...thesis, summary: 'Revised thesis.' });
+    const edited = await service.updateThesis({ ...thesis, summary: 'Revised thesis.', sourceReportId: 'other' });
 
+    expect(edited.sourceReportId).toBe('report-1');
+    await expect(service.updateThesis({ ...edited, symbol: 'OTHER.US' })).rejects.toMatchObject({
+      code: 'THESIS_NOT_FOUND',
+    });
     expect(edited.summary).toBe('Revised thesis.');
     expect(edited.updatedAt).toBe(3000);
     expect(edited.createdAt).toBe(1000);

@@ -24,7 +24,7 @@ mkdirSync(thesisDir, { recursive: true });
 const thesisIndex = {};
 for (let i = 0; i < 5; i++) {
   const thesis = {
-    id: `qa-thesis-${i}`, symbol: 'AAPL.US', stance: 'neutral', summary: '原始投资逻辑',
+    id: `qa-thesis-${i}`, symbol: '600519.SH', stance: 'neutral', summary: '原始投资逻辑',
     bullCase: [], bearCase: [], catalysts: [], risks: [], evidenceRefs: [],
     createdAt: now, updatedAt: now - i, lastReviewedAt: now,
   };
@@ -32,14 +32,14 @@ for (let i = 0; i < 5; i++) {
   thesisIndex[thesis.id] = { symbol: thesis.symbol, updatedAt: thesis.updatedAt };
 }
 writeFileSync(join(thesisDir, 'index.json'), JSON.stringify(thesisIndex));
-const sessions = ['英伟达财报分析', '新能源行业跟踪', 'New Session'].map((title, i) => ({
+const sessions = ['贵州茅台财报分析', '新能源行业跟踪', 'New Session'].map((title, i) => ({
   id: `qa-session-${i}`, title, status: 'idle', createdAt: now - 86400000 * i,
   updatedAt: now - 86400000 * i, messageCount: i === 2 ? 0 : i === 1 ? 8 : 12,
   ...(i < 2 ? { lastMessageAt: now - 86400000 * i } : {}),
 }));
 writeFileSync(join(userDataDir, 'store/sessions.json'), JSON.stringify({ sessions }));
 mkdirSync(join(userDataDir,'store/sessions/qa-session-0'),{recursive:true});
-writeFileSync(join(userDataDir,'store/sessions/qa-session-0/messages.json'),JSON.stringify({messages:Array.from({length:24},(_,i)=>({id:'example-'+i,role:i%2?'assistant':'user',timestamp:now,content:i%2?'可以从四个方面整理：\n\n收入结构与增长来源\n\n利润、毛利率与现金流\n\n管理层指引与关键假设\n\n风险因素与待核实事项':'帮我整理英伟达本次财报的阅读框架。'}))}));
+writeFileSync(join(userDataDir,'store/sessions/qa-session-0/messages.json'),JSON.stringify({messages:Array.from({length:24},(_,i)=>({id:'example-'+i,role:i%2?'assistant':'user',timestamp:now,content:i%2?'可以从四个方面整理：\n\n收入结构与增长来源\n\n利润、毛利率与现金流\n\n管理层指引与关键假设\n\n风险因素与待核实事项':'帮我整理贵州茅台本次财报的阅读框架。'}))}));
 let app, page;
 const errors = [];
 async function launch() {
@@ -50,8 +50,9 @@ async function launch() {
   page = await app.firstWindow();
   page.on('pageerror', error => errors.push(error.message));
   await resize(1536, 1024); console.log('LAUNCHED');
-  await page.locator('[data-testid="sidebar"]').waitFor();
+  await page.waitForFunction(() => Boolean(window.electronAPI?.kernel));
   await page.evaluate(() => {
+    localStorage.setItem('trail.prefs.desktop2', 'false');
     localStorage.setItem('trail.prefs.navSection', JSON.stringify('watchlist'));
     localStorage.setItem('trail.prefs.allotmentSizes', JSON.stringify([280, 866, 390]));
   });
@@ -82,7 +83,7 @@ try {
  await launch();
  const entry=page.getByTestId('sidebar').getByRole('button',{name:'研迹助手',exact:true});
  assert.equal(await entry.evaluate(el=>el.previousElementSibling?.textContent),'提醒');
- await page.getByTestId('watchlist-row-AAPL.US').click();
+ await page.getByTestId('watchlist-row-600519.SH').click();
  await page.getByRole('button', {name: '投资逻辑', exact: true}).click();
  await page.getByTestId('thesis-card').first().getByRole('button', {name: '编辑'}).click();
  const editor = page.getByRole('textbox', {name: '核心逻辑', exact: true});
@@ -152,16 +153,17 @@ try {
  const input=()=>page.getByTestId('agent-input');
  assert.equal(await input().count(),1);
  assert.equal(await page.getByTestId('assistant-starter-prompts').locator('button').count(),3);
- await page.getByRole('button',{name:'梳理一份财报',exact:true}).click();
- assert.equal(await input().inputValue(),'梳理一份财报');
+ await page.getByRole('button',{name:'拆解财报',exact:true}).click();
+ assert.match(await input().inputValue(),/600519\.SH.*财报/);
  assert.equal(await page.getByTestId('assistant-start').isVisible(),true);
+ const financialDraft = await input().inputValue();
  const inputBox=await input().boundingBox();assert.ok(inputBox.y<1024*.7);
  await capture({path:join(out,'codex-trail-new.png')});
  const current=await page.locator('.trail-session-row--active').getAttribute('data-session-id');
  await page.getByRole('button',{name:'返回工作台',exact:true}).click();
  await page.getByTestId('sidebar').waitFor();
  await page.getByTestId('sidebar').getByRole('button',{name:'研迹助手',exact:true}).click();
- assert.equal(await input().inputValue(),'梳理一份财报');
+ assert.equal(await input().inputValue(),financialDraft);
  assert.equal(await page.locator('.trail-session-row--active').getAttribute('data-session-id'),current);
  console.log('PASS navigation placement, focused entry, new conversation, suggestions and preserved draft');
  await input().fill('请介绍一个清晰的研究流程');

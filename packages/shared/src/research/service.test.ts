@@ -68,6 +68,21 @@ async function waitForTerminal(
 }
 
 describe('ResearchService', () => {
+  it('keeps missing versions in the timeline without exposing their contents or verdicts', async () => {
+    const store = new JsonFileStore(dir);
+    const service = makeService([['company.profile', 'success']], new ResearchReportRepository(store));
+    const run = await service.start('NVDA.US');
+    await waitForTerminal(service, run.id);
+    const id = (await service.getRun(run.id))!.reportId!;
+    const version = { id, symbol: run.symbol, generatedAt: 1_700_000_000_000 };
+    expect(await service.listReportVersions()).toEqual([version]);
+    expect(await service.listReportVersions('AAPL.US')).toEqual([]);
+    await store.remove('research/reports/' + id + '.json');
+    expect(await service.listReports()).toEqual([]);
+    expect(await service.getReport(id)).toBeUndefined();
+    expect(await service.listReportVersions('nvda.us')).toEqual([version]);
+  });
+
   it('runs a report end-to-end and persists it', async () => {
     const service = makeService(RESEARCH_CAPABILITY_PLAN.map((id) => [id, 'success' as const]));
 

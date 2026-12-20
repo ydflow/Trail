@@ -4,6 +4,7 @@
 @import "../../../../../packages/ui/src/styles/theme.css";
 @import "../../../../../packages/ui/src/styles/chat.css";
 @import "../../../../../packages/ui/src/styles/motion.css";
+@import "../../../../../packages/ui/src/styles/desktop.css";
 
 @theme inline {
   --default-transition-duration: var(--motion-fast);
@@ -754,42 +755,21 @@ button:disabled { cursor: not-allowed; }
 .trail-event-row p { overflow: hidden; margin: .2rem 0 0; color: var(--foreground-muted); font-size: .7rem; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .trail-events-rail { background: var(--surface-muted); }
 .trail-events-rail h2 { font-family: var(--font-display-stack); font-size: .95rem; font-weight: 650; letter-spacing: -.02em; }
-.trail-profile-identity { background: var(--surface); }
-.trail-profile-avatar { display: inline-flex; height: 2.8rem; width: 2.8rem; flex: 0 0 2.8rem; align-items: center; justify-content: center; border-radius: 8px; background: var(--primary); color: var(--primary-foreground); }
-.trail-profile-identity h2, .trail-profile-view .trail-page-section > h2 { font-family: var(--font-display-stack); font-size: .98rem; font-weight: 650; letter-spacing: -.02em; }
-.trail-profile-identity p { margin-top: .3rem; color: var(--foreground-muted); font-size: .75rem; line-height: 1.45; }
-.trail-definition-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .7rem; border-top: 1px solid var(--border); padding-top: .8rem; }
-.trail-definition-grid dt { color: var(--foreground-subtle); font-size: .61rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-.trail-definition-grid dd { margin: .2rem 0 0; color: var(--foreground); font-family: var(--font-numeric-stack); font-size: .7rem; }
-.trail-profile-list { overflow: hidden; border-top: 1px solid var(--border); }
-.trail-profile-list-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; border-bottom: 1px solid var(--border); padding: .75rem 0; font-size: .7rem; }
-.trail-profile-list-row:last-child { border-bottom: 0; }
-.trail-profile-list-row strong, .trail-profile-list-row span { display: block; }
-.trail-profile-list-row strong { color: var(--foreground); font-weight: 650; }
-.trail-profile-list-row > div:first-child span { margin-top: .2rem; color: var(--foreground-subtle); }
-.trail-profile-list-row > div:last-child { display: flex; align-items: center; gap: .35rem; color: var(--foreground-muted); text-transform: capitalize; }
-.trail-health-list { border-top: 1px solid var(--border); }
-.trail-health-row { display: grid; grid-template-columns: 1.1rem minmax(0, 1fr) auto; align-items: center; gap: .35rem; min-height: 2.55rem; border-bottom: 1px solid var(--border); color: var(--foreground-muted); font-size: .7rem; }
-.trail-health-row strong { color: var(--foreground); font-size: .64rem; font-weight: 650; }
-.trail-profile-link { display: inline-flex; align-items: center; gap: .35rem; color: var(--accent); font-size: .7rem; font-weight: 700; }
-.trail-profile-link:hover { color: color-mix(in srgb, var(--accent) 78%, black); }
 @keyframes trail-skeleton { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 
 @media (max-width: 760px) {
   .trail-page-header { padding: 1rem; }
   .trail-page-title { font-size: 1.25rem; }
   .trail-page-subtitle { font-size: .72rem; }
-  .trail-events-view > .grid, .trail-profile-view > .grid { grid-template-columns: 1fr; padding: 1rem; }
+  .trail-events-view > .grid { grid-template-columns: 1fr; padding: 1rem; }
   .trail-event-row { grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
   .trail-event-date { grid-column: 1 / -1; }
   .trail-event-row p { white-space: normal; }
-  .trail-definition-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .dark .trail-page-section,
 .dark .trail-page-header { border-color: var(--border); background: var(--surface); }
 .dark .trail-events-rail { background: var(--surface-muted); }
-.dark .trail-profile-identity { background: var(--surface); }
 
 /* Final Stitch token pass: older feature slices keep their geometry, while
    their surfaces and emphasis colors resolve through the shared semantic
@@ -1317,26 +1297,20 @@ button:disabled { cursor: not-allowed; }
   box-shadow: none !important;
 }
 
-.trail-events-view,
-.trail-profile-view {
+.trail-events-view {
   background: var(--background) !important;
 }
 
 .trail-events-view .trail-page-header,
-.trail-profile-view .trail-page-header,
 .trail-events-view .trail-page-section,
-.trail-profile-view .trail-page-section,
-.trail-events-list,
-.trail-profile-identity {
+.trail-events-list {
   border-color: var(--border) !important;
   border-radius: var(--radius) !important;
   background: var(--surface) !important;
   box-shadow: 0 1px 2px rgba(var(--foreground-rgb), .03) !important;
 }
 
-.trail-event-row:hover,
-.trail-profile-list-row:hover,
-.trail-health-row:hover {
+.trail-event-row:hover {
   background: var(--surface-hover);
 }
 
@@ -1358,8 +1332,7 @@ button:disabled { cursor: not-allowed; }
 .dark .trail-portfolio-view,
 .dark .trail-compare-view,
 .dark .trail-pilot-research-content,
-.dark .trail-events-view,
-.dark .trail-profile-view {
+.dark .trail-events-view {
   background: var(--background) !important;
 }
 

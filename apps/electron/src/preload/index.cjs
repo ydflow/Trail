@@ -28,6 +28,10 @@ var exports_preload = {};
 module.exports = __toCommonJS(exports_preload);
 var import_electron = require("electron");
 var electronAPI = {
+  dictation: process.platform === "win32" ? {
+    start: (language) => import_electron.ipcRenderer.invoke("dictation:start", language),
+    cancel: () => import_electron.ipcRenderer.invoke("dictation:cancel")
+  } : undefined,
   window: {
     minimize: () => import_electron.ipcRenderer.invoke("window:minimize"),
     maximize: () => import_electron.ipcRenderer.invoke("window:maximize"),
@@ -68,9 +72,21 @@ var electronAPI = {
     remember: (symbol, text) => import_electron.ipcRenderer.invoke("memory:remember", symbol, text),
     forget: (symbol, id) => import_electron.ipcRenderer.invoke("memory:forget", symbol, id)
   },
+  tushare: {
+    status: () => import_electron.ipcRenderer.invoke("tushare:status"),
+    setEnabled: (enabled) => import_electron.ipcRenderer.invoke("tushare:setEnabled", enabled),
+    setToken: (token) => import_electron.ipcRenderer.invoke("tushare:setToken", token),
+    test: () => import_electron.ipcRenderer.invoke("tushare:test"),
+    testAndEnable: () => import_electron.ipcRenderer.invoke("tushare:testAndEnable"),
+    stocks: (refresh) => import_electron.ipcRenderer.invoke("tushare:stocks", refresh),
+    financials: (symbol, kind) => import_electron.ipcRenderer.invoke("tushare:financials", symbol, kind),
+    reference: (symbol) => import_electron.ipcRenderer.invoke("tushare:reference", symbol),
+    moneyflow: (symbol) => import_electron.ipcRenderer.invoke("tushare:moneyflow", symbol)
+  },
   market: {
     getQuote: (symbol) => import_electron.ipcRenderer.invoke("market:getQuote", symbol),
     getKline: (request) => import_electron.ipcRenderer.invoke("market:getKline", request),
+    holdings: (input) => import_electron.ipcRenderer.invoke("market:holdings", input),
     getPortfolio: () => import_electron.ipcRenderer.invoke("market:getPortfolio"),
     getStaticInfo: (symbol) => import_electron.ipcRenderer.invoke("market:getStaticInfo", symbol),
     getCalcIndex: (symbol) => import_electron.ipcRenderer.invoke("market:getCalcIndex", symbol),
@@ -95,15 +111,47 @@ var electronAPI = {
   capabilities: {
     list: () => import_electron.ipcRenderer.invoke("capabilities:list")
   },
+  announcements: {
+    command: (input) => import_electron.ipcRenderer.invoke("announcements:command", input)
+  },
+  filings: {
+    decisions: (input) => import_electron.ipcRenderer.invoke("filings:decisions", input),
+    disclosures: (symbol) => import_electron.ipcRenderer.invoke("filings:disclosures", symbol),
+    study: (input) => import_electron.ipcRenderer.invoke("filings:study", input),
+    search: (input) => import_electron.ipcRenderer.invoke("filings:search", input),
+    command: (input) => import_electron.ipcRenderer.invoke("filings:command", input),
+    drop: (files) => import_electron.ipcRenderer.invoke("filings:drop", files.map((file) => import_electron.webUtils.getPathForFile(file)))
+  },
   research: {
+    control: (input) => import_electron.ipcRenderer.invoke("research:control", input),
     resume: (input) => import_electron.ipcRenderer.invoke("research:resume", input),
     restart: (input) => import_electron.ipcRenderer.invoke("research:restart", input),
     discard: (input) => import_electron.ipcRenderer.invoke("research:discard", input),
+    preview: (input) => import_electron.ipcRenderer.invoke("research:preview", input),
     start: (input) => import_electron.ipcRenderer.invoke("research:start", input),
     cancel: (input) => import_electron.ipcRenderer.invoke("research:cancel", input),
     listRuns: () => import_electron.ipcRenderer.invoke("research:listRuns"),
     getRun: (input) => import_electron.ipcRenderer.invoke("research:getRun", input),
     listReports: (input) => import_electron.ipcRenderer.invoke("research:listReports", input),
+    listReportVersions: (input) => import_electron.ipcRenderer.invoke("research:listReportVersions", input),
+    onProgress: (callback) => {
+      const listener = (_event, summary) => callback(summary);
+      import_electron.ipcRenderer.on("research:progress", listener);
+      return () => {
+        import_electron.ipcRenderer.removeListener("research:progress", listener);
+      };
+    },
+    review: (input) => import_electron.ipcRenderer.invoke("research:review", input),
+    onTracking: (callback) => {
+      const listener = (_event, id) => callback(id);
+      import_electron.ipcRenderer.on("research:tracking-changed", listener);
+      return () => {
+        import_electron.ipcRenderer.removeListener("research:tracking-changed", listener);
+      };
+    },
+    tracking: (input) => import_electron.ipcRenderer.invoke("research:tracking", input),
+    methods: (input) => import_electron.ipcRenderer.invoke("research:methods", input),
+    checkReport: (input) => import_electron.ipcRenderer.invoke("research:checkReport", input),
     getReport: (input) => import_electron.ipcRenderer.invoke("research:getReport", input),
     getDiff: (input) => import_electron.ipcRenderer.invoke("research:getDiff", input)
   },
@@ -138,6 +186,8 @@ var electronAPI = {
     listCredentials: () => import_electron.ipcRenderer.invoke("llm:listCredentials"),
     setCredential: (input) => import_electron.ipcRenderer.invoke("llm:setCredential", input),
     removeCredential: (input) => import_electron.ipcRenderer.invoke("llm:removeCredential", input),
+    checkProvider: (input) => import_electron.ipcRenderer.invoke("llm:checkProvider", input),
+    setProviderEnabled: (input) => import_electron.ipcRenderer.invoke("llm:setProviderEnabled", input),
     setCustomProvider: (input) => import_electron.ipcRenderer.invoke("llm:setCustomProvider", input),
     removeCustomProvider: (input) => import_electron.ipcRenderer.invoke("llm:removeCustomProvider", input),
     testProvider: (input) => import_electron.ipcRenderer.invoke("llm:testProvider", input)
@@ -237,6 +287,11 @@ var electronAPI = {
     setLangfuseCredential: (input) => import_electron.ipcRenderer.invoke("evaluation:setLangfuseCredential", input),
     removeLangfuseCredential: () => import_electron.ipcRenderer.invoke("evaluation:removeLangfuseCredential"),
     testLangfuseConnection: () => import_electron.ipcRenderer.invoke("evaluation:testLangfuseConnection"),
+    lab: (input) => import_electron.ipcRenderer.invoke("evaluation:lab", input),
+    rollout: (input) => import_electron.ipcRenderer.invoke("evaluation:rollout", input),
+    tuning: (input) => import_electron.ipcRenderer.invoke("evaluation:tuning", input),
+    methodTrial: (input) => import_electron.ipcRenderer.invoke("evaluation:methodTrial", input),
+    runResearchReplay: () => import_electron.ipcRenderer.invoke("evaluation:runResearchReplay"),
     listExperiments: () => import_electron.ipcRenderer.invoke("evaluation:listExperiments"),
     getExperiment: (input) => import_electron.ipcRenderer.invoke("evaluation:getExperiment", input),
     getCase: (input) => import_electron.ipcRenderer.invoke("evaluation:getCase", input),

@@ -173,6 +173,92 @@ describe('MarketDataService', () => {
     expect(first).toEqual(second);
     expect(calls).toBe(1);
   });
+
+  function createRangeKlineService() {
+    const requests: Array<{ start?: number; end?: number }> = [];
+    const service = new MarketDataService({
+      fetchers: {
+        getKline: async (options) => {
+          requests.push({ start: options.start, end: options.end });
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          return [{ ...kline, timestamp: options.start ?? 0 }];
+        },
+      },
+    });
+    return { service, requests };
+  }
+
+  const firstRange = {
+    symbol: 'AAPL.US',
+    period: '1d',
+    limit: 30,
+    start: 1_700_000_000,
+    end: 1_702_592_000,
+  } as const;
+  const secondRange = {
+    symbol: 'AAPL.US',
+    period: '1d',
+    limit: 30,
+    start: 1_710_000_000,
+    end: 1_712_592_000,
+  } as const;
+
+  it('fetches kline separately for different date ranges called sequentially', async () => {
+    const { service, requests } = createRangeKlineService();
+
+    const first = await service.getKline(firstRange);
+    const second = await service.getKline(secondRange);
+
+    expect(requests).toHaveLength(2);
+    expect(first[0]?.timestamp).toBe(firstRange.start);
+    expect(second[0]?.timestamp).toBe(secondRange.start);
+  });
+
+  it('does not coalesce concurrent kline requests for different date ranges', async () => {
+    const { service, requests } = createRangeKlineService();
+
+    const [first, second] = await Promise.all([
+      service.getKline(firstRange),
+      service.getKline(secondRange),
+    ]);
+
+    expect(requests).toHaveLength(2);
+    expect(first[0]?.timestamp).toBe(firstRange.start);
+    expect(second[0]?.timestamp).toBe(secondRange.start);
+  });
+
+  it('fetches kline separately when only the range end differs', async () => {
+    const { service, requests } = createRangeKlineService();
+
+    await service.getKline(firstRange);
+    await service.getKline({ ...firstRange, end: firstRange.end + 86_400 });
+
+    expect(requests).toHaveLength(2);
+  });
+
+  it('reuses cached and in-flight kline results for the same date range', async () => {
+    const { service, requests } = createRangeKlineService();
+
+    const [first, second] = await Promise.all([
+      service.getKline(firstRange),
+      service.getKline({ ...firstRange }),
+    ]);
+    const third = await service.getKline({ ...firstRange });
+
+    expect(requests).toHaveLength(1);
+    expect(second).toEqual(first);
+    expect(third).toEqual(first);
+    expect(first[0]?.timestamp).toBe(firstRange.start);
+  });
+
+  it('treats omitted kline period, limit and range like their defaults', async () => {
+    const { service, requests } = createRangeKlineService();
+
+    await service.getKline({ symbol: 'AAPL.US' });
+    await service.getKline({ symbol: 'AAPL.US', period: '1d', limit: 100 });
+
+    expect(requests).toHaveLength(1);
+  });
 });
 
 describe('LocalFinanceAgentBackend', () => {
@@ -219,6 +305,8 @@ describe('LocalFinanceAgentBackend', () => {
     if (!result.ok) throw new Error(result.error.message);
     const response = result.data;
     expect(response.content).toContain('当前 MVP 支持');
+    expect(response.content).toContain('600519.SH');
+    expect(response.content).toContain('300750.SZ');
     expect(response.toolName).toBeUndefined();
   });
 
@@ -230,6 +318,7 @@ describe('LocalFinanceAgentBackend', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error(result.error.message);
     expect(result.data.answer).toContain('Portfolio Risk Summary');
+    expect(result.data.answer).toContain('Total value: $10000.00 | Invested: $8500.00');
     expect(result.data.toolCalls?.map((toolCall) => toolCall.toolName)).toEqual([
       'get_portfolio',
       'get_quote',
@@ -237,6 +326,21 @@ describe('LocalFinanceAgentBackend', () => {
     ]);
     expect(result.data.sessionSnapshot.recentSymbols).toEqual(['AAPL.US']);
     expect(result.data.trace).toHaveLength(3);
+  });
+
+  it('uses a confirmed CNY base currency for risk totals independently of the holding currency', async () => {
+    const backend = new LocalFinanceAgentBackend({
+      marketData: new MarketDataService({
+        fetchers: {
+          getPortfolio: async () => ({ ...portfolio, baseCurrency: 'CNY' }),
+          getQuote: async () => quote,
+          getKline: async () => [kline, klineDown, klineUp],
+        },
+      }),
+    });
+    const result = await backend.send({ sessionId: 'risk-cny', content: '分析我的组合风险' });
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.data.answer).toContain('Total value: ¥10000.00 | Invested: ¥8500.00');
   });
 
   it('routes 股价 and 报价 phrases to get_quote while keeping 股价走势 as get_kline', async () => {

@@ -120,10 +120,10 @@ async function main() {
       await page.getByRole('button', { name: /Import/i }).first().click();
       await page.getByRole('button', { name: 'Paste holdings' }).click();
       const textarea = page.locator('textarea');
-      await textarea.first().fill('NVDA 100 120.3\nAAPL.US, 50, 180.2');
+      await textarea.first().fill('600276.SH 100 120.3\n600519.SH, 50, 180.2');
       await page.getByRole('button', { name: /Review|Parse/i }).first().click();
       await page.getByText('Confirm Import', { exact: true }).waitFor({ timeout: 15_000 });
-      const manualRows = await page.getByText('NVDA', { exact: false }).count();
+      const manualRows = await page.getByText('600276.SH', { exact: false }).count();
       if (manualRows < 1) throw new Error('Draft rows missing');
       await page.getByRole('button', { name: 'Confirm Import' }).click();
       await page.getByText('Importing…', { exact: true }).waitFor({ timeout: 5_000 }).catch(() => undefined);

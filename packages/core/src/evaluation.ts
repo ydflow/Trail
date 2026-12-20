@@ -12,7 +12,33 @@
 // accounting for Layer 2 (financial research) and Layer 3 (investment outcome)
 // linkage. It does not replace the existing outcome/calibration domain.
 
-import type { ApiError, ToolCallRecord, SupportedLocale, WorkspaceContext } from './index.ts';
+import type { ApiError, ResearchReport, StrategyId, ToolCallRecord, SupportedLocale, WorkspaceContext } from './index.ts';
+
+/** Local deep-research experiment. A completed report alone does not make a run comparable. */
+export interface ResearchReplayRun {
+  runId: string;
+  requested: { strategyId: StrategyId; capabilityIds: string[] };
+  effective: { strategyId?: StrategyId; capabilityIds: string[]; modelCalls: number };
+  calls: Array<ToolCallRecord & { capabilityId: string }>;
+  report?: ResearchReport;
+  scores: EvaluationScore[];
+  valid: boolean;
+  reasons: string[];
+}
+
+export interface ResearchReplay {
+  id: string;
+  symbol: string;
+  question: string;
+  snapshotId: string;
+  asOf: number;
+  model: string;
+  budget: { toolCalls: number; modelCalls: number };
+  runs: ResearchReplayRun[];
+  valid: boolean;
+  /** Run ids by tool recall. Equal scores tie. Empty if any arm is invalid. */
+  ranking: string[];
+}
 
 // ── Benchmark cases ─────────────────────────────────────────────────────────
 

@@ -13,4 +13,4 @@ export * from './evaluators/index.ts';
 export * from './judges/index.ts';
 export * from './datasets/index.ts';
 export * from './langfuse/index.ts';
-export { currentTrailVersion, currentGitSha } from './experiment-service.ts';
+export { ExperimentService, currentTrailVersion, currentGitSha } from './experiment-service.ts';

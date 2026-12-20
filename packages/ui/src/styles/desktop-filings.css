@@ -1,0 +1,109 @@
+/* Local references use desktop surfaces. The PDF canvas keeps its original paper colors. */
+.trail-desktop .tf-dialog { max-width: 1080px; padding: 23px 26px; border-radius: 18px; }
+.trail-desktop .tf-expanded { max-width: 1050px; border-radius: 14px; background: var(--surface-muted); }
+.tf-expanded > button:last-child { position: sticky; bottom: 8px; margin: -30px 0 0 auto; display: flex; background: var(--surface); box-shadow: 0 0 0 1px var(--border-strong); }
+.tf-launch, .tf-drop, .tf-actions, .tf-job, .tf-title, .tf-ref, .tf-pager, .tf-search {
+  display: flex; align-items: center; gap: 10px;
+}
+.tf-launch, .tf-drop { background: var(--td-gradient); padding: 18px 20px; border-radius: 13px; color: var(--td-ink); }
+.tf-launch { text-align: left; width: 100%; margin: 8px 0 20px; }
+.tf-launch:hover { box-shadow: inset 0 0 0 1px var(--td-ink); }
+.tf-launch small, .tf-hint, .tf-title p, .tf-label small, .tf-drop p, .tf-integrity {
+  display: block; font-size: 13px; line-height: 1.65; color: var(--foreground-muted);
+}
+.tf-manager, .tf-viewer { font-size: 14px; overflow-wrap: anywhere; }
+.tf-manager { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.tf-manager :is(input:not([type=checkbox]), textarea), .tf-pager input {
+  display: block; min-width: 0; width: 100%; padding: 6px 9px; font-size: 14px;
+  color: var(--foreground); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px;
+}
+.tf-actions { flex-wrap: wrap; }
+.tf-manager header label { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.tf-manager header input { max-width: 144px; }
+.tf-drop { border: 1px dashed var(--td-ink); flex-wrap: wrap; gap: 13px; }
+.tf-drop > div, .tf-actions .tf-title, .tf-actions > label:first-child:not(header label), .tf-actions > span:first-child { flex: 1; min-width: 160px; }
+.tf-manager h3 { font-size: 16px; font-weight: 600; }
+.tf-manager .td-link { min-height: 30px; }
+.tf-card { border-radius: 13px; border: 1px solid var(--border); box-shadow: var(--td-shadow); padding: 15px 18px; }
+.tf-card > .tf-hint { margin-left: 44px; }
+.tf-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(165px,100%),1fr)); gap: 12px; margin: 12px 0; }
+.tf-fields label { font-size: 13px; color: var(--foreground-muted); }
+.tf-fields input { margin-top: 4px; }
+.tf-manager input[type=checkbox] { accent-color: var(--accent); margin-right: 6px; }
+.tf-job { flex-wrap: wrap; padding: 11px 0; border-bottom: 1px solid var(--border); }
+.tf-job span:first-child { flex: 1; min-width: 160px; }
+.tf-job b { font-size: 13px; color: var(--td-ink); font-weight: 540; }
+.tf-job[data-state=ready] b { color: var(--td-green); }
+.tf-job[data-state=failed] b, .tf-error { color: var(--td-blocked); }
+.tf-job progress { accent-color: var(--accent); height: 9px; max-width: 100%; }
+.tf-warning { color: var(--td-amber); font-size: 13px; margin: 3px 0; }
+.tf-error { font-size: 14px; background: var(--surface-muted); padding: 12px 16px; margin-top: 10px; border-radius: 10px; }
+.tf-error button { margin-left: 8px; }
+.tf-aside { display: flex; border-left: 1px solid var(--border); background: var(--surface); min-width: 0; }
+.tf-viewer.td-evidence { padding: 0 22px 24px; }
+.tf-viewer header { height: 66px; margin-inline: -22px; padding-inline: 22px; border-bottom: 1px solid var(--border); }
+.tf-viewer header h2 { color: var(--foreground); }
+.tf-viewer header svg { color: var(--td-ink); }
+.tf-preview, .tf-index { min-width: 0; }
+.tf-viewer .tf-title { margin: 18px 0; }
+.tf-title svg { flex: none; width: 34px; height: 34px; padding: 7px; color: var(--td-blocked); border-radius: 9px; background: color-mix(in srgb, var(--td-blocked) 10%, transparent); }
+.tf-title strong { font-size: 15px; font-weight: 575; }
+.tf-title p { margin-top: 3px; }
+.tf-title p span { display: inline-block; margin-left: 12px; }
+.td-evidence .tf-title p span { display: block; margin-left: 0; }
+.tf-title small.tf-badge { display: inline-block; font-size: 12px; padding: 1px 6px; border-radius: 5px; margin-left: 8px; color: var(--td-ink); background: var(--td-soft); }
+.tf-paper {
+  position: relative; width: 100%; margin: auto; overflow: hidden; background: #fff; border-radius: 5px;
+  box-shadow: 0 0 0 1px var(--border-strong), 0 6px 20px #34204109;
+}
+.tf-paper p { padding: 22px; color: #625e6c; }
+.tf-paper p button { color: #683bb3; margin-left: 8px; }
+.tf-paper canvas:not([hidden]) { display: block; width: 100%; height: auto; }
+.tf-paper[data-selectable=true] { touch-action: none; user-select: none; cursor: crosshair; }
+.tf-highlight { position: absolute; background: #ffd34980; mix-blend-mode: multiply; pointer-events: none; outline: 1px solid #e4ac24bf; }
+.tf-paper[data-selectable=true] .tf-highlight { outline-color: #7743c8; background: #d7b2ff80; }
+.tf-pager { margin: 12px 0 16px; gap: 5px; font-size: 13px; color: var(--foreground-muted); flex-wrap: wrap; }
+.tf-pager input, .tf-manager .tf-pager input[type=number] { width: 51px; padding: 3px; font-size: 13px; text-align: center; }
+.tf-pager .td-link:last-child { margin-left: auto; }
+.tf-quote { padding: 14px 0; border-top: 1px solid var(--border); line-height: 1.8; }
+.tf-quote b { color: var(--td-ink); font-weight: 560; }
+.tf-quote strong { display: block; margin-top: 7px; font-size: 15px; }
+.tf-quote b { text-wrap: balance; display: block; }
+.tf-quote p { margin-top: 7px; white-space: pre-wrap; user-select: text; }
+.tf-integrity { margin: 13px 0; user-select: text; }
+.tf-editor { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 25px; }
+.tf-editor .tf-preview, .tf-index { max-height: calc(100dvh - 218px); overflow-y: auto; scrollbar-width: thin; padding: 2px 10px; }
+.tf-editor .tf-title { margin: 2px 0 13px; }
+.tf-editor .tf-index { display: flex; flex-direction: column; gap: 9px; }
+.tf-editor .tf-paper { width: min(100%, 36vh); }
+.tf-search { position: relative; }
+.tf-search > svg { position: absolute; left: 10px; color: var(--foreground-muted); }
+.tf-search input[type=search] { padding-left: 34px; }
+.tf-segments { min-height: 95px; flex: 1; overflow-y: auto; scrollbar-width: thin; }
+.tf-segments button { text-align: left; display: block; width: 100%; padding: 11px 12px; border-block: 1px solid var(--border); }
+.tf-segments button + button { border-top: 0; }
+.tf-segments button:hover { background: var(--surface-hover); }
+.tf-segments button[aria-pressed=true] { background: var(--td-soft); color: var(--td-ink); }
+.tf-segments small { display: block; font-size: 13px; color: var(--foreground-muted); margin-bottom: 4px; }
+.tf-segments button:focus-visible { outline-offset: -2px; }
+.tf-add { border-top: 1px solid var(--border); padding-top: 12px; }
+.tf-correction .tf-fields { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.tf-correction textarea { resize: vertical; margin-top: 4px; }
+.tf-refs { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.tf-ref { min-width: 0; max-width: 100%; padding: 7px 12px; border-radius: 10px; color: var(--td-ink); background: var(--td-soft); }
+.tf-label { flex: 1; min-width: 0; text-align: left; }
+.tf-label b, .tf-label > span { display: block; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.tf-label b { font-size: 14px; font-weight: 550; }
+.tf-report-sources { margin: 18px 0; }
+.tf-report-sources > p { margin: 5px 0; }
+.tf-report-refs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+.tf-report-refs .tf-ref { width: 100%; text-align: left; padding: 12px; border-radius: 0; border-bottom: 1px solid var(--border); color: var(--foreground); background: var(--surface); }
+.tf-report-refs button:enabled:is(:hover, [aria-pressed=true]) { background: var(--td-soft); color: var(--td-ink); }
+.tf-number { padding: 1px 7px; font-size: 13px; color: var(--td-ink); background: var(--td-active); border-radius: 6px; }
+.tf-ref[aria-pressed=true] .tf-number { color: #fff; background: #7743c8; }
+@media (max-width: 800px) {
+  .tf-editor { grid-template-columns: minmax(0, 1fr); }
+  .tf-editor .tf-preview { max-height: none; }
+  .tf-actions { gap: 7px; }
+  .trail-desktop .tf-dialog { padding: 16px; }
+}

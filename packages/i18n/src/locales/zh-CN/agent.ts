@@ -20,15 +20,18 @@ export const agent = {
     thinking: '思考中…',
   },
   runtime: {
+    retryContextChanged: '上下文已改变。请返回原上下文重试，或重新发送问题。',
     unavailable: 'Agent 不可用',
     failedToStart: 'Pi 运行时启动失败。',
     reasonNoModel: '未配置模型。',
-    reasonEnvMissing: '缺少提供方凭据。',
+    reasonEnvMissing: '缺少提供方凭据，请检查「设置 → 模型服务」中的 API 密钥。',
+    reasonUnknownProvider: 'Pi 无法识别默认提供方。请在「设置 → 模型服务」中重新添加该提供方，或修改启动配置。',
     reasonExtension: '运行时扩展加载失败。',
     reasonCommand: '找不到运行时命令。',
     reasonUnknown: 'Agent 运行时不可用。',
     retry: '重试',
     openDiagnostics: '打开诊断',
+    openModels: '打开模型设置',
     detailsLabel: '高级详情',
   },
   empty: {
@@ -73,6 +76,8 @@ export const agent = {
     unavailable: '当前运行时不可用思考等级',
   },
   tool: {
+    callCount_one: '调用了 {{count}} 次工具',
+    callCount_other: '调用了 {{count}} 次工具',
     running: '正在处理市场数据',
     analyzedSources_one: '分析了 {{count}} 个数据源',
     analyzedSources_other: '分析了 {{count}} 个数据源',
@@ -153,6 +158,13 @@ export const agent = {
     level: { HIGH: '高', MED: '中', LOW: '低' },
   },
   chat: {
+    copyCode: '复制代码',
+    copy: '复制回答',
+    copyFailed: '复制失败，请选中文字后手动复制。',
+    sourceCount_one: '{{count}} 个来源',
+    sourceCount_other: '{{count}} 个来源',
+    duration: '用时 {{seconds}} 秒',
+    insufficientBalance: '模型服务余额不足，未能回答。请切换到其他可用模型，或在服务商处检查余额后重新发送问题。',
     noMessages: '还没有消息，开始对话吧！',
     expandFull: '展开全文',
     collapseFull: '收起全文',
@@ -184,12 +196,12 @@ export const agent = {
       '什么会推翻它？',
     ],
     watchlist: [
-      '今天什么在驱动行情？',
+      '今天哪些因素影响了沪深 A 股？',
       '今天哪只标的有看点？',
     ],
     default: [
       '今天应该关注什么？',
-      '总结一下今天的市场。',
+      '总结一下今天的沪深 A 股行情。',
     ],
   },
 } satisfies SameKeysAs<typeof enAgent>;

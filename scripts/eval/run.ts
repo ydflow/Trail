@@ -43,6 +43,7 @@ import { validateGoldCaseDataset } from '../../packages/core/src/evaluation.ts';
 import {
   createBaselineFromExperiment,
   ExperimentService,
+  MAX_EVALUATION_TIMEOUT_MS,
   type GateEvaluation,
 } from '../../packages/shared/src/evaluation/experiment-service.ts';
 import { isInfrastructureRun, isQualityRun } from '../../packages/shared/src/evaluation/aggregate.ts';
@@ -70,6 +71,7 @@ const EXIT_CANCELLED = 3;
 // ── CLI flags ──────────────────────────────────────────────────────────────
 
 interface CliOptions {
+  researchReplay?: boolean;
   smoke: boolean;
   dataset: string;
   mode: 'fixture' | 'live';
@@ -96,6 +98,7 @@ interface CliOptions {
 const USAGE = `Usage:
   bun run eval:smoke [flags]   # regression+golden subset (~15 cases)
   bun run eval:full  [flags]   # entire benchmark dataset
+  bun scripts/eval/run.ts --research-replay [--out <path>]  # offline value vs growth
 
 Flags:
   --dataset <id>          Embedded dataset id (default: trail-agent-v1)
@@ -104,7 +107,7 @@ Flags:
                           a provider prefix is split off and applied via setModel)
   --provider <id>         Agent provider override
   --thinking <level>      Thinking level to apply to the runtime (live mode)
-  --strategy <id>         Strategy/skill id to load into the runtime
+  --strategy <id>         Requested strategy (unapplied in ordinary assistant mode)
   --judge-provider <id>   Judge provider (anthropic | openai-compatible)
   --judge-model <id>      Judge model (separate from the agent under test)
   --judge-api-key <key>   Judge API key (or FINAGENT_JUDGE_API_KEY)
@@ -132,6 +135,14 @@ TRACE_TO_LANGSMITH + LANGSMITH_PI_API_KEY (live LangSmith tracing),
 LANGFUSE_TRACING + LANGFUSE_PUBLIC_KEY + LANGFUSE_SECRET_KEY (+ optional LANGFUSE_HOST),
 ANTHROPIC_API_KEY or FINAGENT_PROVIDER_OVERRIDES (live agent), FINAGENT_PI_VERSION.`;
 
+function parseTimeoutMs(raw: string): number {
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > MAX_EVALUATION_TIMEOUT_MS) {
+    throw new Error(`Invalid --timeout-ms ${raw}; expected an integer between 1 and ${MAX_EVALUATION_TIMEOUT_MS}.`);
+  }
+  return parsed;
+}
+
 export function parseFlags(argv: string[]): CliOptions {
   const options: CliOptions = {
     smoke: false,
@@ -152,6 +163,9 @@ export function parseFlags(argv: string[]): CliOptions {
     const flag = argv[index];
     const equalsAt = flag.startsWith('--') ? flag.indexOf('=') : -1;
     const name = equalsAt < 0 ? flag : flag.slice(0, equalsAt);
+    if (argv.includes('--research-replay') && !['--research-replay', '--out', '--help'].includes(name)) {
+      throw new Error('--research-replay freezes both strategies and all inputs. Only --out is supported.');
+    }
     const inlineValue = equalsAt < 0 ? undefined : flag.slice(equalsAt + 1);
     const value = (positional: string, next: number): string | undefined =>
       inlineValue ?? (positional === name ? take(name, next) : undefined);
@@ -159,6 +173,10 @@ export function parseFlags(argv: string[]): CliOptions {
       if (inlineValue === undefined) index += 1;
     };
     switch (name) {
+      case '--research-replay':
+        if (inlineValue !== undefined) throw new Error('--research-replay does not accept a value.');
+        options.researchReplay = true;
+        break;
       case '--help':
         options.help = true;
         break;
@@ -279,10 +297,7 @@ export function parseFlags(argv: string[]): CliOptions {
       case '--timeout-ms': {
         const next = value(name, index);
         if (next !== undefined) {
-          options.timeoutMs = Number(next);
-          if (!Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0) {
-            throw new Error(`Invalid --timeout-ms ${next}; expected a positive integer.`);
-          }
+          options.timeoutMs = parseTimeoutMs(next);
           advance();
         }
         break;
@@ -769,6 +784,18 @@ async function main(): Promise<number> {
   if (options.help) {
     console.log(USAGE);
     return 0;
+  }
+
+  if (options.researchReplay) {
+    const replay = await ExperimentService.runResearchReplay();
+    await writeArtifact(options.out, replay);
+    console.log(JSON.stringify(options.out ? {
+      id: replay.id, valid: replay.valid, ranking: replay.ranking,
+      runs: replay.runs.map(({ runId, requested, effective, calls, report, reasons }) => ({
+        runId, requested, effective, calls: calls.map(call => call.capabilityId), reportId: report?.id, reasons,
+      })),
+    } : replay, null, 2));
+    return replay.valid ? EXIT_OK : EXIT_INVALID;
   }
 
   const datasetEntry = embeddedDatasets.find((entry) => entry.id === options.dataset);

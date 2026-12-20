@@ -11,6 +11,7 @@ import type {
   ToolDefinition,
 } from '@finagent/core';
 import { LocalFinanceAgentBackend, type LocalFinanceAgentBackendOptions } from './local-finance-agent-backend.ts';
+import { extractSymbol, routeFinanceIntent } from './intent-router.ts';
 
 export interface LocalRuntimeAdapterOptions extends LocalFinanceAgentBackendOptions {
   backend?: LocalFinanceAgentBackend;
@@ -54,7 +55,8 @@ export class LocalRuntimeAdapter implements AgentRuntime {
 
   async *run(input: AgentRunInput): AsyncIterable<AgentEvent> {
     this.sequence = 0;
-    const result = await this.backend.send({
+    const location = selectedResearchLocation(input);
+    const result = location ? undefined : await this.backend.send({
       sessionId: input.sessionId,
       content: input.content,
       ...(input.workspaceContext
@@ -69,20 +71,20 @@ export class LocalRuntimeAdapter implements AgentRuntime {
       return;
     }
 
-    if (!result.ok) {
+    if (result && !result.ok) {
       yield this.emit(input, 'run_failed', { error: result.error });
       return;
     }
 
     const toolCalls: ToolCall[] = [];
-    for (const record of result.data.toolCalls ?? []) {
+    for (const record of result?.data.toolCalls ?? []) {
       const toolCall = toToolCall(record);
       toolCalls.push(toolCall);
       yield this.emit(input, 'tool_started', { toolCall });
       yield this.emit(input, 'tool_completed', { toolCall });
     }
 
-    const answer = result.data.answer || '';
+    const answer = location ?? result?.data.answer ?? '';
     yield this.emit(input, 'message_started');
     yield this.emit(input, 'message_delta', { delta: answer, answer });
     yield this.emit(input, 'message_completed', { answer });
@@ -114,6 +116,39 @@ export class LocalRuntimeAdapter implements AgentRuntime {
       payload,
     } as AgentEvent;
   }
+}
+
+// Historical evidence questions must not route to a live market tool just
+// because the question contains a word like “price”.
+function selectedResearchLocation({ workspaceContext, content, locale, sessionId }: AgentRunInput): string | undefined {
+  const { activeSymbol, research } = workspaceContext ?? {};
+  if (!activeSymbol || !research) return;
+  const explicit = extractSymbol(content);
+  if (explicit && explicit !== activeSymbol.toUpperCase()) return;
+  const referencesSelection = /(报告|研究|任务|版本|复核|证据|引用|\b(report|research|task|version|evidence|citation)\b)/i.test(content);
+  if (!referencesSelection) {
+    // A pinned report also scopes implicit market follow-ups such as "what was the price then?".
+    if (!research.reportId) return;
+    const routed = routeFinanceIntent(content, { id: sessionId, recentSymbols: [activeSymbol], toolCalls: [] });
+    if (!routed.symbol) return;
+    const live = /现在|当前|实时|此刻|最新|今日|今天|\b(now|current|currently|live|latest|real[- ]?time|today)\b/i.test(content);
+    const historical = /当时|那时|那天|此前|历史|之前|\b(then|previous|historical|at the time)\b/i.test(content);
+    if (live && !historical) return;
+  }
+  const english = locale === 'en-US';
+  const lines = [activeSymbol];
+  if (research.runId) lines.push((english ? 'Run ' : '任务 ') + research.runId);
+  if (research.reportId) {
+    const pair = research.previousReportId ? research.previousReportId + ' → ' : '';
+    lines.push((english ? 'Report ' : '报告 ') + pair + research.reportId);
+  }
+  if (research.evidenceRunId && research.evidenceIndex !== undefined) {
+    lines.push((english ? 'Evidence ' : '证据 ') + (research.evidenceIndex + 1) + ' · ' + research.evidenceRunId);
+  }
+  lines.push(english
+    ? 'The local assistant can identify this selection. Open the report to review its contents.'
+    : '本地助手只能定位当前对象。请打开对应报告查看正文和证据。');
+  return lines.join('\n\n');
 }
 
 function toToolCall(record: ToolCallRecord): ToolCall {

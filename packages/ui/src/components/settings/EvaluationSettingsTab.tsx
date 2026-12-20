@@ -301,16 +301,18 @@ export const EvaluationSettingsTab: React.FC = () => {
     );
   }
 
-  const connected = connection?.connected ?? false;
   const configured = settings.apiKeyConfigured;
+  const connected = configured && connection?.connected;
+  const langfuseConnected = settings.langfuseConfigured && langfuseConnection?.connected;
   const hasKeyHint = configured
     ? t('settings.evaluation.keyHintConfigured', { date: formatUpdated(settings.updatedAt) })
     : t('settings.evaluation.notConfiguredLower');
   const statusBadge = connected
     ? { labelKey: 'settings.evaluation.connected', className: 'border-[var(--mac-green)]/30 bg-[var(--mac-green)]/10 text-[var(--mac-green)]' }
-    : connection?.error
+    : configured && connection?.error
       ? { labelKey: 'settings.evaluation.error', className: 'border-destructive/30 bg-destructive/10 text-destructive' }
-      : { labelKey: 'settings.evaluation.notConfigured', className: 'border-[var(--mac-yellow)]/40 bg-[var(--mac-yellow)]/10 text-[var(--mac-yellow)]' };
+      : { labelKey: configured ? 'settings.evaluation.configured' : 'settings.evaluation.notConfigured',
+          className: 'border-border bg-surface-muted text-foreground/70' };
 
   return (
     <div className="max-w-2xl space-y-4">
@@ -375,7 +377,7 @@ export const EvaluationSettingsTab: React.FC = () => {
           </label>
         </div>
 
-        <div className="mt-4 flex items-center gap-3">
+        <div className="mt-4 flex flex-wrap items-center gap-3">
           <div className="flex flex-col gap-1.5">
             <span className="flex items-center gap-1 text-[11px] font-medium text-foreground/54">
               {t('settings.evaluation.privacyLevel')}
@@ -474,14 +476,14 @@ export const EvaluationSettingsTab: React.FC = () => {
           </div>
           <span
             className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-              langfuseConnection?.connected
+              langfuseConnected
                 ? 'border-[var(--mac-green)]/30 bg-[var(--mac-green)]/10 text-[var(--mac-green)]'
                 : settings.langfuseConfigured
                   ? 'border-[var(--mac-yellow)]/40 bg-[var(--mac-yellow)]/10 text-[var(--mac-yellow)]'
                   : 'border-foreground/12 bg-foreground/4 text-foreground/48'
             }`}
           >
-            {langfuseConnection?.connected
+            {langfuseConnected
               ? t('settings.evaluation.connected')
               : settings.langfuseConfigured
                 ? t('settings.evaluation.configured')

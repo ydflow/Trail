@@ -3,6 +3,7 @@
 @import "./theme.css";
 @import "./chat.css";
 @import "./motion.css";
+@import "./desktop.css";
 
 /* Z-Index Scale */
 :root {

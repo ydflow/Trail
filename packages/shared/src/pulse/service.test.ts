@@ -135,10 +135,10 @@ function makeFixture(options: FixtureOptions = {}): Fixture {
         riskLevel: 'read',
         auth: 'public',
         inputSchema: Type.Object({ market: Type.Optional(Type.String()) }),
-        async execute() {
+        async execute(input: { market?: string }) {
           if (broken.has('market.sentiment')) throw new Error('sentiment provider down')
           return {
-            data: options.temperature ?? DEFAULT_TEMPERATURE,
+            data: options.temperature ?? { ...DEFAULT_TEMPERATURE, market: input.market ?? 'unknown' },
             provenance: { provider: 'longbridge', fetchedAt: NOW_MS, stale: false },
             summary: '',
           }
@@ -165,12 +165,16 @@ const MOVER_QUOTES: Record<string, number> = {
   'TSLA.US': -2.2,
 }
 
-/** MOVER_QUOTES plus quotes for the three default index symbols. */
+/** Quotes for both the mainland defaults and explicit international index lookups. */
 const QUOTES_WITH_INDICES: Record<string, number> = {
   ...MOVER_QUOTES,
   'SPX.US': 0.5,
   'NDX.US': 0.3,
   'HSI.HK': -0.2,
+  '000001.SH': 0.8,
+  '000300.SH': -0.2,
+  '399006.SZ': 1.1,
+  '399001.SZ': 0.1,
 }
 
 async function makeService(
@@ -349,6 +353,16 @@ describe('computePersonalImpact', () => {
 // ── Service snapshot ────────────────────────────────────────────────────────
 
 describe('PulseService.snapshot', () => {
+  it('requests mainland indices and China sentiment without falling back to US or HK listings', async () => {
+    const service = await makeService(makeFixture({
+      quotes: QUOTES_WITH_INDICES, statuses: [...DEFAULT_STATUSES, { market: 'SH', status: 'Open' }],
+    }), dir)
+    const snapshot = await service.snapshot({ watchlist: [] })
+    expect(snapshot.marketStatus).toEqual([{ market: 'SH', status: 'Open' }])
+    expect(snapshot.indices.map(index => index.symbol)).toEqual(['000001.SH', '000300.SH', '399006.SZ', '399001.SZ'])
+    expect(snapshot.temperature?.market).toBe('CN')
+  })
+
   it('returns real index quotes, market status, temperature and movers', async () => {
     const fixture = makeFixture({ quotes: QUOTES_WITH_INDICES })
     const service = await makeService(fixture, dir, {
@@ -358,6 +372,7 @@ describe('PulseService.snapshot', () => {
       ],
     })
     const snapshot = await service.snapshot({
+      market: 'US',
       watchlist: [{ symbol: 'AAPL.US', lastPrice: 100 }],
       portfolioSummary: PORTFOLIO,
     })
@@ -398,7 +413,7 @@ describe('PulseService.snapshot', () => {
     expect(snapshot.marketStatus).toBeNull()
     expect(snapshot.failures.some((note) => note.startsWith('market.status'))).toBe(true)
     // the other sections are unaffected
-    expect(snapshot.indices).toHaveLength(3)
+    expect(snapshot.indices).toHaveLength(4)
     expect(snapshot.temperature).toEqual({ score: 62, label: 'Warm', market: 'US' })
     expect(snapshot.movers).toHaveLength(4)
   })
@@ -438,8 +453,8 @@ describe('PulseService.snapshot', () => {
     expect(snapshot.personalImpact).toBeNull()
     expect(snapshot.failures.some((note) => note.startsWith('screening:'))).toBe(true)
     // other sections still served
-    expect(snapshot.indices).toHaveLength(3)
-    expect(snapshot.marketStatus).toEqual(DEFAULT_STATUSES)
+    expect(snapshot.indices).toHaveLength(4)
+    expect(snapshot.marketStatus).toEqual([])
   })
 
   it('never throws when every capability is down', async () => {

@@ -43,6 +43,7 @@ export function reportToThesis(
   return {
     id: idGen(),
     symbol: report.symbol,
+    sourceReportId: report.id,
     stance: report.stance as ThesisStance,
     summary: report.summary,
     bullCase: [...report.bullCase],

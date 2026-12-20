@@ -19,11 +19,13 @@ export function createCompanyValuationCapability(
     description:
       'Get calculated valuation indexes for a symbol: PE, PB, dividend yield, market value, turnover and YTD change. Use this to assess whether a stock looks cheap or expensive relative to fundamentals.',
     inputSchema: Type.Object({
-      symbol: Type.String({ description: 'Stock symbol, e.g. AAPL.US', examples: ['AAPL.US'] }),
+      symbol: Type.String({ description: 'Stock symbol, e.g. 600519.SH', examples: ['600519.SH'] }),
     }),
-    async execute(input, ctx) {
+    async execute(input, ctx, reportProvider) {
       const symbol = normalizeSymbol(input.symbol);
-      const index = await fetchers.getCalcIndex(symbol);
+      const fetched = await fetchers.getCalcIndexResult?.(symbol, ctx?.signal);
+      if (fetched) reportProvider?.(fetched.provenance);
+      const index = fetched?.data ?? await fetchers.getCalcIndex(symbol);
       return {
         data: index,
         provenance: { provider: 'longbridge', fetchedAt: (ctx?.now ?? Date.now)(), stale: false },

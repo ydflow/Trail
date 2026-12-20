@@ -1,4 +1,5 @@
-import React, { useEffect, useReducer, useRef } from 'react';
+import React, { useEffect } from 'react';
+import { isMainlandStockSymbol } from '@finagent/core';
 import { CirclePlus, X } from 'lucide-react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +15,8 @@ import {
   activeViewAtom,
 } from '../../atoms';
 import { useFinagentClient } from '../../client';
+import { useWatchlistNames } from './useWatchlistNames';
+import { beijingDate, mainlandChangeColor } from '../workspace/TushareData';
 import { Input } from '../primitives/Input';
 import { Button } from '../primitives/Button';
 import { DataFreshness } from '../primitives/DataFreshness';
@@ -22,14 +25,15 @@ import { DemoBadge } from '../primitives/DemoBadge';
 const SYMBOL_REGEX = /^[A-Z0-9]{1,6}\.(US|HK|SG|SH|SZ|HAS)$/;
 const DASH = '\u2014';
 
-const formatPrice = (value: number): string => `$${value.toFixed(2)}`;
+const formatPrice = (symbol: string, value: number): string =>
+  (isMainlandStockSymbol(symbol) ? '¥' : '$') + value.toFixed(2);
 const formatPercent = (value: number): string =>
   `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`;
 
 export const Watchlist: React.FC<{ showHeader?: boolean }> = ({ showHeader = true }) => {
   const { t } = useTranslation();
-  const client = useFinagentClient();
   const watchlist = useAtomValue(watchlistAtom);
+  const names = useWatchlistNames(watchlist);
   const addSymbol = useSetAtom(addToWatchlistAtom);
   const removeSymbol = useSetAtom(removeFromWatchlistAtom);
   const setActiveSymbol = useSetAtom(activeSymbolAtom);
@@ -41,46 +45,17 @@ export const Watchlist: React.FC<{ showHeader?: boolean }> = ({ showHeader = tru
   const [newSymbol, setNewSymbol] = React.useState('');
   const [error, setError] = React.useState('');
 
-  // Local static-info name cache: symbol -> display name.
-  const nameCache = useRef(new Map<string, string>());
-  const inflight = useRef(new Set<string>());
-  const [, force] = useReducer((x: number) => x + 1, 0);
-
-  const resolveName = (symbol: string): string => {
-    const cached = nameCache.current.get(symbol);
-    if (cached !== undefined) return cached;
-    if (!inflight.current.has(symbol)) {
-      inflight.current.add(symbol);
-      client.market
-        .getStaticInfo(symbol)
-        .then((res) => {
-          nameCache.current.set(
-            symbol,
-            res.ok && res.data.name ? res.data.name : symbol
-          );
-        })
-        .catch(() => {
-          nameCache.current.set(symbol, symbol);
-        })
-        .finally(() => {
-          inflight.current.delete(symbol);
-          force();
-        });
-    }
-    return symbol;
-  };
-
   const handleAddSymbol = () => {
     const symbol = newSymbol.trim().toUpperCase();
     if (!symbol) return;
 
     if (!SYMBOL_REGEX.test(symbol)) {
-      setError('Invalid symbol format. Use: AAPL.US, 0700.HK');
+      setError(t('navigation.invalidSymbol'));
       return;
     }
 
     if (watchlist.includes(symbol)) {
-      setError('Symbol already in watchlist');
+      setError(t('navigation.watchlistDuplicate'));
       return;
     }
 
@@ -114,7 +89,7 @@ export const Watchlist: React.FC<{ showHeader?: boolean }> = ({ showHeader = tru
             </span>
           </div>
         )}
-        <div className="flex gap-1.5">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-1.5">
           <Input
             value={newSymbol}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
@@ -122,9 +97,9 @@ export const Watchlist: React.FC<{ showHeader?: boolean }> = ({ showHeader = tru
               setError('');
             }}
             onKeyDown={handleKeyDown}
-            placeholder="AAPL.US"
+            placeholder="600519.SH"
             error={error}
-            className="h-8 flex-1 text-[12px]"
+            className="h-8 w-full min-w-0 text-[12px]"
           />
           <Button size="icon" onClick={handleAddSymbol} aria-label={t('navigation.watchlistAddSymbol')}>
             <CirclePlus className="h-4 w-4" strokeWidth={1.8} />
@@ -137,7 +112,7 @@ export const Watchlist: React.FC<{ showHeader?: boolean }> = ({ showHeader = tru
           <WatchlistRow
             key={symbol}
             symbol={symbol}
-            name={resolveName(symbol)}
+            name={names[symbol] || symbol}
             active={symbol === activeSymbol}
             onSelect={() => {
               setActiveSymbol(symbol);
@@ -184,11 +159,14 @@ const WatchlistRow: React.FC<WatchlistRowProps> = ({
   }, [client, symbol, fetchQuote]);
 
   const quote = cache.data;
+  const closeHint = quote?.source === 'tushare'
+    ? 'Tushare Pro · ' + t('security.tushare.close', { date: beijingDate(quote.timestamp) })
+    : undefined;
   const status = !quote ? null : cache.isDemo ? t('demo.badge') : cache.error ? t('common.refreshFailed') : null;
   const statusHint = cache.isDemo ? t('demo.hint') : t('common.previousQuote');
   const statusId = React.useId();
   const loading = !quote && !cache.error;
-  const changeColor = quote
+  const changeColor = quote?.source === 'tushare' ? mainlandChangeColor(quote.change) : quote
     ? quote.change >= 0
       ? 'var(--positive)'
       : 'var(--negative)'
@@ -204,8 +182,8 @@ const WatchlistRow: React.FC<WatchlistRowProps> = ({
     >
       <button type="button" aria-label={symbol} aria-describedby={status ? statusId : undefined}
         data-testid={`watchlist-row-${symbol}`} onClick={onSelect}
-        className="flex min-w-0 flex-1 items-center gap-1.5 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
-        <span className="min-w-0 flex-1">
+        className={`flex min-w-0 flex-1 items-center gap-1.5 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${closeHint ? 'flex-wrap' : ''}`}>
+        <span className={closeHint ? 'min-w-0 flex-[1_0_4.5rem]' : 'min-w-0 flex-1'}>
           <span className="block truncate text-[12px] font-bold uppercase tracking-tight text-foreground">
             {symbol}
           </span>
@@ -222,7 +200,10 @@ const WatchlistRow: React.FC<WatchlistRowProps> = ({
             <span className="block h-3.5 w-14 animate-pulse rounded bg-foreground/10" />
           ) : quote ? (
             <>
-              <span className="block text-[12px] font-semibold text-foreground">{formatPrice(quote.lastPrice)}</span>
+              <span className="block text-[12px] font-semibold text-foreground" title={closeHint}>
+                {closeHint && <small className="mr-1 font-normal text-text-muted">{t('security.tushare.closePrice')}</small>}
+                {formatPrice(symbol, quote.lastPrice)}
+              </span>
               <span className="block text-[11px]" style={{ color: changeColor }}>{formatPercent(quote.changePercent)}</span>
             </>
           ) : (

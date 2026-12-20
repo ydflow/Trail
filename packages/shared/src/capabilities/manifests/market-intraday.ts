@@ -1,3 +1,4 @@
+import { formatMarketPrice } from '../format-price.ts';
 import { Type } from '@sinclair/typebox';
 import type { IntradayData } from '@finagent/core';
 import type { FinanceCapability } from '@finagent/core';
@@ -19,7 +20,7 @@ export function createMarketIntradayCapability(
     description:
       'Get intraday tick-by-tick price and volume for a symbol during the current session. Use this to inspect how a stock is trading today, minute by minute.',
     inputSchema: Type.Object({
-      symbol: Type.String({ description: 'Stock symbol, e.g. AAPL.US', examples: ['AAPL.US'] }),
+      symbol: Type.String({ description: 'Stock symbol, e.g. 600519.SH', examples: ['600519.SH'] }),
     }),
     async execute(input, ctx) {
       const symbol = normalizeSymbol(input.symbol);
@@ -48,7 +49,7 @@ function formatIntraday(symbol: string, data: IntradayData[]) {
     '-----------------',
     ...recent.map((item) => {
       const time = new Date(item.timestamp * 1000).toLocaleTimeString();
-      return `${time}: $${item.price.toFixed(2)} (V: ${item.volume})`;
+      return `${time}: ${formatMarketPrice(symbol, item.price)} (V: ${item.volume})`;
     }),
   ].join('\n');
 }

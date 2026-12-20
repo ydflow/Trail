@@ -11,6 +11,7 @@ import { isStrategyId, RESEARCH_STRATEGIES } from '../strategies/index.ts'
  */
 
 export interface MarkdownOptions {
+  checks?: import('@finagent/core').ReportChecks
   /** Append the evidence list (section title + claim + capability + run id + retrieval time). Default true. */
   includeEvidence?: boolean
   /** Print the research strategy badge line. Default true. */
@@ -42,7 +43,13 @@ function pushList(lines: string[], points: string[]): void {
     lines.push('_None listed._')
     return
   }
-  for (const point of points) lines.push(`- ${point}`)
+  for (const point of points) {
+    const [first = '', ...rest] = point.split(/\r\n|\r|\n/)
+    lines.push(`- ${first}`)
+    for (const line of rest) {
+      lines.push(line.trim() === '' ? '' : `  ${line}`)
+    }
+  }
 }
 
 export function reportToMarkdown(report: ResearchReport, options: MarkdownOptions = {}): string {
@@ -55,7 +62,13 @@ export function reportToMarkdown(report: ResearchReport, options: MarkdownOption
   const meta: string[] = [`Generated ${new Date(report.generatedAt).toISOString()}`]
   const strategy = strategyName(report.strategyId)
   if (includeStrategy && strategy) meta.unshift(`Strategy: ${strategy}`)
-  lines.push(`**${STANCE_LABEL[report.stance].toUpperCase()}** · Confidence: ${Math.round(report.confidence * 100)}% · ${meta.join(' · ')}`)
+  if (report.plan) {
+    const { cutoff, timeZone, allowedSources } = report.plan.request
+    lines.push(`**LOCAL FACTS** · ${meta.join(' · ')}`)
+    lines.push('', `Sources: ${allowedSources.join(', ')} · ${cutoff ? cutoff + ' ' + timeZone : 'Current data'}`)
+  } else {
+    lines.push(`**${STANCE_LABEL[report.stance].toUpperCase()}** · Confidence: ${Math.round(report.confidence * 100)}% · ${meta.join(' · ')}`)
+  }
   lines.push('')
   lines.push(report.summary)
   lines.push('')
@@ -84,6 +97,22 @@ export function reportToMarkdown(report: ResearchReport, options: MarkdownOption
   if (includeEvidence) {
     lines.push('')
     lines.push('## Evidence')
+    const checks = options.checks
+    if (checks && checks.reportId === report.id && !checks.blocked) {
+      lines.push('', 'Report ' + report.id + ' · ' + report.runStatus)
+      // Do not export the local PDF, snippets, names, paths, queries or user annotations.
+      const citations = [...checks.claims, ...(checks.trend?.points ?? [])]
+      for (const [index, check] of citations.entries()) {
+        if (!check.cited) continue
+        const locations = check.sources.map(s => s.ref
+          ? [s.period, s.basis, 'p.' + s.page, 'T' + s.table, 'R' + s.row, 'C' + s.column, s.currency, s.version].join(' ')
+          : s.provider === 'tushare' && (s.basis === 'ytd' || s.basis === 'balance')
+            ? [s.provider, s.field, s.period, s.basis, s.published, s.runId, s.version].join(' ')
+            : [s.runId, s.field, s.version].join(' '))
+        lines.push('', '- [' + (index + 1) + '] ' + check.field + ' · ' + check.semantic +
+          ' · ' + (check.formula ?? '—') + ' · ' + locations.join(' / '))
+      }
+    }
     const refs = report.sections.flatMap((section) =>
       section.evidence.map((ref) => ({
         sectionTitle: section.title,

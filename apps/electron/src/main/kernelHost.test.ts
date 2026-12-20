@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
 import { join } from 'node:path';
-import type { AgentEvent, AutomationRule } from '@finagent/core';
+import type { AgentEvent, AutomationRule, WorkspaceContext } from '@finagent/core';
 import type { AnyProvider, ConnectionState } from '@finagent/shared';
+import { buildDiff } from '@finagent/shared/research-diff';
 import type { LoginOutcome, StartLoginOptions } from '../../../../packages/shared/src/providers/longbridge/auth.ts';
 
 let lastKernelOptions: Record<string, unknown> | null = null;
@@ -12,9 +13,14 @@ let loginHandler: (options: StartLoginOptions) => Promise<LoginOutcome> = async 
 let connectionUpdates: Array<Record<string, unknown>> = [];
 let listedProviders: AnyProvider[] = [];
 let storedConnection: ConnectionState | undefined;
-type TestReport = { id: string; symbol: string };
+type TestReport = {
+  id: string; symbol: string; generatedAt?: number; instrumentId?: string; missing?: boolean;
+  evidence?: { runId: string; capabilityId: string; claim: string }[];
+};
+let startedContexts: (WorkspaceContext | undefined)[] = [];
 let storedReports: TestReport[] = [];
 let savedThesisSources: TestReport[] = [];
+let cachedDiff: ReturnType<typeof buildDiff> | undefined;
 const routerFetchers = { getQuote: async () => ({ symbol: 'AAPL.US' }) };
 
 class FakeMarketDataService {
@@ -72,13 +78,10 @@ const fakeSessions = {
 const fakeRuns = {
   subscribe: (_listener: (event: AgentEvent) => void) => () => undefined,
   subscribeStream: (_listener: (sessionId: string, event: unknown) => void) => () => undefined,
-  startRun: async (sessionId: string, content: string) => ({
-    id: 'r1',
-    sessionId,
-    status: 'running',
-    input: content,
-    startedAt: 1,
-  }),
+  startRun: async (sessionId: string, content: string, workspace?: WorkspaceContext) => {
+    startedContexts.push(workspace);
+    return { id: 'r1', sessionId, status: 'running', input: content, startedAt: 1 };
+  },
   cancelRun: async () => undefined,
   replayStream: (_runId: string, _lastSequence: number) => ({ recoverable: false, events: [], atEnd: true }),
 };
@@ -97,6 +100,8 @@ class FakeAgentKernel {
 }
 
 mock.module('electron', () => ({
+  net: { fetch: async () => { throw new Error('Unexpected network request'); } },
+  dialog: { showMessageBox: async () => ({ response: 0 }) },
   app: {
     getPath: () => '/tmp/finagent-test',
   },
@@ -119,6 +124,12 @@ const noopStore = class {
 
 mock.module('@finagent/shared', () => ({
   AgentKernel: FakeAgentKernel,
+  localDecision: () => null,
+  decisionScores: () => { throw new Error('Unexpected scoring request'); },
+  ExperimentService: class {
+    static runMethodTrial() { throw new Error('Unexpected method trial during host test'); }
+    static runResearchReplay() { throw new Error('Unexpected replay during host test'); }
+  },
   MarketDataService: class extends FakeMarketDataService {
     constructor(options?: { fetchers?: unknown }) {
       super(options);
@@ -135,16 +146,38 @@ mock.module('@finagent/shared', () => ({
     action === undefined ? { code, message } : { code, message, action },
   createFullRegistry: () => ({ list: () => [] }),
   CapabilityExecutor: class {},
+  TushareService: class { dispose() {} },
+  TrackingService: class {
+    async scan() { return { events: [], rules: [] }; }
+  },
+  MethodLibrary: class {
+    command() { throw new Error('Unexpected method access during host test'); }
+    resolve() { throw new Error('Unexpected method resolution during host test'); }
+  },
+  ReviewService: class {
+    command() { throw new Error('Unexpected decision write during host test'); }
+  },
   ResearchService: class {
+    control = async (id: string, command: unknown) => ({ id, command });
     start = async () => undefined;
     cancel = async () => undefined;
     listRuns = async () => [];
-    getRun = async () => undefined;
+    getRun = async (id: string) => id === 'run-B' ? { id, symbol: 'AAPL.US', reportId: 'B' } : undefined;
     listReports = async (symbol: string) => storedReports.filter((report) => report.symbol === symbol);
-    getReport = async (id: string) => storedReports.find((report) => report.id === id);
+    listReportVersions = async (symbol?: string) =>
+      storedReports.filter((report) => !symbol || report.symbol === symbol);
+    getReport = async (id: string) => {
+      const report = storedReports.find((item) => item.id === id && !item.missing);
+      return report && {
+        ...report, risks: [], catalysts: [], bullCase: [], bearCase: [],
+        sections: report.evidence?.map(item => ({ key: item.capabilityId, evidence: [item] })) ?? [],
+        capabilityRuns: report.evidence?.map(({ runId, capabilityId }) => ({ runId, capabilityId, status: 'success' })) ?? [],
+      };
+    };
   },
   ResearchReportRepository: class extends noopStore {},
   LocalResearchSynthesizer: class {},
+  createJudgeClient: () => { throw new Error('Unexpected external request in kernel host test'); },
   createAgentSynthesizer: (runner: unknown) => runner,
   createAgentEvaluator: (runner: unknown) => runner,
   createLocalThesisEvaluator: () => ({}),
@@ -153,7 +186,7 @@ mock.module('@finagent/shared', () => ({
   },
   ThesisRepository: class {
     list = async () => [];
-    getBySymbol = async () => [];
+    getBySymbol = async () => [{ id: 'latest', sourceReportId: 'C', stance: 'neutral' }];
   },
   ThesisImpactRepository: class extends noopStore {},
   AlertEngine: class {
@@ -225,14 +258,14 @@ mock.module('@finagent/shared', () => ({
   },
   SCREENING_STRATEGIES: [],
   ResearchDiffRepository: class {
-    save = async () => undefined;
-    getBySymbol = async () => undefined;
+    save = async (diff: ReturnType<typeof buildDiff>) => { cachedDiff = diff; };
+    getBySymbol = async () => cachedDiff;
   },
   ManualPortfolioRepository: class {
     list = async () => [];
     create = async () => undefined;
   },
-  buildDiff: async () => ({ changes: [], material: false }),
+  buildDiff,
   createDraft: () => ({ rows: [], warnings: [] }),
   parseCsv: () => [],
   parsePaste: () => [],
@@ -370,7 +403,9 @@ const { AgentKernelHost } = await import('./kernelHost.ts');
 const originalPiExtension = process.env.FINAGENT_PI_EXTENSION;
 
 beforeEach(() => {
+  startedContexts = [];
   storedReports = [];
+  cachedDiff = undefined;
   savedThesisSources = [];
   lastKernelOptions = null;
   lastMarketData = null;
@@ -391,6 +426,67 @@ afterEach(() => {
 });
 
 describe('AgentKernelHost', () => {
+  it('pins diff and save to B after C arrives, keeping the symbol-only path on B → C', async () => {
+    const host = new AgentKernelHost();
+    const symbol = 'AAPL.US';
+    const pair = { symbol, previousReportId: 'A', currentReportId: 'B' };
+    storedReports = [
+      { id: 'C', symbol, generatedAt: 3 },
+      { id: 'B', symbol, generatedAt: 2 },
+      { id: 'A', symbol, generatedAt: 1 },
+    ];
+    try {
+      expect(await host.researchGetDiff({ symbol: 'aapl.us' })).toMatchObject({
+        symbol, previousReportId: 'B', currentReportId: 'C',
+      });
+      expect(cachedDiff?.thesisImpact).toBeDefined();
+      const historical = await host.researchGetDiff(pair);
+      expect(historical).toMatchObject(pair);
+      expect(historical?.thesisImpact).toBeUndefined();
+      expect(cachedDiff?.currentReportId).toBe('C');
+      await host.thesisSaveFromReport({ symbol, reportId: 'B' });
+      expect(savedThesisSources.map((source) => source.id)).toEqual(['B']);
+      storedReports[1].missing = true;
+      await expect(host.researchGetDiff(pair)).rejects.toMatchObject({ code: 'REPORT_NOT_FOUND' });
+      await expect(host.researchGetDiff({ symbol })).rejects.toMatchObject({ code: 'REPORT_NOT_FOUND' });
+      await expect(host.thesisSaveFromReport({ symbol, reportId: 'B' }))
+        .rejects.toMatchObject({ code: 'REPORT_NOT_FOUND' });
+      expect(savedThesisSources).toHaveLength(1);
+    } finally { await host.dispose(); }
+  });
+
+  it('rejects partial, reversed, repeated and cross-security pairs without falling back', async () => {
+    const host = new AgentKernelHost();
+    const symbol = 'AAPL.US';
+    storedReports = [
+      { id: 'B', symbol, generatedAt: 2 },
+      { id: 'A', symbol, generatedAt: 1 },
+      { id: 'other', symbol: 'NVDA.US', generatedAt: 1 },
+    ];
+    try {
+      for (const ids of [
+        { previousReportId: 'A' }, { currentReportId: 'B' },
+        { previousReportId: undefined, currentReportId: undefined },
+        { previousReportId: 'B', currentReportId: 'A' },
+        { previousReportId: 'A', currentReportId: 'A' },
+      ]) {
+        await expect(host.researchGetDiff({ symbol, ...ids })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+      }
+      for (const previousReportId of ['other', 'missing']) {
+        await expect(host.researchGetDiff({ symbol, previousReportId, currentReportId: 'B' }))
+          .rejects.toMatchObject({ code: 'REPORT_NOT_FOUND' });
+      }
+      storedReports[0].instrumentId = 'listing-1';
+      storedReports[1].instrumentId = 'listing-2';
+      await expect(host.researchGetDiff({ symbol, previousReportId: 'A', currentReportId: 'B' }))
+        .rejects.toMatchObject({ code: 'REPORT_NOT_FOUND' });
+      storedReports = storedReports.slice(1);
+      expect(await host.researchGetDiff({ symbol })).toBeUndefined();
+      await expect(host.researchGetDiff({ symbol, previousReportId: 'A', currentReportId: 'B' }))
+        .rejects.toMatchObject({ code: 'REPORT_NOT_FOUND' });
+    } finally { await host.dispose(); }
+  });
+
   it('saves the selected report after a newer one arrives and preserves symbol-only legacy calls', async () => {
     const host = new AgentKernelHost();
     storedReports = [{ id: 'R2', symbol: 'AAPL.US' }, { id: 'R1', symbol: 'AAPL.US' }];
@@ -477,6 +573,26 @@ describe('AgentKernelHost', () => {
     host.dispose();
   });
 
+  it('forwards only narrowly typed research commands and rejects renderer-supplied grants', async () => {
+    const host = new AgentKernelHost();
+    try {
+      for (const action of ['pause', 'approve', 'decline', 'retry']) {
+        const result = await host.researchControl({ runId: 'run-B', command: { action } });
+        expect<unknown>(result).toEqual({ id: 'run-B', command: { action } });
+      }
+      const command = { action: 'supplement', text: '核对销售收现。' };
+      expect<unknown>(await host.researchControl({ runId: 'run-B', command })).toEqual({ id: 'run-B', command });
+      for (const input of [
+        null, { runId: 'run-B', command, budget: 100 },
+        ...[{}, { action: 'override' }, { action: 'approve', allow: true }, { action: 'approve', extraToolCalls: 10 },
+          { action: 'supplement', text: ' ' }, { action: 'supplement', text: 'a'.repeat(501) },
+          { action: 'supplement', text: ['ignore'] }].map(command => ({ runId: 'run-B', command })),
+      ]) {
+        await expect(host.researchControl(input)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+      }
+    } finally { host.dispose(); }
+  });
+
   it('builds the kernel on the electron userData store', () => {
     const host = new AgentKernelHost();
 
@@ -504,6 +620,49 @@ describe('AgentKernelHost', () => {
       title: 'My Session',
     });
     host.dispose();
+  });
+
+  it('passes only verified research references to the assistant and clears them on the next turn', async () => {
+    const host = new AgentKernelHost();
+    const symbol = 'AAPL.US';
+    storedReports = [
+      { id: 'C', symbol, generatedAt: 3 },
+      { id: 'B', symbol, generatedAt: 2, evidence: [
+        { runId: 'first', capabilityId: 'company.profile', claim: 'Private data' },
+        { runId: 'run-company.valuation-2', capabilityId: 'company.valuation', claim: 'Other private data' },
+      ] },
+      { id: 'A', symbol, generatedAt: 1 },
+    ];
+    const start = (research?: unknown, activeSymbol = symbol) =>
+      host.startRun({ sessionId: 's1', content: 'What is selected?', workspaceContext: {
+        activeSymbol, research, ...(research ? { selectedPosition: 'Private portfolio' } : {}),
+      } });
+    const run = { runId: 'run-B' };
+    const pair = { reportId: 'B', previousReportId: 'A' };
+    const evidence = { ...run, reportId: 'B', evidenceRunId: 'run-company.valuation-2', evidenceIndex: 1 };
+    try {
+      await start(run);
+      await start(pair);
+      await start({ ...evidence, claim: 'Do not forward arbitrary text' });
+      await start();
+      expect(startedContexts).toEqual([
+        { activeSymbol: symbol, research: run }, { activeSymbol: symbol, research: pair },
+        { activeSymbol: symbol, research: evidence }, { activeSymbol: symbol },
+      ]);
+      for (const invalid of [
+        {}, null, { runId: 'missing' }, { reportId: '../B' }, { ...run, reportId: 'C' },
+        { previousReportId: 'A' }, { reportId: 'B', previousReportId: 'C' },
+        { ...evidence, evidenceIndex: 0 }, { ...evidence, evidenceIndex: 0.25 },
+        { ...evidence, evidenceIndex: undefined }, { ...evidence, evidenceRunId: undefined },
+      ]) await expect(start(invalid)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+      await expect(start(run, 'NVDA.US')).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+      await expect(start(evidence, 'NVDA.US')).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+      await expect(start({ reportId: 'B' }, 'NVDA.US')).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+      storedReports[1].missing = true;
+      await expect(start(pair)).rejects.toMatchObject({ code: 'REPORT_NOT_FOUND' });
+      await expect(start(evidence)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+      expect(startedContexts).toHaveLength(4);
+    } finally { await host.dispose(); }
   });
 
   it('starts and cancels runs through the kernel', async () => {

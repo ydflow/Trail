@@ -56,6 +56,11 @@ import { DEFAULT_EVALUATION_SETTINGS } from './settings.ts';
 import { EvaluationStore } from './store.ts';
 import { LangfuseEvaluationBackend } from './langfuse/backend.ts';
 import { scoresFromEvaluation } from './langfuse/scores.ts';
+import { labCommand } from '../evolution/lab.ts';
+import { releaseCommand } from '../evolution/release.ts';
+import { tuneCommand } from '../evolution/tuning.ts';
+import { methodTrial } from './method-replay.ts';
+import { runResearchReplay } from './research-replay.ts';
 
 /**
  * LLM control surface the runner needs to apply + verify experiment config
@@ -133,6 +138,7 @@ export interface GateEvaluation {
 const DEFAULT_TIMEOUT_MS = 120_000;
 /** Grace margin on top of the runtime budget before the runner gives up waiting. */
 const TERMINAL_GRACE_MS = 30_000;
+export const MAX_EVALUATION_TIMEOUT_MS = 2_147_483_647 - TERMINAL_GRACE_MS;
 /** Bounded wait for the runtime to finish terminal persistence after a settle. */
 const RUNTIME_TEARDOWN_MS = 10_000;
 
@@ -249,6 +255,16 @@ function toApiErrorLike(error: unknown): ApiError {
 }
 
 export class ExperimentService {
+  /** No user kernel, live provider, evaluation store or trace exporter participates in local replay. */
+  static runLab = labCommand;
+  static runRollout = releaseCommand;
+  static runTuning = tuneCommand;
+  static runMethodTrial = methodTrial;
+
+  static runResearchReplay() {
+    return runResearchReplay();
+  }
+
   private readonly store: EvaluationStore;
   private readonly kernel: ExperimentKernel;
   private readonly backend: EvaluationBackend;
@@ -844,7 +860,7 @@ export class ExperimentService {
     const traceId = run.traceRef?.traceId;
     if (!traceId || !this.backend.submitScores) return;
     try {
-      const mapped = scoresFromEvaluation(scores);
+      const mapped = scoresFromEvaluation(scores, run.toolCalls);
       if (typeof run.latencyMs === 'number' && !mapped.some((score) => score.name === 'latency_ms')) {
         mapped.push({ name: 'latency_ms', value: run.latencyMs });
       }
