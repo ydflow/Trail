@@ -510,6 +510,12 @@ export class PiRpcClient {
     proc.on('exit', (code, signal) => {
       if (this.process !== proc) return;
       this.lastExitInfo = { code, signal };
+      // Pi rejects an unregistered --provider before the first RPC response.
+      // Only match a startup diagnostic. Never forward arbitrary stderr to IPC.
+      if (!this.runtimeReady && code === 1 && /^Error: Unknown provider "[^"\r\n]+"/m.test(this.stderrHistory)) {
+        this.handleExit(createCodeError('PI_UNKNOWN_PROVIDER', 'The configured provider is not registered in Pi.'));
+        return;
+      }
       this.handleExit(createCodeError(
         'PI_RUNTIME_EXITED',
         `Pi runtime exited${code === null ? '' : ` with code ${code}`}${signal ? ` and signal ${signal}` : ''}.`
@@ -635,10 +641,10 @@ export class PiRpcClient {
 
     if (isPromptResponse(event)) {
       if (event.success === false) {
-        this.finishPrompt(
-          pending,
-          createCodeError('PI_RUNTIME_ERROR', String(event.error ?? event.message ?? 'Pi runtime rejected the prompt.'))
-        );
+        const message = String(event.error ?? event.message ?? 'Pi runtime rejected the prompt.');
+        this.finishPrompt(pending, /^No API key (?:found )?for /i.test(message)
+          ? createCodeError('PI_LLM_ENV_MISSING', 'No API key for the selected model.')
+          : createCodeError('PI_RUNTIME_ERROR', message));
       }
       return;
     }

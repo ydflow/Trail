@@ -97,7 +97,10 @@ describe('CredentialStore', () => {
     expect(loaded?.api).toBe('openai-completions');
 
     const infos = await store.listCredentials();
-    expect(infos.find((info) => info.provider === 'myproxy')?.custom).toBe(true);
+    expect(infos).toMatchObject([{ provider: 'myproxy', custom: true, configured: true }]);
+    await store.removeCredential('custom:myproxy');
+    expect(await store.listCredentials()).toMatchObject([{ provider: 'myproxy', custom: true, configured: false }]);
+    expect((await store.getCustomProvider('myproxy'))?.apiKey).toBeUndefined();
   });
 
   it('survives reload from disk (encryption is deterministic per machine)', async () => {

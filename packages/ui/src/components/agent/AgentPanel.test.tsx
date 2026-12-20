@@ -6,7 +6,7 @@ import { createStore, Provider } from 'jotai';
 import type { ApiResult } from '@finagent/core';
 import { activeSessionIdAtom, messagesAtomFamily, sessionDraftAtomFamily, sessionInteractionLockedAtom } from '../../atoms/sessionAtoms';
 import { applyAgentEventAtom, lastRunSummaryAtom, runViewAtom, type RunView } from '../../atoms/runAtoms';
-import { desktopEnabledAtom, detachResearchAtom, researchDetailAtom, selectDesktopSymbolAtom } from '../../atoms/workspaceAtoms';
+import { desktopEnabledAtom, detachResearchAtom, navSectionAtom, researchDetailAtom, selectDesktopSymbolAtom, settingsTabAtom } from '../../atoms/workspaceAtoms';
 import { researchReportAtom } from '../../atoms/researchAtoms';
 import { fallbackClient, FinagentClientProvider, type FinagentClient } from '../../client';
 import { installHappyDom } from '../../test/setupHappyDom';
@@ -37,6 +37,22 @@ async function render(kernel = fallbackClient.kernel) {
       <TooltipProvider><AgentPanel /></TooltipProvider>
     </FinagentClientProvider></TestI18n></Provider>
   ));
+}
+
+for (const code of ['PI_UNKNOWN_PROVIDER', 'PI_LLM_ENV_MISSING']) {
+  it(`opens LLM settings for ${code} without a generic startup error`, async () => {
+    await render();
+    await act(async () => store.set(applyAgentEventAtom, {
+      id: 'failed', sessionId: run.sessionId, runId: run.runId, sequence: 1, timestamp: 1, type: 'run_failed',
+      payload: { error: { code, message: 'Check provider settings' } },
+    }));
+    const banner = container.querySelector('[data-testid="runtime-infra-banner"]')!;
+    expect(banner.textContent).not.toContain('Pi runtime failed to start.');
+    const settings = Array.from(banner.querySelectorAll('button')).find(b => b.textContent === 'Open model settings')!;
+    await act(async () => settings.click());
+    expect(store.get(navSectionAtom)).toBe('settings');
+    expect(store.get(settingsTabAtom)).toBe('llm');
+  });
 }
 
 it('holds the reader’s position during streamed growth and resumes following at the bottom', async () => {

@@ -2,18 +2,20 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useAtom, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import type {
-  CredentialInfo,
   CustomProviderConfig,
   CustomProviderModel,
   LlmTestResult,
-  ProviderStatus,
   ProviderStatusKind,
 } from '@finagent/core';
 import {
   groupModelsByProvider,
+  acceptsCredential,
+  llmCredentialsAtom,
   llmModelsAtom,
+  llmProvidersAtom,
   llmStateAtom,
   refreshLlmProvidersAtom,
+  refreshLlmSettingsAtom,
 } from '../../atoms';
 import { useFinagentClient } from '../../client';
 import { ModelSelector } from '../agent/ModelSelector';
@@ -76,9 +78,10 @@ export const ModelsTab: React.FC = () => {
   const [llmState] = useAtom(llmStateAtom);
   const [models] = useAtom(llmModelsAtom);
   const refreshProviders = useSetAtom(refreshLlmProvidersAtom);
+  const refreshSettings = useSetAtom(refreshLlmSettingsAtom);
 
-  const [providers, setProviders] = useState<ProviderStatus[]>([]);
-  const [credentials, setCredentials] = useState<CredentialInfo[]>([]);
+  const [providers] = useAtom(llmProvidersAtom);
+  const [credentials] = useAtom(llmCredentialsAtom);
   const [loadingProviders, setLoadingProviders] = useState(true);
   const [providersError, setProvidersError] = useState<string | null>(null);
 
@@ -93,18 +96,21 @@ export const ModelsTab: React.FC = () => {
   const [customError, setCustomError] = useState<string | null>(null);
   const [customSuccess, setCustomSuccess] = useState<string | null>(null);
 
-  const loadProviders = useCallback(async () => {
+  const loadProviders = useCallback(async (reloadModels = true) => {
     setLoadingProviders(true);
     setProvidersError(null);
-    const [p, c] = await Promise.all([client.llm.getProviders(), client.llm.listCredentials()]);
-    if (p.ok) setProviders(p.data);
-    else setProvidersError(p.error.message);
-    if (c.ok) setCredentials(c.data);
-    setLoadingProviders(false);
-  }, [client]);
+    setTestResults({});
+    try {
+      const result = await (reloadModels ? refreshSettings(client) : refreshProviders(client));
+      if (!result.ok) setProvidersError(result.error.message);
+    } finally {
+      setLoadingProviders(false);
+    }
+  }, [client, refreshProviders, refreshSettings]);
 
   useEffect(() => {
-    void loadProviders();
+    // ModelSelector already hydrates the active model and registry on mount.
+    void loadProviders(false);
   }, [loadProviders]);
 
   const testModelIdFor = (provider: string): string | null => {
@@ -179,7 +185,7 @@ export const ModelsTab: React.FC = () => {
       displayName: displayName.trim() || name.trim(),
       baseUrl: baseUrl.trim(),
       api: 'openai-completions',
-      ...(apiKey ? { apiKey } : {}),
+      ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
       models: [model],
     };
     setCustomBusy(true);
@@ -189,7 +195,6 @@ export const ModelsTab: React.FC = () => {
       setCustomForm(emptyCustomForm);
       setCustomSuccess(t('settings.model.customProviderAdded'));
       await loadProviders();
-      void refreshProviders(client);
     } else {
       setCustomError(result.error.message);
     }
@@ -199,10 +204,11 @@ export const ModelsTab: React.FC = () => {
     const result = await client.llm.removeCustomProvider(name);
     if (result.ok) {
       await loadProviders();
-      void refreshProviders(client);
     }
   };
 
+  const credentialProviders = providers.filter(provider =>
+    acceptsCredential(provider) || isCredentialConfigured(provider.provider));
   const customProviders = credentials.filter((c) => c.custom === true);
   const currentModel = llmState.model;
 
@@ -212,7 +218,7 @@ export const ModelsTab: React.FC = () => {
         <div className="rounded-xl border border-border bg-surface p-5 shadow-sm">
           <div className="mb-3 flex items-center justify-between">
             <span className="text-[12px] text-foreground/54">{t('settings.model.agentRuntime')}</span>
-            <span className="text-[12px] font-semibold text-foreground">{llmState.runtimeProvider}</span>
+            <span className="text-[12px] font-semibold text-foreground">{llmState.runtimeProvider === 'unknown' ? '—' : llmState.runtimeProvider}</span>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <ModelSelector />
@@ -249,18 +255,22 @@ export const ModelsTab: React.FC = () => {
             {!loadingProviders &&
               providers.map((provider) => {
                 const badge = statusBadge(provider.status);
+                const message = provider.message || (
+                  provider.status === 'missing_credential' ? t('settings.model.enterKey') :
+                  provider.status === 'unavailable' ? t('settings.model.providerUnavailable') : null
+                );
                 return (
                   <div key={provider.provider} className="flex items-center justify-between gap-3 px-5 py-3.5">
                     <div className="min-w-0">
                       <div className="truncate text-[13px] font-medium text-foreground">
                         {provider.displayName || provider.provider}
                       </div>
-                      {provider.message && (
-                        <div className="truncate text-[11px] text-foreground/48">{provider.message}</div>
+                      {message && (
+                        <div className="break-words text-[12px] text-foreground/70">{message}</div>
                       )}
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      {provider.modelCount != null && (
+                      {provider.modelCount != null && provider.modelCount > 0 && (
                         <span className="text-[11px] text-foreground/42">{t('settings.model.modelsCount', { count: provider.modelCount })}</span>
                       )}
                       <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${badge.className}`}>
@@ -271,21 +281,19 @@ export const ModelsTab: React.FC = () => {
                 );
               })}
             {!loadingProviders && providers.length === 0 && !providersError && (
-              <div className="text-[12px] text-foreground/48">{t('settings.model.noProvidersConfigured')}</div>
+              <div className="px-5 py-3.5 text-[12px] text-foreground/70">{t('settings.model.noProvidersConfigured')}</div>
             )}
           </div>
         </div>
       </Section>
 
-      <Section title={t('settings.model.credentials')}>
-        <div className="rounded-xl border border-border bg-surface p-5 shadow-sm">
-          {providers.length === 0 && !loadingProviders ? (
-            <div className="text-[12px] text-foreground/48">{t('settings.model.noProvidersAvailable')}</div>
-          ) : (
+      {credentialProviders.length > 0 && (
+        <Section title={t('settings.model.credentials')}>
+          <div className="rounded-xl border border-border bg-surface p-5 shadow-sm">
             <div className="divide-y divide-border">
-              {providers.map((provider) => {
+              {credentialProviders.map((provider) => {
                 const id = provider.provider;
-                const busy = credentialBusy[id] ?? false;
+                const busy = loadingProviders || credentialBusy[id];
                 const testing = testBusy[id] ?? false;
                 const testResult = testResults[id];
                 const modelId = testModelIdFor(id);
@@ -328,7 +336,7 @@ export const ModelsTab: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => void testProvider(id)}
-                        disabled={testing || !modelId}
+                        disabled={busy || testing || !modelId || provider.status !== 'connected'}
                         className="flex h-9 items-center gap-1.5 rounded-[8px] border border-input bg-transparent px-3 text-[12px] font-medium text-foreground transition-smooth hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-45"
                       >
                         {testing ? <Spinner /> : null}
@@ -354,9 +362,9 @@ export const ModelsTab: React.FC = () => {
                 );
               })}
             </div>
-          )}
-        </div>
-      </Section>
+          </div>
+        </Section>
+      )}
 
       <Section title={t('settings.model.customProviders')}>
         <div className="space-y-4 rounded-xl border border-border bg-surface p-5 shadow-sm">
