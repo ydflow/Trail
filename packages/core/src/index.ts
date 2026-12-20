@@ -471,6 +471,8 @@ export interface TushareMoneyflow {
   grades: Array<{ size: 'small' | 'medium' | 'large' | 'extraLarge'; buy: number; sell: number }>;
 }
 
+export { MAINLAND_LISTINGS } from './mainland-listings.ts';
+
 /** Initial choices only. Existing user lists and saved automation rules take precedence. */
 export const DEFAULT_WATCHLIST_SYMBOLS = ['600519.SH', '300750.SZ', '600276.SH', '688981.SH'] as const;
 

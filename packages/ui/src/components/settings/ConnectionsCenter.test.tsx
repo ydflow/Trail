@@ -95,6 +95,10 @@ describe('Tushare Pro settings', () => {
   it('requires opt-in after each token change and only queries on explicit test and refresh', async () => {
     const queries: string[] = [];
     const writes: (string | null)[] = [];
+    const quote = {
+      symbol: '600519.SH', lastPrice: 123.45, change: 1, changePercent: 1, volume: 100,
+      high: 124, low: 122, open: 123, prevClose: 122.45, timestamp: Date.UTC(2026, 8, 30, 16, 30) / 1000,
+    };
     const ui = await mount({
       status: async () => ok({ enabled: false, configured: false }),
       setEnabled: async enabled => ok({ enabled, configured: true }),
@@ -108,10 +112,11 @@ describe('Tushare Pro settings', () => {
       },
       test: async () => {
         queries.push('test');
-        return ok({
-          symbol: '600519.SH', lastPrice: 123.45, change: 1, changePercent: 1, volume: 100,
-          high: 124, low: 122, open: 123, prevClose: 122.45, timestamp: Date.UTC(2026, 8, 30, 16, 30) / 1000,
-        });
+        return ok(quote);
+      },
+      testAndEnable: async () => {
+        queries.push('activate');
+        return ok({ status: { configured: true, enabled: true }, quote });
       },
     }, 'zh-CN');
     try {
@@ -125,7 +130,8 @@ describe('Tushare Pro settings', () => {
       await ui.click('save');
       expect(field.value).toBe('');
       expect(ui.get('settings-toggle').getAttribute('aria-checked')).toBe('false');
-      expect(ui.get('test').disabled).toBe(true);
+      expect(ui.get('test').textContent).toBe('测试并启用');
+      expect(ui.get('test').disabled).toBe(false);
       expect(ui.get('catalog-refresh').disabled).toBe(true);
       await ui.click('settings-toggle');
       expect(queries).toEqual([]);
@@ -139,14 +145,22 @@ describe('Tushare Pro settings', () => {
       field.value = 'replacement';
       await ui.click('save');
       expect(field.value).toBe('');
-      expect(ui.get('test').disabled).toBe(true);
+      expect(ui.get('test').textContent).toBe('测试并启用');
+      expect(ui.get('settings').textContent).toContain('已停用');
+      expect(ui.get('catalog-refresh').disabled).toBe(true);
+      expect(queries).toEqual(['test', 'refresh']);
+      await ui.click('test');
+      expect(ui.get('settings-toggle').getAttribute('aria-checked')).toBe('true');
+      expect(ui.get('catalog-refresh').disabled).toBe(false);
+      expect(ui.get('test').textContent).toBe('测试连接');
+      expect(ui.get('settings').textContent).toContain('123.45');
       await ui.click('remove');
       expect(writes).toEqual(['test-token', 'replacement']);
       await ui.click('remove-confirm');
       expect(writes).toEqual(['test-token', 'replacement', null]);
       expect(ui.get('settings-toggle').disabled).toBe(true);
       expect(ui.get('search')).not.toBeNull();
-      expect(queries).toEqual(['test', 'refresh']);
+      expect(queries).toEqual(['test', 'refresh', 'activate']);
     } finally { getDefaultStore().set(commandPaletteOpenAtom, false); await ui.cleanup(); }
   });
 
@@ -158,6 +172,7 @@ describe('Tushare Pro settings', () => {
       setEnabled: async () => fail('TUSHARE_STORAGE'),
       setToken: async () => { enabled = false; return fail('TUSHARE_STORAGE'); },
       test: async () => fail('PERMISSION_DENIED'),
+      testAndEnable: async () => fail('AUTH_EXPIRED'),
       stocks: async refresh => {
         if (refresh) throw new Error('private diagnostic');
         return ok(stocks);
@@ -175,6 +190,12 @@ describe('Tushare Pro settings', () => {
       await ui.click('save');
       expect(ui.get('token').value).toBe('');
       expect(ui.get('settings-toggle').getAttribute('aria-checked')).toBe('false');
+      expect(ui.get('settings').textContent).not.toContain('private');
+      expect(ui.get('test').textContent).toBe('Test and enable');
+      await ui.click('test');
+      expect(ui.get('settings-error').textContent).toMatch(/token|authentication/i);
+      expect(ui.get('settings-toggle').getAttribute('aria-checked')).toBe('false');
+      expect(ui.get('catalog-refresh').disabled).toBe(true);
       expect(ui.get('settings').textContent).not.toContain('private');
     } finally { await ui.cleanup(); }
   });

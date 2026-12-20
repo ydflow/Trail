@@ -38,7 +38,7 @@ it('searches one local directory per open, merges duplicate matches and opens a 
   const client: FinagentClient = {
     ...fallbackClient,
     tushare: {
-      status: unexpected, setEnabled: unexpected, setToken: unexpected, test: unexpected,
+      status: unexpected, setEnabled: unexpected, setToken: unexpected, test: unexpected, testAndEnable: unexpected,
       financials: unexpected, moneyflow: unexpected,
       stocks: async refresh => {
         reads.push(refresh)

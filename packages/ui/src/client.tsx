@@ -237,6 +237,7 @@ export interface FinagentClient {
     setEnabled: (enabled: boolean) => Promise<ApiResult<TushareStatus>>;
     setToken: (token: string | null) => Promise<ApiResult<TushareStatus>>;
     test: () => Promise<ApiResult<Quote>>;
+    testAndEnable: () => Promise<ApiResult<{ status: TushareStatus; quote: Quote }>>;
     stocks: (refresh: boolean) => Promise<ApiResult<TushareStocks>>;
     financials: (symbol: string, kind: 'IS' | 'BS' | 'CF') => Promise<ApiResult<FinancialReport>>;
     reference?: (symbol: string) => Promise<ApiResult<import('@finagent/core').ReferenceSeries>>;

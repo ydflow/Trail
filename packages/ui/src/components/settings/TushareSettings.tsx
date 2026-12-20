@@ -11,7 +11,7 @@ import { Input } from '../primitives/Input';
 import { Switch } from '../ui/switch';
 
 type Channel = NonNullable<FinagentClient['tushare']>;
-type Action = 'load' | 'settings' | 'test' | 'refresh';
+type Action = 'load' | 'settings' | 'test' | 'activate' | 'refresh';
 type Notice = 'saved' | 'removed' | 'updated' | Quote;
 
 export function TushareSettings({ channel }: { channel: Channel }) {
@@ -26,6 +26,7 @@ export function TushareSettings({ channel }: { channel: Channel }) {
   const [revision, reload] = useState(0);
   const [busy, setBusy] = useState<Action | null>('load');
   const [error, setError] = useState('');
+  const [editingToken, setEditingToken] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
 
@@ -51,7 +52,8 @@ export function TushareSettings({ channel }: { channel: Channel }) {
   }
 
   async function run<T>(action: Action, request: () => Promise<ApiResult<T>>, apply: (data: T) => void) {
-    if (busy || (action !== 'settings' && !status?.enabled)) return;
+    if (busy || (action === 'activate' ? !status?.configured || status.enabled
+      : action !== 'settings' && !status?.enabled)) return;
     setBusy(action);
     setNotice(null);
     setError('');
@@ -73,6 +75,7 @@ export function TushareSettings({ channel }: { channel: Channel }) {
   function saveToken(remove: boolean) {
     const value = remove ? null : token.current?.value.trim() || '';
     if (token.current) token.current.value = '';
+    setEditingToken(false);
     if (value === '') {
       setNotice(null);
       setError('required');
@@ -85,7 +88,20 @@ export function TushareSettings({ channel }: { channel: Channel }) {
     });
   }
 
+  function testConnection() {
+    if (editingToken || !status?.configured) return;
+    if (status.enabled) {
+      void run('test', () => channel.test(), setNotice);
+    } else {
+      void run('activate', () => channel.testAndEnable(), ({ status, quote }) => {
+        applyStatus(status);
+        setNotice(quote);
+      });
+    }
+  }
+
   const locked = !!busy || confirmRemove;
+  const canActivate = status?.configured && !status.enabled;
   const canQuery = !locked && status?.configured && status.enabled;
   const errorKey = error || (!catalog && !busy ? 'catalogError' : '');
   const shortcut = /Mac/.test(navigator.platform) ? '⌘K' : 'Ctrl+K';
@@ -100,7 +116,7 @@ export function TushareSettings({ channel }: { channel: Channel }) {
       <div className="flex items-center gap-2 text-xs text-text-muted">
         {status && t(status.enabled ? 'common.enabled' : 'common.disabled')}
         <Switch data-testid="tushare-settings-toggle" aria-label={t('settings.tushare.title')}
-          disabled={locked || !status?.configured} checked={status?.enabled ?? false}
+          disabled={locked || !status?.configured || (editingToken && !status.enabled)} checked={status?.enabled ?? false}
           onCheckedChange={enabled => void run('settings', () => channel.setEnabled(enabled), applyStatus)} />
       </div>
     </div>
@@ -111,6 +127,7 @@ export function TushareSettings({ channel }: { channel: Channel }) {
           <Input label={t('settings.tushare.token')} type="password" ref={token} autoComplete="off"
             spellCheck={false} data-testid="tushare-token" disabled={locked}
             placeholder={status.configured ? t('settings.tushare.configured') : undefined}
+            onChange={event => { setEditingToken(!!event.currentTarget.value); setNotice(null); setError(''); }}
             onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) saveToken(false); }} />
         </div>
         <Button data-testid="tushare-save" disabled={locked} onClick={() => saveToken(false)}>
@@ -124,14 +141,18 @@ export function TushareSettings({ channel }: { channel: Channel }) {
         <Button size="sm" variant="outline" onClick={() => setConfirmRemove(false)}>{t('common.cancel')}</Button>
         <Button size="sm" variant="destructive" data-testid="tushare-remove-confirm"
           onClick={() => saveToken(true)}>{t('settings.tushare.remove')}</Button>
-      </div> : <p className="text-xs text-text-muted">{t('settings.tushare.tokenHint')}</p>}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="outline" data-testid="tushare-test" disabled={!canQuery}
-          onClick={() => void run('test', () => channel.test(), setNotice)}>
-          {t(busy === 'test' ? 'settings.tushare.testing' : 'settings.tushare.test')}
+      </div> : notice === 'saved'
+        ? <p role="status" className="text-xs text-accent">{t('settings.tushare.saved')}</p>
+        : <p className="text-xs text-text-muted">{t('settings.tushare.tokenHint')}</p>}
+      {status.configured && <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant={canActivate ? 'default' : 'outline'} data-testid="tushare-test"
+          disabled={locked || editingToken} onClick={testConnection}>
+          {t(busy === 'test' || busy === 'activate' ? 'settings.tushare.testing'
+            : canActivate ? 'settings.tushare.testAndEnable' : 'settings.tushare.test')}
         </Button>
-        <span className="text-xs text-text-muted">{t('settings.tushare.testHint')}</span>
-      </div>
+        <span className="text-xs text-text-muted">{t(editingToken ? 'settings.tushare.saveFirst'
+          : canActivate ? 'settings.tushare.activationHint' : 'settings.tushare.testHint')}</span>
+      </div>}
     </>}
     <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3" data-testid="tushare-catalog">
       <div className="flex-1 basis-48 space-y-1">
@@ -156,7 +177,7 @@ export function TushareSettings({ channel }: { channel: Channel }) {
         {t(busy === 'refresh' ? 'settings.tushare.refreshing' : 'settings.tushare.refresh')}
       </Button>
     </div>
-    {notice && <p role="status" className="text-xs text-accent">
+    {notice && notice !== 'saved' && <p role="status" className="text-xs text-accent">
       {typeof notice === 'string' ? t('settings.tushare.' + notice) : t('settings.tushare.tested', {
         symbol: notice.symbol,
         price: notice.lastPrice.toFixed(2),
