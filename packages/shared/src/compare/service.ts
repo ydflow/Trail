@@ -153,10 +153,8 @@ function buildRows(
     const return1y = periodReturn(klines, RETURN_WINDOWS['1Y']);
 
     const quoteCurrency = resolvePriceCurrency(symbol, quote?.currency);
-    quoteRow.cells[symbol] = priceCell(toFiniteNumber(quote?.lastPrice), quoteCurrency);
-    marketCapRow.cells[symbol] = marketCapCell(toFiniteNumber(valuation?.totalMarketValue));
     const currencySign = isMainlandStockSymbol(symbol.toUpperCase()) ? '¥' : '$';
-    quoteRow.cells[symbol] = priceCell(toFiniteNumber(quote?.lastPrice), currencySign);
+    quoteRow.cells[symbol] = priceCell(toFiniteNumber(quote?.lastPrice), quoteCurrency);
     marketCapRow.cells[symbol] = marketCapCell(toFiniteNumber(valuation?.totalMarketValue), currencySign);
     peRow.cells[symbol] = ratioCell(toFiniteNumber(valuation?.pe));
     pbRow.cells[symbol] = ratioCell(toFiniteNumber(valuation?.pb));
@@ -280,9 +278,6 @@ function priceCell(value: number | undefined, currency?: string): ComparisonCell
   if (value === undefined) return { missing: true, display: DASH };
   const amount = value.toFixed(2);
   return { value, missing: false, display: currency ? `${currency} ${amount}` : amount };
-function priceCell(value: number | undefined, currencySign: string): ComparisonCell {
-  if (value === undefined) return { missing: true, display: DASH };
-  return { value, missing: false, display: currencySign + value.toFixed(2) };
 }
 
 function ratioCell(value: number | undefined): ComparisonCell {
