@@ -9,6 +9,8 @@ import {
   Star,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { isMainlandStockSymbol } from '@finagent/core';
+import { useMainlandNames } from '../stock/useMainlandNames';
 import type { Kline, ResearchReport, ResearchRunStatus, StaticInfo } from '@finagent/core';
 import { addToWatchlistAtom, quoteCacheAtomFamily, fetchQuoteAtom, removeFromWatchlistAtom, watchlistAtom } from '../../atoms';
 import { useFinagentClient } from '../../client';
@@ -93,7 +95,8 @@ export const ResearchMarketWorkspace: React.FC<ResearchMarketWorkspaceProps> = (
   const quote = quoteCache.data;
   const currentInfo = info?.symbol === symbol ? info : null;
   const currency = currentInfo?.currency || quoteCurrency(symbol);
-  const companyName = currentInfo?.name ?? symbol;
+  const { names } = useMainlandNames(isMainlandStockSymbol(symbol));
+  const companyName = names[symbol] ?? currentInfo?.name ?? symbol;
 
   useEffect(() => {
     void fetchQuote({ client, symbol });

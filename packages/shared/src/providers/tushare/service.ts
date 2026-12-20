@@ -112,12 +112,19 @@ export class TushareService {
       if (enabled && (!state.configured || !(await this.vault.getCredential('tushare').catch(storageError)))) {
         throw createCodeError('CONFIG_MISSING', 'Configure Tushare Pro first');
       }
-      if (state.enabled === enabled) return state;
-      this.reset();
-      const next = { ...state, enabled };
-      await this.store.write(preference, next).catch(storageError);
-      return next;
+      if (state.enabled === enabled) {
+        if (!enabled) this.reset(); // An explicit disable also cancels a pending connection test.
+        return state;
+      }
+      return this.writeEnabled(state, enabled);
     });
+  }
+
+  private async writeEnabled(state: TushareStatus, enabled: boolean) {
+    this.reset();
+    const next = { ...state, enabled };
+    await this.store.write(preference, next).catch(storageError);
+    return next;
   }
 
   /** Keep all other markets and unsupported capabilities on the existing provider chain. */
@@ -131,7 +138,36 @@ export class TushareService {
     await this.requireEnabled();
     // An explicit probe verifies the actual transport even if this quote is cached.
     this.recent.clear();
-    const result = await this.provider.execute<Quote>('market.quote', { symbol: '600519.SH' });
+    return this.probe(this.provider);
+  }
+
+  /** Test only the saved token. No routing or polling until this exact credential has passed. */
+  async testAndEnable() {
+    const signal = this.lifetime.signal;
+    const token = await this.locked(async () => {
+      if (this.disposed || signal.aborted) throw cancelled();
+      const state = await this.readStatus();
+      if (state.enabled) throw invalid();
+      const key = state.configured && await this.vault.getCredential('tushare').catch(storageError);
+      if (!key) throw createCodeError('CONFIG_MISSING', 'Configure Tushare Pro first');
+      return key;
+    });
+
+    // Do not hold the preference lock during I/O. Replacement, removal or disable aborts this generation.
+    const probe = new TushareFinancialDataProvider({ getApiKey: async () => token, request: this.request });
+    const quote = await this.probe(probe, signal);
+    return this.locked(async () => {
+      const state = await this.readStatus();
+      if (signal.aborted || !state.configured || state.enabled) throw cancelled();
+      const current = await this.vault.getCredential('tushare').catch(storageError);
+      if (this.disposed || signal.aborted || current !== token) throw cancelled();
+      const status = await this.writeEnabled(state, true);
+      return { status, quote };
+    });
+  }
+
+  private async probe(provider: TushareFinancialDataProvider, signal?: AbortSignal): Promise<Quote> {
+    const result = await provider.execute<Quote>('market.quote', { symbol: '600519.SH' }, signal);
     if (!result.ok) throw createCodeError(result.error.code, result.error.message);
     return result.data;
   }

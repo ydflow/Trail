@@ -67,6 +67,7 @@ function createElectronClient(): FinagentClient {
       setEnabled: (enabled) => ipcResult(window.electronAPI.tushare.setEnabled(enabled)),
       setToken: (token) => ipcResult(window.electronAPI.tushare.setToken(token)),
       test: () => ipcResult(window.electronAPI.tushare.test()),
+      testAndEnable: () => ipcResult(window.electronAPI.tushare.testAndEnable()),
       stocks: (refresh) => ipcResult(window.electronAPI.tushare.stocks(refresh)),
       financials: (symbol, kind) => ipcResult(window.electronAPI.tushare.financials(symbol, kind)),
       reference: (symbol) => ipcResult(window.electronAPI.tushare.reference(symbol)),

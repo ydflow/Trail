@@ -38,7 +38,7 @@ async function mount(
     ...fallbackClient,
     tushare: {
       status: async () => ok({ configured: true, enabled: true }),
-      test: unused, stocks: unused, setEnabled: unused, setToken: unused,
+      test: unused, testAndEnable: unused, stocks: unused, setEnabled: unused, setToken: unused,
       financials: async () => denied, moneyflow: async () => denied, ...changes,
     },
     market: {
