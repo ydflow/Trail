@@ -22,6 +22,7 @@ export const resources: I18nResources = {
 export const SUPPORTED_NAMESPACES: readonly string[] = [
   'common',
   'navigation',
+  'workspaceStart',
   'today',
   'discover',
   'markets',

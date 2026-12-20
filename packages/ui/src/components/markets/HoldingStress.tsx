@@ -46,8 +46,8 @@ export function HoldingStress({aside,current,stocks,name,active,choose,send}:Foc
   const changed=stocks.filter(r=>r.shock!==0);
   const multiple=changed.length>1;
   function move(symbol:string,value:number) {send({action:'shock',symbol,value});}
-  return <MarketSide aside={aside} context="" compose={false} question={enabled?tr('ask'):undefined}>
-    {!enabled ? <><p>{current?.issue?tr(current.issue):tr('empty')}</p><small>{tr('privacy')}</small></> : <>
+  return <MarketSide aside={aside} context="" collapsible={!current} compose={false} question={enabled?tr('ask'):undefined}>
+    {!enabled ? <><p>{current?.issue?tr(current.issue):tr('local')}</p><small>{tr('privacy')}</small></> : <>
       <p>{tr('assume')}</p>
       <section className="mk-card" data-testid="holding-stress">
         <div className="td-row"><b>{tr(multiple?'many':'single')}</b><SlidersHorizontal size={16}/></div>

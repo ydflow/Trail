@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
 import { useAtom, useSetAtom } from 'jotai';
 import { ArrowRight, BookOpenText, FolderPlus, Plus, X } from 'lucide-react';
 import { isMainlandStockSymbol, studyFields, type StudyField, type StudyPoint, type StudyValue } from '@finagent/core';
 import { desktopPageAtom, openTrackingAtom, selectDesktopSymbolAtom } from '../../atoms';
 import { compareSymbolsAtom, withComparisonSymbols } from '../../atoms/compareAtoms';
+import { normalizeListing } from '../layout/desktop/EntryTools';
 import { usePair } from '../layout/desktop/ReviewWorkspace';
 import { supplementAtom } from '../layout/desktop/NewResearch';
+import { FilingManager } from '../filings/FilingManager';
 import { FilingViewer } from '../filings/FilingViewer';
 import { Dialog } from '../primitives/Dialog';
 import { CompareWorkspace } from '../compare/CompareWorkspace';
@@ -43,6 +46,8 @@ export function ComparisonArchive() {
 
 export function StudyComparison({ aside, toolbar, watchlist, names, index }: MarketProps) {
   const tr = useMarketText();
+  const { t } = useTranslation();
+  const [files, manage] = useState(false);
   const [value,update] = useAtom(screenAtom);
   const [companies,pick] = useAtom(compareSymbolsAtom);
   const [fields,setFields] = useAtom(comparingAtom);
@@ -59,12 +64,13 @@ export function StudyComparison({ aside, toolbar, watchlist, names, index }: Mar
   const entry = useSetAtom(supplementAtom);
   const { period,cutoff } = value;
   const symbols = companies.filter(isMainlandStockSymbol);
-  const { rows,issue,cutoffMs,refresh } = useStudy(symbols,period,cutoff);
+  const { rows,issue,cutoffMs,refresh,filings } = useStudy(symbols,period,cutoff);
   const context = companies.join(' + ')+' · '+period+' / '+cutoff+' · '+fields.map(tr).join(' / ');
   const cutoffValid = validStudyCutoff(period,cutoff);
   const foreign = companies.length!==symbols.length;
   function change(symbol:string, insert:boolean) {
     if (!isMainlandStockSymbol(symbol) && insert) { say(tr('pick')); return; }
+    if (insert && companies.includes(symbol)) { say(t('workspaceStart.compareAdded')); return; }
     pick(withComparisonSymbols(companies,symbol,insert));
     say('');showAdd(false);write('');choose(undefined);
   }
@@ -89,24 +95,41 @@ export function StudyComparison({ aside, toolbar, watchlist, names, index }: Mar
       <div className="td-row"><button className="td-link" data-testid="study-start" disabled={!cutoffValid} onClick={()=>start(symbol)}>{tr('start')}</button>
         <Track symbol={symbol} reportId={report?.id}/></div></div>;
   };
+  const choices = watchlist.filter(s=>isMainlandStockSymbol(s)&&!companies.includes(s));
+  const hasTrend = rows.some(row=>row.series.some(point=>fields.some(field=>point[field].rate!=null)));
+  const picker = <form className="ws-picker" onSubmit={e=>{e.preventDefault();change(normalizeListing(input),true);}}>
+    <div className="td-actions">
+      <input aria-label={tr('more')} value={input} placeholder={t('workspaceStart.compareInput')} onChange={e=>write(e.target.value)}/>
+      <button className="td-primary" disabled={!input.trim()}><Plus size={15}/>{tr('more')}</button>
+    </div>
+    {!!choices.length && <div className="td-actions">
+      <small>{t('workspaceStart.compareWatch')}</small>
+      {choices.map(s=><button className="td-outline" data-testid="study-add-symbol" key={s} type="button"
+        onClick={()=>change(s,true)}>{names[s]||s}</button>)}
+    </div>}
+  </form>;
   return <div className="mk mk-compare" data-testid="compare-workspace">
     {toolbar && createPortal(<div className="td-run-toolbar">
       <button data-testid="study-back" onClick={()=>navigate('discover')}>{tr('back')}</button>
       <button className="td-outline" data-testid="study-archive" disabled={foreign||!!issue||companies.length<2}
         onClick={()=>{save(list=>prepend(list,{period,cutoff,symbols,fields}));say(tr('saved'));}}><FolderPlus size={16}/>{tr('archive')}</button>
     </div>,toolbar)}
+    {!companies.length ? <section className="ws-compare" data-testid="compare-start">
+      <h1>{t('workspaceStart.compareTitle')}</h1>
+      <p>{t('workspaceStart.compareHint')}</p>
+      {picker}
+      {message && <p role="status">{message}</p>}
+      <button className="td-link" onClick={()=>navigate('discover')}>{t('workspaceStart.compareFind')}<ArrowRight size={15}/></button>
+    </section> : <>
     <h1>{tr('title')}</h1>
     <div className="td-actions">{companies.map((s,i)=><div key={s} className="td-outline">
       <i style={{background:palette[i]}}/><button onClick={()=>select(s)}>{names[s]||s}</button>
       {names[s]&&<small>{s}</small>}<button aria-label={tr('clear')+s} onClick={()=>change(s,false)}><X size={14}/></button></div>)}
-      {companies.length<4 && <button data-testid="study-add" className="td-outline" onClick={()=>showAdd(!add)}><Plus size={15}/>{tr('more')}</button>}
+      {companies.length<4 && <button data-testid="study-add" className="td-outline" aria-expanded={add}
+        onClick={()=>showAdd(!add)}><Plus size={15}/>{tr('more')}</button>}
+      {companies.length===1 && <small>{t('workspaceStart.compareMore')}</small>}
     </div>
-    {(add||!companies.length)&&<form className="td-actions" onSubmit={e=>{e.preventDefault();change(input.trim().toUpperCase(),true);}}>
-      <input aria-label={tr('more')} value={input} placeholder="600519.SH" onChange={e=>write(e.target.value)}/>
-      <button className="td-outline">{tr('more')}</button>
-      {watchlist.filter(s=>isMainlandStockSymbol(s)&&!companies.includes(s)).map(s=><button className="td-link"
-        data-testid="study-add-symbol" key={s} type="button" onClick={()=>change(s,true)}>{names[s]||s}</button>)}
-    </form>}
+    {add && picker}
     {message && <p role="status">{message}</p>}
     <nav className="mk-tabs">{['trend','earn','value','policy','custom'].map(k=><button key={k} data-testid={'study-'+k}
       aria-pressed={tab===k} onClick={()=>{setTab(k);if(k==='trend')setFields(['balance','cash']);if(k==='earn')setFields(['revenue','profit']);}}>{tr(k)}</button>)}</nav>
@@ -119,8 +142,13 @@ export function StudyComparison({ aside, toolbar, watchlist, names, index }: Mar
       {issue ? <div role="status">{tr(issue)} {issue==='unavailable'&&<button onClick={refresh}>{tr('retry')}</button>}</div> :
         tab==='policy' ? <section className="mk-card"><h2>{tr('terms')} · {tr('unknown')}</h2><p>{tr('caution')}</p>
           {symbols.map(actions)}</section> : <>
-        <div className="mk-twins">{fields.map(field=><Trend key={field} rows={rows} field={field}
-          choose={(point,symbol)=>{choose({symbol,point});show(true);}}/>)}</div>
+        {hasTrend ? <div className="mk-twins">{fields.map(field=><Trend key={field} rows={rows} field={field}
+          choose={(point,symbol)=>{choose({symbol,point});show(true);}}/>)}</div> :
+          <section className="mk-card ws-gap" data-testid="compare-missing">
+            <h2>{t('workspaceStart.compareMissing')}</h2>
+            <p>{t('workspaceStart.compareNote')}</p>
+            {filings && <button className="td-outline" onClick={()=>manage(true)}><BookOpenText size={16}/>{t('workspaceStart.missingFiles')}</button>}
+          </section>}
         <div className="td-row"><h2>{tr('check')}</h2>
           <button className="td-link" data-testid="study-originals" onClick={()=>{choose(undefined);show(!details);}}>
             <BookOpenText size={16}/> {tr('original')}</button></div>
@@ -134,7 +162,7 @@ export function StudyComparison({ aside, toolbar, watchlist, names, index }: Mar
                 {cell.issue ? tr(cell.issue) : rate(cell.rate)}</button></td>;})}
               <td><small className={aligned?'mk-down':'mk-warning'}>{tr(aligned?'aligned':'limited')}</small></td></tr>;
           })}
-          {fields[0]==='balance'&&fields[1]==='cash'&&<tr data-picked="true"><td>{tr('gap')}</td>
+          {fields[0]==='balance'&&fields[1]==='cash'&&rows.some(r=>spread(end(r))!=='—')&&<tr data-picked="true"><td>{tr('gap')}</td>
             {rows.map(r=><td key={r.symbol}>{spread(end(r))} {spread(end(r))!=='—'&&tr('points')}</td>)}<td>{tr('gap')}</td></tr>}
           <tr><td>{tr('terms')}</td>{rows.map(r=><td key={r.symbol}>{tr('unknown')}</td>)}<td className="mk-warning">{tr('limited')}</td></tr>
           </tbody></table></section>
@@ -147,16 +175,22 @@ export function StudyComparison({ aside, toolbar, watchlist, names, index }: Mar
                   {v.period} · {v.value} {v.unit} · CNY · p.{v.page}</button>:<small key={i}>{tr(cell.issue??'missing')}</small>)}
             </div>;
           })}</div>)}</section>}
-        <small>{tr('hint')}</small>
+        {hasTrend && <small>{tr('hint')}</small>}
       </>}
     </>}
+    </>}
+    {files && filings && <FilingManager api={filings} symbol={symbols[0]??''} refs={[]} change={()=>{}} company={false}
+      close={()=>{manage(false); refresh();}}/>}
     {original && <Dialog open onClose={()=>inspect(undefined)} className="ta-dialog"><FilingViewer inspect symbol={original.symbol}
       cutoffMs={cutoffMs} {...original.value.ref} close={()=>inspect(undefined)}/></Dialog>}
-    <MarketSide key={context} aside={aside} context={context} question={tr('reason')}
+    {!companies.length ? <MarketSide collapsible key="choose" aside={aside} context="" compose={false}>
+      <p>{t('workspaceStart.comparePick')}</p>
+      <p>{t('workspaceStart.compareCaution')}</p>
+    </MarketSide> : <MarketSide key={context} aside={aside} context={context} question={tr('reason')}
       actions={<button className="td-outline" onClick={()=>setTab('policy')}>{tr('policy')} <ArrowRight size={14}/></button>}>
       <p>{tr('caution')}</p>
       <section className="mk-card"><b>{tr('inspect')}</b>{symbols.map(actions)}</section>
-      {rows.map(r=><small key={r.symbol}>{names[r.symbol]||r.symbol} · {fields.map(k=>tr(k)+' '+rate(end(r)[k].rate)).join(' / ')}</small>)}
-    </MarketSide>
+      {rows.filter(r=>fields.some(k=>end(r)[k].rate!=null)).map(r=><small key={r.symbol}>{names[r.symbol]||r.symbol} · {fields.map(k=>tr(k)+' '+rate(end(r)[k].rate)).join(' / ')}</small>)}
+    </MarketSide>}
   </div>;
 }

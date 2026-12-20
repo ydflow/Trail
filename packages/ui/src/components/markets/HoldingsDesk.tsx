@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
 import { atom, useAtom, useSetAtom } from 'jotai';
-import { ArrowUpRight, ChevronRight, Eye, EyeOff, FileUp, ScanLine, Sparkles, Undo2 } from 'lucide-react';
+import { ArrowUpRight, Check, Copy, ChevronRight, Eye, EyeOff, FileUp, ScanLine, Sparkles, Undo2 } from 'lucide-react';
 import { isMainlandStockSymbol, type HoldingCommand, type HoldingLine, type HoldingValuation, type HoldingView } from '@finagent/core';
 import { useFinagentClient } from '../../client';
 import { openReviewAtom, selectDesktopSymbolAtom } from '../../atoms';
+import { SampleLink, StartCard } from '../layout/desktop/WorkspaceStart';
 import { supplementAtom } from '../layout/desktop/NewResearch';
 import { Sparkline } from '../layout/desktop/Sparkline';
 import { type MarketProps, useMarketText } from './MarketSide';
@@ -29,6 +31,31 @@ function Basis({v}:{v:HoldingValuation}) {
     {v.issue && <p role="alert" data-testid="holding-blocked">{tr(v.issue)} · {tr('blocked')}</p>}
   </div>;
 }
+function ImportHelp() {
+  const { t } = useTranslation();
+  const header = t('holdings.sample').split(',');
+  const [status, setStatus] = useState<'copyHeader' | 'copied' | 'copyFailed'>('copyHeader');
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(header.join('\t'));
+      setStatus('copied');
+    } catch { setStatus('copyFailed'); }
+  }
+  return <div className="ws-import">
+    <div className="td-row">
+      <h3>{t('workspaceStart.headerTitle')}</h3>
+      <button className="td-link" data-testid="holding-copy" onClick={copy}>
+        {status === 'copied' ? <Check size={16}/> : <Copy size={16}/>}
+        <span aria-live="polite">{t(status === 'copied' ? 'workspaceStart.copied' : 'workspaceStart.copyHeader')}</span>
+      </button>
+    </div>
+    <p>{t('workspaceStart.headerHelp')}</p>
+    <div className="ws-fields">{header.map(field => <span key={field}>{field}</span>)}</div>
+    {status === 'copyFailed' && <p role="alert">{t('workspaceStart.copyFailed')}</p>}
+    <Format/>
+  </div>;
+}
+
 function Format() {
   const tr=useHoldingText();
   return <details className="mh-format"><summary>{tr('format')}</summary>
@@ -107,22 +134,23 @@ export function HoldingsDesk({aside,toolbar,index,names,series}:MarketProps) {
   }
   const target=stocks.map(r=>({symbol:r.symbol,...destination(r.symbol)})).find(r=>r.todo);
   const latest=first && destination(first.symbol).report;
-  const pick=<button data-testid="holding-pick" disabled={busy} onClick={()=>send({action:'pick'})}><FileUp size={16}/>{tr('pick')}</button>;
+  const pick=<button className={v ? undefined : 'td-primary'} data-testid="holding-pick" disabled={busy} onClick={()=>send({action:'pick'})}><FileUp size={16}/>{tr('pick')}</button>;
   return <div className="mk mh" data-testid="portfolio-view" data-hidden={view?.hidden??true} data-source={v?.source}>
     {toolbar && createPortal(<div className="td-run-toolbar">
       <span>{tr('readOnly')}</span>
-      {view && !view.preview && pick}
-      {view && <button data-testid="holding-privacy" onClick={()=>send({action:'privacy',hidden:!view.hidden})}>
+      {v && view && !view.preview && pick}
+      {view && (v || view.preview) && <button data-testid="holding-privacy" onClick={()=>send({action:'privacy',hidden:!view.hidden})}>
         {visible?<EyeOff size={16}/>:<Eye size={16}/>}{tr(visible?'private':'reveal')}</button>}
     </div>,toolbar)}
     {(error||view?.notice) && <div role="status" data-testid="holding-notice">
       {error==='occupied'?m('occupied'):tr(error||view!.notice!)} {error==='storage'&&<button className="td-link" onClick={()=>send({action:'read'})}>{m('retry')}</button>}
     </div>}
     {view?.preview ? <Preview view={view} v={view.preview} busy={busy} send={send}/> :
-    view && !v ? <section className="mk-card mk-query"><h2>{tr('empty')}</h2><p>{tr('local')}</p><Format/>
-      <div className="td-actions"><button className="td-primary" onClick={()=>send({action:'pick'})} disabled={busy}>{tr('pick')}</button>
-      <button className="td-outline" data-testid="holding-account" disabled={busy} onClick={()=>send({action:'account'})}>{tr('load')}</button></div>
-    </section> : v && view ? <>
+    view && !v ? <StartCard kind="portfolio" footer={<ImportHelp/>}>
+      {pick}
+      <button className="td-outline" data-testid="holding-account" disabled={busy} onClick={()=>send({action:'account'})}>{tr('load')}</button>
+      <SampleLink/>
+    </StartCard> : v && view ? <>
       {!v.issue && v.cashWeight!=null && <div className="mk-twins">
         <Allocation stocks={stocks} active={active?.symbol} name={name} choose={choose} cash={v.cashWeight}/>
         <section className="mk-card mh-observe">

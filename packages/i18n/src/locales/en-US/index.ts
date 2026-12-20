@@ -19,6 +19,7 @@ import { run } from './run.ts';
 import { runTrace } from './runTrace.ts';
 import { common } from './common.ts';
 import { navigation } from './navigation.ts';
+import { workspaceStart } from './workspaceStart.ts';
 import { settings } from './settings.ts';
 import { errors } from './errors.ts';
 import { evaluation } from './evaluation.ts';
@@ -68,6 +69,7 @@ export const enUsResources = {
   common,
   demo,
   navigation,
+  workspaceStart,
   settings,
   errors,
   evaluation,

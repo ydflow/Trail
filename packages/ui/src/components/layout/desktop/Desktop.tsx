@@ -34,6 +34,7 @@ import { Archive } from './Archive';
 import { ReviewQueue, ReviewWorkspace } from './ReviewWorkspace';
 import { TrackingInbox, TrackingWorkspace } from './TrackingWorkspace';
 import { openTrackingAtom, trackingRouteAtom, reviewRouteAtom } from '../../../atoms';
+import { DraftLink, NextLink, SampleLink, StartCard } from './WorkspaceStart';
 import { AssistantIntro, ResearchDesk, ResearchList } from './ResearchDesk';
 import { ExecutionRecord } from '../../research/RunTrace';
 import { RunSlots, canSupplement } from '../../research/RunProgress';
@@ -170,7 +171,10 @@ export function Desktop({ focused }: { focused: boolean }) {
           {page === 'archive' ? <Archive index={index} names={watch.names} company={company} aside={docked ? aside : null}/> : <><TrackingInbox index={index}/><ReviewQueue index={index}/></>}
           <Announcements symbol={company} names={watch.names} compact={page === 'archive'}
             choose={symbol => select(symbol, page)} open={documentId => setOriginal({ page, symbol: company, documentId })} />
-          {page === 'thesis' && <ThesisPanel />}
+          {page === 'thesis' && <ThesisPanel empty={<StartCard kind="thesis">
+            <DraftLink/><SampleLink/>
+            {!!index.versions?.length && <NextLink onClick={() => navigate('archive')}>{t('navigation.archive')}</NextLink>}
+          </StartCard>}/>}
           {source && (!docked || focused) && <Dialog open onClose={closeOriginal} className="ta-dialog">{source}</Dialog>}
         </div>;
       case 'tasks': return <div className="td-content"><ResearchList page={page} index={index} names={watch.names} /></div>;
@@ -271,6 +275,10 @@ function DesktopBar({ docked, focusAssistant, toolbar, openSample }: {
     <div className="td-flex" />
     {toolbar && <div ref={toolbar} className="td-run-toolbar-slot" />}
     {page === 'entry' && <button onClick={() => navigate('archive')}><History size={16} />{t('navigation.quickHistory')}</button>}
+    {mode?.sample && !showcase && page === 'desk' &&
+      <button className="td-link ws-exit" data-testid="exit-sample" onClick={() => mode.setHidden(true)}>
+        {t('workspaceStart.exitSample')}
+      </button>}
     {(page === 'desk' || isSamplePage(page)) && <SourceControl>
       {showcase && page === 'desk' && <SampleResearchButton/>}
     </SourceControl>}

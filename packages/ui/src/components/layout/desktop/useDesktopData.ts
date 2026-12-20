@@ -34,6 +34,7 @@ interface ResearchIndex {
   reviews: number | null;
   firstReviewSymbol?: string;
   graphReport?: ResearchReport;
+  requestedGraphId?: string;
   loading: boolean;
   incomplete: boolean;
 }
@@ -85,6 +86,7 @@ export function useResearchIndex(): ResearchIndex {
       })) : undefined;
       setIndex({
         versions, archive, tracking,
+        requestedGraphId: graphId,
         graphReport: graphId ? byId.get(graphId) : undefined,
         runs: runs?.ok ? [...updates.values(), ...runs.data.filter(run => !updates.has(run.id))] : null,
         reports: versions ? latest.flatMap(entry => byId.get(entry.id) ?? []) : null,
@@ -111,7 +113,7 @@ export function useResearchIndex(): ResearchIndex {
     });
     return () => { disposed = true; clearTimeout(timer); unsubscribe?.(); };
   }, [page, research, thesis, revision, graphId]);
-  return index;
+  return graphId && index.requestedGraphId !== graphId ? { ...index, loading: true } : index;
 }
 
 export type DesktopIndex = ReturnType<typeof useResearchIndex>;

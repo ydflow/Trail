@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { SampleLink, StartCard } from '../layout/desktop/WorkspaceStart';
 import { createPortal } from 'react-dom';
 import { useAtom, useSetAtom } from 'jotai';
 import { ArrowRight, ArrowUpRight, BookmarkPlus, Columns2, FileUp, History, Plus, Sparkle, X } from 'lucide-react';
@@ -56,6 +58,7 @@ function Limit({ rule, update }: { rule: Criterion; update: (v:number)=>void }) 
 
 export function StatementStudy({ toolbar, aside, watchlist, names }: MarketProps) {
   const tr = useMarketText();
+  const { t } = useTranslation();
   const [value, update] = useAtom(screenAtom);
   const [history, record] = useAtom(historyAtom);
   const [saved, save] = useAtom(screensAtom);
@@ -97,6 +100,13 @@ export function StatementStudy({ toolbar, aside, watchlist, names }: MarketProps
     <button onClick={()=>show(mode==='history'?'':'history')} data-testid="study-history"><History size={16}/>{tr('history')}</button>
     <button disabled={changed||!!issue} className="td-outline" data-testid="study-save"
       onClick={()=>{save(prepend(saved,value));show('saved');}}><BookmarkPlus size={15}/>{tr('save')}</button>
+  </div>;
+  const reasons = missing.length > 0 && <div className="ws-reasons">
+    <button className="td-link" data-testid="study-missing" aria-expanded={more} onClick={()=>expand(!more)}>
+      {missing.length} {tr('excluded')}
+    </button>
+    {more && missing.map(row=><div className="mk-divider" key={row.symbol}>{names[row.symbol]||row.symbol} · {rules.map(r=>
+      end(row)[r.key].issue && <small key={r.key}>{tr(r.key)} · {tr(end(row)[r.key].issue!)}　</small>)}</div>)}
   </div>;
   return <div className="mk" data-testid="discover-view">
     {toolbar && createPortal(toolbarContent,toolbar)}
@@ -151,17 +161,23 @@ export function StatementStudy({ toolbar, aside, watchlist, names }: MarketProps
         {rules.length<studyFields.length && <button aria-label={tr('add')} onClick={add}><Plus size={16}/></button>}
       </div>
     </section>
-    {issue ? <p role="status">{tr(issue)}</p> : <>
+    {issue ? <div className="td-actions" role="status">{tr(issue)}
+      {issue === 'unavailable' && <button className="td-outline" onClick={refresh}>{tr('retry')}</button>}
+    </div> : !matched.length && !others.length ?
+      <StartCard kind="discover" footer={reasons}>
+        {filings && <button className="td-primary" data-testid="study-import" onClick={()=>show('files')}>
+          <FileUp size={16}/>{t('workspaceStart.missingFiles')}
+        </button>}
+        <SampleLink/>
+      </StartCard> : <>
       <section className="mk-card">
         <div className="td-row"><h2>{matched.length} {tr('matches')}</h2>
-          <button className="td-link" data-testid="study-missing" onClick={()=>expand(!more)}>{missing.length} {tr('excluded')}</button>
           <small>● {tr('other')} {others.length}</small></div>
-        {more && missing.map(row=><div className="mk-divider" key={row.symbol}>{names[row.symbol]||row.symbol} · {rules.map(r=>
-          end(row)[r.key].issue && <small key={r.key}>{tr(r.key)} · {tr(end(row)[r.key].issue!)}　</small>)}</div>)}
-        {matched.length+others.length ? <Scatter rows={[...matched,...others]} names={names} rules={rules} selected={picked} toggle={toggle}/> :
-          <p className="mk-blank">{tr('help')} <button className="td-link" onClick={()=>show('files')}>{tr('import')}</button></p>}
+        {reasons}
+        <Scatter rows={[...matched,...others]} names={names} rules={rules} selected={picked} toggle={toggle}/>
+        {!matched.length && <p role="status">{t('workspaceStart.noMatches')}</p>}
       </section>
-      <section className="mk-card">
+      {!!matched.length && <section className="mk-card">
         <div className="td-actions"><h2>{tr('results')}</h2><small>{tr('selected')} {picked.length}/4</small><div className="td-flex"/>
           <button className="td-link" onClick={()=>show(mode==='rules'?'':'rules')}>{tr('rules')}</button>
           <button className="td-primary" data-testid="study-compare" disabled={picked.length<2} onClick={()=>{
@@ -181,10 +197,10 @@ export function StatementStudy({ toolbar, aside, watchlist, names }: MarketProps
             {rules.some(r=>r.key==='balance')&&rules.some(r=>r.key==='cash')&&<td>{spread(end(row))} {tr('points')}</td>}
             <td><button aria-label={row.symbol} onClick={()=>select(row.symbol)}><ArrowUpRight size={15}/></button></td>
           </tr>)}</tbody></table></div>
-      </section></>}
-    <MarketSide aside={aside} key={config} context={value.period+' · '+value.cutoff+' · '+config} question={draft}
+      </section>}</>}
+    <MarketSide aside={aside} collapsible={!matched.length && !others.length} key={config} context={value.period+' · '+value.cutoff+' · '+config} question={draft}
       actions={<>{rules.length<studyFields.length&&<button className="td-outline" onClick={add}>{tr(rules.some(r=>r.key==='operating')?'add':'extra')} +</button>}
-        <button className="td-outline" onClick={()=>expand(!more)}>{tr('why')} <ArrowUpRight size={15}/></button></>}>
+        {!!missing.length && <button className="td-outline" aria-expanded={more} onClick={()=>expand(!more)}>{tr('why')} <ArrowUpRight size={15}/></button>}</>}>
       <p>{tr('help')}</p>
       <section className="mk-card"><b>{tr('rules')}</b>{rules.map(c=><div key={c.key} className="mk-divider">
         <b>{describe(c)}</b><br/><small>{tr(c.key==='balance'?'atEnd':'cumulative')}</small></div>)}</section>
