@@ -1,4 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useAtom } from 'jotai';
+import { settingsProviderAtom } from '../../atoms/workspaceAtoms';
 import { useTranslation } from 'react-i18next';
 import type { ProviderCoverage } from '@finagent/core';
 import { useFinagentClient } from '../../client';
@@ -24,6 +26,19 @@ export const ConnectionsCenter: React.FC = () => {
   const [entries, setEntries] = useState<ConnectionEntry[]>([]);
   const [coverage, setCoverage] = useState<ProviderCoverage[]>([]);
   const [loading, setLoading] = useState(true);
+
+  const [target, setTarget] = useAtom(settingsProviderAtom);
+  const panel = useRef<HTMLDivElement>(null);
+
+  // Follow the selected service as soon as its settings are mounted, even if other providers are still loading.
+  useEffect(() => {
+    if (!target || (loading && target !== 'tushare')) return;
+    const cards = panel.current?.querySelectorAll<HTMLElement>('[data-connection-provider]');
+    const card = cards && Array.from(cards).find(node => node.dataset.connectionProvider === target);
+    card?.focus({ preventScroll: true });
+    card?.scrollIntoView?.({ block: 'nearest' });
+    setTarget(null);
+  }, [target, loading, setTarget]);
 
   const channelAvailable = typeof client.connections?.list === 'function';
 
@@ -51,7 +66,7 @@ export const ConnectionsCenter: React.FC = () => {
     entries.find((entry) => entry.providerId === providerId)?.name ?? providerId;
 
   return (
-    <div className="max-w-4xl space-y-7" data-testid="connections-center">
+    <div className="max-w-4xl space-y-7" ref={panel} data-testid="connections-center">
       {client.tushare && <TushareSettings channel={client.tushare} />}
 
       <section className="space-y-3">

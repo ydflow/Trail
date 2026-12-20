@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, it } from 'bun:test'
 import React, { act } from 'react'
-import { getDefaultStore } from 'jotai'
+import { createStore, getDefaultStore, Provider } from 'jotai'
 import { activeSymbolAtom, activeViewAtom, navSectionAtom, watchlistAtom } from '../../atoms'
-import { commandPaletteOpenAtom } from '../../atoms/commandPaletteAtoms'
+import { commandPaletteOpenAtom, openStockSearchAtom } from '../../atoms/commandPaletteAtoms'
 import { fallbackClient, FinagentClientProvider, type FinagentClient } from '../../client'
 import { withI18n } from '../../test/i18n'
 import { I18nextProvider, makeTestI18n } from '../../test/i18nTest'
@@ -112,6 +112,40 @@ it('searches one local directory per open, merges duplicate matches and opens a 
     store.set(activeViewAtom, previous.view)
     store.set(navSectionAtom, previous.section)
     store.set(watchlistAtom, previous.watchlist)
+    container.remove()
+  }
+})
+
+it('opens in stock mode and undoes removal in place without losing the original watchlist order', async () => {
+  const { createRoot } = await import('react-dom/client')
+  const { CommandPalette } = await import('./CommandPalette')
+  const store = createStore()
+  const original = ['600519.SH', '300750.SZ']
+  store.set(watchlistAtom, original)
+  store.set(openStockSearchAtom)
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(withI18n(<Provider store={store}><CommandPalette /></Provider>, 'zh-CN')))
+    expect(container.querySelector('[data-testid="search-symbol"]')?.getAttribute('aria-pressed')).toBe('true')
+    const input = container.querySelector('input')!
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="search-watch"]')!.click())
+    expect(store.get(watchlistAtom)).toEqual(['300750.SZ'])
+    expect(container.textContent).toContain('撤销')
+    expect(document.activeElement).toBe(input)
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))
+    })
+    expect(store.get(watchlistAtom)).toEqual(original)
+    expect(container.textContent).toContain('已撤销')
+    // Mouse actions belong to the row, even when another stock has keyboard focus.
+    const star = container.querySelector<HTMLButtonElement>('[aria-label="移出自选 · 宁德时代"]')!
+    await act(async () => star.click())
+    expect(store.get(watchlistAtom)).toEqual(['600519.SH'])
+    expect(store.get(commandPaletteOpenAtom)).toBe(true)
+  } finally {
+    await act(async () => root.unmount())
     container.remove()
   }
 })

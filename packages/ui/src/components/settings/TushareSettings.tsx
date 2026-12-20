@@ -3,7 +3,7 @@ import { useSetAtom } from 'jotai';
 import { Database, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ApiResult, Quote, TushareStatus, TushareStocks } from '@finagent/core';
-import { commandPaletteOpenAtom } from '../../atoms/commandPaletteAtoms';
+import { openStockSearchAtom } from '../../atoms/commandPaletteAtoms';
 import { mainlandDirectoryRevisionAtom, resetMainlandQuotesAtom } from '../../atoms/quoteAtoms';
 import { useFinagentClient, type FinagentClient } from '../../client';
 import { Button } from '../primitives/Button';
@@ -19,7 +19,7 @@ export function TushareSettings({ channel }: { channel: Channel }) {
   const client = useFinagentClient();
   const resetQuotes = useSetAtom(resetMainlandQuotesAtom);
   const refreshNames = useSetAtom(mainlandDirectoryRevisionAtom);
-  const openPalette = useSetAtom(commandPaletteOpenAtom);
+  const openPalette = useSetAtom(openStockSearchAtom);
   const token = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<TushareStatus | null>(null);
   const [catalog, setCatalog] = useState<TushareStocks | null>(null);
@@ -107,7 +107,7 @@ export function TushareSettings({ channel }: { channel: Channel }) {
   const shortcut = /Mac/.test(navigator.platform) ? '⌘K' : 'Ctrl+K';
 
   return <section className="space-y-3 rounded-xl border border-border bg-surface p-5 text-[13px] shadow-sm"
-    data-testid="tushare-settings" aria-busy={!!busy}>
+    tabIndex={-1} data-connection-provider="tushare" data-testid="tushare-settings" aria-busy={!!busy}>
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="inline-flex items-center gap-2 text-[15px] font-semibold text-foreground">
         <Database className="text-accent" size={18} aria-hidden="true" />
@@ -165,7 +165,7 @@ export function TushareSettings({ channel }: { channel: Channel }) {
         </p>}
       </div>
       {!!catalog?.items.length && <Button size="sm" variant="link" data-testid="tushare-search"
-        onClick={() => openPalette(true)}>
+        onClick={() => openPalette()}>
         <Search size={14} aria-hidden="true" />{t('settings.tushare.search')}<kbd>{shortcut}</kbd>
       </Button>}
       <Button size="sm" variant="outline" data-testid="tushare-catalog-refresh" disabled={!canQuery}

@@ -5,15 +5,11 @@ import { useTranslation } from 'react-i18next';
 import { isMainlandStockSymbol, type TushareStock } from '@finagent/core';
 import { mainlandDirectoryRevisionAtom } from '../../../atoms/quoteAtoms';
 import { useFinagentClient } from '../../../client';
-import { addStockCommands, matchingFullName } from '../../command/stockCommands';
+import { addStockCommands, matchingFullName, normalizeListing } from '../../command/stockCommands';
 import { Dialog } from '../../primitives/Dialog';
 import { TushareError } from '../../workspace/TushareData';
 
-export function normalizeListing(query: string) {
-  const code = query.trim().toUpperCase();
-  if (!/^\d{6}$/.test(code)) return code;
-  return [code + '.SH', code + '.SZ'].find(isMainlandStockSymbol) ?? code;
-}
+export { normalizeListing };
 
 export function searchListings(query: string, watchlist: string[], names: Record<string, string>, stocks: TushareStock[]): TushareStock[] {
   const directory = new Map<string, TushareStock>(watchlist.map(symbol => [symbol, { symbol, name: names[symbol] || symbol }]));
