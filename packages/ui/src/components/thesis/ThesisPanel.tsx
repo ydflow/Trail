@@ -117,14 +117,14 @@ const PointList: React.FC<{ title: string; points: string[]; tone: string }> = (
 );
 
 /** Thesis cards for the active symbol + "Save as Thesis" when a report exists. */
-export const ThesisPanel: React.FC = () => {
+export const ThesisPanel: React.FC<{ empty?: React.ReactNode }> = ({ empty }) => {
   const symbol = useAtomValue(activeSymbolAtom);
   const selected = useAtomValue(selectedReportAtom);
   const reportId = selected?.symbol === symbol ? selected.reportId : undefined;
-  return <ThesisWorkspace key={JSON.stringify([symbol, reportId])} symbol={symbol} reportId={reportId} />;
+  return <ThesisWorkspace key={JSON.stringify([symbol, reportId])} symbol={symbol} reportId={reportId} empty={empty} />;
 };
 
-function ThesisWorkspace({ symbol, reportId }: { symbol: string | null; reportId?: string }) {
+function ThesisWorkspace({ symbol, reportId, empty }: { symbol: string | null; reportId?: string; empty?: React.ReactNode }) {
   const { t, i18n } = useTranslation();
   const setNavSection = useSetAtom(navSectionAtom);
   const [theses, setTheses] = useAtom(thesesAtom);
@@ -158,6 +158,10 @@ function ThesisWorkspace({ symbol, reportId }: { symbol: string | null; reportId
     return () => { active = false; };
   }, [symbol, reportId, setTheses, setImpacts, attempt]);
 
+  if (empty && (!symbol || (!loading && !report && !reportId &&
+    !getThesesForSymbol(theses, symbol).length && !getImpactsForSymbol(impacts, symbol).length))) {
+    return <div data-testid="thesis-panel" className="ws-thesis">{empty}</div>;
+  }
   if (!symbol) {
     return (
       <div data-testid="thesis-panel" className="trail-thesis-view flex h-full items-center justify-center bg-[#f6f8fb] p-4">

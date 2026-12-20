@@ -2,12 +2,13 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { desktopEnabledAtom, desktopPageAtom } from '../../atoms/workspaceAtoms';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, ExternalLink, RefreshCw } from 'lucide-react';
+import { ChevronRight, ExternalLink, FlaskConical, GitCompare, PlayCircle, RefreshCw } from 'lucide-react';
 import type {
   EvaluationBaseline,
   EvaluationExperiment,
 } from '@finagent/core';
 import { useFinagentClient, type EvaluationExperimentDetail } from '../../client';
+import { SampleLink, StartCard, WorkspaceStatus } from '../layout/desktop/WorkspaceStart';
 import { Button } from '../primitives/Button';
 import {
   buildModelMetricRows,
@@ -74,8 +75,8 @@ export const EvaluationCenter: React.FC = () => {
     setLoading(true);
     setLoadError(null);
     const [experimentsResult, baselinesResult] = await Promise.all([
-      client.evaluation?.listExperiments(),
-      client.evaluation?.listBaselines(),
+      client.evaluation?.listExperiments().catch(() => null),
+      client.evaluation?.listBaselines().catch(() => null),
     ]);
     if (experimentsResult?.ok) setExperiments(experimentsResult.data);
     else setLoadError(experimentsResult?.error.message ?? t('evaluation.loadExperimentsFailed'));
@@ -146,6 +147,32 @@ export const EvaluationCenter: React.FC = () => {
         onOpenCase={openCase}
       />
     );
+  }
+
+  if (desktop && !experiments.length) {
+    return <div className="ws-evaluation" data-testid="evaluation-center">
+      {loading || loadError
+        ? <WorkspaceStatus error={loadError ?? undefined} retry={() => void refresh()}/>
+        : <>
+          <StartCard kind="evaluation">
+            <SampleLink/>
+            <button className="td-link" onClick={() => void refresh()}><RefreshCw size={15}/>{t('evaluation.refresh')}</button>
+          </StartCard>
+          <div className="ws-eval-options">
+            {client.evaluation?.runResearchReplay &&
+              <button data-testid="open-replay" onClick={() => navigate('replay')}>
+                <PlayCircle/><span><strong>{t('navigation.replay')}</strong>{t('workspaceStart.evalReplay')}</span><ChevronRight/>
+              </button>}
+            {client.evaluation?.methodTrial &&
+              <button data-testid="open-method-trial" onClick={() => navigate('methodTrial')}>
+                <GitCompare/><span><strong>{t('navigation.methodTrial')}</strong>{t('workspaceStart.evalTrial')}</span><ChevronRight/>
+              </button>}
+            <button onClick={() => navigate('lab')}>
+              <FlaskConical/><span><strong>{t('navigation.lab')}</strong>{t('workspaceStart.evalLab')}</span><ChevronRight/>
+            </button>
+          </div>
+        </>}
+    </div>;
   }
 
   return (

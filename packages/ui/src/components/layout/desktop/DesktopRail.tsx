@@ -131,7 +131,7 @@ export function DesktopRail({ collapsed, onToggle, watchlist, names, series, ind
             title={report.symbol + ' · ' + report.summary}>
             <FileText size={14} /><span>{names[report.symbol] || report.symbol} · {t('navigation.latestReport')}</span>
           </button>)}
-        {!sample && !index.loading && !index.reports?.length && <small>{t(index.reports && !index.incomplete ? 'navigation.emptyArchive' : 'navigation.loadFailed')}</small>}
+        {!sample && !index.loading && !index.reports?.length && <small>{t(index.reports && !index.incomplete ? 'workspaceStart.reportHint' : 'navigation.loadFailed')}</small>}
       </section>}
     </div>
     <footer className="td-rail-footer">

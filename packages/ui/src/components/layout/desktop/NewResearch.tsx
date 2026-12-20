@@ -50,6 +50,17 @@ const empty: Draft = { question: '', attachment: '', automatic: true, settings: 
 const entryDraft = atom(empty);
 const hasDraftContent = (draft: Draft) => !!(draft.question || draft.attachment || draft.settings.filingRefs?.length);
 
+// Prepare an editable question without running a task or overwriting an existing draft.
+export const startResearchAtom = atom(
+  get => get(entryDraft) !== empty,
+  (get, set, question?: string) => {
+    if (question && get(entryDraft) === empty) {
+      set(entryDraft, { ...empty, question, symbol: get(activeSymbolAtom) ?? '' });
+    }
+    set(desktopPageAtom, 'entry');
+  },
+);
+
 // A sample supplies a question only. In particular, never fall back to the
 // example's active ticker, source references, cutoff or permissions.
 export const sampleResearchAtom = atom(
@@ -419,13 +430,12 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
         <button onClick={() => navigate('compare')}><ChartNoAxesColumn size={17} />{t('navigation.quickCompare')}</button>
         <button onClick={() => navigate('thesis')}><ListRestart size={17} />{t('navigation.quickThesis')}</button>
       </div>}
-      <section className="td-entry-history" data-testid="desktop-list-archive">
+      {(reports.length > 0 || index.loading || !index.reports || index.incomplete) && <section className="td-entry-history" data-testid="desktop-list-archive">
         <div className="td-row">
           <h3>{t('navigation.continueResearch')}</h3>
           <button className="td-link" onClick={() => navigate('archive')}>{t('entry.archive')}<ChevronRight size={15} /></button>
         </div>
-        {!reports.length && <p role="status">{t(index.loading ? 'navigation.pending' : !index.reports || index.incomplete
-          ? 'navigation.loadFailed' : 'navigation.emptyArchive')}</p>}
+        {!reports.length && <p role="status">{t(index.loading ? 'navigation.pending' : 'navigation.loadFailed')}</p>}
         {reports.map(report => {
           const prior = report.plan?.request;
           const canResume = prior?.symbol === report.symbol;
@@ -445,7 +455,7 @@ export function NewResearch({ index, names, watchlist }: DeskProps) {
               onClick={open}><ChevronRight size={17} /></button>
           </div>;
         })}
-      </section>
+      </section>}
     </div>
   </div>;
 }

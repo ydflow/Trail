@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useOpenSettings } from '../layout/desktop/DeskMode';
 import { BellRing } from 'lucide-react';
 import type { AnnouncementCommand, AnnouncementStatus } from '@finagent/core';
 
@@ -9,10 +10,13 @@ const today = () => new Intl.DateTimeFormat('sv-SE', {
 
 export function Connections({ status }: { status: AnnouncementStatus }) {
   const { t } = useTranslation();
+  const settings = useOpenSettings();
   return <div className="ta-connections">
     <span data-testid="announcement-connection" data-state={status.connections.tushare} data-source="tushare">
       {t('announcements.tushare')} <b>{t('announcements.connection.' + status.connections.tushare)}</b>
     </span>
+    {status.connections.tushare !== 'ready' && <button className="td-link" data-testid="announcement-connect"
+      onClick={() => settings('connections')}>{t('workspaceStart.connect')}</button>}
   </div>;
 }
 

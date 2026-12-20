@@ -1,3 +1,4 @@
+import { SampleLink, StartCard, WorkspaceStatus } from '../layout/desktop/WorkspaceStart';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAtom, useSetAtom } from 'jotai';
@@ -129,14 +130,18 @@ export function MethodLibrary({ aside, toolbar }: { aside: HTMLElement | null; t
     top.current?.scrollIntoView({ block: 'start' });
   }
   const preview = <MethodPreview key={selected ?? 'new'} row={row} recipe={rule} active={active}/>;
+  const opening = !rows.length && !editing;
+  const newMethod = <button data-testid="method-new" className={opening ? 'td-primary' : 'td-outline'}
+    disabled={busy || error} onClick={() => choose(null)}>
+    <Plus size={16}/>{t('learning.fresh')}
+  </button>;
   const controls = <div className="td-run-toolbar">
     <button data-testid="method-rollout" disabled={!!editing} onClick={() => go('rollout')}>
       <BookOpenCheck size={15}/>{t('navigation.rollout')}</button>
     {row && <button data-testid="method-history" aria-pressed={history} onClick={() => {
       setHistory(!history); search(''); setFilter(''); list.current?.scrollIntoView({ block: 'nearest' });
     }}><History size={15}/>{t('learning.history')}</button>}
-    <button data-testid="method-new" className="td-outline" disabled={busy || error} onClick={() => choose(null)}>
-      <Plus size={16}/>{t('learning.fresh')}</button>
+    {!opening && newMethod}
   </div>;
   return <div className="lm" data-testid="desktop-methods" ref={top} aria-busy={busy}>
     {toolbar ? createPortal(controls, toolbar) : controls}
@@ -145,7 +150,14 @@ export function MethodLibrary({ aside, toolbar }: { aside: HTMLElement | null; t
       <span className="td-flex"/><small><LockKeyhole size={14}/>{t('learning.privacy')}</small>
     </nav>
     {tab !== 'methods' && <p className="lm-hint">{t(tab === 'routing' ? 'learning.routeHelp' : 'learning.strategyHelp')}</p>}
-    {error && <p role="alert">{t('learning.error')}</p>}
+    {opening && (busy || error
+      ? <WorkspaceStatus error={error ? t('learning.error') : undefined} retry={() => void run({ action: 'list' })}/>
+      : <StartCard kind="methods">
+        {newMethod}<SampleLink/>
+        <button className="td-link" data-testid="method-refresh" onClick={() => void run({ action: 'list' })}>
+          <RefreshCw size={15}/>{t('learning.refresh')}
+        </button>
+      </StartCard>)}
     {rule && <section className="lm-box lm-rule" data-testid="method-card">
       <header><Sparkles size={20} className="td-gem"/><h2>{t('learning.' + (rule.target === 'revenue' ? 'revenueTitle' : rule.trigger))}</h2>
         <span className="lm-status" data-testid="method-state">{t('learning.' + (editing ? 'draft' : row?.state))}</span>
@@ -185,7 +197,7 @@ export function MethodLibrary({ aside, toolbar }: { aside: HTMLElement | null; t
         </>}
       </footer>
     </section>}
-    <section className="lm-box lm-list" ref={list}>
+    {!!rows.length && <section className="lm-box lm-list" ref={list}>
       <header><h2>{t(history ? 'learning.historyFor' : 'learning.inventory')}</h2><small>{visible.length}</small>
         <div className="td-flex"/>
         <select aria-label={t('learning.all')} value={filter} onChange={e => setFilter(e.target.value)}>
@@ -196,14 +208,19 @@ export function MethodLibrary({ aside, toolbar }: { aside: HTMLElement | null; t
         <button className="td-icon" aria-label={t('learning.refresh')} data-testid="method-refresh" disabled={busy || !!editing}
           onClick={() => void run({ action: 'list' })}><RefreshCw size={15}/></button>
       </header>
-      {!visible.length && !busy && !error && <p>{t('learning.empty')}</p>}
+      {!visible.length && !busy && !error && <div className="ws-filter">
+        <p role="status">{t('workspaceStart.methodsNone')}</p>
+        <button className="td-outline" onClick={() => { search(''); setFilter(''); setHistory(false); }}>
+          {t('workspaceStart.reset')}
+        </button>
+      </div>}
       {visible.map(r => <button className="lm-row" key={r.id} data-testid="method-row" disabled={busy}
         aria-pressed={r.id === selected} onClick={() => choose(r.id)}>
         <BookOpenCheck size={32}/><b>{t('learning.' + (r.recipe.target === 'revenue' ? 'revenueTitle' : r.recipe.trigger))}</b>
         <span>{r.origin?.symbol ?? t('learning.manual')}</span><small>v{r.version}</small>
         <span>{t('learning.' + r.state)}</span><ChevronRight size={15}/>
       </button>)}
-    </section>
+    </section>}
     <div className="lm-admin"><button className="td-link" onClick={() => go('skills')}>{t('navigation.viewSkills')}</button>
       <div className="td-flex"/>
       {row && !editing && (pending ? <><span>{t('learning.confirm', { action: t('learning.' + pending) })}</span>
@@ -214,6 +231,10 @@ export function MethodLibrary({ aside, toolbar }: { aside: HTMLElement | null; t
           <button key={action} disabled={busy} data-testid={'method-' + action} onClick={() => setPending(action)}>
             {t('learning.' + action)}</button>))}
     </div>
-    {aside ? createPortal(preview, aside) : preview}
+    {aside ? createPortal(preview, aside) : opening ?
+      <details className="ws-inline-assistant">
+        <summary><Sparkles className="td-gem" size={19}/>{t('learning.help')}<ChevronRight size={17}/></summary>
+        {preview}
+      </details> : preview}
   </div>;
 }
