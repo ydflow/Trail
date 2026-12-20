@@ -29,11 +29,10 @@ const periods = { minute:'1m', day:'1d', week:'1w', month:'1M' } as const;
 
 export function SecurityStudy(props:Props) {
   const revision = useAtomValue(mainlandSourceRevisionAtom);
-  const [reload,refresh] = useState(0);
-  return <Study key={revision+':'+reload} {...props} refresh={()=>refresh(n=>n+1)}/>;
+  return <Study key={revision+':'+props.symbol} {...props}/>;
 }
 
-function Study({aside,toolbar,symbol,watchlist,names,refresh}:Props & {refresh():void}) {
+function Study({aside,toolbar,symbol,watchlist,names}:Props) {
   const {t,i18n} = useTranslation();
   const tr = (s:string)=>t('interval.'+s);
   const m = useMarketText();
@@ -63,7 +62,12 @@ function Study({aside,toolbar,symbol,watchlist,names,refresh}:Props & {refresh()
   const [original,open] = useState<string>();
   const [requested,request] = useState(false);
   const minute = period==='minute';
-  const {bars,issue,partial,events,incomplete,benchmark,loading,tushare}=useSessions(symbol,minute,basis,requested);
+  const {bars,issue,partial,events,incomplete,benchmark,loading,tushare,refreshSessions}=useSessions(symbol,minute,basis,requested);
+  function refresh() {
+    say('');
+    refreshSessions();
+    void fetchQuote({client,symbol});
+  }
   useEffect(()=>{ restore(null); void fetchQuote({client,symbol}); },[symbol,client,restore,fetchQuote]);
   useEffect(()=>{
     if (view==='financials') setTab('fundamentals');
