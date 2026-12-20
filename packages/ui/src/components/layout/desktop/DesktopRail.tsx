@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import {
   ArrowLeft, Bell, BookOpenText, ChartNoAxesCombined, ChartPie, Ellipsis,
   FileText, FlaskConical, FolderClosed, History, ListChecks, PanelLeft,
-  PanelsTopLeft, Plus, ScanSearch, Settings2, UserRound, Waypoints, X,
+  PanelsTopLeft, Plus, ScanSearch, Search, Settings2, UserRound, Waypoints, X,
 } from 'lucide-react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +10,7 @@ import {
   activeSymbolAtom, addToWatchlistAtom, desktopEnabledAtom, desktopPageAtom,
   removeFromWatchlistAtom, researchContextAtom, selectDesktopSymbolAtom, type DesktopPage,
 } from '../../../atoms';
+import { commandPaletteOpenAtom } from '../../../atoms/commandPaletteAtoms';
 import { AboutView } from '../../about/AboutView';
 import { TrailLogo } from '../../brand/TrailIdentity';
 import { Dialog } from '../../primitives/Dialog';
@@ -48,6 +49,7 @@ export function DesktopRail({ collapsed, onToggle, watchlist, names, series, ind
   const { t } = useTranslation();
   const mode = useMode();
   const launch = useSetAtom(openTour);
+  const search = useSetAtom(commandPaletteOpenAtom);
   const session = useAtomValue(tourSession);
   const demoRows = showcase && session.values.marketWatch != null ?
     demoWatchlist(session).map(item => examples.find(v => v.name === item.name) ?? {
@@ -87,6 +89,10 @@ export function DesktopRail({ collapsed, onToggle, watchlist, names, series, ind
           title={t('navigation.entry')} aria-label={t('navigation.entry')} aria-current={current('entry')}>
           <Plus size={20} />{!collapsed && <><span>{t('navigation.entry')}</span><kbd>{/Mac/.test(navigator.platform) ? '⌘ N' : 'Ctrl N'}</kbd></>}
         </button>
+        {!showcase && <button type="button" className="td-route td-search" onClick={() => search(true)}
+          aria-label={t('navigation.search')} title={t('navigation.search')} data-testid="desktop-search">
+          <Search size={18} />{!collapsed && <><span>{t('navigation.search')}</span><kbd>{/Mac/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd></>}
+        </button>}
         {routes.map(([id, Icon, key]) => <div className="td-nav-row" key={id}>
           <button className="td-route" data-testid={'desktop-nav-' + id} title={t('navigation.' + key)}
             aria-label={t('navigation.' + key)} onClick={() => {
@@ -140,7 +146,8 @@ export function DesktopRail({ collapsed, onToggle, watchlist, names, series, ind
         <ArrowLeft size={16} />{!collapsed && t('navigation.classic')}
       </button>
       <div className="td-profile">
-        {!collapsed && <button onClick={() => showcase && sample ? setDialog('about') : navigate('profile')} title={t('navigation.profile')}>
+        {!collapsed && <button data-testid="desktop-profile" aria-current={current('profile')}
+          onClick={() => showcase && sample ? setDialog('about') : navigate('profile')} title={t('navigation.profile')}>
           <span><UserRound size={16} /></span>{t('navigation.localProfile')}
         </button>}
         <button className="td-icon" aria-label={t('navigation.globalMore')} title={t('navigation.globalMore')}

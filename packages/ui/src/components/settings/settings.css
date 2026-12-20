@@ -52,6 +52,8 @@
 .ts-scroll { flex: 1; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
 .ts-body { margin-inline: auto; max-width: 1060px; padding: 26px var(--ts-gutter) 38px; }
 .ts-body > :first-child { width: 100%; max-width: none; }
+.ts-body [data-connection-provider] { scroll-margin-block: 18px; }
+.ts-body [data-connection-provider]:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
 .ts-body :is(input, select, textarea) { accent-color: var(--accent); }
 .ts-body :is(input, select, textarea, button):focus-visible { box-shadow: none; outline: 2px solid var(--accent); outline-offset: 2px; }
 .ts-body :is(.trail-button, [role=combobox]) { border-radius: 8px; }

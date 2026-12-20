@@ -21,6 +21,7 @@ import { AgentPanel } from '../../agent/AgentPanel';
 import { ErrorBoundary } from '../../primitives/ErrorBoundary';
 import { FinanceWorkspace } from '../../workspace/FinanceWorkspace';
 import { DesktopThemeToggle } from './DesktopThemeToggle';
+import { ProfileSecurityView } from '../../profile/ProfileSecurityView';
 import { SettingsGuide } from '../../settings/SettingsGuide';
 import { SettingsView } from '../../settings/SettingsView';
 import { WorkspaceTopbar } from '../WorkspaceTopbar';
@@ -148,6 +149,7 @@ export function Desktop({ focused }: { focused: boolean }) {
     if (samplePage && page === 'desk') return <SampleDesk/>;
     if (samplePage && isSamplePage(page)) return <SamplePageView key={page} page={page}/>;
     switch (page) {
+      case 'profile': return <ProfileSecurityView toolbar={toolbar}/>;
       case 'portfolio': return <HoldingsDesk {...marketProps}/>;
       case 'watchlist': return security && active ? <SecurityStudy key={active} symbol={active} {...marketProps}/> : null;
       case 'discover': return <StatementStudy {...marketProps}/>;
@@ -210,7 +212,7 @@ export function Desktop({ focused }: { focused: boolean }) {
             aria-label={t('navigation.openAssistant')} title={t('navigation.openAssistant')}
             onClick={() => narrow ? void openAssistant(client) : setVisible(true)}><PanelRightOpen size={18} /></button>}
         </>} /> : content ? <>
-          <DesktopBar docked={docked} openSample={samplePage && useOverlay ? () => showChat(true) : undefined} focusAssistant={wide || useOverlay} toolbar={page === 'desk' || page === 'graph' || page === 'lab' || page === 'methodTrial' || page === 'rollout' || page === 'methods' || market ? setToolbar : undefined} />
+          <DesktopBar docked={docked} openSample={samplePage && useOverlay ? () => showChat(true) : undefined} focusAssistant={wide || useOverlay} toolbar={page === 'profile' || page === 'desk' || page === 'graph' || page === 'lab' || page === 'methodTrial' || page === 'rollout' || page === 'methods' || market ? setToolbar : undefined} />
           <div className="td-scroll" key={page}>{content}</div>
         </> : <>
           {page === 'research' ? <DesktopBar docked={docked} focusAssistant={narrow || wide} toolbar={setToolbar} /> : <WorkspaceTopbar focusAssistant={narrow} />}
