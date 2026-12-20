@@ -4,9 +4,10 @@ import { Value } from '@sinclair/typebox/value';
 import type {
   CapabilityRegistry, EffectiveResearchPlan, ResearchExecutionIdentity, ResearchRequestV1, ResearchRole,
 } from '@finagent/core';
+import { publicDecisionRoute } from '@finagent/core';
 import { createCodeError } from '../agent/errors.ts';
 import { isStrategyId, RESEARCH_STRATEGIES } from '../strategies/presets.ts';
-import { identifier, segmentId } from '../filings/validation.ts';
+import { decisionRoute, identifier, segmentId } from '../filings/validation.ts';
 import { planForStrategy } from './planner.ts';
 
 const strict = { additionalProperties: false };
@@ -29,6 +30,7 @@ const schema = Type.Object({
     tools: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }),
       { minItems: 1, maxItems: 16, uniqueItems: true })),
     probe: Type.Optional(Type.Boolean()),
+    decisionRoute,
     followUp: Type.Optional(Type.Boolean()),
     decision: Type.Optional(Type.Union([Type.Literal('single'), Type.Literal('multi')])),
     maxMinutes: Type.Optional(Type.Integer({ minimum: 1, maximum: 60 })),
@@ -91,12 +93,13 @@ export function parseRequest(input: unknown): ResearchRequestV1 {
       (options?.tools && Object.keys(options.tools).length !== options.tools.length)) denied();
   // A legacy request has no UI for explicitly granting sensitive access.
   if (personalNotes && (!options || input.cutoff !== undefined)) denied();
+  if (options?.decisionRoute && (!plainRecord(options.decisionRoute) || !options.decision)) denied();
   const configured = configuredRoles({ options });
   if (externalModel !== (configured.length > 0)) denied();
   if ((options?.decision && !filingRefs?.length) || (options?.probe && !options.decision)) denied();
   const decisions = options?.decision === 'multi' ? 3 : options?.decision ? 1 : 0;
   if (input.budget.modelCalls !== 1 + configured.length + decisions + (options?.probe ? 2 : 0)) {
-    throw createCodeError('RESEARCH_REQUEST_INVALID', 'Review the synthesis, role and local decision budgets.');
+    throw createCodeError('RESEARCH_REQUEST_INVALID', 'Review the synthesis, role and decision budgets.');
   }
 
   // Rebuild in canonical field order. No references to renderer-owned objects survive.
@@ -108,6 +111,7 @@ export function parseRequest(input: unknown): ResearchRequestV1 {
     ...(options && { options: {
       ...(options.tools && { tools: [...options.tools] }),
       ...(options.probe && { probe: true }),
+      ...(options.decisionRoute && { decisionRoute: publicDecisionRoute(options.decisionRoute) }),
       ...(options.decision && { decision: options.decision }),
       ...(options.followUp !== undefined && { followUp: options.followUp }),
       ...(options.maxMinutes !== undefined && { maxMinutes: options.maxMinutes }),

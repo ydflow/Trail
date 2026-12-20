@@ -197,6 +197,7 @@ export interface FinagentClient {
     command: (input: import('@finagent/core').AnnouncementCommand) => Promise<ApiResult<import('@finagent/core').AnnouncementStatus>>;
   };
   filings?: {
+    decisions?: (input: import('@finagent/core').DecisionCommand) => Promise<ApiResult<import('@finagent/core').DecisionStatus>>;
     disclosures?: (symbol: string) => Promise<ApiResult<Pick<import('@finagent/core').FilingDocument,'id'|'period'|'published'|'name'>[]>>;
     study?: (input: import('@finagent/core').StudyQuery) => Promise<ApiResult<import('@finagent/core').StudyRow[]>>;
     search?: (input: import('@finagent/core').DocumentQuery) => Promise<ApiResult<import('@finagent/core').KeywordSearch>>;
@@ -236,6 +237,7 @@ export interface FinagentClient {
     setEnabled: (enabled: boolean) => Promise<ApiResult<TushareStatus>>;
     setToken: (token: string | null) => Promise<ApiResult<TushareStatus>>;
     test: () => Promise<ApiResult<Quote>>;
+    testAndEnable: () => Promise<ApiResult<{ status: TushareStatus; quote: Quote }>>;
     stocks: (refresh: boolean) => Promise<ApiResult<TushareStocks>>;
     financials: (symbol: string, kind: 'IS' | 'BS' | 'CF') => Promise<ApiResult<FinancialReport>>;
     reference?: (symbol: string) => Promise<ApiResult<import('@finagent/core').ReferenceSeries>>;

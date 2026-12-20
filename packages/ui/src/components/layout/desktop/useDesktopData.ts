@@ -122,7 +122,8 @@ export function useWatchlist(paused = false) {
   const store = useStore();
   const saved = useAtomValue(watchlistAtom);
   const watchlist = paused ? noSymbols : saved;
-  const names = useWatchlistNames(watchlist);
+  // The desktop also labels research and holdings outside the watchlist.
+  const names = useWatchlistNames(watchlist, !paused);
   const fetchQuote = useSetAtom(fetchQuoteAtom);
   const revision = useAtomValue(workspaceRefreshAtom);
   const sourceRevision = useAtomValue(mainlandSourceRevisionAtom);

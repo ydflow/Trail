@@ -7,7 +7,8 @@ import {
   RotateCcw, ShieldCheck, SlidersHorizontal, Sparkle, Store,
 } from 'lucide-react';
 import type { EffectiveResearchPlan, ResearchRequestV1, ResearchRole, ResearchSource } from '@finagent/core';
-import { isMainlandStockSymbol, TUSHARE_CAPABILITIES } from '@finagent/core';
+import { DecisionPicker, preferredRoute, useDecisionStatus } from '../filings/DecisionPicker';
+import { decisionLabel, isMainlandStockSymbol, TUSHARE_CAPABILITIES } from '@finagent/core';
 import { desktopPageAtom } from '../../atoms';
 import { useFinagentClient } from '../../client';
 import { semanticCapabilityLabelKey } from '../../lib/agentPresentation';
@@ -67,7 +68,9 @@ function Outbound({ plan, close }: { plan: EffectiveResearchPlan; close: () => v
         {roles.filter(role => request.options?.roles?.[role] === 'configured').map(role =>
           <p key={role}><b>{t('plan.' + role)}</b> · {plan.capabilityIds.filter(id =>
             role === 'report' || id.startsWith(role + '.')).join(' · ')}</p>)}
-      </> : <b>{t('plan.noSend')}</b>}
+      </> : !request.options?.decisionRoute && <b>{t('plan.noSend')}</b>}
+      {request.options?.decisionRoute && <><b>{decisionLabel(request.options.decisionRoute)}</b>
+        <p>{request.options.decisionRoute.origin} · {t('lookup.dmSend')}</p></>}
       <p>{t('plan.private')}</p>
       {!!request.filingRefs?.length && <p>{t('filings.boundary')}</p>}
       <button className="td-primary" onClick={close} data-testid="permission-preview-close">{t('common.closeDialog')}</button>
@@ -96,6 +99,7 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
   const locked = busy || checking;
   const { request, capabilityIds: selected, availableTools = selected, availableModel } = plan;
   const { budget, mode, options, permissions: access } = request;
+  const decisionStatus = useDecisionStatus(!!request.filingRefs?.length);
   const [tushareOn, setTushareOn] = useState(false);
   const eligible = !sample && isMainlandStockSymbol(request.symbol);
   React.useEffect(() => {
@@ -154,7 +158,7 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
     const subset = next === 'quick' ? tools?.slice(0, 3) : tools;
     update({ ...request, mode: next, options: { ...options, tools: subset, roles: undefined } });
   }
-  const resetAccess = () => update({ ...request, options: { ...options, roles: undefined, decision: undefined, probe: undefined },
+  const resetAccess = () => update({ ...request, options: { ...options, roles: undefined, decision: undefined, decisionRoute: undefined, probe: undefined },
     permissions: { ...access, personalNotes: false } });
   const message = failure || error;
   function applyDate() {
@@ -200,7 +204,8 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
     <label className="td-row">{t('lookup.mode')}
       <select disabled={locked} data-testid="plan-decision" value={options?.decision ?? ''} onChange={e => {
         const decision = e.target.value === 'multi' ? 'multi' : e.target.value === 'single' ? 'single' : undefined;
-        update({ ...request, options: { ...options, decision, probe: decision ? options?.probe : undefined } });
+        const decisionRoute = decision ? (options?.decision ? options.decisionRoute : preferredRoute(decisionStatus)) : undefined;
+        update({ ...request, options: { ...options, decision, decisionRoute, probe: decision ? options?.probe : undefined } });
       }}>
         <option value="">{t('lookup.keyword')}</option>
         <option value="single">{t('lookup.single')}</option>
@@ -208,7 +213,8 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
       </select>
     </label>
     {options?.decision && <>
-      <small>{t('lookup.local')} · {t('lookup.notice')}</small>
+      <DecisionPicker status={decisionStatus} route={options.decisionRoute} disabled={locked}
+        change={decisionRoute => update({ ...request, options: { ...options, decisionRoute } })} />
       <label className="tx-permit">
         <input type="checkbox" disabled={locked} data-testid="plan-probe" checked={!!options.probe}
           onChange={e => update({ ...request, options: { ...options, probe: e.target.checked } })} />
@@ -241,12 +247,12 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
           selected.filter(id => id.startsWith(role + '.')).map(label).join('、') || t('plan.none')}</span>
       </div>)}
     </div>
-    <p className="tp-footnote"><ShieldCheck size={16} />{t(availableModel ? 'plan.private' : 'plan.notConfigured')}</p>
+    <p className="tp-footnote"><ShieldCheck size={16} />{t(availableModel || options?.decisionRoute ? 'plan.private' : 'plan.notConfigured')}</p>
   </>;
   const grants: Array<[string, boolean]> = [
     ...sources.map(role => [t(sourceLabels[role]), hasRole(role)] as [string, boolean]),
     [t('research.planPrivate'), access.personalNotes], [t('research.planPortfolio'), false],
-    [t('plan.files'), false], [t('plan.external'), access.externalModel],
+    [t('plan.files'), false], [t('plan.external'), access.externalModel || !!options?.decisionRoute],
   ];
   return <div className="td-plan td-review" ref={container} data-plan-id={plan.id}
     data-testid={permissions ? 'request-permissions' : 'request-plan'} aria-busy={locked}>
@@ -322,7 +328,7 @@ export function PlanReview({ plan, busy, error, suggestion, name, onStart, onBac
         <header className="tp-bar"><SlidersHorizontal size={17} /><b>{t('research.planSettings')}</b><span className="td-flex" />
           <button className="td-link" data-testid="plan-reset" disabled={locked} onClick={() => {
             edit(false);
-            void review({ ...initial, options: { ...initial.options, roles: undefined },
+            void review({ ...initial, options: { ...initial.options, roles: undefined, decision: undefined, decisionRoute: undefined, probe: undefined },
               permissions: { ...initial.permissions, externalModel: false, personalNotes: false },
               budget: { ...initial.budget, modelCalls: 1 } });
           }}><RotateCcw size={15} />{t('plan.reset')}</button></header>

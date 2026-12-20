@@ -88,6 +88,83 @@ test('consent and credentials are separate, and changing keys disables the conne
   expect(context.calls).toEqual([]);
 });
 
+test('test and enable checks the replacement token without exposing the route until a valid close arrives', async () => {
+  const { service, context, create } = await setup();
+  await expect(service.testAndEnable()).rejects.toMatchObject({ code: 'CONFIG_MISSING' });
+  await service.setToken('previous');
+  await service.setEnabled(true);
+  await service.setToken('test-only');
+  expect(context.calls).toEqual([]);
+  const started = Promise.withResolvers<void>();
+  const result = Promise.withResolvers<typeof bar[]>();
+  context.reply = async (api, params) => {
+    expect(api).toBe('daily');
+    expect(params.ts_code).toBe(symbol);
+    started.resolve();
+    return result.promise;
+  };
+  const attempt = service.testAndEnable();
+  await started.promise;
+  expect(await service.route('market.quote', { symbol })).toBeUndefined();
+  expect((await create().status()).enabled).toBe(false);
+  result.resolve([bar]);
+  const activated = await attempt;
+  expect(activated).toMatchObject({ status: { enabled: true, configured: true }, quote: { symbol, lastPrice: bar.close } });
+  expect(JSON.stringify(activated)).not.toContain('test-only');
+  expect((await service.route('market.quote', { symbol }))?.id).toBe('tushare');
+  expect(await create().status()).toEqual(activated.status);
+  expect(context.calls).toEqual(['daily']);
+});
+
+test('bad credentials, empty data and mismatched quotes leave the saved token disabled for retry', async () => {
+  const { service, context } = await setup();
+  await service.setToken('test-only');
+  const retry = context.reply;
+  context.reply = async () => { throw createCodeError('AUTH_EXPIRED', 'server echoed test-only'); };
+  const error = await service.testAndEnable().catch(e => e);
+  expect(error.code).toBe('AUTH_EXPIRED');
+  expect(error.message).not.toContain('test-only');
+  for (const invalid of [[], [{ ...bar, ts_code: '300750.SZ' }], [{ ...bar, close: null }]]) {
+    context.reply = async () => invalid;
+    await expect(service.testAndEnable()).rejects.toThrow();
+    expect(await service.status()).toEqual({ configured: true, enabled: false });
+  }
+  context.reply = retry;
+  expect((await service.testAndEnable()).status.enabled).toBe(true);
+});
+
+test('a probe cannot enable a different credential saved by another service instance', async () => {
+  const { service, context, create } = await setup();
+  await service.setToken('test-only');
+  context.reply = async () => {
+    await create().setToken('different-credential');
+    return [bar];
+  };
+  await expect(service.testAndEnable()).rejects.toMatchObject({ code: 'ABORTED' });
+  expect(await service.status()).toEqual({ enabled: false, configured: true });
+});
+
+for (const action of ['replace', 'remove', 'disable'] as const) {
+  test('a late successful connection test cannot undo ' + action, async () => {
+    const { service, context, create } = await setup();
+    await service.setToken('test-only');
+    const started = Promise.withResolvers<AbortSignal>();
+    const result = Promise.withResolvers<typeof bar[]>();
+    context.reply = async (_api, _params, _fields, _token, signal) => {
+      started.resolve(signal!);
+      return result.promise;
+    };
+    const attempt = service.testAndEnable();
+    const signal = await started.promise;
+    if (action === 'disable') await service.setEnabled(false);
+    else await service.setToken(action === 'replace' ? 'replacement' : null);
+    expect(signal.aborted).toBe(true);
+    result.resolve([bar]);
+    await expect(attempt).rejects.toMatchObject({ code: 'ABORTED' });
+    expect(await create().status()).toEqual({ configured: action !== 'remove', enabled: false });
+  });
+}
+
 test('failed encrypted-key writes disable the connection without echoing the failing secret', async () => {
   const { service, vault, enable } = await setup();
   await enable();

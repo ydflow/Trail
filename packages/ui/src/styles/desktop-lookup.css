@@ -58,8 +58,10 @@
   .tk-document .tk-hit { gap: 6px; padding: 12px; }
 }
 
-.tk-controls select, .tk-picker select { border: 1px solid var(--border); border-radius: 9px; padding: 7px 10px; background: var(--surface); color: var(--foreground); }
-.tk-picker { display: grid; gap: 6px; }
+.tk-controls select, .tk-picker select { min-width: 0; max-width: 100%; text-overflow: ellipsis; border: 1px solid var(--border); border-radius: 9px; padding: 7px 10px; background: var(--surface); color: var(--foreground); }
+.tk-picker { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.tk-picker .td-row, .tk-assistant .tk-controls .td-row { flex-wrap: wrap; }
+.tk-controls small, .tk-picker small, .tx-map h2 small { overflow-wrap: anywhere; }
 .tk-picker small { color: var(--foreground-muted); line-height: 1.6; }
 .tx-map nav { display: flex; align-items: center; margin: 18px 0; }
 .tx-map nav > button { display: grid; align-items: center; grid-template-columns: auto 1fr; gap: 6px 10px; padding: 15px 12px; text-align: left;

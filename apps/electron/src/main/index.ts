@@ -261,6 +261,9 @@ ipcMain.handle('tushare:setToken', (_event, token: unknown) =>
 ipcMain.handle('tushare:test', () =>
   toIpcResult(() => agentKernelHost.tushare.test())
 );
+ipcMain.handle('tushare:testAndEnable', () =>
+  toIpcResult(() => agentKernelHost.tushare.testAndEnable())
+);
 ipcMain.handle('tushare:stocks', (_event, refresh: unknown) =>
   toIpcResult(() => agentKernelHost.tushare.stocks(refresh))
 );
@@ -336,6 +339,11 @@ ipcMain.handle('filings:disclosures', (event, symbol: unknown) => toIpcResult(as
 ipcMain.handle('filings:study', (event, input: unknown) => toIpcResult(async () => {
   filingOwner(event);
   return agentKernelHost.studyStatements(input);
+}));
+
+ipcMain.handle('filings:decisions', (event, input: unknown) => toIpcResult(async () => {
+  filingOwner(event);
+  return agentKernelHost.decisionModels.command(input);
 }));
 
 ipcMain.handle('filings:search', (event, input: unknown) => toIpcResult(async () => {

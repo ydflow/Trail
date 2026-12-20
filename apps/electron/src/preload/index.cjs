@@ -77,6 +77,7 @@ var electronAPI = {
     setEnabled: (enabled) => import_electron.ipcRenderer.invoke("tushare:setEnabled", enabled),
     setToken: (token) => import_electron.ipcRenderer.invoke("tushare:setToken", token),
     test: () => import_electron.ipcRenderer.invoke("tushare:test"),
+    testAndEnable: () => import_electron.ipcRenderer.invoke("tushare:testAndEnable"),
     stocks: (refresh) => import_electron.ipcRenderer.invoke("tushare:stocks", refresh),
     financials: (symbol, kind) => import_electron.ipcRenderer.invoke("tushare:financials", symbol, kind),
     reference: (symbol) => import_electron.ipcRenderer.invoke("tushare:reference", symbol),
@@ -114,6 +115,7 @@ var electronAPI = {
     command: (input) => import_electron.ipcRenderer.invoke("announcements:command", input)
   },
   filings: {
+    decisions: (input) => import_electron.ipcRenderer.invoke("filings:decisions", input),
     disclosures: (symbol) => import_electron.ipcRenderer.invoke("filings:disclosures", symbol),
     study: (input) => import_electron.ipcRenderer.invoke("filings:study", input),
     search: (input) => import_electron.ipcRenderer.invoke("filings:search", input),

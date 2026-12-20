@@ -36,6 +36,8 @@ export interface ResearchServiceOptions {
   onRunComplete?: (result: ResearchRunResult) => Promise<void> | void;
   /** Hash of the current public data routing settings. Does not load a model. */
   getSourceConfig?: () => Promise<string>;
+  /** A cloud scorer must be resolved again before every dispatch. */
+  getDecision?: (route?: import('@finagent/core').DecisionRoute) => Promise<import('../retrieval/decisions.ts').Decide | null>;
   getRoleModel?: () => Promise<ResearchExecutionIdentity | undefined>;
   runRole?: (role: ResearchRole, identity: ResearchExecutionIdentity, prompt: string, signal?: AbortSignal) => Promise<string>;
   readNotes?: (symbol: string) => Promise<string[]>;
@@ -61,13 +63,14 @@ interface PlanGrant {
 }
 
 function sensitive(request: ResearchRequestV1) {
-  return request.permissions.personalNotes || request.permissions.externalModel;
+  return request.permissions.personalNotes || request.permissions.externalModel || !!request.options?.decisionRoute;
 }
 
 function accessNarrowed(current: EffectiveResearchPlan, next: ResearchRequestV1) {
   const { request } = current;
   const tools = next.options?.tools;
-  return (request.permissions.personalNotes && !next.permissions.personalNotes) ||
+  return request.options?.decisionRoute?.revision !== next.options?.decisionRoute?.revision ||
+    (request.permissions.personalNotes && !next.permissions.personalNotes) ||
     (request.options?.probe && !next.options?.probe) ||
     (!!request.options?.decision && (request.options.decision !== next.options?.decision ||
       request.filingRefs?.some(ref => !next.filingRefs?.some(nextRef => nextRef.documentId === ref.documentId)))) ||
@@ -157,6 +160,9 @@ export class ResearchService {
     if (request.options && this.options.runRole) {
       try { roleModel = await this.options.getRoleModel?.(); }
       catch { /* The local plan is still usable. Explicit configured roles fail below. */ }
+    }
+    if (request.options?.decisionRoute && !await this.options.getDecision?.(request.options.decisionRoute)) {
+      throw createCodeError('RESEARCH_MODEL_UNAVAILABLE', 'Review decision model settings.');
     }
     const method = await this.options.methods?.resolve(request);
     const plan = resolveResearchPlan(request, this.options.registry, await this.localIdentity(), this.now(),
@@ -657,7 +663,15 @@ export class ResearchService {
           throw createCodeError('RESEARCH_IDENTITY_CHANGED', 'Provider/model/config changed while fetching. Restore it before resuming.');
         }
       };
+      const route = plan?.request.options?.decisionRoute;
       const result = await this.runner.run({
+        decide: route ? async (...args) => {
+          verifyGrant();
+          const score = await this.options.getDecision?.(route);
+          verifyGrant();
+          if (!score) throw createCodeError('RESEARCH_PLAN_CHANGED', 'Decision service changed.');
+          return score(...args);
+        } : plan?.request.options?.decision ? await this.options.getDecision?.() : undefined,
         runId: cp.summary.id, symbol: cp.summary.symbol, strategyId: cp.summary.strategyId,
         locale: cp.summary.locale, signal, checkpoint: cp,
         elapsedMs: elapsed,

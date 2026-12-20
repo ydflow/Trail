@@ -52,7 +52,7 @@ export const filings = {
   manual: 'Manual correction',
   return: 'Go to reference',
   attached: 'Local filings · {{count}} references',
-  boundary: 'Only referenced table data is checked. Selected passages stay on this device, including optional local scoring.',
+  boundary: 'Only selected sources are searched. Cloud scoring requires separate approval before sharing excerpts.',
   unavailable: 'Reference unavailable. The document may have been removed or excluded from this scope.',
   renderError: 'Cannot render this page. Check the PDF and try again.',
   onPage: 'On this page',

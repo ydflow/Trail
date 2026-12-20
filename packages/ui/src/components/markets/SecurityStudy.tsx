@@ -7,7 +7,7 @@ import { aggregates, sessionDay, shanghaiTime, splitRange, type ChartPeriod, typ
 import { activeViewAtom, desktopPageAtom, fetchQuoteAtom, selectDesktopSymbolAtom } from '../../atoms';
 import { addToWatchlistAtom, mainlandSourceRevisionAtom, removeFromWatchlistAtom } from '../../atoms/quoteAtoms';
 import { compareSymbolsAtom } from '../../atoms/compareAtoms';
-import { commandPaletteOpenAtom } from '../../atoms/commandPaletteAtoms';
+import { openStockSearchAtom } from '../../atoms/commandPaletteAtoms';
 import { useFinagentClient } from '../../client';
 import { FinancialKLineChart } from '../chart/FinancialKLineChart';
 import { normalizeKlines } from '../chart/klineAdapter';
@@ -42,7 +42,7 @@ function Study({aside,toolbar,symbol,watchlist,names,refresh}:Props & {refresh()
   const {quote,direction,change,stale} = useQuote(symbol);
   const favorite = watchlist.includes(symbol);
   const star = useSetAtom(favorite ? removeFromWatchlistAtom : addToWatchlistAtom);
-  const search = useSetAtom(commandPaletteOpenAtom);
+  const search = useSetAtom(openStockSearchAtom);
   const select = useSetAtom(selectDesktopSymbolAtom);
   const settings = useOpenSettings();
   const start = useSetAtom(supplementAtom);
@@ -136,7 +136,7 @@ function Study({aside,toolbar,symbol,watchlist,names,refresh}:Props & {refresh()
   </section>;
   return <div className="mk mi" data-testid="security-study">
     {toolbar && createPortal(<div className="td-run-toolbar">
-      <button aria-label={tr('search')} onClick={()=>search(true)}><Search size={16}/><span>{tr('search')}</span></button>
+      <button aria-label={tr('search')} onClick={()=>search()}><Search size={16}/><span>{tr('search')}</span></button>
       <button className="td-outline" onClick={()=>{compare([symbol]);navigate('compare');}}><ChartLine size={15}/>{m('compare')}</button>
       <button aria-label={tr('star')} aria-pressed={favorite} onClick={()=>star(symbol)}>
         <Star size={18} color={favorite?'#ebb545':undefined} fill={favorite?'#ebb545':'none'}/></button>

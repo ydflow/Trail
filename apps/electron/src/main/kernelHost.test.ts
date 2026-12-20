@@ -100,6 +100,7 @@ class FakeAgentKernel {
 }
 
 mock.module('electron', () => ({
+  net: { fetch: async () => { throw new Error('Unexpected network request'); } },
   dialog: { showMessageBox: async () => ({ response: 0 }) },
   app: {
     getPath: () => '/tmp/finagent-test',
@@ -123,6 +124,8 @@ const noopStore = class {
 
 mock.module('@finagent/shared', () => ({
   AgentKernel: FakeAgentKernel,
+  localDecision: () => null,
+  decisionScores: () => { throw new Error('Unexpected scoring request'); },
   ExperimentService: class {
     static runMethodTrial() { throw new Error('Unexpected method trial during host test'); }
     static runResearchReplay() { throw new Error('Unexpected replay during host test'); }

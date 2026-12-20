@@ -138,6 +138,7 @@ export { createCodeError, isRuntimeInfraCode, toApiError } from './agent/errors.
 // ── Trail V3 modules ───────────────────────────────────────────────────────
 export * from './capabilities/index.ts';
 export * from './research/index.ts';
+export { localDecision, decisionScores, type Decide } from './retrieval/decisions.ts';
 export * from './thesis/index.ts';
 export * from './compare/index.ts';
 export * from './alerts/index.ts';

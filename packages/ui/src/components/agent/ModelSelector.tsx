@@ -9,10 +9,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { agentPanelExpandedAtom, navSectionAtom, settingsTabAtom, groupModelsByProvider, hydrateLlmAtom, llmCredentialsAtom, llmModelsAtom, llmStateAtom, refreshLlmModelsAtom, setLlmModelAtom } from '../../atoms';
 import { useFinagentClient } from '../../client';
 
-interface ModelSelectorProps { disabled?: boolean; managed?: boolean; onChanged?: () => void; }
+interface ModelSelectorProps { compact?: boolean; disabled?: boolean; managed?: boolean; onChanged?: () => void; }
 
 /** Registry-driven model picker. Runtime state stays the source of truth. */
-export const ModelSelector: React.FC<ModelSelectorProps> = ({ disabled = false, managed = false, onChanged }) => {
+export const ModelSelector: React.FC<ModelSelectorProps> = ({ disabled = false, managed = false, compact, onChanged }) => {
   const { t } = useTranslation();
   const client = useFinagentClient();
   const [state] = useAtom(llmStateAtom);
@@ -49,7 +49,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({ disabled = false, 
     return () => { active = false; };
   }, [client, open, managed, setCredentials]);
   const current = state.model;
-  const currentLabel = state.loading ? t('agent.model.loading') : current ? current.name || `${current.provider}/${current.id}` : t('agent.model.select');
+  const currentLabel = state.loading ? t('agent.model.loading') : current ? current.name || `${current.provider}/${current.id}` : t(compact && state.error ? 'agent.model.unavailable' : 'agent.model.select');
   const display = (id: string) => credentials.find(c => c.provider === id)?.config?.displayName ?? id;
   const matching = open ? models.filter(m => matchModel(query, m.id, m.name, m.provider, display(m.provider))) : [];
   const groups = groupModelsByProvider(matching);
@@ -129,6 +129,6 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({ disabled = false, 
       </DropdownMenuContent>
     </DropdownMenu>
     {error && <div role="alert" className="mt-1 text-[11px] text-destructive">{error}</div>}
-    {!error && state.error && <div role="status" className="trail-model-notice mt-1 text-[11px] text-foreground/42">{t('agent.model.unavailable')}</div>}
+    {!error && state.error && (!compact || current) && <div role="status" className="trail-model-notice mt-1 text-[11px] text-foreground/42">{t('agent.model.unavailable')}</div>}
   </div>;
 };

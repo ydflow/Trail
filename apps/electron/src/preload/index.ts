@@ -48,6 +48,7 @@ export interface ElectronAPI {
     status: () => Promise<unknown>;
     setEnabled: (enabled: boolean) => Promise<unknown>;
     setToken: (token: string | null) => Promise<unknown>;
+    testAndEnable: () => Promise<unknown>;
     test: () => Promise<unknown>;
     stocks: (refresh: boolean) => Promise<unknown>;
     financials: (symbol: string, kind: 'IS' | 'BS' | 'CF') => Promise<unknown>;
@@ -80,6 +81,7 @@ export interface ElectronAPI {
     command: (input: import('@finagent/core').AnnouncementCommand) => Promise<unknown>;
   };
   filings?: {
+    decisions: (input: import('@finagent/core').DecisionCommand) => Promise<unknown>;
     disclosures: (symbol: string) => Promise<unknown>;
     study: (input: import('@finagent/core').StudyQuery) => Promise<unknown>;
     search: (input: import('@finagent/core').DocumentQuery) => Promise<unknown>;
@@ -293,6 +295,7 @@ const electronAPI: ElectronAPI = {
     setEnabled: (enabled) => ipcRenderer.invoke('tushare:setEnabled', enabled),
     setToken: (token) => ipcRenderer.invoke('tushare:setToken', token),
     test: () => ipcRenderer.invoke('tushare:test'),
+    testAndEnable: () => ipcRenderer.invoke('tushare:testAndEnable'),
     stocks: (refresh) => ipcRenderer.invoke('tushare:stocks', refresh),
     financials: (symbol, kind) => ipcRenderer.invoke('tushare:financials', symbol, kind),
     reference: (symbol) => ipcRenderer.invoke('tushare:reference', symbol),
@@ -331,6 +334,7 @@ const electronAPI: ElectronAPI = {
     command: input => ipcRenderer.invoke('announcements:command', input),
   },
   filings: {
+    decisions: input => ipcRenderer.invoke('filings:decisions', input),
     disclosures: symbol => ipcRenderer.invoke('filings:disclosures', symbol),
     study: input => ipcRenderer.invoke('filings:study', input),
     search: input => ipcRenderer.invoke('filings:search', input),

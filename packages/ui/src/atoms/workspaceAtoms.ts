@@ -191,6 +191,8 @@ export type SettingsTab =
 
 /** Which Settings tab is selected (drives SettingsView and the ErrorBoundary fallback). */
 export const settingsTabAtom = atom<SettingsTab>('general');
+/** One-shot focus destination for a link from a specific provider in the profile. */
+export const settingsProviderAtom = atom<string | null>(null);
 
 
 export const researchContextAtom = atom((get): WorkspaceContext['research'] => {

@@ -273,7 +273,7 @@ export const ConnectionCard: React.FC<{
   return (
     <div
       className="rounded-xl border border-border bg-surface p-5 shadow-sm"
-      data-testid={`connection-card-${entry.providerId}`}
+      tabIndex={-1} data-connection-provider={entry.providerId} data-testid={`connection-card-${entry.providerId}`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">

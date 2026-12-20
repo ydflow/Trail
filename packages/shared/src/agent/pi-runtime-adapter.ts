@@ -512,6 +512,9 @@ function buildPrompt(
   if (workspaceContext?.activeSymbol) {
     workspaceLines.push(`- Active symbol: ${workspaceContext.activeSymbol}`);
   }
+  if (workspaceContext?.comparisonSymbols?.length && workspaceContext.comparisonSymbols.every(symbol => /^[A-Z0-9]{1,6}\.(US|HK|SG|SH|SZ|HAS)$/.test(symbol))) {
+    workspaceLines.push(`- Comparison symbols: ${workspaceContext.comparisonSymbols.join(', ')}`);
+  }
   if (workspaceContext?.activeView) {
     workspaceLines.push(`- Active workspace view: ${workspaceContext.activeView}`);
   }
@@ -526,8 +529,11 @@ function buildPrompt(
       'These references identify the selection only. Report contents are unavailable. Never substitute the latest report, live quotes or another turn’s selection for this evidence. State the gap when needed.',
     );
   }
+  const symbolInstruction = workspaceContext?.activeSymbol
+    ? 'When the user refers to "this", "the stock", or asks follow-up questions about a symbol without naming it, use the active symbol above.'
+    : '';
   const workspaceSection = workspaceLines.length > 0
-    ? `\nWorkspace context:\n${workspaceLines.join('\n')}\nWhen the user refers to "this", "the stock", or asks follow-up questions about a symbol without naming it, use the active symbol above.`
+    ? `\nWorkspace context:\n${workspaceLines.join('\n')}\n${symbolInstruction}`
     : '';
 
   const skillSection = buildSkillIndexSection(skillHub, readinessProvider);
@@ -555,6 +561,8 @@ function buildPrompt(
     'Never construct LongBridge CLI commands directly.',
     'Plan, call tools, observe results, then provide the final answer.',
     'Keep the final answer concise and include risk/data-gap notes when relevant.',
+    'Unless the user requests a different format, lead with the finding in plain language. Use short Markdown sections only when useful. Skip a repeated title, tool logs and internal identifiers in prose.',
+    'For financial comparisons, give the reporting period, units and basis once, then use one compact table with right-aligned numeric columns. Explain the important changes without repeating the table in a data block.',
     TYPED_BLOCK_INSTRUCTION,
     UNTRUSTED_CONTENT_INSTRUCTION,
     CITATION_INSTRUCTION,
@@ -605,7 +613,7 @@ const UNTRUSTED_CONTENT_INSTRUCTION = [
  * actually observed.
  */
 const CITATION_INSTRUCTION = [
-  'Inline citations: when you state a fact taken from a tool result, append a citation marker immediately after the claim.',
+  'Inline citations: when you state a fact taken from a tool result, append a citation marker immediately after the claim. Keep it on the same line, after any closing punctuation, or inside the relevant table cell.',
   'A marker is exactly ⟦cite:<tool-call-id>⟧ where <tool-call-id> is the id from that tool result\'s EVIDENCE line.',
   'Example: "600519.SH last traded at 1350.00 CNY.⟦cite:get_quote-1737012345678⟧"',
   'Only cite ids that appeared in this conversation, never invent ids, and never place markers inside trail-block fences or code blocks.',
