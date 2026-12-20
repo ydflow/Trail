@@ -48,7 +48,7 @@ export function headerValues(text: string, reset: boolean) {
 export function modelError(code: string) {
   const errors: Record<string, string> = {
     INVALID_MODEL_URL: 'invalidUrl', REENTER_KEY: 'newKey', KEY_REQUIRED: 'keyRequired',
-    INVALID_HEADERS: 'invalidHeaders', INVALID_MODEL: 'invalidModel', MODEL_BUSY: 'busy',
+    MODEL_BAD_RESPONSE: 'badResponse', INVALID_HEADERS: 'invalidHeaders', INVALID_MODEL: 'invalidModel', MODEL_BUSY: 'busy',
     MODEL_DUPLICATE: 'duplicate', MODEL_NETWORK: 'network', MODEL_TIMEOUT: 'timeout',
     MODEL_HTTP_401: 'auth', MODEL_HTTP_403: 'auth', MODEL_HTTP_429: 'rate',
     MODEL_HTTP_404: 'noList', MODEL_HTTP_405: 'noList', MODEL_NO_LIST: 'noList',

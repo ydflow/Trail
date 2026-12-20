@@ -1,11 +1,12 @@
-import React, { useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Boxes, Check, Eye, EyeOff, LoaderCircle, Play, Plus, RefreshCw, Search, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, Boxes, Eye, EyeOff, LoaderCircle, Play, Plus, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { modelApis, type CustomProviderModel, type ModelApi, type ModelChoice, type ProviderCheckResult,
   type ProviderDetails, type ProviderDraft } from '@finagent/core';
 import { useFinagentClient } from '../../client';
 import { Dialog } from '../primitives/Dialog';
-import { apiLabel, headerValues, matchModel, mergeCatalog, modelError, presets } from './modelSettings';
+import { ModelCatalog } from './ModelCatalog';
+import { apiLabel, headerValues, mergeCatalog, modelError, presets } from './modelSettings';
 
 type Props = {
   initial?: ProviderDetails;
@@ -13,7 +14,7 @@ type Props = {
   hasKey?: boolean;
   current?: ModelChoice;
   close: () => void;
-  saved: (name: string, id: string, tested: number) => void;
+  saved: (name: string, id: string, tested: { ok: number; failed: number }) => void;
 };
 type Test = NonNullable<ProviderCheckResult['tests']>[number];
 
@@ -40,8 +41,13 @@ export function ModelEditor({ initial, preset, hasKey, current, close, saved }: 
   const [excluded, setExcluded] = useState(0);
   const [ids, setIds] = useState(() => new Set(initial?.models.map(m => m.id)));
   const [defaultId, setDefault] = useState(current?.provider === name ? current.id : '');
-  const [query, setQuery] = useState('');
-  const [only, setOnly] = useState(false);
+  const [directory, setDirectory] = useState<Set<string>>();
+  const [catalogVersion, setCatalogVersion] = useState(0);
+  const [leaving, setLeaving] = useState<'close' | number>();
+  const [changed, setChanged] = useState(false);
+  const body = useRef<HTMLFieldSetElement>(null);
+  const [progress, setProgress] = useState(0);
+  const discard = useRef<HTMLButtonElement>(null);
   const [manual, setManual] = useState(false);
   const [text, setText] = useState('');
   const [advanced, setAdvanced] = useState(false);
@@ -54,7 +60,19 @@ export function ModelEditor({ initial, preset, hasKey, current, close, saved }: 
   const [detected, setDetected] = useState<Test[]>([]);
   const stop = useRef(false);
   const picked = catalog.filter(m => ids.has(m.id));
-  const visible = catalog.filter(m => (!only || ids.has(m.id)) && matchModel(query, m.id, m.name));
+  const unlisted = new Set(directory ? picked.filter(m => !directory.has(m.id)).map(m => m.id) : []);
+  const replacing = current?.provider === name && !ids.has(current.id);
+  const needsDefault = replacing && !defaultId;
+  const tooMany = ids.size > 2000;
+  const pendingText = !!text.trim();
+  const hasDraft = changed || !!key || !!headers || !!text.trim() || !!resetHeaders;
+  const probeId = defaultId || picked[0]?.id || catalog[0]?.id;
+  useLayoutEffect(() => {
+    if (body.current) body.current.scrollTop = 0;
+  }, [advanced]);
+  useLayoutEffect(() => {
+    if (leaving !== undefined) discard.current?.focus();
+  }, [leaving]);
   const model = picked.find(m => m.id === focus) ?? picked[0];
   const effective = mode === 'auto' ? suggested ?? 'auto' : mode;
   const label = (api: ModelApi) => api === 'openai-completions' ? t('openai') : apiLabel[api];
@@ -65,12 +83,16 @@ export function ModelEditor({ initial, preset, hasKey, current, close, saved }: 
   };
   const choose = (selection: Set<string>) => {
     setConfirm(undefined);
-    if (!ids.size && selection.size && !initial && !current) setDefault([...selection][0]);
-    else if (!selection.has(defaultId)) setDefault('');
+    setError('');
+    setChanged(true);
+    if (!selection.has(defaultId) && (!ids.size || defaultId)) {
+      setDefault(!current && selection.size ? [...selection][0] : '');
+    }
     setIds(selection);
-    if (!selection.size) setOnly(false);
   };
   const patch = (change: Partial<CustomProviderModel>) => {
+    setChanged(true);
+    setError('');
     setCatalog(rows => rows.map(m => m === model ? { ...m, ...change } : m));
     setTests(rows => rows.filter(r => r.modelId !== model.id));
     setConfirm(undefined);
@@ -80,20 +102,22 @@ export function ModelEditor({ initial, preset, hasKey, current, close, saved }: 
     if (!list.length) return;
     setCatalog(mergeCatalog(catalog, list.map(id => ({ id, name: id }))));
     choose(new Set([...ids, ...list]));
-    setOnly(false); setQuery(''); setText(''); setManual(false); setError('');
+    setCatalogVersion(v => v + 1);
+    setText(''); setManual(false); setError('');
   };
+  function checkFields() {
+    const field = !URL.canParse(url) ? urlField : !canKeepKey && !key.trim() ? keyField : null;
+    if (!field) return true;
+    setError(field === urlField ? (url.trim() ? t('invalidUrl') : textFor('urlRequired')) : t(hasKey ? 'newKey' : 'keyRequired'));
+    setAdvanced(false);
+    requestAnimationFrame(() => field.current?.focus());
+    return false;
+  }
   const run = async (action: 'list' | 'test' | 'detect' | 'save') => {
     if (busy) return;
     setError(''); setInfo(''); setConfirm(undefined); stop.current = false;
-    if (!URL.canParse(url)) {
-      urlField.current?.focus();
-      return setError(url.trim() ? t('invalidUrl') : textFor('urlRequired'));
-    }
-    if (!canKeepKey && !key.trim()) {
-      keyField.current?.focus();
-      return setError(t(hasKey ? 'newKey' : 'keyRequired'));
-    }
-    if (action === 'save' && current?.provider === name && !defaultId && !ids.has(current.id)) return setError(t('removeDefault'));
+    if (!checkFields()) return;
+    if (action === 'save' && (needsDefault || tooMany || pendingText)) return;
     setBusy(action);
     try {
       const draft: ProviderDraft = { name, baseUrl: url.trim(), api: effective, apiKey: key.trim() || undefined,
@@ -104,7 +128,9 @@ export function ModelEditor({ initial, preset, hasKey, current, close, saved }: 
           models: picked, enabled: defaultId ? true : initial?.enabled, defaultId: defaultId || undefined,
         });
         if (!result.ok) return setError(message(result.error.code));
-        saved(name, defaultId, tests.filter(row => row.ok && ids.has(row.modelId)).length);
+        const selectedTests = tests.filter(row => ids.has(row.modelId));
+        const ok = selectedTests.filter(row => row.ok).length;
+        saved(name, defaultId, { ok, failed: selectedTests.length - ok });
       } else if (action === 'list') {
         const result = await client.llm.checkProvider({ ...draft, api: mode, action });
         if (!result.ok) {
@@ -115,25 +141,27 @@ export function ModelEditor({ initial, preset, hasKey, current, close, saved }: 
         const { models = [], api, baseUrl } = result.data;
         const chat = models.filter(m => !m.kind || m.kind === 'chat');
         setCatalog(mergeCatalog(picked, chat));
+        setDirectory(new Set(chat.map(m => m.id)));
+        setCatalogVersion(v => v + 1);
         setExcluded(models.length - chat.length);
         setSuggested(api);
         if (!endpoints[api]) setUrl(baseUrl);
-        setQuery(''); setOnly(false); setManual(!chat.length);
-        setInfo(!chat.length ? t('noList') : mode === 'auto' ? t('detected', { api: label(api) }) : t('modelsCount', { count: chat.length }));
+        setManual(!chat.length || !!text.trim());
+        setInfo(!chat.length ? t('noList') : mode === 'auto' ? t('detected', { api: label(api) }) : '');
       } else if (action === 'detect') {
-        const result = await client.llm.checkProvider({ ...draft, action, modelId: defaultId || picked[0]?.id || catalog[0]?.id });
+        const result = await client.llm.checkProvider({ ...draft, action, modelId: probeId });
         if (!result.ok) return setError(message(result.error.code));
         const rows = result.data.tests ?? [];
         setDetected(rows);
         if (rows.some(r => r.ok)) {
-          setMode(result.data.api); setTests([]);
+          setChanged(true); setMode(result.data.api); setTests([]); setInfo('');
           if (!endpoints[result.data.api]) setUrl(result.data.baseUrl);
         }
       } else {
         setTests([]);
         for (const [i, row] of picked.entries()) {
           if (stop.current) break;
-          setBusy('test ' + (i + 1) + '/' + picked.length);
+          setProgress(i + 1);
           const result = await client.llm.checkProvider({ ...draft, action, modelId: row.id, api: row.api ?? effective });
           if (!result.ok) return setError(message(result.error.code));
           setTests(previous => [...previous, ...(result.data.tests ?? [])]);
@@ -142,7 +170,7 @@ export function ModelEditor({ initial, preset, hasKey, current, close, saved }: 
     } catch (e) {
       setError(e instanceof Error && e.message === 'INVALID_HEADERS' ? t('invalidHeaders') : t('requestFailed'));
     } finally {
-      setBusy('');
+      setBusy(''); setProgress(0);
     }
   };
   const pickPreset = (index: number) => {
@@ -150,125 +178,125 @@ export function ModelEditor({ initial, preset, hasKey, current, close, saved }: 
     else { const [title, base, api] = presets[index]; setUrl(base); setDisplay(title); setMode(api); }
     // Never send the previous preset's secrets to another host.
     setKey(''); setReveal(false); setHeaders(''); setEndpoints({}); reset(); setCatalog([]); setExcluded(0);
-    choose(new Set()); setQuery(''); setManual(false); setText('');
-    (index < 0 ? urlField : keyField).current?.focus();
+    setIds(new Set()); setDirectory(undefined); setDefault(''); setManual(false); setText(''); setChanged(false);
+    requestAnimationFrame(() => (index < 0 ? urlField : keyField).current?.focus());
   };
   const status = (row: Test) => row.ok ? '✓ ' + row.latencyMs + ' ms'
     : row.code?.startsWith('MODEL_HTTP_') ? 'HTTP ' + row.code.slice(11) : t('testFailed');
   const request = (action: 'test' | 'detect') => {
     if (!catalog.length) { setError(t('pickFirst')); return; }
+    if (!checkFields()) return;
     setError(''); setInfo(''); setConfirm(action);
   };
-  const ask = confirm && <div className="ms-ask" role="alert">
-    <span>{t('charge', { n: confirm === 'detect' ? 4 : picked.length })}</span>
-    <button onClick={() => setConfirm(undefined)}>{t('cancel')}</button>
-    <button className="ms-primary" onClick={() => void run(confirm)}>{t('proceed')}</button>
-  </div>;
-  return <Dialog open onClose={() => { if (!busy || busy.startsWith('test')) { stop.current = true; close(); } }}
-    title={t(initial ? 'edit' : 'add')} className="ms-dialog">
-    <div className="ms-panel" data-testid="model-editor">
-      <fieldset disabled={!!busy}>
-        <div className="ms-fields">
-          <div className="ms-line">
-            <label htmlFor="ms-url">Base URL</label>
-            <div className="ms-pair">
-              <input ref={urlField} id="ms-url" value={url} placeholder="https://…/v1" spellCheck={false} autoComplete="off"
-                onChange={e => {
-                  const next = e.target.value;
-                  if (URL.canParse(url) && (!URL.canParse(next) || new URL(next).origin !== new URL(url).origin)) {
-                    setKey(''); setReveal(false); setHeaders(''); setEndpoints({});
-                    if (!initial) { setDisplay(''); setCatalog([]); choose(new Set()); setExcluded(0); }
-                  }
-                  setUrl(next); reset();
-                }}/>
-              {!initial && <select aria-label={t('preset')} value={presets.findIndex(p => p[1] === url)}
-                onChange={e => pickPreset(Number(e.target.value))}>
-                <option value={-1}>{t('new')}</option>
-                {presets.map(([title], i) => <option key={title} value={i}>{title}</option>)}
-              </select>}
+  function requestClose() {
+    if (leaving !== undefined) { setLeaving(undefined); return; }
+    if (confirm) { setConfirm(undefined); return; }
+    if (busy) return;
+    if (hasDraft) { setReveal(false); setLeaving('close'); }
+    else close();
+  }
+  const locked = !!busy || leaving !== undefined || !!confirm;
+  const messageText = error || (tooMany ? t('limit') : needsDefault ? t('replaceDefault') : pendingText && !manual ? t('enterId') : '');
+
+  return <Dialog open onClose={requestClose}
+    title={t(advanced ? 'advanced' : initial ? 'edit' : 'add')} className="ms-dialog">
+    <div className="ms-panel ms-editor" data-testid="model-editor">
+      <fieldset ref={body} disabled={locked} className="ms-editor-body">
+        <div hidden={advanced}>
+          <div className="ms-fields">
+            <div className="ms-line">
+              <label htmlFor="ms-name">{t('displayName')}</label>
+              <div className="ms-pair">
+                <input id="ms-name" autoComplete="off" value={display} placeholder={t('autoname')}
+                  onChange={e => { setDisplay(e.target.value); setChanged(true); }}/>
+                {!initial && <select aria-label={t('preset')} value={presets.findIndex(p => p[1] === url)}
+                  onChange={e => {
+                    const next = Number(e.target.value);
+                    if (key || headers || ids.size || text.trim() || Object.keys(endpoints).length) setLeaving(next);
+                    else pickPreset(next);
+                  }}>
+                  <option value={-1}>{t('new')}</option>
+                  {presets.map(([title], i) => <option key={title} value={i}>{title}</option>)}
+                </select>}
+              </div>
+            </div>
+            <div className="ms-line">
+              <label htmlFor="ms-url">Base URL</label>
+              <div className="ms-pair">
+                <input ref={urlField} autoFocus={!template && !initial} id="ms-url" value={url} placeholder="https://…/v1" spellCheck={false} autoComplete="off"
+                  onChange={e => {
+                    const next = e.target.value;
+                    setChanged(true);
+                    if (URL.canParse(url) && (!URL.canParse(next) || new URL(next).origin !== new URL(url).origin)) {
+                      setKey(''); setReveal(false); setHeaders(''); setEndpoints({});
+                      if (!initial && presets.some(([title, base]) => title === display && base === url)) setDisplay('');
+                      setCatalog(initial ? picked : []); setDirectory(undefined); setExcluded(0);
+                      if (!initial) { choose(new Set()); setText(''); }
+                    } else if (directory && next !== url) { setCatalog(picked); setDirectory(undefined); setExcluded(0); }
+                    setUrl(next); reset();
+                  }}/>
+              </div>
+            </div>
+            <div className="ms-line">
+              <span>{t('protocol')}</span>
+              <div className="ms-flex">
+                <div className="ms-segments" role="group" aria-label={t('protocol')}>
+                  {(['auto', ...modelApis] as const).map(api => <button key={api} aria-pressed={mode === api}
+                    onClick={() => { if (api !== mode) { reset(); setMode(api); setChanged(true); } }}>{api === 'auto' ? t('auto') : label(api)}</button>)}
+                </div>
+                <button className="ms-link" title={!catalog.length ? t('detectHint') : undefined}
+                  onClick={() => request('detect')}>{t('detect')}</button>
+              </div>
+            </div>
+            <div className="ms-line">
+              <label htmlFor="ms-key">API Key</label>
+              <div className="ms-pair">
+                <div className="ms-key"><input ref={keyField} autoFocus={!!template} id="ms-key" type={reveal ? 'text' : 'password'} value={key}
+                  autoComplete="new-password" placeholder={canKeepKey ? t('keyKeep') : textFor('newKeyHint')} spellCheck={false}
+                  onChange={e => {
+                    setKey(e.target.value);
+                    if (directory) { setDirectory(undefined); setCatalog(picked); setExcluded(0); }
+                    reset();
+                  }}
+                  onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); void run('list'); } }}/>
+                  <button className="ms-link" aria-controls="ms-key" aria-label={t(reveal ? 'hide' : 'show')} onClick={() => setReveal(!reveal)}>
+                    {reveal ? <EyeOff/> : <Eye/>}
+                  </button>
+                </div>
+                <button className={catalog.length ? '' : 'ms-primary'} data-testid="fetch-models" title={t('listOnly')}
+                  onClick={() => void run('list')}>{busy === 'list' ? <LoaderCircle className="animate-spin"/> : <RefreshCw/>}{t(directory ? 'listAgain' : 'list')}</button>
+              </div>
             </div>
           </div>
-          <div className="ms-line">
-            <span>{t('protocol')}</span>
+          {detected.length > 0 && <div className="ms-flex ms-detections">{detected.map(row =>
+            <button key={row.api} disabled={!row.ok} aria-pressed={row.api === mode}
+              onClick={() => { setMode(row.api); setTests([]); setChanged(true); }}>
+              {label(row.api)} · {status(row)}
+            </button>)}</div>}
+          <div className="ms-section">
             <div className="ms-flex">
-              <div className="ms-segments" role="group" aria-label={t('protocol')}>
-                {(['auto', ...modelApis] as const).map(api => <button key={api} aria-pressed={mode === api}
-                  onClick={() => { reset(); setMode(api); }}>{api === 'auto' ? t('auto') : label(api)}</button>)}
-              </div>
-              <button className="ms-link" onClick={() => request('detect')}>{t('detect')}</button>
+              <strong>{t('select')}</strong>
+              {catalog.length > 0 && <span className="ms-count" aria-live="polite">{t('picked', { n: ids.size, total: catalog.length })}</span>}
+              <button className="ms-link ms-end" aria-expanded={manual} onClick={() => setManual(!manual)}>
+                {manual ? textFor('hideManual') : <><Plus/>{t('manual')}</>}
+              </button>
+              {picked.length > 0 && <button className="ms-link" disabled={tooMany} onClick={() => request('test')}><Play/>{t('testing')}</button>}
             </div>
+            {manual && <div className="ms-pair">
+              <textarea autoFocus placeholder={t('addIds')} aria-label={t('addIds')} rows={2} value={text} onChange={e => setText(e.target.value)}/>
+              <button disabled={!text.trim()} onClick={add}>{t('append')}</button>
+            </div>}
+            {catalog.length ? <ModelCatalog key={catalogVersion} {...{ catalog, ids, choose, tests, status, defaultId, unlisted }}/>
+              : !manual && <div className="ms-empty"><Boxes size={18} />{t('listHint')}</div>}
+            {(info || excluded > 0) && <small className="ms-info" role="status">
+              {info} {excluded > 0 && t('other', { count: excluded })}
+            </small>}
+            {!!unlisted.size && <small className="ms-unlisted">{t('staleModels', { count: unlisted.size })}</small>}
           </div>
-          <div className="ms-line">
-            <label htmlFor="ms-key">API Key</label>
-            <div className="ms-pair">
-              <div className="ms-key"><input ref={keyField} autoFocus={!!template} id="ms-key" type={reveal ? 'text' : 'password'} value={key}
-                autoComplete="new-password" placeholder={canKeepKey ? t('keyKeep') : textFor('newKeyHint')} spellCheck={false}
-                onChange={e => { setKey(e.target.value); reset(); }}/>
-                <button className="ms-link" aria-controls="ms-key" aria-label={t(reveal ? 'hide' : 'show')} onClick={() => setReveal(!reveal)}>
-                  {reveal ? <EyeOff/> : <Eye/>}
-                </button>
-              </div>
-              <button className={catalog.length ? '' : 'ms-primary'} data-testid="fetch-models" title={t('listOnly')}
-                onClick={() => void run('list')}>{busy === 'list' ? <LoaderCircle className="animate-spin"/> : <RefreshCw/>}{t('list')}</button>
-            </div>
-          </div>
-        </div>
-        {confirm === 'detect' && ask}
-        {detected.length > 0 && <div className="ms-flex ms-detections">{detected.map(row =>
-          <button key={row.api} disabled={!row.ok} onClick={() => { setMode(row.api); setTests([]); }}>
-            {label(row.api)} · {status(row)}
-          </button>)}</div>}
-        <div className="ms-section">
-          <div className="ms-flex">
-            <strong>{t('select')}</strong>
-            {catalog.length > 0 && <span className="ms-count" aria-live="polite">{t('picked', { n: ids.size, total: catalog.length })}</span>}
-            <button className="ms-link ms-end" aria-expanded={manual} onClick={() => setManual(!manual)}>
-              {manual ? textFor('hideManual') : <><Plus/>{t('manual')}</>}
-            </button>
-          </div>
-          {manual && <div className="ms-pair">
-            <textarea autoFocus placeholder={t('addIds')} aria-label={t('addIds')} rows={2} value={text} onChange={e => setText(e.target.value)}/>
-            <button disabled={!text.trim()} onClick={add}>{t('append')}</button>
-          </div>}
-          {catalog.length ? <>
-            <div className="ms-flex ms-filters">
-              <label className="ms-key"><Search/><input type="search" value={query} placeholder={t('filter')}
-                onChange={e => setQuery(e.target.value)} aria-label={t('filter')}/></label>
-              <button aria-pressed={only} className="ms-link" onClick={() => setOnly(!only)}>{only && <Check/>}{t('only')}</button>
-              <button disabled={!visible.length} className="ms-link" onClick={() => choose(new Set([...ids, ...visible.map(m => m.id)]))}>{t('all')}</button>
-              <button className="ms-link" disabled={!ids.size} onClick={() => choose(new Set())}>{t('clear')}</button>
-            </div>
-            <div className="ms-grid" data-testid="model-options">
-              {visible.map(row => {
-                const test = tests.find(r => r.modelId === row.id);
-                return <button key={row.id} aria-pressed={ids.has(row.id)} title={row.id} onClick={() => {
-                  const next = new Set(ids);
-                  if (next.has(row.id)) next.delete(row.id); else next.add(row.id);
-                  choose(next);
-                }}>
-                  <span className="ms-box">{ids.has(row.id) && <Check/>}</span>
-                  <span className="ms-model">{row.name}{row.name !== row.id && <small>{row.id}</small>}</span>
-                  {test && <small className={test.ok ? 'ms-ok' : 'ms-bad'}>{status(test)}</small>}
-                </button>;
-              })}
-            </div>
-            {!visible.length && <small>{t('empty')}</small>}
-          </> : !manual && <div className="ms-empty"><Boxes size={18} />{t('listHint')}</div>}
-          {excluded > 0 && <small>{t('other', { count: excluded })}</small>}
-          {info && <small role="status">{info}</small>}
-          {picked.length > 0 && <div className="ms-flex">
-            <label htmlFor="ms-default">{t('default')}</label>
-            <select id="ms-default" value={defaultId} onChange={e => setDefault(e.target.value)}>
-              <option value="">{t('keep')}</option>
-              {picked.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
-            <button className="ms-link ms-end" onClick={() => request('test')}><Play/>{t('testing')}</button>
-          </div>}
-          {confirm === 'test' && ask}
         </div>
         {advanced && <div className="ms-section ms-advanced">
-          <label>{t('displayName')}<input value={display} placeholder={t('autoname')} onChange={e => setDisplay(e.target.value)}/></label>
           {model && <>
+            <strong className="ms-wide">{t('roleModel')}</strong>
             <label>{t('perModel')}<select value={model.id} onChange={e => setFocus(e.target.value)}>
               {picked.map(m => <option key={m.id} value={m.id}>{m.id}</option>)}
             </select></label>
@@ -286,11 +314,12 @@ export function ModelEditor({ initial, preset, hasKey, current, close, saved }: 
               <option value="">{t('follow')}</option><option value="true">{t('enable')}</option><option value="false">{t('disable')}</option>
             </select></label>
           </>}
-          <details><summary>{t('more')}</summary>
+          <strong className="ms-wide">{t('requestSettings')}</strong>
+          <details className="ms-wide"><summary>{t('more')}</summary>
             {modelApis.map(api => <label key={api}>{label(api)}
               <input value={endpoints[api] ?? ''} placeholder={t('inherit')} onChange={e => {
                 const next = { ...endpoints }; if (e.target.value) next[api] = e.target.value; else delete next[api];
-                setEndpoints(next); reset();
+                setEndpoints(next); setChanged(true); reset();
               }}/>
             </label>)}
           </details>
@@ -303,13 +332,43 @@ export function ModelEditor({ initial, preset, hasKey, current, close, saved }: 
         </div>}
       </fieldset>
       <div className="ms-footer">
-        {error && <div className="ms-bad ms-wide" role="alert">{error}</div>}
-        <button className="ms-link" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}><SlidersHorizontal/>{t('advanced')}</button>
-        {busy.startsWith('test') && <button onClick={() => { stop.current = true; }}>{t('stop')} {busy.slice(5)}</button>}
-        <button className="ms-end" disabled={!!busy} onClick={close}>{t('cancel')}</button>
-        <button className="ms-primary" data-testid="save-models" disabled={!!busy || !picked.length || !!confirm} onClick={() => void run('save')}>
-          {busy && <LoaderCircle className="animate-spin"/>}{t(defaultId ? 'activate' : 'onlySave')}
-        </button>
+        {leaving !== undefined ? <div className="ms-ask ms-wide" role="alert">
+          <span>{t(leaving === 'close' ? 'discardTitle' : 'changePreset')}</span>
+          <button ref={discard} onClick={() => setLeaving(undefined)}>{t('editAgain')}</button>
+          <button className="ms-bad" onClick={() => {
+            if (leaving === 'close') return close();
+            setLeaving(undefined);
+            pickPreset(leaving);
+          }}>{t(leaving === 'close' ? 'discard' : 'switchPreset')}</button>
+        </div> : confirm ? <div className="ms-ask ms-wide" role="alert">
+          <span>{confirm === 'detect' && <strong>{t('testedModel', { id: probeId })} · </strong>}
+            {t('charge', { n: confirm === 'detect' ? modelApis.length : picked.length })}</span>
+          <button autoFocus onClick={() => setConfirm(undefined)}>{t('cancel')}</button>
+          <button className="ms-primary" onClick={() => void run(confirm)}>{t('proceed')}</button>
+        </div> : busy === 'test' ? <div className="ms-flex ms-wide">
+          <LoaderCircle className="animate-spin" size={16}/>
+          <span role="status">{t('checking', { n: progress, total: picked.length })}</span>
+          <button className="ms-end" onClick={() => { stop.current = true; }}>{t('stop')}</button>
+        </div> : <>
+          {messageText && <div className="ms-bad ms-wide" role="alert">{messageText}</div>}
+          <button className="ms-link" disabled={locked} aria-expanded={advanced} onClick={() => { setAdvanced(!advanced); setReveal(false); }}>
+            {advanced ? <><ArrowLeft/>{t('backToModels')}</> : <><SlidersHorizontal/>{t('advanced')}</>}
+          </button>
+          {!!picked.length && <div className="ms-default-choice">
+            <label htmlFor="ms-default">{t('default')}</label>
+            <select id="ms-default" disabled={locked} value={defaultId}
+              onChange={e => { setDefault(e.target.value); setChanged(true); setError(''); }}>
+              {current?.provider !== name && <option value="">{t(current ? 'keep' : 'noDefault')}</option>}
+              {needsDefault && <option disabled value="">{t('chooseDefault')}</option>}
+              {picked.map(m => <option key={m.id} value={m.id}>{m.name || m.id}</option>)}
+            </select>
+          </div>}
+          <button className="ms-end" disabled={locked} onClick={requestClose}>{t('cancel')}</button>
+          <button className="ms-primary" data-testid="save-models" disabled={locked || !picked.length || needsDefault || tooMany || pendingText}
+            onClick={() => void run('save')}>
+            {busy === 'save' && <LoaderCircle className="animate-spin"/>}{t(busy === 'save' ? 'saving' : defaultId ? 'activate' : 'onlySave')}
+          </button>
+        </>}
       </div>
     </div>
   </Dialog>;

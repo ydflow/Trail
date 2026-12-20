@@ -49,6 +49,7 @@
 .ms-summary strong {font-size:14px}
 .ms-default .ms-pickers {flex:0 1 auto;gap:8px}
 .ms-pickers>div {max-width:100%}
+.ms-feedback {font-size:12px;max-width:52%;gap:4px}
 .ms-total {font-size:12px;color:var(--ms-sub);font-weight:500;margin-inline-start:4px;font-variant-numeric:tabular-nums}
 .ms-default .ms-symbol {width:40px;height:40px;border-radius:12px}
 .ms-mark {display:grid;place-items:center;flex:0 0 36px;height:36px;border-radius:10px}
@@ -82,10 +83,47 @@
   .ms-presets small {font-size:10px}
 }
 .ms-native {padding-top:12px}
-div.ms-dialog {max-width:776px;max-height:calc(100dvh - 48px);padding:0;border-radius:15px;overflow-y:auto;background:var(--surface)}
-.ms-dialog>h2 {margin:0;padding:18px 24px;font-size:17px;border-bottom:1px solid var(--border)}
-.ms-fields,.ms-section {display:grid;gap:14px;padding:20px 24px}
-.ms-panel .ms-fields :is(input,select) {height:38px}
+.ms-native .ms-key {background:var(--surface);flex:1 1 210px}
+.ms-native .ms-key button.ms-link {margin-left:0}
+.ms-default .ms-native {flex-basis:100%;padding-top:0}
+.ms-shortcuts {display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--border);max-height:155px;overflow-y:auto;scrollbar-width:thin}
+.ms-shortcuts button {border:1px solid var(--border);max-width:100%;font-size:12px;padding:5px 10px;background:var(--surface-muted);min-height:30px;color:var(--ms-sub)}
+.ms-shortcuts button span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ms-shortcuts button[aria-pressed=true] {background:var(--ms-soft);border-color:transparent;color:var(--ms-ink)}
+.ms-shortcuts button:focus-visible {outline-offset:-2px}
+.ms-shortcuts button:enabled:hover {border-color:var(--accent)}
+.ms-panel .ms-ask button.ms-bad {color:var(--td-blocked,var(--destructive))}
+/* The searchable picker is rendered in a portal shared by the assistant and settings. */
+.ms-model-menu[role=menu] {
+  width:min(336px,calc(100vw - 24px));max-height:min(390px,var(--radix-dropdown-menu-content-available-height));
+  padding:0 6px 6px;overflow-y:auto;border-radius:12px;scrollbar-width:thin;overscroll-behavior:contain;
+  scroll-padding-block:54px 40px;box-shadow:0 8px 30px #1a113322
+}
+.ms-picker-search {display:flex;align-items:center;gap:9px;position:sticky;top:0;background:var(--surface);z-index:1;
+  padding:13px 9px 11px;border-bottom:1px solid var(--border);color:var(--foreground-muted)}
+.ms-model-menu .ms-picker-search input {flex:1;min-width:0;border:0;outline:none;background:transparent;box-shadow:none;color:var(--foreground);font-size:13px}
+.ms-picker-search:focus-within {border-color:var(--accent);color:var(--accent)}
+.ms-model-menu .ms-picker-group {display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--foreground-muted);font-size:12px;
+  margin-top:4px;font-weight:550;text-transform:none;letter-spacing:normal;overflow-wrap:anywhere}
+.ms-model-menu [role=menuitem] {justify-content:space-between;gap:10px;padding:9px;border-radius:7px;cursor:pointer;font-size:13px}
+.ms-model-menu [role=menuitem] svg {flex:none}
+.ms-model-menu [role=menuitem] span {min-width:0;overflow-wrap:anywhere}
+.ms-model-menu [role=menuitem] small {display:block;color:var(--foreground-muted);font-size:11px}
+.ms-model-menu [aria-current=true] {font-weight:600;color:var(--accent)}
+.ms-model-menu [role=menuitem][data-highlighted] {background:var(--surface-hover)}
+.ms-model-menu .ms-picker-settings {position:sticky;bottom:-6px;border-top:1px solid var(--border);border-radius:0;background:var(--surface);color:var(--accent)}
+.ms-picker-empty {padding:24px 10px;text-align:center;font-size:13px;color:var(--foreground-muted)}
+div.ms-dialog {
+  display:flex;flex-direction:column;max-width:824px;max-height:calc(100dvh - 40px);
+  padding:0;border-radius:15px;overflow:hidden;background:var(--surface)
+}
+div.ms-dialog > button[aria-label] {width:32px;height:32px;top:12px;right:15px}
+.ms-panel.ms-editor {display:flex;flex-direction:column;min-height:0}
+.ms-editor .ms-editor-body {overflow-y:auto;min-height:0;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--ms-line) transparent}
+.ms-editor [hidden] {display:none}
+.ms-dialog>h2 {flex:none;margin:0;padding:15px 24px;font-size:17px;border-bottom:1px solid var(--border)}
+.ms-fields,.ms-section {display:grid;gap:12px;padding:17px 24px}
+.ms-editor .ms-fields :is(input,select) {height:38px}
 .ms-dialog .ms-pair > button {min-height:38px}
 .ms-panel .ms-fields .ms-key input {height:36px}
 .ms-dialog .ms-fields .ms-line>label,.ms-dialog .ms-fields .ms-line>span {font-weight:530;color:var(--foreground)}
@@ -112,9 +150,14 @@ div.ms-dialog {max-width:776px;max-height:calc(100dvh - 48px);padding:0;border-r
 .ms-section {border-top:1px solid var(--border)}
 .ms-section strong {font-size:14px}
 .ms-filters {gap:6px}
+.ms-filters .ms-count {white-space:nowrap;font-variant-numeric:tabular-nums}
+.ms-results {font-size:12px;color:var(--ms-sub)}
+.ms-info {line-height:1.4}
+.ms-panel .ms-unlisted {color:var(--td-amber,#b47115)}
+.ms-grid .ms-more {justify-content:center;grid-column:1/-1}
 .ms-filters .ms-key {flex:1 1 170px}
 .ms-filters .ms-link:not([aria-pressed=true]) {color:var(--ms-sub)}
-.ms-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(198px,100%),1fr));gap:7px;max-height:min(32vh,308px);overflow-y:auto;padding:3px;margin:-3px}
+.ms-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(198px,100%),1fr));gap:7px;max-height:clamp(126px,calc(100dvh - 568px),325px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--ms-line) transparent;padding:3px;margin:-3px}
 .ms-grid button {text-align:left;padding:8px 10px;justify-content:flex-start;gap:8px;font-size:12px;border-color:var(--border)}
 .ms-grid button[aria-pressed=true] {background:var(--ms-soft);color:var(--ms-ink);border-color:color-mix(in srgb,var(--accent) 53%,var(--border));font-weight:600}
 .ms-grid .ms-model {min-width:0;flex:1;overflow-wrap:anywhere}
@@ -126,18 +169,32 @@ div.ms-dialog {max-width:776px;max-height:calc(100dvh - 48px);padding:0;border-r
 .ms-empty svg {color:var(--ms-ink);flex:none}
 .ms-panel.ms-compact {max-width:100%;padding-bottom:0}
 .ms-footer .ms-link[aria-expanded=true] {color:var(--ms-ink);background:var(--ms-soft)}
-.ms-panel #ms-default {max-width:min(100%,360px);flex:1 1 170px}
+.ms-default-choice {display:flex;align-items:center;gap:10px;flex:1 1 215px;max-width:420px;padding-left:13px;border-left:1px solid var(--border)}
+.ms-default-choice label {color:var(--ms-sub);flex:none}
+.ms-panel #ms-default {flex:1;min-width:0;max-width:100%;text-overflow:ellipsis}
 .ms-ask {background:var(--td-warm,var(--surface-muted));color:var(--foreground);padding:10px 12px;border-radius:9px;font-size:12px}
 .ms-ask>span {flex:1 1 170px}
 .ms-account .ms-ask {margin-top:10px}
-.ms-panel fieldset>.ms-ask,.ms-detections {margin:0 22px 14px}
+.ms-detections {margin:0 22px 14px}
 .ms-detections button {font-size:11px}
-.ms-advanced {grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr))}
+.ms-detections [aria-pressed=true] {color:var(--ms-ink);background:var(--ms-soft);border-color:var(--accent)}
+.ms-advanced {grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px;padding-block:20px;border-top:none}
+.ms-advanced summary {color:var(--ms-ink)}
+.ms-advanced strong:not(:first-child) {border-top:1px solid var(--border);padding-top:16px}
 .ms-advanced label {display:flex;gap:6px;flex-direction:column}
 .ms-advanced details label {margin-top:8px}
 .ms-wide {grid-column:1/-1;flex-basis:100%}
 .ms-advanced .ms-wide:has(input[type=checkbox]) {flex-direction:row}
-.ms-footer {background:var(--surface);border-top:1px solid var(--border);padding:13px 22px;position:sticky;bottom:0;z-index:1}
+.ms-footer {flex:none;background:var(--surface);border-top:1px solid var(--border);padding:13px 22px}
+.ms-footer .ms-ask {margin:0}
+@media (max-height:780px) {
+  .ms-fields,.ms-section {padding-block:12px;gap:10px}
+  .ms-footer {padding-block:10px}
+  .ms-grid {max-height:clamp(126px,calc(100dvh - 523px),240px)}
+}
+@container (max-width:610px) {
+  .ms-default-choice {flex-basis:100%;max-width:none;order:-1;border:none;padding-left:0}
+}
 @container (max-width:650px) {
   .ms-line {grid-template-columns:1fr}
   .ms-fields,.ms-section,.ms-footer {padding:14px}

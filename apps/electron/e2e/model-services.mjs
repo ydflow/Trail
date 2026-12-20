@@ -2,6 +2,7 @@
 import { strict as assert } from 'node:assert';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -97,7 +98,6 @@ const env = {
   FINAGENT_ENV_FILE: envFile, FINAGENT_E2E: '1',
 };
 let app, page;
-const delay = ms => new Promise(r => setTimeout(r, ms));
 const invoke = async (ns, method, input) => {
   const response = await page.evaluate(([ns, method, input]) => window.electronAPI[ns][method](input), [ns, method, input]);
   assert.ok(response.ok, method + ' ' + JSON.stringify(response.error));
@@ -148,10 +148,10 @@ try {
   await byId('add-provider').click();
   assert.equal(await page.locator('.td-main h1').count(), 1);
   await byId('fetch-models').click();
-  assert.equal(await page.evaluate(() => document.activeElement?.id), 'ms-url');
+  await page.waitForFunction(() => document.activeElement?.id === 'ms-url');
   await page.locator('#ms-url').fill(base + '/v1');
   await byId('fetch-models').click();
-  assert.equal(await page.evaluate(() => document.activeElement?.id), 'ms-key');
+  await page.waitForFunction(() => document.activeElement?.id === 'ms-key');
   assert.equal(requests.length, 0);
   await page.locator('#ms-url').fill('');
   console.log('PASS preset, address and missing key focus without sending a request');
@@ -162,7 +162,7 @@ try {
     document.activeElement === el && getComputedStyle(el).outlineStyle !== 'none'));
   await page.locator('#ms-url').fill(base + '/v1/chat/completions');
   await page.locator('#ms-key').fill(key);
-  await byId('fetch-models').click();
+  await page.locator('#ms-key').press('Enter');
   await byId('model-options').waitFor();
   assert.equal(await byId('model-options').locator('button').count(), 68);
   assert.deepEqual(requests.map(x => x.method), ['GET']);
@@ -171,9 +171,37 @@ try {
   await button('全选结果').click();
   await page.getByRole('searchbox', { name: '搜索模型名称或 ID' }).fill('');
   await button('kimi-k3').click();
+  const searchModels = page.getByRole('searchbox', { name: '搜索模型名称或 ID' });
+  await searchModels.fill('kimi');
+  await button('取消选择结果').click();
+  assert.equal(await page.locator('#ms-default').inputValue(), names[0]);
+  await button('全选结果').click();
+  await searchModels.fill('missing-id');
+  await button('重置筛选').click();
   await byId('fetch-models').click();
   await page.getByText('已选 2 / 68').waitFor();
+  await page.getByLabel('显示名称', { exact: true }).fill('本地测试网关');
   await capture('model-editor');
+  const inView = selector => page.locator(selector).first().evaluate(el => {
+    const b = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+  });
+  await resize(1184, 740);
+  assert.equal(await inView('#ms-default'), true);
+  await capture('narrow-editor');
+  await button('高级设置').click();
+  assert.equal(await inView('.ms-advanced input'), true);
+  await capture('advanced');
+  await page.keyboard.press('Escape');
+  await button('继续编辑').click();
+  await button('返回模型').click();
+  await page.getByText('已选 2 / 68').waitFor();
+  assert.equal((await page.locator('#ms-key').inputValue()).length, key.length);
+  await page.getByLabel('常用供应商', { exact: true }).selectOption('1');
+  await button('继续编辑').click();
+  assert.equal(await page.locator('#ms-default').inputValue(), names[0]);
+  await resize(1420, 910);
+  console.log('PASS visible default, advanced screen, scoped selection, protected draft and preset switch');
   await button('检测协议').click();
   assert.equal(requests.filter(x => x.method === 'POST').length, 0);
   await button('开始测试').click();
@@ -182,8 +210,7 @@ try {
   await button('测试已选').click();
   await button('开始测试').click();
   await page.locator('.ms-grid .ms-ok').nth(1).waitFor();
-  await button('高级设置').click();
-  await page.getByLabel('显示名称', { exact: true }).fill('本地测试网关');
+  await page.getByText('测试通过 2，失败 0', { exact: true }).waitFor();
   await byId('save-models').click();
   await byId('model-editor').waitFor({ state: 'hidden' });
   await page.getByText('正在使用', { exact: true }).first().waitFor({ timeout: 30000 });
@@ -198,11 +225,28 @@ try {
   await page.waitForFunction(() => Array.from(document.querySelectorAll('.ms-presets img')).filter(i => i.naturalWidth).length === 8);
   assert.ok(await page.getByTestId('settings-guide').isVisible());
   await capture('model-services');
+  await button('停用').click();
+  await page.getByText(/停用后当前默认模型/).waitFor();
+  await button('取消').click();
+  assert.equal((await llm('getState')).model.id, names[0]);
+  const shortcut = id => byId('provider-shortcuts').locator('button').filter({ hasText: id });
+  await shortcut(names[1]).click();
+  await page.waitForFunction(() => document.querySelector('.ms-shortcuts [aria-pressed=true]')?.textContent === 'kimi-k3');
+  assert.equal((await llm('getState')).model.id, names[1]);
+  await shortcut(names[0]).click();
+  await page.waitForFunction(() => document.querySelector('.ms-shortcuts [aria-pressed=true]')?.textContent?.startsWith('deepseek'));
+  assert.equal((await llm('getState')).model.id, names[0]);
+  assert.equal(encrypted(), ciphertext);
+  console.log('PASS shortcut switches defaults and a cancelled pause preserves the active model');
   await button('管理模型').click();
   assert.equal(await page.locator('#ms-key').inputValue(), '');
   await byId('fetch-models').click();
   await page.getByText('已选 2 / 68').waitFor();
+  await byId('model-options').getByRole('button', { name: names[0], exact: true }).click();
+  assert.ok(await byId('save-models').isDisabled());
+  await page.getByText(/已取消选择当前默认模型/).waitFor();
   await page.locator('#ms-default').selectOption(names[1]);
+  await byId('model-options').getByRole('button', { name: names[0], exact: true }).click();
   await byId('save-models').click();
   await byId('model-editor').waitFor({ state: 'hidden' });
   await page.getByText('正在使用', { exact: true }).first().waitFor({timeout:30000});
@@ -216,11 +260,24 @@ try {
     const before = requests.length;
     const session = await invoke('kernel', 'createSession', 'Local model check');
     const run = await invoke('kernel', 'startRun', { sessionId: session.id, content: 'Reply to the local test.' });
-    for (let i = 0; i < 100; i++) {
-      const items = await invoke('kernel', 'listRuns', session.id);
-      if (items.some(r => r.id === run.id && ['failed','completed','cancelled'].includes(r.status))) break;
-      await delay(180);
+    // A completed run row precedes writing the assistant message and unlocking
+    // the session. Do not change providers until the actual session is idle.
+    const deadline = Date.now() + 20_000;
+    let settled = false;
+    while (Date.now() < deadline) {
+      const runs = await invoke('kernel', 'listRuns', session.id);
+      const result = runs.find(item => item.id === run.id);
+      if (result && result.status !== 'running') {
+        assert.equal(result.status, 'completed', 'Loopback run did not finish: ' + result.error?.code);
+        const { sessions } = await invoke('kernel', 'hydrate');
+        if (sessions.some(item => item.id === session.id && item.status === 'idle' && item.messageCount >= 2)) {
+          settled = true;
+          break;
+        }
+      }
+      await delay(150);
     }
+    assert.ok(settled, 'Session did not persist the reply and return to idle');
     const messages = await invoke('kernel', 'getMessages', session.id);
     assert.ok(messages.some(m => m.role === 'assistant' && JSON.stringify(m).includes('LOCAL_OK')),
       'No reply for ' + id + ': ' + JSON.stringify(messages.at(-1))?.slice(0, 350));
@@ -260,9 +317,18 @@ try {
   await page.getByText('正在使用', { exact: true }).first().waitFor();
   await byId('model-services').getByRole('button', { name: '模型', exact: true }).click();
   const picker = page.getByRole('menu');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('type') === 'search');
+  const second = researchControls(app, page, output);
+  await second.capture('picker');
+  await page.keyboard.type('unmatched');
+  await picker.getByText('没有匹配的模型').waitFor();
   await picker.getByRole('searchbox').fill('网关 gemini');
   assert.equal(await picker.getByRole('menuitem').count(), 1);
-  await picker.getByRole('menuitem').click();
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-model-id')), 'mock-gemini');
+  await page.keyboard.press('ArrowUp');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('type') === 'search');
+  await page.keyboard.press('Enter');
   await picker.waitFor({ state: 'hidden' });
   await byId('add-provider').click();
   await page.locator('#ms-url').fill(base + '/no-list');
@@ -279,7 +345,6 @@ try {
   await button('model-local').click();
   assert.equal(await byId('model-options').locator('button').count(), 1);
   assert.ok(requests.slice(before).every(r => r.method === 'GET'));
-  const second = researchControls(app, page, output);
   await second.resize(1100, 720);
   await second.capture('manual');
   assert.ok(await byId('model-editor').evaluate(el => el.scrollWidth <= el.clientWidth + 1));

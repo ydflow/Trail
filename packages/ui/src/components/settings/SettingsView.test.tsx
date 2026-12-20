@@ -63,7 +63,13 @@ describe('SettingsView tabs', () => {
       expect(field?.value).toBe('');
       expect(document.activeElement).toBe(field!);
       expect(field?.getAttribute('aria-label')).toContain('DeepSeek');
-      expect(container.querySelector<HTMLButtonElement>('.ms-native button')?.disabled).toBe(true);
+      expect(container.querySelector('.ms-account')).toBeNull();
+      const save = container.querySelector<HTMLButtonElement>('.ms-native .ms-primary');
+      expect(save?.textContent).toBe('保存密钥');
+      expect(save?.disabled).toBe(true);
+      await act(async () => container.querySelector<HTMLButtonElement>('.ms-key button')!.click());
+      expect(field?.type).toBe('text');
+      expect(save?.disabled).toBe(true);
     } finally {
       await act(async () => root.unmount());
       container.remove();

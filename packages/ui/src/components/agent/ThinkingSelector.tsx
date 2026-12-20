@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, ChevronDown, LoaderCircle } from 'lucide-react';
 import { useAtom, useSetAtom } from 'jotai';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
-import { hydrateLlmAtom, llmStateAtom, setLlmThinkingAtom } from '../../atoms';
+import { llmStateAtom, setLlmThinkingAtom } from '../../atoms';
 import { useFinagentClient } from '../../client';
 
 interface ThinkingSelectorProps { disabled?: boolean; }
@@ -13,12 +13,10 @@ export const ThinkingSelector: React.FC<ThinkingSelectorProps> = ({ disabled = f
   const { t } = useTranslation();
   const client = useFinagentClient();
   const [state] = useAtom(llmStateAtom);
-  const hydrate = useSetAtom(hydrateLlmAtom);
   const setThinking = useSetAtom(setLlmThinkingAtom);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { void hydrate(client); }, [client, hydrate]);
   const levels = state.availableThinkingLevels;
   const label = (level: string) => t('settings.workspace.' + level, { defaultValue: capitalize(level) });
   const effectiveDisabled = disabled || levels.length === 0 || busy;
@@ -35,7 +33,7 @@ export const ThinkingSelector: React.FC<ThinkingSelectorProps> = ({ disabled = f
           {busy ? <LoaderCircle className="h-3.5 w-3.5 animate-spin text-accent" /> : null}<span className="truncate">{levels.length === 0 ? t('agent.reasoning.label') : t('agent.reasoning.withLevel', { level: label(state.thinkingLevel) })}</span><ChevronDown className="h-3.5 w-3.5 shrink-0 text-foreground/42" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-44">
+      <DropdownMenuContent align="start" className="ms-thinking-menu w-44 rounded-xl">
         {levels.map((level) => <DropdownMenuItem key={level} onSelect={() => void handleSelect(level)}><span className="flex-1">{label(level)}</span>{level === state.thinkingLevel && <Check className="h-3.5 w-3.5 text-accent" />}</DropdownMenuItem>)}
       </DropdownMenuContent>
     </DropdownMenu>
