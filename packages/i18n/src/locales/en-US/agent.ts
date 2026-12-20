@@ -76,6 +76,8 @@ export const agent = {
     unavailable: 'Thinking levels unavailable in this runtime',
   },
   tool: {
+    callCount_one: 'Ran {{count}} tool',
+    callCount_other: 'Ran {{count}} tools',
     running: 'Working with market data',
     analyzedSources_one: 'Analyzed {{count}} source',
     analyzedSources_other: 'Analyzed {{count}} sources',
@@ -156,6 +158,12 @@ export const agent = {
     level: { HIGH: 'High', MED: 'Medium', LOW: 'Low' },
   },
   chat: {
+    copyCode: 'Copy code',
+    copy: 'Copy answer',
+    copyFailed: 'Could not copy. Select the text and copy manually.',
+    sourceCount_one: '{{count}} source',
+    sourceCount_other: '{{count}} sources',
+    duration: 'Worked for {{seconds}}s',
     insufficientBalance: 'Your model provider reported a low balance. Switch to another model or check your provider balance, then resend your question.',
     noMessages: 'No messages yet. Start the conversation!',
     expandFull: 'Expand full answer',

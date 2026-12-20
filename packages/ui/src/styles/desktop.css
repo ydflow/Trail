@@ -41,8 +41,10 @@
 }
 .trail-opt-in:hover { background: var(--surface-hover); }
 
-/* Share desktop tokens with the profile, global search and model menus outside the desktop shell. */
-.trail-desktop, .ps-view, .tk-overlay, body:has(.trail-desktop) :is(.ms-model-menu,.ms-thinking-menu) {
+/* The full-screen assistant is a sibling of the desk. Its menus also use portals. */
+.trail-desktop, .ps-view, .tk-overlay, .trail-assistant-focus, .trail-assistant-drawer, .focus-notices,
+body:has(.trail-desktop, .trail-assistant-focus) :is(.ms-model-menu,.ms-thinking-menu),
+body:has(.trail-assistant-focus) :is(.focus-menu,.focus-commands,.focus-tools,.trail-session-dropdown) {
   --background: #faf9f8;
   --surface: #fff;
   --surface-muted: #f6f5f3;
@@ -79,7 +81,9 @@
   font: 400 15px/1.5 var(--font-display-stack);
   font-variant-numeric: tabular-nums;
 }
-.dark .trail-desktop, .dark .ps-view, .dark .tk-overlay, body:has(.trail-desktop):is(.dark, .dark *) :is(.ms-model-menu,.ms-thinking-menu) {
+.dark :is(.trail-desktop, .ps-view, .tk-overlay, .trail-assistant-focus, .trail-assistant-drawer, .focus-notices),
+body:has(.trail-desktop, .trail-assistant-focus):is(.dark, .dark *) :is(.ms-model-menu,.ms-thinking-menu),
+body:has(.trail-assistant-focus):is(.dark, .dark *) :is(.focus-menu,.focus-commands,.focus-tools,.trail-session-dropdown) {
   --background: #191820;
   --surface: #22212b;
   --surface-muted: #1f1e26;

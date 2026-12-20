@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { rehypeAnswer } from './answerMarkdown';
+import { CitationChip } from './CitationChip';
+import { CopyButton, tableForClipboard } from './CopyAnswer';
 
 const SAFE_URL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tel:']);
 const CodeBlockContext = React.createContext(false);
@@ -108,7 +111,7 @@ const components: Components = {
   ),
   p: ({ children }) => <p className="mb-2 last:mb-0">{children}</p>,
   ul: ({ children }) => <ul className="mb-2 ml-4 list-disc space-y-1 last:mb-0">{children}</ul>,
-  ol: ({ children }) => <ol className="mb-2 ml-4 list-decimal space-y-1 last:mb-0">{children}</ol>,
+  ol: ({ children, start }) => <ol start={start} className="mb-2 ml-4 list-decimal space-y-1 last:mb-0">{children}</ol>,
   li: ({ children }) => <li className="pl-0.5">{children}</li>,
   blockquote: ({ children }) => (
     <blockquote className="my-2 border-l-2 border-accent/45 pl-3 text-foreground/66 italic">
@@ -119,6 +122,10 @@ const components: Components = {
   strong: ({ children }) => <strong className="font-semibold text-foreground">{children}</strong>,
   em: ({ children }) => <em className="italic">{children}</em>,
   del: ({ children }) => <del className="text-foreground/55">{children}</del>,
+  sup: ({ node, children }) => {
+    const sourceId = node?.properties.dataSourceId;
+    return typeof sourceId === 'string' ? <CitationChip sourceId={sourceId} /> : <sup>{children}</sup>;
+  },
   a: ({ href, children }) => {
     const destination = href ? safeUrl(href) : '';
     if (!destination) return <span>{children}</span>;
@@ -142,18 +149,39 @@ const components: Components = {
     </CodeBlockContext.Provider>
   ),
   table: ({ children }) => (
-    <div className="my-2 max-w-full overflow-x-auto">
+    <div className="markdown-table my-2 max-w-full overflow-x-auto">
       <table className="min-w-full border-collapse text-left text-[12px]">{children}</table>
     </div>
   ),
-  th: ({ children }) => (
-    <th className="border-b mac-section-divider px-2 py-1.5 font-semibold text-foreground">{children}</th>
+  th: ({ children, style }) => (
+    <th scope="col" style={style} className="border-b mac-section-divider px-2 py-1.5 font-semibold text-foreground">{children}</th>
   ),
-  td: ({ children }) => (
-    <td className="border-b mac-section-divider px-2 py-1.5 align-top text-foreground/75">{children}</td>
+  td: ({ children, style }) => (
+    <td style={style} data-numeric={style?.textAlign === 'right' || undefined} className="border-b mac-section-divider px-2 py-1.5 align-top text-foreground/75">{children}</td>
   ),
   input: ({ checked, ...props }) => (
     <input {...props} type="checkbox" checked={checked} readOnly className="mr-1.5 accent-accent" />
+  ),
+};
+
+const fullAnswerComponents: Components = {
+  ...components,
+  th: ({ children, node, style }) => (
+    <th scope="col" style={style}>
+      {children}
+      {node?.properties.dataTableStart && <CopyButton kind="table" read={button => {
+        const table = button.closest('table');
+        return table ? tableForClipboard(table) : '';
+      }} />}
+    </th>
+  ),
+  pre: ({ children }) => (
+    <CodeBlockContext.Provider value>
+      <div className="focus-code">
+        <CopyButton kind="code" read={button => button.parentElement?.querySelector('code')?.textContent ?? ''} />
+        <pre>{children}</pre>
+      </div>
+    </CodeBlockContext.Provider>
   ),
 };
 
@@ -161,12 +189,14 @@ export const MarkdownContent: React.FC<{
   content: string;
   className?: string;
   streaming?: boolean;
-}> = ({ content, className = '', streaming = false }) => {
+  answer?: 'full' | 'panel';
+}> = ({ content, className = '', streaming = false, answer }) => {
   const displayContent = useStreamingContent(content, streaming);
 
   return (
     <div className={`markdown-content break-words text-[14px] leading-relaxed ${className}`}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components} urlTransform={safeUrl}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={answer ? [rehypeAnswer] : undefined}
+        components={answer === 'full' ? fullAnswerComponents : components} urlTransform={safeUrl}>
         {displayContent}
       </ReactMarkdown>
     </div>
