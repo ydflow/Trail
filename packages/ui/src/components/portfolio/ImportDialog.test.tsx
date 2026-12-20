@@ -177,6 +177,52 @@ describe('ImportDialog', () => {
     await act(async () => root.unmount());
   });
 
+  it('keeps the empty CSV error when an earlier paste parse fails after going back', async () => {
+    const pendingParse = Promise.withResolvers<ApiResult<PortfolioImportDraft>>();
+    let parsedSource = '';
+    stubApi({
+      parse: (input) => {
+        parsedSource = input.source;
+        return pendingParse.promise;
+      },
+    });
+    const { container, root } = await render();
+    const button = (label: string) =>
+      Array.from(container.querySelectorAll('button')).find((item) => item.textContent?.includes(label))!;
+
+    await act(async () => button('Paste holdings').click());
+    container.querySelector('textarea')!.value = 'AAPL.US 100 180.5';
+    await act(async () => button('Parse').click());
+    expect(parsedSource).toBe('paste');
+    await act(async () => button('Back').click());
+
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const transfer = new window.DataTransfer();
+    transfer.items.add(new window.File([], 'empty.csv', { type: 'text/csv' }));
+    input.files = transfer.files;
+
+    const previousReader = globalThis.FileReader;
+    globalThis.FileReader = window.FileReader;
+    try {
+      await act(async () => {
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        await dom.window.happyDOM.waitUntilComplete();
+      });
+      expect(container.textContent).toContain('The file is empty.');
+
+      await act(async () => {
+        pendingParse.resolve({ ok: false, error: { code: 'PARSE_FAILED', message: 'Parse failed' } });
+      });
+      expect(container.textContent).toContain('Import CSV file');
+      expect(container.textContent).toContain('The file is empty.');
+      expect(container.textContent).not.toContain('not available in this build');
+    } finally {
+      if (previousReader) globalThis.FileReader = previousReader;
+      else Reflect.deleteProperty(globalThis, 'FileReader');
+      await act(async () => root.unmount());
+    }
+  });
+
   it('runs the full paste → review → confirm flow through the stubbed client', async () => {
     let parsedSource = '';
     let confirmedName = '';
