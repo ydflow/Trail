@@ -9,6 +9,7 @@ import { initI18nForSettingsTests } from '../../test/i18nSettings';
 import { FinagentClientProvider, fallbackClient } from '../../client';
 import { I18nProvider } from '../../i18n/I18nProvider';
 import { ThemeProvider } from '../layout/ThemeProvider';
+import { withI18n } from '../../test/i18n';
 
 let restore: () => void;
 let SettingsView: typeof import('./SettingsView')['SettingsView'];
@@ -29,6 +30,46 @@ afterAll(() => {
 });
 
 describe('SettingsView tabs', () => {
+  it('takes an unavailable built-in model straight to its empty key field without saving', async () => {
+    const { ModelsTab } = await import('./ModelsTab');
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const client = {
+      ...fallbackClient,
+      llm: {
+        ...fallbackClient.llm,
+        getState: async () => ({ ok: true as const, data: {
+          runtimeProvider: 'pi-runtime', thinkingLevel: 'off', isStreaming: false, availableThinkingLevels: [],
+          unavailableModel: { provider: 'deepseek', id: 'deepseek-v4-flash' },
+        } }),
+        getProviders: async () => ({ ok: true as const, data: [
+          { provider: 'deepseek', displayName: 'DeepSeek', status: 'missing_credential' as const },
+        ] }),
+        listCredentials: async () => ({ ok: true as const, data: [] }),
+        listModels: async () => ({ ok: true as const, data: [] }),
+      },
+    };
+    try {
+      await act(async () => root.render(withI18n(
+        <Provider store={createStore()}><FinagentClientProvider client={client}>
+          <ModelsTab />
+        </FinagentClientProvider></Provider>, 'zh-CN'
+      )));
+      const link = container.querySelector<HTMLButtonElement>('.ms-default button');
+      expect(link?.textContent).toContain('补充密钥');
+      await act(async () => link!.click());
+      const field = container.querySelector<HTMLInputElement>('input[type="password"]');
+      expect(field?.value).toBe('');
+      expect(document.activeElement).toBe(field!);
+      expect(field?.getAttribute('aria-label')).toContain('DeepSeek');
+      expect(container.querySelector<HTMLButtonElement>('.ms-native button')?.disabled).toBe(true);
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+    }
+  });
+
   it('points every tab at a real tabpanel that names the active tab', async () => {
     const container = document.createElement('div');
     document.body.appendChild(container);
@@ -40,13 +81,15 @@ describe('SettingsView tabs', () => {
             <FinagentClientProvider client={fallbackClient}>
               <I18nProvider>
                 <ThemeProvider>
-                  <SettingsView />
+                  <SettingsView tools={<button>Theme</button>} />
                 </ThemeProvider>
               </I18nProvider>
             </FinagentClientProvider>
           </Provider>
         );
       });
+      expect(container.querySelectorAll('h1')).toHaveLength(1);
+      expect(container.querySelector('main')).toBeNull();
       const tabs = Array.from(container.querySelectorAll<HTMLElement>('[role="tab"]'));
       expect(tabs).toHaveLength(7);
       for (const tab of tabs) {

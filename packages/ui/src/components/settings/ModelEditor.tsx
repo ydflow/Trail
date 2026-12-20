@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Eye, EyeOff, LoaderCircle, Play, Plus, RefreshCw, Search, SlidersHorizontal } from 'lucide-react';
+import { Boxes, Check, Eye, EyeOff, LoaderCircle, Play, Plus, RefreshCw, Search, SlidersHorizontal } from 'lucide-react';
 import { modelApis, type CustomProviderModel, type ModelApi, type ModelChoice, type ProviderCheckResult,
   type ProviderDetails, type ProviderDraft } from '@finagent/core';
 import { useFinagentClient } from '../../client';
@@ -19,6 +19,7 @@ type Test = NonNullable<ProviderCheckResult['tests']>[number];
 
 export function ModelEditor({ initial, preset, hasKey, current, close, saved }: Props) {
   const { t } = useTranslation(undefined, { keyPrefix: 'settings.model' });
+  const { t: textFor } = useTranslation(undefined, { keyPrefix: 'settings.workspace' });
   const client = useFinagentClient();
   const template = preset == null ? undefined : presets[preset];
   const [name] = useState(() => initial?.name ?? 'trail-' + crypto.randomUUID().slice(0, 12));
@@ -26,7 +27,11 @@ export function ModelEditor({ initial, preset, hasKey, current, close, saved }: 
   const [url, setUrl] = useState(initial?.baseUrl ?? template?.[1] ?? '');
   const [mode, setMode] = useState(initial?.api ?? template?.[2] ?? 'auto');
   const [suggested, setSuggested] = useState<ModelApi>();
+  const urlField = useRef<HTMLInputElement>(null);
+  const keyField = useRef<HTMLInputElement>(null);
   const [key, setKey] = useState('');
+  const canKeepKey = !!hasKey && !!initial && URL.canParse(url) && URL.canParse(initial.baseUrl)
+    && new URL(url).origin === new URL(initial.baseUrl).origin;
   const [reveal, setReveal] = useState(false);
   const [headers, setHeaders] = useState('');
   const [resetHeaders, setResetHeaders] = useState(false);
@@ -80,15 +85,20 @@ export function ModelEditor({ initial, preset, hasKey, current, close, saved }: 
   const run = async (action: 'list' | 'test' | 'detect' | 'save') => {
     if (busy) return;
     setError(''); setInfo(''); setConfirm(undefined); stop.current = false;
-    if (!url.trim()) return setError(t('invalidUrl'));
-    if (!hasKey && !key.trim()) return setError(t('keyRequired'));
+    if (!URL.canParse(url)) {
+      urlField.current?.focus();
+      return setError(url.trim() ? t('invalidUrl') : textFor('urlRequired'));
+    }
+    if (!canKeepKey && !key.trim()) {
+      keyField.current?.focus();
+      return setError(t(hasKey ? 'newKey' : 'keyRequired'));
+    }
     if (action === 'save' && current?.provider === name && !defaultId && !ids.has(current.id)) return setError(t('removeDefault'));
     setBusy(action);
     try {
       const draft: ProviderDraft = { name, baseUrl: url.trim(), api: effective, apiKey: key.trim() || undefined,
         headers: headerValues(headers, resetHeaders), endpoints };
       if (action === 'save') {
-        if (!URL.canParse(url)) return setError(t('invalidUrl'));
         const result = await client.llm.setCustomProvider({
           ...draft, create: !initial, displayName: display.trim() || new URL(url).hostname,
           models: picked, enabled: defaultId ? true : initial?.enabled, defaultId: defaultId || undefined,
@@ -99,7 +109,7 @@ export function ModelEditor({ initial, preset, hasKey, current, close, saved }: 
         const result = await client.llm.checkProvider({ ...draft, api: mode, action });
         if (!result.ok) {
           setError(message(result.error.code));
-          setManual(true);
+          if (modelError(result.error.code) === 'settings.model.noList') setManual(true);
           return;
         }
         const { models = [], api, baseUrl } = result.data;
@@ -139,8 +149,9 @@ export function ModelEditor({ initial, preset, hasKey, current, close, saved }: 
     if (index < 0) { setUrl(''); setDisplay(''); setMode('auto'); }
     else { const [title, base, api] = presets[index]; setUrl(base); setDisplay(title); setMode(api); }
     // Never send the previous preset's secrets to another host.
-    setKey(''); setHeaders(''); setEndpoints({}); reset(); setCatalog([]); setExcluded(0);
-    choose(new Set()); setQuery(''); setManual(false);
+    setKey(''); setReveal(false); setHeaders(''); setEndpoints({}); reset(); setCatalog([]); setExcluded(0);
+    choose(new Set()); setQuery(''); setManual(false); setText('');
+    (index < 0 ? urlField : keyField).current?.focus();
   };
   const status = (row: Test) => row.ok ? '✓ ' + row.latencyMs + ' ms'
     : row.code?.startsWith('MODEL_HTTP_') ? 'HTTP ' + row.code.slice(11) : t('testFailed');
@@ -161,11 +172,11 @@ export function ModelEditor({ initial, preset, hasKey, current, close, saved }: 
           <div className="ms-line">
             <label htmlFor="ms-url">Base URL</label>
             <div className="ms-pair">
-              <input id="ms-url" value={url} placeholder="https://…/v1" spellCheck={false} autoComplete="off"
+              <input ref={urlField} id="ms-url" value={url} placeholder="https://…/v1" spellCheck={false} autoComplete="off"
                 onChange={e => {
                   const next = e.target.value;
                   if (URL.canParse(url) && (!URL.canParse(next) || new URL(next).origin !== new URL(url).origin)) {
-                    setKey(''); setHeaders(''); setEndpoints({});
+                    setKey(''); setReveal(false); setHeaders(''); setEndpoints({});
                     if (!initial) { setDisplay(''); setCatalog([]); choose(new Set()); setExcluded(0); }
                   }
                   setUrl(next); reset();
@@ -190,10 +201,10 @@ export function ModelEditor({ initial, preset, hasKey, current, close, saved }: 
           <div className="ms-line">
             <label htmlFor="ms-key">API Key</label>
             <div className="ms-pair">
-              <div className="ms-key"><input id="ms-key" type={reveal ? 'text' : 'password'} value={key}
-                autoComplete="new-password" placeholder={hasKey ? t('keyKeep') : t('apiKey')} spellCheck={false}
+              <div className="ms-key"><input ref={keyField} autoFocus={!!template} id="ms-key" type={reveal ? 'text' : 'password'} value={key}
+                autoComplete="new-password" placeholder={canKeepKey ? t('keyKeep') : textFor('newKeyHint')} spellCheck={false}
                 onChange={e => { setKey(e.target.value); reset(); }}/>
-                <button className="ms-link" aria-label={t(reveal ? 'hide' : 'show')} onClick={() => setReveal(!reveal)}>
+                <button className="ms-link" aria-controls="ms-key" aria-label={t(reveal ? 'hide' : 'show')} onClick={() => setReveal(!reveal)}>
                   {reveal ? <EyeOff/> : <Eye/>}
                 </button>
               </div>
@@ -210,11 +221,13 @@ export function ModelEditor({ initial, preset, hasKey, current, close, saved }: 
         <div className="ms-section">
           <div className="ms-flex">
             <strong>{t('select')}</strong>
-            <span className="ms-count" aria-live="polite">{t('picked', { n: ids.size, total: catalog.length })}</span>
-            <button className="ms-link ms-end" onClick={() => setManual(!manual)}><Plus/>{t('manual')}</button>
+            {catalog.length > 0 && <span className="ms-count" aria-live="polite">{t('picked', { n: ids.size, total: catalog.length })}</span>}
+            <button className="ms-link ms-end" aria-expanded={manual} onClick={() => setManual(!manual)}>
+              {manual ? textFor('hideManual') : <><Plus/>{t('manual')}</>}
+            </button>
           </div>
           {manual && <div className="ms-pair">
-            <textarea placeholder={t('addIds')} aria-label={t('addIds')} rows={2} value={text} onChange={e => setText(e.target.value)}/>
+            <textarea autoFocus placeholder={t('addIds')} aria-label={t('addIds')} rows={2} value={text} onChange={e => setText(e.target.value)}/>
             <button disabled={!text.trim()} onClick={add}>{t('append')}</button>
           </div>}
           {catalog.length ? <>
@@ -240,7 +253,7 @@ export function ModelEditor({ initial, preset, hasKey, current, close, saved }: 
               })}
             </div>
             {!visible.length && <small>{t('empty')}</small>}
-          </> : <div className="ms-empty">{t('listHint')}</div>}
+          </> : !manual && <div className="ms-empty"><Boxes size={18} />{t('listHint')}</div>}
           {excluded > 0 && <small>{t('other', { count: excluded })}</small>}
           {info && <small role="status">{info}</small>}
           {picked.length > 0 && <div className="ms-flex">

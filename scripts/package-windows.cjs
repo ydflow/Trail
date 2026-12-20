@@ -138,6 +138,7 @@ function prepare(root, preview, deskBeta) {
     // to the workspace lockfile and silently include Vite and its native tools.
     files: ['package.json', ...main, pkg.main, 'dist/renderer/**/*', '!node_modules/**/*'],
     extraResources: [
+      { from: path.join(root, 'docs/third-party/lobe-icons-LICENSE.txt'), to: 'licenses/lobe-icons.txt' },
       { from: path.join(root, 'docs/third-party/magpie-LICENSE.txt'), to: 'licenses/magpie.txt' },
       { from: resources, to: 'skills' },
       ...(desktop ? stagePi(root, out) : []),

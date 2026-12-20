@@ -2,7 +2,7 @@
 
 打开「我的工作台 → 设置 → 模型服务」。初次使用也可以在「连接 AI」里完成相同的操作。
 
-1. 选择常用供应商，或点「添加供应商」粘贴 Base URL 和 API Key。可以粘贴完整的对话接口地址。
+1. 在「从预设添加」中选择供应商，或点「添加供应商」粘贴 Base URL 和 API Key。可以粘贴完整的对话接口地址。
 2. 点「获取模型」。它只查询模型目录。搜索支持名称、模型 ID 和空格分隔的多个关键词。「全选结果」会保留其他已经勾选的模型。
 3. 勾选模型并指定默认模型，点「保存并使用」。如果已有默认模型，新增供应商时可以选「保留当前默认模型」并点「仅保存」。
 4. 在助手的模型菜单或设置顶部切换模型。菜单按供应商分组，搜索时可以一起输入供应商名和模型名。选择会在本机保存。
@@ -26,6 +26,7 @@
 
 - 模型列表和默认选择保存在当前工作台的凭据文件中。API Key 和自定义请求头用 Electron safeStorage 加密。编辑时密钥和请求头留空即保留。切换主机或端口后需重新填写密钥。
 - 停用保留配置，重新启用后可以继续使用。确认移除会删除该自定义供应商和它的密钥。助手或研究正在运行时，请等任务结束再切换模型或修改连接。
+- 如果默认的内置模型缺少密钥，点「补充密钥」即可直接填写。要从同一供应商新建一组独立配置，请使用「从预设添加」。
 - 如果启动配置指向已移除的供应商，Pi 会先启动，研迹会提示重新接入或选择其他模型。保存新的默认选择后，它优先于旧的启动默认值。默认模型不可用时，研迹会拦住发送。
 - HTTP 401 或 403 请核对密钥和模型权限。404 或 405 请检查协议和路径，也可以手动添加模型。429 请检查限流和账户额度。
 - 研究复核沿用所选供应商和协议，仍然需要单次授权，按角色发送获准使用的资料。更换模型、地址或请求头后，旧研究计划需重新核对。
@@ -35,3 +36,5 @@
 在仓库根目录完成桌面构建和扩展构建后运行 `bun run --cwd apps/electron test:model-services`。它创建临时工作台，使用真实 Electron、Pi 和本地模拟网关。开发版需要可用的 Bun 和 Pi CLI，首次启动 bunx 可能需要下载运行依赖。可设置 `TRAIL_TEST_OUTPUT` 指定本机验收截图目录。
 
 部分实现移植自 [yetone/magpie 的 93e105c](https://github.com/yetone/magpie/tree/93e105cf760ae695c3791bab0b55cc9e8aff2643)。地址处理和协议检测参考 `internal/provider/detect.go`，目录查询和分页参考 `internal/catalog/live.go` 与 `internal/catalog/gemini_list.go`，多词搜索复用 `internal/gui/assets/modelfind.js` 的匹配逻辑。研迹在 Electron 主进程用 TypeScript 实现传输和凭据校验，助手继续使用 Pi。随包保留 [Magpie 的 MIT 许可及版权声明](third-party/magpie-LICENSE.txt)。
+
+八个供应商图标选自 [Lobe Icons](https://github.com/lobehub/lobe-icons/tree/master/packages/static-svg) 的 `@lobehub/icons-static-svg@1.107.0`，随应用在本地加载，并附带 [MIT 许可及版权声明](third-party/lobe-icons-LICENSE.txt)。

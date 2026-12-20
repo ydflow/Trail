@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, KeyRound, LoaderCircle, Plus, RefreshCw, Server, Sparkles } from 'lucide-react';
@@ -11,8 +11,27 @@ import { ModelEditor } from './ModelEditor';
 import { modelError, apiLabel, presets } from './modelSettings';
 import './modelServices.css';
 
+// Bundled Lobe Icons, @lobehub/icons-static-svg 1.107.0 (MIT).
+const marks: Record<string, string> = {
+  '蚂蚁百灵': new URL('../../assets/providers/ling-color.svg', import.meta.url).href,
+  DeepSeek: new URL('../../assets/providers/deepseek-color.svg', import.meta.url).href,
+  '通义千问': new URL('../../assets/providers/qwen-color.svg', import.meta.url).href,
+  Kimi: new URL('../../assets/providers/kimi-color.svg', import.meta.url).href,
+  '智谱 GLM': new URL('../../assets/providers/zhipu-color.svg', import.meta.url).href,
+  OpenAI: new URL('../../assets/providers/openai.svg', import.meta.url).href,
+  Anthropic: new URL('../../assets/providers/anthropic.svg', import.meta.url).href,
+  Gemini: new URL('../../assets/providers/gemini-color.svg', import.meta.url).href,
+};
+
+function ProviderMark({ label }: { label?: string }) {
+  return label && Object.hasOwn(marks, label)
+    ? <span className="ms-mark"><img src={marks[label]} width="26" height="26" alt="" /></span>
+    : <span className="ms-symbol"><Server/></span>;
+}
+
 export const ModelsTab: React.FC<{ compact?: boolean }> = ({ compact }) => {
   const { t } = useTranslation(undefined, { keyPrefix: 'settings.model' });
+  const { t: text } = useTranslation(undefined, { keyPrefix: 'settings.workspace' });
   const client = useFinagentClient();
   const state = useAtomValue(llmStateAtom);
   const models = useAtomValue(llmModelsAtom);
@@ -26,6 +45,7 @@ export const ModelsTab: React.FC<{ compact?: boolean }> = ({ compact }) => {
   const [notice, setNotice] = useState('');
   const [problem, setProblem] = useState('');
   const [builtin, setBuiltin] = useState('');
+  const keyField = useRef<HTMLInputElement>(null);
   const [input, setInput] = useState('');
   const [probe, setProbe] = useState('');
   const current = state.model;
@@ -55,22 +75,47 @@ export const ModelsTab: React.FC<{ compact?: boolean }> = ({ compact }) => {
   const native = providers.filter(p => p.provider !== 'runtime' && !stored.some(c => c.provider === p.provider) &&
     (p.status === 'connected' || credentials.some(c => c.provider === p.provider)
       || (missing?.provider === p.provider && presets.some(([label]) => label.toLowerCase() === p.provider.toLowerCase()))));
+  const missingBuiltin = native.find(p => p.provider === missing?.provider &&
+    p.status === 'missing_credential' && !credentials.some(c => c.provider === p.provider && c.configured));
+  const missingCustom = stored.find(c => c.provider === missing?.provider)?.config;
+  const openKey = (id: string) => {
+    if (builtin === id) {
+      keyField.current?.focus();
+      return;
+    }
+    setBuiltin(id);
+    setInput('');
+    setProbe('');
+    setRemoving('');
+  };
   const hasIssues = state.error || providers.some(p => p.provider === 'runtime');
   const begin = (initial?: ProviderDetails, preset?: number) => {
     setNotice(''); setProblem(''); setRemoving(''); setEditor({ initial, preset, hasKey: credentials.find(c => c.provider === initial?.name)?.configured });
   };
-  const rename = (id: string) => stored.find(c => c.provider === id)?.config?.displayName ?? id;
+  const rename = (id: string) => stored.find(c => c.provider === id)?.config?.displayName
+    ?? native.find(p => p.provider === id)?.displayName ?? id;
+  const hasProviders = !!(stored.length || native.length);
+  const canSelect = !!(current || models.length);
   return <div className={"ms-panel ms-home" + (compact ? " ms-compact" : "")} data-testid="model-services">
     <div className="ms-flex ms-toolbar">
-      <h2>{t('default')}</h2>
+      <h2>{canSelect || missing ? t('default') : text('access')}</h2>
       <button className="ms-primary ms-end" data-testid="add-provider" disabled={busy} onClick={() => begin()}><Plus/>{t('add')}</button>
     </div>
     <div className="ms-default">
-      <span className="ms-symbol"><Sparkles/></span>
-      <div>
-        <div className="ms-flex"><ModelSelector disabled={busy}/><ThinkingSelector disabled={busy || !current}/></div>
-        {current && <small>{rename(current.provider)} · {current.id}</small>}
+      <span className="ms-symbol">{missing ? <KeyRound/> : <Sparkles/>}</span>
+      <div className="ms-summary">
+        <strong>{current ? rename(current.provider) : missing
+          ? text('defaultMissing', { id: missing.id }) : state.loading ? text('pending')
+            : canSelect ? text('noDefault') : text('first')}</strong>
+        <small>{missing ? text('restore') : !canSelect ? text('providerHint') : text('selectHint')}</small>
       </div>
+      {missingBuiltin && <button disabled={busy} onClick={() => openKey(missingBuiltin.provider)}>
+        {text('addKey')}<ChevronRight/>
+      </button>}
+      {missingCustom && <button disabled={busy} onClick={() => begin(missingCustom)}>{t('manage')}<ChevronRight/></button>}
+      {canSelect && <div className="ms-flex ms-pickers">
+        <ModelSelector disabled={busy}/>{current && <ThinkingSelector disabled={busy}/>}
+      </div>}
     </div>
     {hasIssues && <div className="ms-ask">
       <span>{t('runtime')}</span>
@@ -78,19 +123,15 @@ export const ModelsTab: React.FC<{ compact?: boolean }> = ({ compact }) => {
         <RefreshCw/>{t('repair')}
       </button>}
     </div>}
-    {!hasIssues && missing && <div className="ms-ask"><span>{t('missing', { id: rename(missing.provider) + ' / ' + missing.id })}</span></div>}
     {problem && <div className="ms-bad" role="alert">{problem}</div>}
     {notice && <div className="ms-ok" role="status">{notice}</div>}
-    <div className="ms-flex ms-toolbar">
-      <h2>{t('accounts')}</h2>
+    {hasProviders && <div className="ms-flex ms-toolbar">
+      <h2>{t('accounts')} <span className="ms-total">{stored.length + native.length}</span></h2>
       <button className="ms-link ms-end" disabled={busy} onClick={() => void refresh(client)}>
         {busy || state.loading ? <LoaderCircle className="animate-spin"/> : <RefreshCw/>}{t('refresh')}
       </button>
-    </div>
-    <div className="ms-card">
-      {!stored.length && !native.length && <div className="ms-welcome">
-        <span className="ms-symbol"><Server/></span><strong>{t('noAccounts')}</strong><small>{t('start')}</small>
-      </div>}
+    </div>}
+    {hasProviders && <div className="ms-card">
       {stored.map(({ provider, config: detail, configured }) => {
         const config = detail!;
         const off = config.enabled === false;
@@ -99,7 +140,7 @@ export const ModelsTab: React.FC<{ compact?: boolean }> = ({ compact }) => {
         const protocol = apiLabel[config.api as keyof typeof apiLabel] ?? config.api;
         return <div key={provider} className="ms-account">
           <div className="ms-flex">
-            <span className="ms-symbol"><Server/></span>
+            <ProviderMark label={presets.find(([, base]) => base === config.baseUrl)?.[0]}/>
             <div className="ms-name"><strong>{config.displayName || provider}</strong>
               {selected && <span className="ms-tag">{t('active')}</span>}
               <small>{protocol} · {t('modelsCount', { count: config.models.length })} · {
@@ -129,16 +170,17 @@ export const ModelsTab: React.FC<{ compact?: boolean }> = ({ compact }) => {
           const model = models.find(m => m.provider === id && (current?.provider !== id || m.id === current.id));
           return <div className="ms-account" key={id}>
             <div className="ms-flex">
-              <span className="ms-symbol"><KeyRound/></span>
+              <ProviderMark label={presets.find(([title]) => title.toLowerCase() === id.toLowerCase())?.[0]}/>
               <div className="ms-name"><strong>{p.displayName ?? id}</strong>
                 {current?.provider === id && <span className="ms-tag">{t('active')}</span>}
-                <small>{t('builtin')} · {t(p.status === 'connected' ? 'configured' : 'needsKey')}</small>
+                <small>{t('builtin')} · {t(p.status === 'connected' ? 'configured' : p.status === 'missing_credential' ? 'needsKey' : 'statusUnavailable')}</small>
               </div>
-              <button onClick={() => { setBuiltin(id === builtin ? '' : id); setInput(''); setProbe(''); setRemoving(''); }}>{t('apiKey')}</button>
+              <button disabled={busy} aria-expanded={builtin === id} onClick={() => openKey(id === builtin ? '' : id)}>{t('apiKey')}</button>
               {model && <button onClick={() => setProbe(id)}>{t('test')}</button>}
             </div>
             {builtin === id && <div className="ms-flex ms-native">
-              <input className="ms-name" type="password" autoComplete="new-password" value={input} placeholder={t('apiKey')}
+              <input ref={keyField} autoFocus className="ms-name" aria-label={text('keyFor', { name: p.displayName ?? id })}
+                type="password" autoComplete="new-password" value={input} placeholder={text('keyFor', { name: p.displayName ?? id })}
                 onChange={e => setInput(e.target.value)}/>
               <button disabled={busy || !input.trim()} onClick={() => void run(() => client.llm.setCredential(id, input.trim()))}>{t('saveKey')}</button>
               {hasKey && <button onClick={() => setRemoving(id)}>{t('deleteKey')}</button>}
@@ -159,11 +201,16 @@ export const ModelsTab: React.FC<{ compact?: boolean }> = ({ compact }) => {
             </div>}
           </div>;
         })}
+    </div>}
+    <div className="ms-flex ms-toolbar">
+      <h2>{text('templates')}</h2>
+      {!hasProviders && <button className="ms-link ms-end" disabled={busy || state.loading} onClick={() => void refresh(client)}>
+        <RefreshCw/>{t('refresh')}
+      </button>}
     </div>
-    <h2>{t('preset')}</h2>
     <div className="ms-presets">
       {presets.map(([title, , api], index) => <button key={title} onClick={() => begin(undefined, index)} disabled={busy}>
-        <span>{title}<small>{apiLabel[api]}</small></span><Plus/>
+        <ProviderMark label={title}/><span>{title}<small>{apiLabel[api]}</small></span><Plus/>
       </button>)}
     </div>
     {editor && <ModelEditor {...editor} current={current} close={() => setEditor(undefined)} saved={(name, id, count) => {

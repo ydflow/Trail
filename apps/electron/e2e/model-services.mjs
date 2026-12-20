@@ -106,6 +106,17 @@ const invoke = async (ns, method, input) => {
 const llm = (method, input) => invoke('llm', method, input);
 const byId = id => page.getByTestId(id);
 const button = name => page.getByRole('button', { name, exact: true });
+// The composite text box owns a single focus indicator. The nested input
+// must not paint a second outline over the key or search text.
+async function assertFieldFocus(input) {
+  await input.focus();
+  const result = await input.evaluate(el => {
+    const inner = getComputedStyle(el);
+    const outer = getComputedStyle(el.closest('.ms-key'));
+    return [document.activeElement === el, inner.outlineStyle, inner.boxShadow, outer.boxShadow !== 'none'];
+  });
+  assert.deepEqual(result, [true, 'none', 'none', true]);
+}
 async function launch() {
   app = await _electron.launch({
     executablePath: resolveElectronBinary(appRoot, root), args: [join(appRoot, 'src/main/index.js'), '--trail-workspace',
@@ -130,13 +141,32 @@ try {
   await byId('desktop-nav-settings').click();
   if (await byId('desktop-welcome').count()) await byId('disclaimer-accept').click();
   await page.getByRole('tab', { name: '模型服务' }).click();
+  await page.locator('.ms-presets button').filter({ hasText: 'DeepSeek' }).click();
+  await page.waitForFunction(() => document.activeElement?.id === 'ms-key');
+  assert.equal(await page.locator('#ms-url').inputValue(), 'https://api.deepseek.com');
+  await page.keyboard.press('Escape');
   await byId('add-provider').click();
+  assert.equal(await page.locator('.td-main h1').count(), 1);
+  await byId('fetch-models').click();
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'ms-url');
+  await page.locator('#ms-url').fill(base + '/v1');
+  await byId('fetch-models').click();
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'ms-key');
+  assert.equal(requests.length, 0);
+  await page.locator('#ms-url').fill('');
+  console.log('PASS preset, address and missing key focus without sending a request');
+  await assertFieldFocus(page.locator('#ms-key'));
+  await capture('key-focus');
+  await page.keyboard.press('Tab');
+  assert.ok(await page.locator('.ms-key button').first().evaluate(el =>
+    document.activeElement === el && getComputedStyle(el).outlineStyle !== 'none'));
   await page.locator('#ms-url').fill(base + '/v1/chat/completions');
   await page.locator('#ms-key').fill(key);
   await byId('fetch-models').click();
   await byId('model-options').waitFor();
   assert.equal(await byId('model-options').locator('button').count(), 68);
   assert.deepEqual(requests.map(x => x.method), ['GET']);
+  await assertFieldFocus(page.getByRole('searchbox', { name: '搜索模型名称或 ID' }));
   await page.getByRole('searchbox', { name: '搜索模型名称或 ID' }).fill('deepseek flash');
   await button('全选结果').click();
   await page.getByRole('searchbox', { name: '搜索模型名称或 ID' }).fill('');
@@ -165,6 +195,8 @@ try {
   assert.ok(ciphertext.startsWith('v1:'));
   assert.ok(!JSON.stringify(await llm('listCredentials')).includes(key));
   assert.ok(!readFileSync(join(profile, 'credentials.json'), 'utf8').includes(key));
+  await page.waitForFunction(() => Array.from(document.querySelectorAll('.ms-presets img')).filter(i => i.naturalWidth).length === 8);
+  assert.ok(await page.getByTestId('settings-guide').isVisible());
   await capture('model-services');
   await button('管理模型').click();
   assert.equal(await page.locator('#ms-key').inputValue(), '');

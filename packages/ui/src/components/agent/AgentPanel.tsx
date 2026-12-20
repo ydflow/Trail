@@ -110,6 +110,8 @@ function sameContext(previous: WorkspaceContext, current: WorkspaceContext): boo
 
 export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode; evidence?: React.ReactNode }> = ({ desktopIntro, evidence }) => {
   const desktop = !!desktopIntro;
+  const section = useAtomValue(navSectionAtom);
+  const settings = desktop && section === 'settings';
   const [lookup, setLookup] = useState(false);
   const { t } = useTranslation();
   const client = useFinagentClient();
@@ -143,6 +145,8 @@ export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode; evidence?: R
   const shouldAutoScrollRef = useRef(true);
 
   const isRunning = runView !== null && runView.infraError === undefined;
+  const settingsTab = useAtomValue(settingsTabAtom);
+  const guideTab = settings && !expanded && !isRunning && messages.length === 0 ? settingsTab : undefined;
   const showEvidence = !!evidence && !isRunning && answered !== detail;
 
   // The run_completed event payload does not carry financial evidence (the
@@ -170,6 +174,12 @@ export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode; evidence?: R
   useLayoutEffect(() => {
     const body = bodyRef.current;
     if (!body) return;
+    // Local settings help is read from the top. Never persist its scroll
+    // offset or follow newly expanded answers like a streamed conversation.
+    if (guideTab) {
+      body.scrollTop = 0;
+      return;
+    }
     shouldAutoScrollRef.current = reading.follow;
     body.scrollTop = reading.follow ? body.scrollHeight : reading.top;
     const content = bodyContentRef.current;
@@ -180,9 +190,10 @@ export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode; evidence?: R
     observer.observe(content);
     observer.observe(body);
     return () => observer.disconnect();
-  }, [activeSessionId]);
+  }, [activeSessionId, guideTab]);
 
   const handleBodyScroll = () => {
+    if (guideTab) return;
     const body = bodyRef.current;
     if (!body) return;
     const distanceFromBottom = body.scrollHeight - body.scrollTop - body.clientHeight;
@@ -438,9 +449,9 @@ export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode; evidence?: R
                 <p>{t('agent.empty.subtitle')}</p>
               </>}
               {activeSessionId ? (
-                <SuggestionChips onPick={setInput} />
+                !settings && <SuggestionChips onPick={setInput} />
               ) : (
-                <button type="button" className="mac-primary-button trail-chat-create" disabled={creating || sessionLocked} onClick={() => void newSession()}>
+                <button type="button" className={settings ? "td-outline trail-chat-create" : "mac-primary-button trail-chat-create"} disabled={creating || sessionLocked} onClick={() => void newSession()}>
                   {t('agent.empty.createSession')}
                 </button>
               )}
