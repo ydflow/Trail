@@ -27,7 +27,8 @@ export interface FilingParseResult {
   warnings: string[];
 }
 
-/** Immutable local references. Never send the PDF, excerpts or file paths to a model. */
+/** References grant local access only. Never transmit PDFs or paths. Sharing candidate
+ * excerpts with a decision service requires separate native approval for that search. */
 export interface FilingReference { documentId: string; segmentId: string }
 export interface FilingMetadata {
   symbol: string;

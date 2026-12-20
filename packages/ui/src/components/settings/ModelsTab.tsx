@@ -7,6 +7,7 @@ import { llmStateAtom, llmModelsAtom, llmProvidersAtom, llmCredentialsAtom, refr
 import { useFinagentClient } from '../../client';
 import { ModelSelector } from '../agent/ModelSelector';
 import { ThinkingSelector } from '../agent/ThinkingSelector';
+import { DecisionSettings } from './DecisionSettings';
 import { ModelEditor } from './ModelEditor';
 import { modelError, apiLabel, presets } from './modelSettings';
 import './modelServices.css';
@@ -164,6 +165,7 @@ export const ModelsTab: React.FC<{ compact?: boolean }> = ({ compact }) => {
       {missingBuiltin && builtin === missingBuiltin.provider &&
         editCredential(builtin, missingBuiltin.displayName ?? builtin, false)}
     </div>
+    {!compact && <DecisionSettings />}
     {hasIssues && <div className="ms-ask">
       <span>{t('runtime')}</span>
       {client.diagnostics && <button disabled={busy} onClick={() => void run(() => client.diagnostics!.restartRuntime())}>

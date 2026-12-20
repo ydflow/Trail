@@ -114,6 +114,7 @@ var electronAPI = {
     command: (input) => import_electron.ipcRenderer.invoke("announcements:command", input)
   },
   filings: {
+    decisions: (input) => import_electron.ipcRenderer.invoke("filings:decisions", input),
     disclosures: (symbol) => import_electron.ipcRenderer.invoke("filings:disclosures", symbol),
     study: (input) => import_electron.ipcRenderer.invoke("filings:study", input),
     search: (input) => import_electron.ipcRenderer.invoke("filings:search", input),

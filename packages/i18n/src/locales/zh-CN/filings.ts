@@ -52,7 +52,7 @@ export const filings = {
   manual: '人工校对',
   return: '回到引用',
   attached: '本地财报 · {{count}} 处引用',
-  boundary: '仅核验引用的表格数据。原文不外发，开启本地决策后仅在本机处理候选片段。',
+  boundary: '仅检索已选原件。使用云端决策模型时，发送原文片段前会单独征得同意。',
   unavailable: '引用不可用，原件可能已删除或不在本次授权范围内。',
   renderError: '无法显示原页。请确认 PDF 完整后重试。',
   onPage: '本页原文',

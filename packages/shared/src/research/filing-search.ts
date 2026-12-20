@@ -18,7 +18,7 @@ export interface ReplaySearch {
 export async function runFilingSearch(cp: ResearchCheckpoint, query: FilingQuery, files: FilingSource[],
   checkpoint: (mutate: () => void) => Promise<void>, read: () => Promise<FilingSource[]>,
   signal?: AbortSignal, authorize?: () => Promise<import('@finagent/core').MethodRecipe['target']>,
-  replay?: ReplaySearch): Promise<RetrievalTrace> {
+  replay?: ReplaySearch, decide?: RetrievalOptions['decide']): Promise<RetrievalTrace> {
   const pinned = cp.summary.plan?.methodPin;
   if (pinned && !authorize) throw createCodeError('RESEARCH_PLAN_CHANGED', 'Method access required.');
   // A retry of individual failed tools must not initiate another adjustment.
@@ -37,7 +37,7 @@ export async function runFilingSearch(cp: ResearchCheckpoint, query: FilingQuery
   };
   if (decision && limit < 1) throw createCodeError('RESEARCH_BUDGET_EXHAUSTED', 'No filing search budget.');
   const options: RetrievalOptions = {
-    signal, validate,
+    signal, validate, decide,
     ...(replay && { decide: replay.decide, rankerId: replay.rankerId, fixtureRank: replay.fixtureRank }),
     persist: (step, starting) => checkpoint(() => {
       if (starting) {

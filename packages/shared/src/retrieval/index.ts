@@ -16,7 +16,8 @@ function entry() {
 export function planQuery(plan: EffectiveResearchPlan, query = plan.request.question, cutoffMs = Date.now()): FilingQuery {
   const { symbol, allowedSources, filingRefs } = plan.request;
   const documentIds = allowedSources.includes('company') ? [...new Set(filingRefs?.map(s => s.documentId))] : [];
-  return { query, documentIds, symbol, cutoffMs: Math.min(cutoffMs, plan.cutoffMs ?? Infinity, Date.now()) };
+  const decisionRoute = plan.request.options?.decisionRoute;
+  return { query, documentIds, symbol, ...(decisionRoute && { decisionRoute }), cutoffMs: Math.min(cutoffMs, plan.cutoffMs ?? Infinity, Date.now()) };
 }
 
 /** No persistent corpus or model access. Each worker owns a single snapshot. */

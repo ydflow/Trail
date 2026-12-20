@@ -90,7 +90,9 @@ function prepare(root, preview, deskBeta) {
   const required = [
     ...main, 'dist/renderer/index.html', 'dist/renderer/pdfjs/LICENSE',
     ...extensions.map(file => 'build/extensions/' + file),
-    ...['pdf-worker.mjs', 'retrieval-worker.mjs', 'geometry.cjs', 'decisions.py']
+    ...['pdf-worker.mjs', 'retrieval-worker.mjs', 'geometry.cjs', 'decisions.py', 'minilm-worker.mjs',
+      'tokenizers.min.mjs', 'ort.node.min.mjs', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm',
+      'onnxruntime-LICENSE', 'tokenizers-LICENSE']
       .map(file => 'build/filings/' + file),
   ];
   for (const file of required) {

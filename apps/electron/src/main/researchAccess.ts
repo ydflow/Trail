@@ -1,3 +1,4 @@
+import { decisionLabel } from '@finagent/core';
 import { createHash } from 'node:crypto';
 import type { EffectiveResearchPlan, LlmModel, ResearchExecutionIdentity, ResearchRole, SupportedLocale } from '@finagent/core';
 import { completionRequest, isModelApi, readCompletion } from './modelApi.ts';
@@ -163,6 +164,15 @@ export function accessDialog(plan: EffectiveResearchPlan, locale: SupportedLocal
         lines.push([role, ...plan.capabilityIds.filter(id => role === 'report' || id.startsWith(role + '.'))].join(' · '));
       }
     }
+  }
+  const route = request.options?.decisionRoute;
+  if (route) {
+    const calls = (request.options?.decision === 'multi' ? 3 : 1) + (request.options?.probe ? 2 : 0);
+    const count = new Set(request.filingRefs?.map(r => r.documentId)).size;
+    lines.push(decisionLabel(route), route.origin,
+      zh ? '将向该服务发送问题、检索词和所选 ' + count + ' 份原件中的候选与已选片段。最多 ' + calls + ' 次，可能产生费用。'
+        : 'Send the question, search terms and candidate and retained excerpts from ' + count +
+          ' selected files. Up to ' + calls + ' calls. Charges may apply.');
   }
   if (request.permissions.personalNotes) {
     lines.push(zh ? '仅在本机读取该证券的笔记，笔记内容不会发送给模型。' : 'Read notes for this symbol locally. Notes stay off the model request.');

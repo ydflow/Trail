@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSetAtom } from 'jotai';
+import { decisionLabel } from '@finagent/core';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowUp, CalendarDays, ChartNoAxesCombined, Check, ChevronRight, Clock3, Files, History,
@@ -117,6 +118,7 @@ function Approval({ run, control, busy }: Props) {
     {kind && <p>{t('run.approval.' + (approval.model ? 'model' : kind), { count: approval.extraToolCalls ?? 0 })}</p>}
     {kind === 'permissions' && request && <p>
       {request.permissions.personalNotes && t('run.privateNotes')}
+      {request.options?.decisionRoute && <>{decisionLabel(request.options.decisionRoute)} · {t('lookup.dmSend')}</>}
       {request.permissions.externalModel && ' ' + t('run.external', { model: plan?.externalModel?.model ?? '—' })}
     </p>}
     {approval?.stepIds?.length ? <p>{approval.stepIds.map(id => {
@@ -307,7 +309,8 @@ export function ResearchProgress(props: Props) {
             ? t('lookup.probe') + ' ' + run.decisionProgress.lane
             : t(run.decisionProgress.active ? 'lookup.localWait' : 'lookup.method')}
         </h2>
-        <p>{t('lookup.measure', { ...run.decisionProgress })}</p>
+        <p>{run.plan?.request.options?.decisionRoute && decisionLabel(run.plan.request.options.decisionRoute) + ' · '}
+          {t('lookup.measure', { ...run.decisionProgress })}</p>
       </li>}
       {!onlySteps && <li className={status === 'synthesizing' && !run.decisionProgress?.active ? 'is-current' : ''}>
         <h2>{t('research.stageFinish')}</h2>

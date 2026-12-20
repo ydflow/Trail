@@ -72,6 +72,8 @@ export interface ResearchPlanOptions {
   followUp?: boolean;
   probe?: boolean;
   decision?: import('./retrieval.ts').FilingDecision;
+  /** Absent for local scoring. Requires its own per-plan grant, independently of role models. */
+  decisionRoute?: import('./decision-models.ts').DecisionRoute;
   maxMinutes?: number;
   roles?: Partial<Record<ResearchRole, 'local' | 'configured'>>;
 }

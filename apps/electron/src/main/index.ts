@@ -338,6 +338,11 @@ ipcMain.handle('filings:study', (event, input: unknown) => toIpcResult(async () 
   return agentKernelHost.studyStatements(input);
 }));
 
+ipcMain.handle('filings:decisions', (event, input: unknown) => toIpcResult(async () => {
+  filingOwner(event);
+  return agentKernelHost.decisionModels.command(input);
+}));
+
 ipcMain.handle('filings:search', (event, input: unknown) => toIpcResult(async () => {
   filingOwner(event);
   return agentKernelHost.searchFilings(input);
