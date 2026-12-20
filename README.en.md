@@ -13,7 +13,7 @@
 </p>
 <p align="center">
   <a href="https://github.com/ydflow/Trail/actions/workflows/pr.yml"><img src="https://github.com/ydflow/Trail/actions/workflows/pr.yml/badge.svg?branch=main" alt="Main checks" /></a>
-  <img src="https://img.shields.io/badge/channel-2.0.0--stable-0f5749" alt="2.0.0 stable" />
+  <img src="https://img.shields.io/badge/channel-2.0.1--stable-0f5749" alt="2.0.1 stable" />
   <img src="https://img.shields.io/badge/Electron-React%20%2B%20TypeScript-477b74" alt="Electron, React and TypeScript" />
 </p>
 
@@ -37,7 +37,7 @@ In Trail 2.0’s offline example, contract liabilities fell **32%** while cash c
 
 ### Connect your model
 
-In a [build from this source](#run-from-source), open **Settings → Model services** in your personal workspace. Choose one of eight presets or add a custom endpoint. Trail supports **OpenAI Chat Completions, OpenAI Responses, Anthropic Messages and Gemini**.
+Open **Settings → Model services** in [Trail 2.0.1 for Windows](#windows-downloads) or in your [local build](#run-from-source). Choose one of eight presets or add a custom endpoint. Trail supports **OpenAI Chat Completions, OpenAI Responses, Anthropic Messages and Gemini**.
 
 1. Enter your Base URL and API key. Presets fill in the address for you.
 2. Select **Get models** or press Enter in the key field. Search by name or ID and select the models you use. If the provider has no catalog, use **Add manually**.
@@ -45,7 +45,7 @@ In a [build from this source](#run-from-source), open **Settings → Model servi
 
 [![Adding a provider in the Chinese interface with two of 68 chat models selected and a default set](docs/screenshots/model-services-2026-12-20/narrow-editor.png)](docs/screenshots/model-services-2026-12-20/narrow-editor.png)
 
-*Windows source build with a simulated local gateway. The v2.0.0 downloads use the earlier settings screen.*
+*Windows source build with a simulated local gateway.*
 
 <table>
   <tr>
@@ -203,11 +203,11 @@ flowchart TB
 
 ### Windows downloads
 
-Get **v2.0.0** · [Installer](https://github.com/ydflow/Trail/releases/download/v2.0.0-windows/Trail-2.0.0-windows-x64-setup.exe) · [Portable](https://github.com/ydflow/Trail/releases/download/v2.0.0-windows/Trail-2.0.0-windows-x64-portable.exe) · [Release notes and SHA-256](https://github.com/ydflow/Trail/releases/tag/v2.0.0-windows).
+Get **v2.0.1** · [Installer](https://github.com/ydflow/Trail/releases/download/v2.0.1-windows/Trail-2.0.1-windows-x64-setup.exe) · [Portable](https://github.com/ydflow/Trail/releases/download/v2.0.1-windows/Trail-2.0.1-windows-x64-portable.exe) · [Release notes and SHA-256](https://github.com/ydflow/Trail/releases/tag/v2.0.1-windows).
 
-Start with the offline example or configure your own model and data sources in Settings. The Windows packages include Pi.
+Start with the offline example or configure your own model and data sources in Settings. Both Windows downloads include Pi and are unsigned. Exit the offline demo to use the full-screen assistant.
 
-In a desktop build from current source, select **Try with my stock** in the offline example. Only the editable question carries over. Choose a Shanghai or Shenzhen A-share, add your own sources and review the plan before starting. **Continue my draft** reopens an existing draft without replacing it.
+Select **Try with my stock** in the offline example. Only the editable question carries over. Choose a Shanghai or Shenzhen A-share, add your own sources and review the plan before starting. **Continue my draft** reopens an existing draft without replacing it.
 
 ### Run from source
 
@@ -290,7 +290,7 @@ Use `bun run typecheck` and `bun run i18n:check` for static verification before 
 - **Recoverable execution:** checksummed checkpoints, atomic writes, saved-evidence reuse, configuration identity checks and persistent budgets. Remote reads may be retried; neither exactly-once execution nor every power-loss scenario is guaranteed.
 - **Inspectable output:** tool progress, source inspection, report export and optional tracing. Tracing defaults off, with separate privacy and credential settings.
 - **Visible gaps:** live research can be partial. Pre-market, delayed and timestamp-free quotes require source context. Model output can trigger structured-block fallback, and report language depends on the model response.
-- [Trail 2.0 for Windows](docs/releases/v2.0.0-windows.md) · [Screenshot record](docs/screenshots/README.md)
+- [Trail 2.0 for Windows](docs/releases/v2.0.1-windows.md) · [Screenshot record](docs/screenshots/README.md)
 
 ## Documentation and contributing
 
