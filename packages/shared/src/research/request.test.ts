@@ -24,6 +24,56 @@ function rejects(overrides: Record<string, unknown>, code: string) {
 }
 
 describe('resolveResearchPlan', () => {
+  it('prioritizes explicitly requested daily values within the quick research limit', () => {
+    for (const question of ['资金净额、成交量和收盘价', 'net flow and trading volume']) {
+      expect(plan({ question }).capabilityIds.slice(0, 2)).toEqual(['market.capitalFlow', 'market.quote']);
+    }
+  });
+
+  it('binds the cloud route to the reviewed originals and rejects credentials and unscoped dispatch', () => {
+    const ref = { documentId: '00000000-0000-4000-8000-000000000001', segmentId: 'p1-s1' };
+    const route = { provider: 'typesafe', model: 'jev-latest', origin: 'https://api.typesafe.ai', revision: ref.documentId };
+    const scope = { filingRefs: [ref], allowedSources: ['company'], strategyId: 'value',
+      budget: { toolCalls: 3, modelCalls: 4 } };
+    const options = { decision: 'multi', decisionRoute: route };
+    const first = plan({ ...scope, options });
+    expect(first.id).not.toBe(plan({ ...scope, options: { decision: 'multi' } }).id);
+    expect(first.id).not.toBe(plan({ ...scope, options: { ...options, decisionRoute: { ...route, model: 'other' } } }).id);
+    rejects({ ...scope, options: { decisionRoute: route } }, 'RESEARCH_PERMISSION_DENIED');
+    rejects({ ...scope, options, filingRefs: undefined }, 'RESEARCH_PERMISSION_DENIED');
+    for (const extra of [{ endpoint: '/v1' }, { key: 'secret' }, { origin: 'http://localhost' }]) {
+      rejects({ ...scope, options: { ...options, decisionRoute: { ...route, ...extra } } }, 'RESEARCH_REQUEST_INVALID');
+    }
+  });
+
+  it('requires a separate, fully funded grant for both filing branches', () => {
+    const filingRefs = [{ documentId: '00000000-0000-4000-8000-000000000001', segmentId: 'p1-s1' }];
+    const scope = { filingRefs, allowedSources: ['company'], strategyId: 'value' };
+    const options = { decision: 'multi', probe: true };
+    const budget = { toolCalls: 3, modelCalls: 6 };
+    const approved = plan({ ...scope, options, budget });
+    const refused = plan({ ...scope, options: { decision: 'multi', probe: false }, budget: { ...budget, modelCalls: 4 } });
+    expect(approved.request.options?.probe).toBe(true);
+    expect(refused.request.options?.probe).toBeUndefined();
+    expect(approved.id).not.toBe(refused.id);
+    rejects({ ...scope, options, budget: { ...budget, modelCalls: 5 } }, 'RESEARCH_REQUEST_INVALID');
+    rejects({ ...scope, options: { probe: true }, budget }, 'RESEARCH_PERMISSION_DENIED');
+    rejects({ ...scope, options, filingRefs: undefined, budget }, 'RESEARCH_PERMISSION_DENIED');
+    rejects({ ...scope, options, allowedSources: ['market'], budget }, 'RESEARCH_PERMISSION_DENIED');
+  });
+
+  it('pins only opaque local references and requires company access', () => {
+    const ref = { documentId: '00000000-0000-4000-8000-000000000001', segmentId: 'p1-s1' };
+    const scope = { allowedSources: ['company'], strategyId: 'value' };
+    const first = plan({ ...scope, filingRefs: [ref] });
+    const next = plan({ ...scope, filingRefs: [{ ...ref, segmentId: 'p1-s2' }] });
+    expect(first.snapshotId).not.toBe(next.snapshotId);
+    expect(first.request.filingRefs![0]).not.toBe(ref);
+    rejects({ filingRefs: [ref] }, 'RESEARCH_PERMISSION_DENIED');
+    rejects({ ...scope, filingRefs: [{ ...ref, text: 'private' }] }, 'RESEARCH_REQUEST_INVALID');
+    rejects({ ...scope, filingRefs: [ref, ref] }, 'RESEARCH_REQUEST_INVALID');
+  });
+
   it('prioritizes the question in quick mode without expanding the strategy or sources', () => {
     const price = plan();
     expect(price.capabilityIds).toEqual(['market.quote', 'market.kline', 'market.intraday']);

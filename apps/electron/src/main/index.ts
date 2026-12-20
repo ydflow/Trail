@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, shell, systemPreferences } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell, powerMonitor, screen, systemPreferences } from 'electron';
+import { holdingsBook, pickHoldings } from './holdings.ts';
 import { dictateOnce } from './offlineDictation.ts';
 import { dirname, join } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
@@ -21,6 +22,8 @@ if (process.env.FINAGENT_USER_DATA_DIR) {
 
 loadFinagentEnv({
   roots: [runtimeRoot, appRoot],
+  workspace: app.commandLine.hasSwitch('trail-workspace'),
+  workspaceHasPi: Boolean(process.env.FINAGENT_PI_COMMAND),
 });
 // Only one main process may reconcile/write checkpoints in a userData profile.
 if (!app.requestSingleInstanceLock()) app.exit(0);
@@ -50,9 +53,14 @@ function createWindow() {
   //   - FINAGENT_E2E_VISIBLE=1 (manual debugging): force visible
   const windowVisible =
     process.env.FINAGENT_E2E_VISIBLE === '1' || process.env.FINAGENT_E2E_HIDDEN !== '1';
+  const showcase = app.commandLine.hasSwitch('trail-showcase');
+  const hash = showcase ? 'showcase' : app.commandLine.hasSwitch('trail-workspace') ? 'workspace' : '';
+  const area = screen.getPrimaryDisplay().workAreaSize;
   mainWindow = new BrowserWindow({
-    width: 1200,
-    height: 800,
+    width: showcase ? Math.min(1536, area.width - 32) : 1200,
+    height: showcase ? Math.min(960, area.height - 64) : 800,
+    useContentSize: showcase,
+    autoHideMenuBar: showcase,
     minWidth: 900,
     minHeight: 600,
     titleBarStyle: 'hiddenInset',
@@ -70,12 +78,12 @@ function createWindow() {
 
   // Load the app
   if (devRenderer) {
-    mainWindow.loadURL('http://localhost:5173');
+    mainWindow.loadURL('http://localhost:5173' + (hash ? '/#' + hash : ''));
     if (process.env.FINAGENT_OPEN_DEVTOOLS === '1') {
       mainWindow.webContents.openDevTools();
     }
   } else {
-    mainWindow.loadFile(rendererFile);
+    mainWindow.loadFile(rendererFile, hash ? { hash } : {});
   }
 
   mainWindow.on('hide', cancelDictation);
@@ -88,7 +96,12 @@ function createWindow() {
   });
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  createWindow();
+  agentKernelHost.announcements.start();
+  void agentKernelHost.scanTracking();
+  powerMonitor.on('resume', () => { void agentKernelHost.scanTracking(); });
+});
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
@@ -202,6 +215,13 @@ ipcMain.handle('market:getKline', async (_event, request: unknown) =>
   toIpcResult(() => agentKernelHost.getKline(request))
 );
 
+const holdings=holdingsBook(app.getPath('userData'),agentKernelHost);
+ipcMain.handle('market:holdings', (event,input:unknown) => toIpcResult(async()=>{
+  const owner=filingOwner(event);
+  try { return await holdings.run(input,()=>pickHoldings(owner)); }
+  catch { throw Object.assign(new Error('Portfolio operation unavailable'),{code:'HOLDINGS_UNAVAILABLE'}); }
+}));
+
 ipcMain.handle('market:getPortfolio', async () =>
   toIpcResult(() => agentKernelHost.getPortfolio())
 );
@@ -222,19 +242,36 @@ ipcMain.handle('tushare:status', () =>
   toIpcResult(() => agentKernelHost.tushare.status())
 );
 ipcMain.handle('tushare:setEnabled', (_event, enabled: unknown) =>
-  toIpcResult(() => agentKernelHost.tushare.setEnabled(enabled))
+  toIpcResult(async () => {
+    if (enabled !== false) return agentKernelHost.tushare.setEnabled(enabled);
+    const [status] = await Promise.all([
+      agentKernelHost.tushare.setEnabled(false), agentKernelHost.announcements.revokeSource('tushare'),
+    ]);
+    return status;
+  })
 );
 ipcMain.handle('tushare:setToken', (_event, token: unknown) =>
-  toIpcResult(() => agentKernelHost.tushare.setToken(token))
+  toIpcResult(async () => {
+    const [status] = await Promise.all([
+      agentKernelHost.tushare.setToken(token), agentKernelHost.announcements.revokeSource('tushare'),
+    ]);
+    return status;
+  })
 );
 ipcMain.handle('tushare:test', () =>
   toIpcResult(() => agentKernelHost.tushare.test())
+);
+ipcMain.handle('tushare:testAndEnable', () =>
+  toIpcResult(() => agentKernelHost.tushare.testAndEnable())
 );
 ipcMain.handle('tushare:stocks', (_event, refresh: unknown) =>
   toIpcResult(() => agentKernelHost.tushare.stocks(refresh))
 );
 ipcMain.handle('tushare:financials', (_event, symbol: unknown, kind: unknown) =>
   toIpcResult(() => agentKernelHost.tushare.financials(symbol, kind))
+);
+ipcMain.handle('tushare:reference', (_event, symbol: unknown) =>
+  toIpcResult(() => agentKernelHost.tushare.reference(symbol))
 );
 ipcMain.handle('tushare:moneyflow', (_event, symbol: unknown) =>
   toIpcResult(() => agentKernelHost.tushare.moneyflow(symbol))
@@ -272,6 +309,83 @@ ipcMain.handle('memory:remember', (_event, symbol: unknown, text: unknown) =>
 ipcMain.handle('memory:forget', (_event, symbol: unknown, id: unknown) =>
   toIpcResult(() => agentKernelHost.forgetMemory(symbol, id))
 );
+
+function filingOwner(event: Electron.IpcMainInvokeEvent) {
+  const owner = mainWindow;
+  const frame = event.senderFrame;
+  if (owner && !owner.isDestroyed() && owner.webContents === event.sender && frame === event.sender.mainFrame) {
+    const url = new URL(frame.url);
+    url.hash = '';
+    if (devRenderer ? url.origin === 'http://localhost:5173' : url.href === pathToFileURL(rendererFile).href) return owner;
+  }
+  throw Object.assign(new Error('Local filing access denied.'), { code: 'FILING_DENIED' });
+}
+
+ipcMain.handle('announcements:command', (event, input: unknown) => toIpcResult(async () => {
+  filingOwner(event);
+  const result = await agentKernelHost.announcements.command(input);
+  if (input && typeof input === 'object' && 'action' in input && input.action !== 'status') {
+    agentKernelHost.trackingChanged();
+    void agentKernelHost.scanTracking();
+  }
+  return result;
+}));
+
+ipcMain.handle('filings:disclosures', (event, symbol: unknown) => toIpcResult(async () => {
+  filingOwner(event);
+  return agentKernelHost.disclosures(symbol);
+}));
+
+ipcMain.handle('filings:study', (event, input: unknown) => toIpcResult(async () => {
+  filingOwner(event);
+  return agentKernelHost.studyStatements(input);
+}));
+
+ipcMain.handle('filings:decisions', (event, input: unknown) => toIpcResult(async () => {
+  filingOwner(event);
+  return agentKernelHost.decisionModels.command(input);
+}));
+
+ipcMain.handle('filings:search', (event, input: unknown) => toIpcResult(async () => {
+  filingOwner(event);
+  return agentKernelHost.searchFilings(input);
+}));
+
+ipcMain.handle('filings:command', (event, input: unknown) => toIpcResult(async () => {
+  const owner = filingOwner(event);
+  if (input && typeof input === 'object' && 'action' in input && input.action === 'pick') {
+    const result = await dialog.showOpenDialog(owner, {
+      properties: ['openFile', 'multiSelections'], filters: [{ name: 'PDF', extensions: ['pdf'] }],
+    });
+    filingOwner(event);
+    return { tickets: result.canceled ? [] : await agentKernelHost.filings.authorize(result.filePaths) };
+  }
+  const result = await agentKernelHost.filings.command(input);
+  if (input && typeof input === 'object' && 'action' in input && (input.action === 'delete' || input.action === 'correct')) {
+    agentKernelHost.trackingChanged();
+  }
+  if (result.job?.state === 'queued') {
+    void agentKernelHost.filings.idle().then(() => agentKernelHost.scanTracking()).catch(() => undefined);
+  }
+  return result;
+}));
+
+ipcMain.handle('filings:drop', (event, paths: unknown) => toIpcResult(async () => {
+  const owner = filingOwner(event);
+  if (!Array.isArray(paths) || !paths.length || paths.length > 12 ||
+      paths.some(path => typeof path !== 'string' || !path || /[\r\n\0]/.test(path))) {
+    throw Object.assign(new Error('Invalid local PDF selection.'), { code: 'FILING_INVALID' });
+  }
+  const zh = app.getLocale().startsWith('zh');
+  const { response } = await dialog.showMessageBox(owner, {
+    type: 'question', defaultId: 0, cancelId: 0,
+    buttons: zh ? ['取消', '允许读取'] : ['Cancel', 'Allow access'],
+    message: zh ? '允许研迹在本机读取这些 PDF？' : 'Allow Trail to read these PDFs locally?',
+    detail: paths.join('\n'),
+  });
+  filingOwner(event);
+  return { tickets: response === 1 ? await agentKernelHost.filings.authorize(paths) : [] };
+}));
 
 ipcMain.handle('research:preview', async (_event, input: unknown) =>
   toIpcResult(() => agentKernelHost.researchPreview(input))
@@ -312,6 +426,20 @@ ipcMain.handle('research:listReports', async (_event, input: unknown) =>
 
 ipcMain.handle('research:listReportVersions', async (_event, input: unknown) =>
   toIpcResult(() => agentKernelHost.researchListReportVersions(input))
+);
+
+ipcMain.handle('research:review', async (_event, input: unknown) =>
+  toIpcResult(() => agentKernelHost.researchReview(input))
+);
+ipcMain.handle('research:tracking', async (_event, input: unknown) =>
+  toIpcResult(() => agentKernelHost.researchTracking(input))
+);
+ipcMain.handle('research:methods', (event, input: unknown) => toIpcResult(() => {
+  filingOwner(event);
+  return agentKernelHost.researchMethods(input);
+}));
+ipcMain.handle('research:checkReport', async (_event, input: unknown) =>
+  toIpcResult(() => agentKernelHost.researchCheckReport(input))
 );
 
 ipcMain.handle('research:getReport', async (_event, input: unknown) =>
@@ -399,6 +527,13 @@ ipcMain.handle('llm:removeCredential', async (_event, input: unknown) =>
   toIpcResult(() => agentKernelHost.removeCredential(input))
 );
 
+ipcMain.handle('llm:checkProvider', async (_event, input: unknown) =>
+  toIpcResult(() => agentKernelHost.checkProvider(input))
+);
+ipcMain.handle('llm:setProviderEnabled', async (_event, input: unknown) =>
+  toIpcResult(() => agentKernelHost.setProviderEnabled(input))
+);
+
 ipcMain.handle('llm:setCustomProvider', async (_event, input: unknown) =>
   toIpcResult(() => agentKernelHost.setCustomProvider(input))
 );
@@ -460,6 +595,26 @@ ipcMain.handle('evaluation:removeLangfuseCredential', async () =>
 ipcMain.handle('evaluation:testLangfuseConnection', async () =>
   toIpcResult(() => agentKernelHost.testLangfuseConnection())
 );
+
+ipcMain.handle('evaluation:lab', (event, input: unknown) => toIpcResult(() => {
+  filingOwner(event);
+  return agentKernelHost.runLab(input);
+}));
+
+ipcMain.handle('evaluation:rollout', (event, input: unknown) => toIpcResult(() => {
+  filingOwner(event);
+  return agentKernelHost.runRollout(input);
+}));
+
+ipcMain.handle('evaluation:tuning', (event, input: unknown) => toIpcResult(() => {
+  filingOwner(event);
+  return agentKernelHost.runTuning(input);
+}));
+
+ipcMain.handle('evaluation:methodTrial', (event, input: unknown) => toIpcResult(() => {
+  filingOwner(event);
+  return agentKernelHost.runMethodTrial(input);
+}));
 
 ipcMain.handle('evaluation:runResearchReplay', async () =>
   toIpcResult(() => agentKernelHost.runResearchReplay())

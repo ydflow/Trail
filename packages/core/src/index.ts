@@ -50,6 +50,8 @@ export interface Kline extends MarketTimestamp {
   source?: 'tushare';
   /** Only present when the source explicitly identifies a raw, unadjusted bar. */
   adjustment?: 'none';
+  /** Positive, same-series corporate action factor when supplied. */
+  adjFactor?: number;
   symbol: string;
   open: number;
   high: number;
@@ -68,6 +70,7 @@ export interface IntradayData extends MarketTimestamp {
 // alert-rules.ts replaces it.)
 
 export interface NewsItem {
+  timestampUnverified?: true;
   id: string;
   title: string;
   summary: string;
@@ -355,6 +358,7 @@ const RUNTIME_INFRA_CODES = new Set([
   'PI_REQUEST_TIMEOUT',
   'PI_HEALTH_TIMEOUT',
   'PI_LLM_ENV_MISSING',
+  'PI_UNKNOWN_PROVIDER',
 ] as const);
 
 export function isRuntimeInfraCode(code: string | undefined): boolean {
@@ -432,6 +436,11 @@ export interface AgentBackend {
 
 export type WorkspaceView = 'overview' | 'chart' | 'financials' | 'news' | 'portfolio';
 
+/** Public security-level data offered by the Tushare Pro adapter. */
+export const TUSHARE_CAPABILITIES: readonly string[] = [
+  'market.quote', 'market.kline', 'company.profile', 'company.valuation', 'company.financials', 'market.capitalFlow',
+];
+
 export interface TushareStatus {
   configured: boolean;
   enabled: boolean;
@@ -440,6 +449,8 @@ export interface TushareStatus {
 export interface TushareStock {
   symbol: string;
   name: string;
+  /** Company name, independent of a shortened trading name (e.g. on an ex-dividend date). */
+  fullName?: string;
   industry?: string;
   area?: string;
   listDate?: string;
@@ -459,6 +470,8 @@ export interface TushareMoneyflow {
   netAmount: number;
   grades: Array<{ size: 'small' | 'medium' | 'large' | 'extraLarge'; buy: number; sell: number }>;
 }
+
+export { MAINLAND_LISTINGS } from './mainland-listings.ts';
 
 /** Initial choices only. Existing user lists and saved automation rules take precedence. */
 export const DEFAULT_WATCHLIST_SYMBOLS = ['600519.SH', '300750.SZ', '600276.SH', '688981.SH'] as const;
@@ -518,6 +531,8 @@ export interface LlmModel {
 
 /** LLM runtime state reported to the renderer. */
 export interface LlmRuntimeState {
+  /** Configured choice no longer present in the authenticated Pi registry. */
+  unavailableModel?: { provider: string; id: string };
   /** Agent runtime provider (local | pi-runtime). */
   runtimeProvider: string;
   model?: LlmModel;
@@ -544,10 +559,16 @@ export interface ProviderStatus {
   custom?: boolean;
 }
 
-/** One custom (OpenAI-compatible) provider model definition. */
+export const modelApis = ['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai'] as const;
+export type ModelApi = typeof modelApis[number];
+export type ModelChoice = { provider: string; id: string };
+
+/** A catalog entry may override its provider’s transport. */
 export interface CustomProviderModel {
   id: string;
   name: string;
+  api?: ModelApi;
+  kind?: 'chat' | 'embedding' | 'rerank' | 'media';
   contextWindow?: number;
   maxTokens?: number;
   reasoning?: boolean;
@@ -556,7 +577,7 @@ export interface CustomProviderModel {
 }
 
 /**
- * Custom OpenAI-compatible provider configuration. `apiKey` only ever lives
+ * Custom provider configuration. `apiKey` only ever lives
  * in the main process; the renderer sends it once and never reads it back.
  */
 export interface CustomProviderConfig {
@@ -565,11 +586,25 @@ export interface CustomProviderConfig {
   baseUrl: string;
   api?: string;
   apiKey?: string;
+  enabled?: boolean;
+  headers?: Record<string, string>;
+  endpoints?: Partial<Record<ModelApi, string>>;
   models: CustomProviderModel[];
+}
+
+export type ProviderDetails = Omit<CustomProviderConfig, 'apiKey' | 'headers'> & { hasHeaders?: boolean };
+export type ProviderDraft = Pick<CustomProviderConfig, 'name' | 'baseUrl' | 'api' | 'apiKey' | 'headers' | 'endpoints'>;
+export type ProviderCheck = ProviderDraft & { action: 'list' | 'test' | 'detect'; modelId?: string };
+export interface ProviderCheckResult {
+  api: ModelApi;
+  baseUrl: string;
+  models?: CustomProviderModel[];
+  tests?: Array<LlmTestResult & { api: ModelApi; code?: string }>;
 }
 
 /** Renderer-safe credential metadata (no secrets). */
 export interface CredentialInfo {
+  config?: ProviderDetails;
   provider: string;
   configured: boolean;
   updatedAt?: number;
@@ -645,6 +680,21 @@ export * from './answer-blocks.ts';
 export * from './citations.ts';
 export * from './capability.ts';
 export * from './research.ts';
+export * from './verification.ts';
+export * from './learning.ts';
+export * from './evolution.ts';
+export * from './tuning.ts';
+export * from './release.ts';
+export * from './method-replay.ts';
+export * from './judgments.ts';
+export * from './review.ts';
+export * from './announcements.ts';
+export * from './filings.ts';
+export * from './statement-study.ts';
+export * from './interval.ts';
+export * from './holdings.ts';
+export * from './retrieval.ts';
+export * from './decision-models.ts';
 export * from './thesis.ts';
 export * from './alert-rules.ts';
 export * from './readiness.ts';
@@ -671,3 +721,5 @@ export * from './instrument-catalog.ts';
 export * from './financial-evidence.ts';
 export * from './reconciliation.ts';
 export * from './reconciliation-provider.ts';
+
+export * from './tracking.ts';

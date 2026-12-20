@@ -17,6 +17,7 @@ export interface LlmState {
   error: string | null;
   runtimeProvider: string;
   model?: LlmModel;
+  unavailableModel?: LlmRuntimeState['unavailableModel'];
   thinkingLevel: string;
   availableThinkingLevels: string[];
   isStreaming: boolean;
@@ -47,6 +48,8 @@ export const hydrateLlmAtom = atom(
       if (!result.ok) {
         set(llmStateAtom, (state) => ({
           ...state,
+          model: undefined,
+          availableThinkingLevels: [],
           loading: false,
           error: result.error.message,
         }));
@@ -58,6 +61,7 @@ export const hydrateLlmAtom = atom(
         error: null,
         runtimeProvider: runtimeState.runtimeProvider,
         model: runtimeState.model,
+        unavailableModel: runtimeState.unavailableModel,
         thinkingLevel: runtimeState.thinkingLevel,
         availableThinkingLevels: runtimeState.availableThinkingLevels,
         isStreaming: runtimeState.isStreaming,
@@ -65,6 +69,8 @@ export const hydrateLlmAtom = atom(
     } catch (error) {
       set(llmStateAtom, (state) => ({
         ...state,
+        model: undefined,
+        availableThinkingLevels: [],
         loading: false,
         error: error instanceof Error ? error.message : 'Failed to load LLM state.',
       }));
@@ -76,9 +82,7 @@ export const refreshLlmModelsAtom = atom(
   null,
   async (_get, set, client: FinagentClient) => {
     const result = await client.llm.listModels();
-    if (result.ok) {
-      set(llmModelsAtom, result.data);
-    }
+    set(llmModelsAtom, result.ok ? result.data.filter(model => !model.api?.startsWith('trail-local-setup-')) : []);
     return result;
   }
 );
@@ -86,15 +90,33 @@ export const refreshLlmModelsAtom = atom(
 export const refreshLlmProvidersAtom = atom(
   null,
   async (_get, set, client: FinagentClient) => {
-    const [providers, credentials] = await Promise.all([
-      client.llm.getProviders(),
-      client.llm.listCredentials(),
-    ]);
-    if (providers.ok) set(llmProvidersAtom, providers.data);
+    // Disk metadata must remain accessible while Pi is starting or unavailable.
+    const pending = client.llm.getProviders();
+    const credentials = await client.llm.listCredentials();
     if (credentials.ok) set(llmCredentialsAtom, credentials.data);
+    const providers = await pending;
+    set(llmProvidersAtom, providers.ok ? providers.data : []);
     return providers;
   }
 );
+
+/** A credential change restarts Pi, invalidating the active model and the picker as well. */
+export const refreshLlmSettingsAtom = atom(
+  null,
+  async (_get, set, client: FinagentClient) => {
+    const [providers] = await Promise.all([
+      set(refreshLlmProvidersAtom, client),
+      set(hydrateLlmAtom, client),
+      set(refreshLlmModelsAtom, client),
+    ]);
+    return providers;
+  }
+);
+
+export function acceptsCredential(provider: ProviderStatus): boolean {
+  return provider.provider !== 'runtime' &&
+    (provider.status === 'connected' || provider.status === 'missing_credential');
+}
 
 export const setLlmModelAtom = atom(
   null,
@@ -106,6 +128,7 @@ export const setLlmModelAtom = atom(
       set(llmStateAtom, (state) => ({
         ...state,
         model: result.data.model,
+        unavailableModel: undefined,
         thinkingLevel: result.data.thinkingLevel,
         availableThinkingLevels: result.data.availableThinkingLevels,
       }));

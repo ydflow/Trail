@@ -1,14 +1,45 @@
 import { afterAll, beforeAll, expect, it } from 'bun:test';
 import React, { act } from 'react';
 import { Provider, createStore } from 'jotai';
-import type { ResearchRequestV1 } from '@finagent/core';
-import { FinagentClientProvider, fallbackClient } from '../../../client';
+import type { ResearchRequestV1, ResearchStartInput } from '@finagent/core';
+import { FinagentClientProvider, fallbackClient, type FinagentClient } from '../../../client';
 import { withI18n } from '../../../test/i18n';
 import { installHappyDom } from '../../../test/setupHappyDom';
 
 let restore: () => void;
 beforeAll(() => { restore = installHappyDom().restore; });
 afterAll(() => restore());
+
+it('resumes an existing time-limited draft without replacing its ticker, question or cutoff with the example', async () => {
+  const { createRoot } = await import('react-dom/client');
+  const { NewResearch, sampleResearchAtom, supplementAtom } = await import('./NewResearch');
+  const store = createStore();
+  const cutoff = '2025-11-06T15:00';
+  const question = '核对当时已经披露的原文';
+  expect(store.set(supplementAtom, '600519.SH', question, { cutoff })).toBe(true);
+  expect(store.get(sampleResearchAtom)).toBe(true);
+  store.set(sampleResearchAtom, '示例问题');
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const field = (id: string) => container.querySelector<HTMLInputElement>('[data-testid="entry-' + id + '"]')!;
+  try {
+    await act(async () => root.render(withI18n(<Provider store={store}>
+      <FinagentClientProvider client={fallbackClient}>
+        <NewResearch index={{ reports: [], runs: [], versions: [], reviews: 0, loading: false, incomplete: false }}
+          names={{}} watchlist={[]} series={{}} />
+      </FinagentClientProvider>
+    </Provider>, 'zh-CN')));
+    expect(!!field('guide')).toBe(false);
+    expect(field('ticker').value).toBe('600519.SH');
+    expect(field('question').value).toBe(question);
+    await act(async () => field('date').click());
+    expect(field('cutoff').value).toBe(cutoff);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
 
 it('opens offline input tools, refuses an empty ticker and previews the suggested mode without starting a run', async () => {
   const { createRoot } = await import('react-dom/client');
@@ -54,6 +85,105 @@ it('opens offline input tools, refuses an empty ticker and previews the suggeste
       symbol: '600519.SH', question: '合同负债下降，能说明终端需求走弱吗？',
       mode: 'debate', permissions: { personalNotes: false, externalModel: false, portfolio: false },
     });
+    await fill('entry-ticker', '300750');
+    await act(async () => element('entry-submit').click());
+    expect(previews[1].symbol).toBe('300750.SZ');
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+it('finds a company by Chinese name with an empty watchlist and starts only the reviewed plan', async () => {
+  const { createRoot } = await import('react-dom/client');
+  const { NewResearch } = await import('./NewResearch');
+  const { desktopEnabledAtom, desktopPageAtom, watchlistAtom } = await import('../../../atoms');
+  const store = createStore();
+  store.set(desktopEnabledAtom, true);
+  store.set(desktopPageAtom, 'entry');
+  store.set(watchlistAtom, []);
+  const requests: boolean[] = [];
+  const starts: ResearchStartInput[] = [];
+  const stock = { symbol: '600519.SH', name: 'XD贵州茅', fullName: '贵州茅台酒股份有限公司' };
+  const ok = <T,>(data: T) => ({ ok: true as const, data });
+  const unused = async () => { throw new Error('Unexpected operation'); };
+  let enabled = true;
+  let cached = false;
+  const client: FinagentClient = {
+    ...fallbackClient,
+    tushare: {
+      setToken: unused, setEnabled: unused, test: unused, testAndEnable: unused, financials: unused, moneyflow: unused,
+      status: async () => ok({ enabled, configured: true }),
+      stocks: async refresh => {
+        requests.push(refresh);
+        if (refresh && requests.length === 2) {
+          return { ok: false, error: { code: 'RATE_LIMITED', message: 'private diagnostic' } };
+        }
+        if (refresh) cached = true;
+        return ok({ items: cached ? [stock] : [], updatedAt: cached ? 123 : null });
+      },
+    },
+    research: {
+      ...fallbackClient.research!,
+      preview: async request => ok({
+        request, id: 'reviewed', version: 1 as const, strategyVersion: '1', snapshotId: 'test',
+        model: { provider: 'local', model: 'local', config: 'test' }, capabilityIds: ['market.quote'],
+      }),
+      start: async input => {
+        starts.push(input);
+        return ok({ id: 'run', symbol: stock.symbol, status: 'queued' as const, startedAt: 1,
+          plannedCapabilities: ['market.quote'], completedCapabilities: [], failedCapabilities: [] });
+      },
+    },
+  };
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const field = (id: string) => container.querySelector<HTMLInputElement>('[data-testid="' + id + '"]')!;
+  const click = (id: string) => act(async () => field(id).click());
+  const fill = (id: string, value: string) => act(async () => {
+    const node = field(id);
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(node), 'value')!.set!.call(node, value);
+    node.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  try {
+    await act(async () => root.render(withI18n(<Provider store={store}>
+      <FinagentClientProvider client={client}>
+        <NewResearch index={{ reports: [], runs: [], versions: [], reviews: 0, loading: false, incomplete: false }}
+          names={{}} watchlist={[]} series={{}} />
+      </FinagentClientProvider>
+    </Provider>, 'zh-CN')));
+    await fill('entry-ticker', '茅台');
+    await fill('entry-question', '最近收盘行情');
+    expect(requests).toEqual([]);
+    await click('entry-submit');
+    expect(field('entry-search').value).toBe('茅台');
+    expect(field('entry-directory').textContent).toContain('Tushare Pro');
+    expect(requests).toEqual([false]);
+    await click('entry-directory-refresh');
+    expect(field('entry-directory-error').textContent).toContain('RATE_LIMITED');
+    expect(container.textContent).not.toContain('private diagnostic');
+    expect(field('entry-directory-refresh').textContent).toContain('重试');
+    await click('entry-directory-refresh');
+    expect(field('entry-search').value).toBe('茅台');
+    expect(field('entry-pick-' + stock.symbol).textContent).toContain(stock.name);
+    expect(field('entry-pick-' + stock.symbol).textContent).toContain(stock.fullName);
+    await click('entry-pick-' + stock.symbol);
+    expect(field('entry-ticker').value).toBe(stock.symbol);
+    expect(field('entry-question').value).toBe('最近收盘行情');
+    enabled = false;
+    await click('entry-picker');
+    expect(field('entry-directory-refresh')).toBeNull();
+    await fill('entry-search', '600519');
+    await click('entry-pick-' + stock.symbol);
+    expect(requests).toEqual([false, true, true, false]);
+    await click('entry-preview');
+    expect(starts).toHaveLength(0);
+    await click('plan-start');
+    expect(starts).toHaveLength(1);
+    expect(starts[0]).toMatchObject({ planId: 'reviewed', request: { symbol: stock.symbol, question: '最近收盘行情' } });
+    expect(store.get(desktopPageAtom)).toBe('research');
+    expect(store.get(watchlistAtom)).toEqual([]);
   } finally {
     await act(async () => root.unmount());
     container.remove();
@@ -147,7 +277,15 @@ it('distinguishes namesakes, deduplicates listings by ticker and accepts full co
   ];
   const matches = searchListings('同名示例', ['600519.SH'], {}, rows);
   expect(matches.map(stock => stock.symbol)).toEqual(['600519.SH', '300750.SZ']);
+  const listing = { symbol: '600123.SH', name: 'XD示例科', fullName: '示例科技股份有限公司' };
+  for (const query of [listing.name, listing.fullName, '示例科技', '例科技']) {
+    expect(searchListings(query, [listing.symbol], {}, [listing])).toEqual([listing]);
+  }
   expect(searchListings('300750', [], {}, rows)).toEqual([rows[1]]);
+  expect(searchListings(' 600519 ', [], {}, [])).toEqual([{ symbol: '600519.SH', name: '600519.SH' }]);
+  expect(searchListings('000001', [], {}, [])).toEqual([{ symbol: '000001.SZ', name: '000001.SZ' }]);
+  expect(searchListings('920001', [], {}, [])).toEqual([]);
+  expect(searchListings('123456', [], {}, [])).toEqual([]);
   expect(searchListings('600519.sh', [], {}, rows)).toEqual([rows[0]]);
   expect(searchListings('600276.sh', [], {}, [])).toEqual([{ symbol: '600276.SH', name: '600276.SH' }]);
   expect(searchListings('INVALID.SH', [], {}, [])).toEqual([]);

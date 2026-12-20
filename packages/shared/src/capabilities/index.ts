@@ -35,7 +35,7 @@ export {
   type RunAllSpec,
 } from './executor.ts';
 export { computeSkillReadiness } from './readiness.ts';
-export { createCapabilityTools, type CapabilityTool } from './pi-tools.ts';
+export { createCapabilityTools, isPublicMarketTool, type CapabilityTool } from './pi-tools.ts';
 export { createCapabilityError, validateInput, normalizeSymbol } from './validate.ts';
 export {
   defaultCapabilityFetchers,

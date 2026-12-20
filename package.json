@@ -1,6 +1,6 @@
 {
   "name": "finagent",
-  "version": "0.4.0-beta.3",
+  "version": "2.0.1",
   "private": true,
   "workspaces": [
     "apps/*",
@@ -31,7 +31,9 @@
   },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "file:.pi/extensions/langsmith/vendor/pi-coding-agent",
+    "@huggingface/tokenizers": "0.2.0",
     "bun-types": "^1.0.0",
+    "onnxruntime-web": "1.31.1",
     "typescript": "^5.6.0"
   },
   "dependencies": {

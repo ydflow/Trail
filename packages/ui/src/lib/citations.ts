@@ -13,7 +13,7 @@ export interface CitationIndex {
   byId: Map<string, CitationSource>;
 }
 
-export function collectCitationSources(message: Message): CitationIndex {
+export function collectCitationSources(message: Pick<Message, 'toolCalls' | 'financialEvidence'>): CitationIndex {
   const envelopeByToolCallId = new Map<string, FinancialEvidenceEnvelope>();
   for (const envelope of message.financialEvidence ?? []) {
     envelopeByToolCallId.set(envelope.toolCallId, envelope);

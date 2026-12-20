@@ -25,5 +25,17 @@ if /i "%~1"=="--milvus" (
 )
 set "TRAIL_ELECTRON=apps\electron\node_modules\electron\dist\electron.exe"
 if not exist "%TRAIL_ELECTRON%" set "TRAIL_ELECTRON=node_modules\electron\dist\electron.exe"
-"%TRAIL_ELECTRON%" "apps\electron\src\main\index.js"
+if not exist "%TRAIL_ELECTRON%" (
+  echo Run bun install --frozen-lockfile first.
+  exit /b 1
+)
+rem Keep the existing Milvus entry and its configured data directory.
+if /i "%~1"=="--milvus" (
+  "%TRAIL_ELECTRON%" "apps\electron\src\main\index.js"
+  exit /b
+)
+set "TRAIL_MODE="
+if /i "%~1"=="--trail-showcase" set "TRAIL_MODE=--trail-showcase"
+if /i "%~1"=="--workspace" set "TRAIL_MODE=--workspace"
+"%TRAIL_ELECTRON%" "apps\electron\launcher\start.cjs" %TRAIL_MODE%
 endlocal

@@ -51,7 +51,7 @@ export const ResearchReportView: React.FC<{
                 {confidence}%
               </div>
             </div>}
-            <ExportMenu report={report} />
+            {report.verification?.blocked ? <b role="alert">{t('checks.locked')}</b> : <ExportMenu report={report} />}
           </div>
         </div>
         <MarkdownContent content={report.summary} className="trail-pilot-summary" />

@@ -32,6 +32,7 @@ export interface ResearchCheckpoint {
   identity: ResearchExecutionIdentity;
   plan: Array<PlannedCapability & { input: unknown }>;
   outcomes: RunOutcome[];
+  decisions?: import('@finagent/core').DecisionLedger;
   synthesis?: ResearchSynthesis;
   report?: ResearchReport;
   phase: 'fetching' | 'synthesizing' | 'publishing';
@@ -102,6 +103,15 @@ const schema = Type.Object({
     result: Type.Optional(Type.Object({ data: Type.Unknown(), provenance })),
   })),
   phase: Type.Union(['fetching', 'synthesizing', 'publishing'].map((s) => Type.Literal(s))),
+  decisions: Type.Optional(Type.Object({
+    snapshot: Type.String({ pattern: '^[a-f0-9]{64}$' }),
+    steps: Type.Array(Type.Object({
+      lane: Type.Union(['initial', 'A', 'B'].map(s => Type.Literal(s))), round: Type.Integer({ minimum: 1, maximum: 3 }),
+      state: Type.Union(['pending', 'judged', 'disabled', 'failed', 'empty', 'interrupted'].map(s => Type.Literal(s))),
+      called: Type.Boolean(), elapsedMs: number, candidates: Type.String({ pattern: '^[a-f0-9]{64}$' }),
+      scores: Type.Optional(Type.Array(Type.Number({ minimum: 0, maximum: 1 }), { minItems: 1, maxItems: 6 })),
+    }, { additionalProperties: false }), { minItems: 1, maxItems: 5 }),
+  }, { additionalProperties: false })),
   budget: Type.Object({ limits: Type.Record(Type.String(), number), usage }),
   retry: Type.Object({
     attempts: Type.Record(Type.String(), Type.Integer({ minimum: 0 })),
@@ -138,7 +148,7 @@ export function upgradeAttempts(cp: ResearchCheckpoint) {
   cp.version = CHECKPOINT_VERSION;
 }
 
-export function validateCheckpoint(value: unknown, runId: string): ResearchCheckpoint {
+export function validateCheckpoint(value: unknown, runId: string, counterOnlyPin?: string): ResearchCheckpoint {
   if (!value || typeof value !== 'object' || !('version' in value) ||
       (value.version !== 1 && value.version !== 2 && value.version !== CHECKPOINT_VERSION)) {
     throw checkpointError('Unsupported research checkpoint version. Original file preserved.');
@@ -160,6 +170,23 @@ export function validateCheckpoint(value: unknown, runId: string): ResearchCheck
     throw checkpointError('Checkpoint identity, plan or evidence is inconsistent.');
   }
   const plan = cp.summary.plan;
+  const decisions = cp.decisions?.steps ?? [];
+  const mode = plan?.request.options?.decision;
+  const initial = decisions.filter(d => d.lane === 'initial').length;
+  const extra = decisions.length - initial;
+  // Only the isolated host may pin a B-only replay. No saved flag can change
+  // the default A-then-B history of an ordinary research repository.
+  const counterOnly = !!counterOnlyPin && plan?.methodPin === counterOnlyPin;
+  const lanes = counterOnly ? ['B'] : ['A','B'];
+  if (initial > (mode === 'multi' ? 3 : mode ? 1 : 0) ||
+      (extra && (!initial || !plan?.request.options?.probe || extra > lanes.length)) ||
+      decisions.length > Math.min(cp.budget.usage.searchIterations, cp.budget.limits.searchIterations ?? Infinity) ||
+      decisions.some((d, i) => d.lane !== (i < initial ? 'initial' : lanes[i-initial]) ||
+        d.round !== (i < initial ? i + 1 : 1) || (d.state === 'judged') !== !!d.scores ||
+        d.called !== !['disabled', 'empty'].includes(d.state) ||
+        ((d.lane === 'initial' ? d.state !== 'judged' : d.state === 'pending') && i < decisions.length - 1))) {
+    throw checkpointError('Invalid local filing decision history.');
+  }
   const steps = cp.summary.steps ?? [];
   if ((cp.summary.status === 'waiting_approval') !== !!cp.summary.approval ||
       (cp.summary.approval?.kind === 'budget' && (!cp.summary.approval.extraToolCalls || cp.extraToolCalls)) ||
@@ -195,7 +222,7 @@ export function validateCheckpoint(value: unknown, runId: string): ResearchCheck
       cp.budget.limits.wallClockMs !== plan.request.options.maxMinutes * 60_000) ||
     cp.budget.usage.toolCalls > cp.budget.limits.toolCalls || cp.budget.usage.modelCalls > plan.request.budget.modelCalls ||
     cp.budget.usage.toolCalls !== Object.values(cp.retry.attempts).reduce((a, b) => a + b, 0) ||
-    cp.budget.usage.modelCalls !== cp.retry.synthesisAttempts
+    cp.budget.usage.modelCalls !== cp.retry.synthesisAttempts + decisions.filter(d => d.called).length
   )) throw checkpointError('Saved request, model, budget or tool input is inconsistent.');
   if (cp.report && JSON.stringify(cp.report.plan) !== JSON.stringify(plan)) {
     throw checkpointError('Report does not belong to the saved request.');
@@ -234,20 +261,20 @@ export function validateCheckpoint(value: unknown, runId: string): ResearchCheck
   return cp;
 }
 
-export function encodeCheckpoint(cp: ResearchCheckpoint): string {
-  validateCheckpoint(cp, cp.summary.id);
+export function encodeCheckpoint(cp: ResearchCheckpoint, counterOnlyPin?: string): string {
+  validateCheckpoint(cp, cp.summary.id, counterOnlyPin);
   const payload = JSON.stringify(cp);
   return JSON.stringify({ checksum: createHash('sha256').update(payload).digest('hex'), payload });
 }
 
-export function decodeCheckpoint(text: string, runId: string): ResearchCheckpoint {
+export function decodeCheckpoint(text: string, runId: string, counterOnlyPin?: string): ResearchCheckpoint {
   try {
     const envelope = JSON.parse(text);
     if (typeof envelope.payload !== 'string' ||
         createHash('sha256').update(envelope.payload).digest('hex') !== envelope.checksum) {
       throw checkpointError('Checkpoint checksum mismatch. Original file preserved.');
     }
-    return validateCheckpoint(JSON.parse(envelope.payload), runId);
+    return validateCheckpoint(JSON.parse(envelope.payload), runId, counterOnlyPin);
   } catch (error) {
     if (error instanceof Error && 'code' in error) throw error;
     throw checkpointError('Unreadable research checkpoint. Original file preserved.');

@@ -1,0 +1,89 @@
+[data-page="lab"] .td-bar { border-bottom: 0; height: 64px; }
+[data-page="lab"] .td-bar .td-primary:hover { color: white; }
+.el { background: color-mix(in srgb, var(--surface) 42%, var(--background)); min-height: 100%; font-size: 14px; }
+.el-tabs { background: var(--surface); padding: 0 34px; }
+.el-tabs :is(button,span), .el header, .el-stats span, .el-trend p, .el footer, .el-cards span, .el-gates button, .el-modal form {
+  display: flex; align-items: center; gap: 9px;
+}
+.el-tabs span { font-size: 13px; color: var(--foreground-subtle); }
+.el-tabs select, .el-modal input { padding: 6px 12px; background: var(--surface-muted); border-radius: 8px; color: var(--foreground); }
+.el-body { padding: 25px 34px 20px; margin: auto; max-width: 1480px; }
+.el-title { margin-bottom: 22px; flex-wrap: wrap; }
+.el-title > div { flex: 1 1 440px; }
+.el h2 { font-size: 25px; font-weight: 635; letter-spacing: -.5px; }
+.el p, .el small, .el footer { color: var(--foreground-muted); font-size: 13px; }
+.el-title p { overflow-wrap: anywhere; margin-top: 6px; font-size: 14px; }
+.el footer { margin-top: 17px; flex-wrap: wrap; }
+.el-box { border: 1px solid var(--border); border-radius: 15px; box-shadow: var(--td-shadow); background: var(--surface); padding: 21px 23px; min-width: 0; }
+.el-box header { font-size: 17px; font-weight: 600; flex-wrap: wrap; }
+.el-box h3 { flex: 1; }
+.el-box header small { font-weight: 500; }
+.el-intro { padding: 44px; background: var(--td-gradient); }
+.el-intro > svg { color: var(--accent); margin-bottom: 22px; }
+.el-intro p { margin: 10px 0 22px; max-width: 590px; font-size: 15px; line-height: 1.8; }
+.el-stats { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); padding: 21px 0;
+  background: radial-gradient(ellipse 39% 220% at 0 15%, var(--td-soft), transparent 95%), var(--surface); }
+.el-stats > div { padding: 0 26px; }
+.el-stats > div + div { border-left: 1px solid var(--border); }
+.el-stats span { color: var(--foreground-muted); font-size: 14px; }
+.el-stats strong { font-weight: 630; font-size: 29px; margin: 4px 13px 3px 0; display: inline-block; letter-spacing: -.7px; }
+.el-stats > div:first-child :is(strong,small) { color: var(--accent); }
+.el-pair, .el-cards { display: grid; gap: 18px; margin-top: 18px; grid-template-columns: minmax(0,1.64fr) minmax(350px,1fr); }
+.el-trend { display: flex; flex-direction: column; justify-content: space-between; }
+.el-trend > svg { display: block; width: 100%; color: var(--accent); margin: 12px 0; }
+.el svg text { font-size: 13px; fill: var(--foreground-muted); }
+.el svg [role=button] { cursor: pointer; text-anchor: middle; }
+.el svg [role=button]:focus-visible { outline: 2px solid currentColor; }
+.el svg .el-value { font-weight: 600; font-size: 14px; fill: currentColor; }
+.el-legend { font-size: 13px; color: var(--foreground-muted); font-weight: 450; }
+.el-legend::before { content: ""; display: inline-block; width: 9px; height: 9px; background: var(--accent); border-radius: 50%; margin-right: 7px; }
+.el-legend:last-child::before { background: var(--td-amber); }
+.el-gates { padding-bottom: 12px; }
+.el-gates header { margin-bottom: 8px; }
+.el-gates > button { text-align: start; gap: 15px; min-height: 69px; width: 100%; padding: 7px 0; }
+.el-gates > button + button { border-top: 1px solid var(--border); }
+.el-gates > button span, .el-gates small { border-radius: 8px; padding: 4px 9px; background: var(--surface-muted); }
+.el-gates small, .el-gates > button:last-child span { background: var(--td-soft); color: var(--td-ink); }
+.el-gates > button b { font-size: 15px; font-weight: 550; }
+.el-gates p { margin-top: 4px; }
+.el-gates strong { margin-inline-start: auto; font-size: 17px; }
+.el-gates > button:hover, .el-gates > button:last-child { color: var(--td-ink); }
+.el-cards { grid-template-columns: repeat(3, minmax(0,1fr)); }
+.el-cards button { text-align: start; display: flex; flex-direction: column; padding: 19px 22px; }
+.el-cards header, .el-cards span { width: 100%; font-size: 16px; }
+.el-cards p { margin: 13px 0 17px; font-size: 14px; flex: 1; }
+.el-cards span { font-size: 14px; font-weight: 550; color: var(--td-ink); }
+.el-cards svg:last-child { margin-inline-start: auto; width: 16px; height: 16px; }
+.el-cards header svg:first-child { width: 32px; height: 32px; padding: 7px; border-radius: 9px; color: var(--accent); background: var(--td-soft); }
+.el-cards button:nth-child(2) header svg:first-child { color: #5081d6; background: #5182d617; }
+.el-cards button:nth-child(3) header svg:first-child { color: var(--td-green); background: #12846814; }
+.el-cards button:hover { border-color: var(--accent); }
+.el-modal h3 { font-size: 16px; font-weight: 600; }
+.el-modal form { justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.el-modal input { border: 1px solid var(--border); width: 156px; }
+.el-modal pre { white-space: pre-wrap; font-size: 12px; }
+.el-modal summary { cursor: pointer; }
+.el-record { margin: 10px 0; width: 100%; justify-content: start; }
+.el-history { margin-top: 22px; padding-top: 22px; border-top: 1px solid var(--border); }
+.el-history .td-lab-records { grid-template-columns: minmax(0,1fr); }
+.el-history .td-card { padding: 10px; }
+.el-history h2 { display: flex; gap: 10px; font-size: 17px; font-weight: 600; }
+.el-history .td-lab-summary { margin: 14px 0; padding: 10px 0; }
+.el-history .td-lab-summary > div { padding: 0 8px; }
+.el-history .td-lab-summary dt { font-size: 13px; }
+.el-history .td-lab-summary dd { font-size: 21px; }
+@container (max-width: 1050px) {
+  .el-body { padding: 20px; }
+  .el-stats > div { padding: 0 14px; }
+  .el-pair { grid-template-columns: minmax(0,1fr); }
+  .el-trend > svg { max-width: 740px; margin-inline: auto; }
+  .el-tabs { padding: 0 20px; gap: 8px 16px; }
+  .el-tabs > small { display: none; }
+}
+@container (max-width: 850px) {
+  .el-stats { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 18px 0; }
+  .el-title > div { flex-basis: 100%; }
+  .el-cards { grid-template-columns: minmax(0,1fr); }
+  .el-tabs > span { display: none; }
+  .td-bar:has(.el-tools) > button:first-child, .el-tools > span { display: none; }
+}

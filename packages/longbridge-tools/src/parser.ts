@@ -54,6 +54,7 @@ interface RawQuoteResponse {
 interface RawKlineResponse {
   symbol?: string;
   adjustment?: string;
+  adj_factor?: number | string;
   timestamp?: number | string;
   time?: number | string;
   open: number | string;
@@ -134,6 +135,7 @@ export function parseKlineResponse(output: string, fallbackSymbol = ''): Kline[]
     return data.map((k) => ({
       symbol: k.symbol ?? fallbackSymbol,
       ...(k.adjustment === 'none' ? { adjustment: 'none' as const } : {}),
+      ...(k.adj_factor != null ? { adjFactor: toOptionalNumber(k.adj_factor) } : {}),
       ...marketTimestamp(k.timestamp ?? k.time),
       open: toNumber(k.open, 'open'),
       high: toNumber(k.high, 'high'),
@@ -280,6 +282,7 @@ export function parseNewsResponse(output: string): NewsItem[] {
       // the documented tradeoff — better than rejecting the whole feed, and
       // never presented as market data.
       timestamp: toEpochSeconds(entry.published_at) ?? Math.floor(Date.now() / 1000),
+      ...(!toEpochSeconds(entry.published_at) ? { timestampUnverified: true as const } : {}),
       symbols: [],
     }));
   } catch (e) {

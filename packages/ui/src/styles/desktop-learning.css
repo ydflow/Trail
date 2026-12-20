@@ -1,0 +1,60 @@
+.tx-summary .lm-extract { color: var(--td-ink); padding: 4px 10px; min-height: 30px; }
+[data-page="methods"] .td-bar { height: 74px; padding-inline: 38px; }
+[data-page="methods"] .td-bar h1 { font-size: 23px; font-weight: 650; }
+.lm { padding: 0 38px 32px; max-width: 1100px; margin: auto; font-size: 14px; }
+.lm-tabs, .lm-tabs small, .lm header, .lm footer, .lm footer small, .lm-meta, .lm-admin, .lm-panel h2,
+.lm-panel h3, .lm-list label { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lm small, .lm-panel small, .lm-meta, .lm-admin { font-size: 13px; color: var(--foreground-muted); }
+.lm-tabs { border-bottom: 1px solid var(--border); gap: 6px 28px; color: var(--foreground-muted); }
+.lm-tabs button { font-size: 15px; padding-block: 14px; border-bottom: 2px solid transparent; }
+.lm-tabs [aria-pressed=true] { color: var(--td-ink); border-bottom-color: var(--accent); font-weight: 600; }
+.lm-hint { margin: 20px 0; }
+.lm-box { border-radius: 15px; border: 1px solid var(--border); padding: 20px 24px; background: var(--surface); margin-top: 21px; box-shadow: var(--td-shadow); }
+.lm-rule { border-color: var(--td-lilac); padding: 22px 25px; background: linear-gradient(transparent, var(--surface) 40%), var(--td-gradient); }
+.lm h2 { font-size: 17px; font-weight: 620; }
+.lm-rule h2 { font-size: 19px; }
+.lm-status { border-radius: 16px; color: var(--td-amber); background: var(--td-warm); padding: 2px 9px; font-size: 12px; font-weight: 550; }
+.lm-meta { padding-left: 31px; margin: 8px 0 17px; gap: 8px 15px; }
+.lm-meta b, .lm-row small { background: var(--surface-muted); padding: 1px 9px; border-radius: 6px; font-weight: 500; }
+.lm-fields { border-block: 1px solid var(--border); padding: 8px 0; margin-bottom: 19px; }
+.lm-fields > * { display: grid; align-items: center; grid-template-columns: 18px minmax(94px, auto) 1fr; gap: 12px; padding: 10px 2px; min-height: 43px; }
+.lm-fields b, .lm-row b { font-weight: 570; }
+.lm-fields span, .lm-list p { color: var(--foreground-muted); }
+.lm-fields svg, .lm-chat section > svg, .lm-chat section h3:nth-last-child(2) { color: var(--accent); }
+.lm select, .lm input, .lm-panel :is(input, textarea), .lm-list label {
+  border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; background: var(--surface);
+  color: var(--foreground); min-width: 0; max-width: 100%; font: inherit;
+}
+.lm select:focus-visible { outline: 2px solid var(--accent); }
+.lm-list label, .lm-list select { font-size: 13px; color: var(--foreground-muted); }
+.lm-list label { flex-wrap: nowrap; gap: 5px; }
+.lm-list input { border: 0; width: 132px; padding: 0; }
+.lm-list p { margin: 16px 0 2px; }
+.lm-list header { margin-bottom: 10px; }
+.lm-row { display: grid; grid-template-columns: auto minmax(0,1fr) 16% auto 14% auto; align-items: center;
+  gap: 13px; width: 100%; min-height: 60px; text-align: left; border-bottom: 1px solid var(--border); }
+.lm-row:last-child { border-bottom: none; }
+.lm-row:hover, .lm-row[aria-pressed=true] { color: var(--td-ink); }
+.lm-row > svg:first-child { background: var(--td-soft); color: var(--accent); border-radius: 9px; padding: 7px; }
+.lm-row span { text-align: center; color: var(--foreground-muted); font-size: 13px; }
+.lm-admin { margin: 16px 4px; gap: 16px; }
+.lm-admin button:hover { color: var(--accent); }
+.lm-panel { width: 100%; height: 100%; overflow: auto; font-size: 14px; line-height: 1.75; scrollbar-width: thin; }
+.lm-panel h2 { padding: 0 22px; min-height: 66px; border-bottom: 1px solid var(--border); font-size: 16px; font-weight: 610; }
+.lm-chat { padding: 25px 23px; }
+.lm-chat > span { display: block; width: fit-content; margin: 0 0 23px auto; padding: 10px 16px; background: var(--surface-hover); border-radius: 15px 15px 3px 15px; }
+.lm-chat h3 { font-weight: 610; }
+.lm-chat p { margin: 9px 0; color: var(--foreground-muted); overflow-wrap: anywhere; }
+.lm-chat .lm-box { padding: 15px 17px; font-size: 13px; margin-top: 17px; }
+.lm-chat section > svg { margin-bottom: 7px; }
+.lm-panel :is(input, textarea) { width: 100%; margin-top: 9px; resize: vertical; }
+.lm-chat [data-match=match] { color: var(--td-ink); }
+.lm-chat small { font-size: 12px; }
+@container (max-width: 750px) {
+  .lm { padding-inline: 22px; }
+  [data-page="methods"] .td-bar { padding-inline: 22px; }
+  .lm-tabs { gap: 5px 14px; }
+  .lm-box { padding: 17px; }
+  .lm-fields > * { grid-template-columns: 18px 82px minmax(0,1fr); }
+  .lm-row { gap: 7px; }
+}

@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 408" width="1440" height="408" role="img" aria-labelledby="title desc">
+  <title id="title">Trail 研迹 2.0 · 投研 Agent 的受控递归自我改进（RSI）</title>
+  <desc id="desc">研迹对八道合成披露题做三组独立回归。关闭经验、当前版和候选版分别判对四题、五题和七题。三组均未通过第六题，候选方法未启用。</desc>
+  <defs>
+    <linearGradient id="paper" x1="0" x2="1" y1="0" y2="0.6">
+      <stop stop-color="#072c2a"/><stop offset=".55" stop-color="#0a403b"/><stop offset="1" stop-color="#07282a"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#36a484" stop-opacity=".36"/><stop offset="1" stop-color="#36a484" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.05" fill="#bcfbe8" opacity=".18"/>
+    </pattern>
+    <clipPath id="page"><rect width="1440" height="408" rx="24"/></clipPath>
+    <path id="wave" d="M-80 312C206 545 528 448 623 313S742 46 876 -28"/>
+    <g id="ruling" fill="none" stroke="#8ddcc5" stroke-width="1.25">
+      <use href="#wave"/><use href="#wave" x="13"/><use href="#wave" x="26"/>
+      <use href="#wave" x="39"/><use href="#wave" x="52"/><use href="#wave" x="65"/>
+    </g>
+    <g id="right">
+      <rect width="40" height="40" x="-20" y="-20" rx="9" fill="#94e5ca"/>
+      <path d="M-9 0l6 6 12-13" stroke="#093e36" fill="none" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/>
+    </g>
+    <g id="wrong">
+      <rect width="38" height="38" x="-19" y="-19" rx="9" stroke="#729990" stroke-width="1.6" fill="#113f3d"/>
+      <path d="M-6 -6l12 12M6 -6L-6 6" stroke="#e8c488" stroke-width="3" stroke-linecap="round"/>
+    </g>
+    <style>
+      text{font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+      .index{fill:#bcdad1;font-size:20px;text-anchor:middle;font-weight:500}
+      .row{fill:#ebf5ee;font-size:24px}
+      .metric{font-size:29px;font-weight:650;text-anchor:end;fill:#fff6de;font-variant-numeric:tabular-nums}
+    </style>
+  </defs>
+  <g clip-path="url(#page)">
+    <rect width="1440" height="408" fill="url(#paper)"/>
+    <ellipse cx="280" cy="-108" rx="600" ry="405" fill="url(#glow)"/>
+    <rect x="580" width="860" height="408" fill="url(#dots)" opacity=".56"/>
+    <g opacity=".115"><use href="#ruling" x="-68"/><use href="#ruling" x="10"/><use href="#ruling" x="88"/></g>
+    <path d="M-80 312C206 545 528 448 623 313S742 46 876 -28" transform="translate(-29)" fill="none" stroke="#eace91" stroke-width="1.5" opacity=".42"/>
+    <g transform="translate(74 0)">
+      <path d="M0 73h50" stroke="#f2ce89" stroke-width="3"/>
+      <text x="68" y="80" font-size="20" font-weight="600" letter-spacing="2.9" fill="#bce5d6">RECURSIVE SELF-IMPROVEMENT</text>
+      <text x="-4" y="202" fill="#fff9e9" textLength="241" lengthAdjust="spacingAndGlyphs" style="font-family:Georgia,'Times New Roman',serif;font-size:110px;font-weight:bold;letter-spacing:-4px">Trail</text>
+      <text x="267" y="195" font-size="79" font-weight="650" fill="#fff9e9" letter-spacing="3">研迹</text>
+      <rect x="461" y="132" rx="12" width="80" height="49" fill="#f2cf91" fill-opacity=".09" stroke="#d9b675" stroke-opacity=".8" stroke-width="1.6"/>
+      <text x="501" y="166" text-anchor="middle" fill="#f5d499" font-size="29" font-weight="600">2.0</text>
+      <text y="277" font-size="37" font-weight="550" fill="#fffaf0" letter-spacing="1"><tspan fill="#f5d499" font-size="42" font-weight="700">RSI</tspan><tspan dx="18">受控递归自我改进</tspan></text>
+      <text y="341" font-size="24" fill="#b9dbcf" letter-spacing="2">本地优先的 AI 投研工作台</text>
+    </g>
+    <!-- runMethodReplay('regression', {trigger:'channel',target:'settlement',skip:'direct',counter:'timing'}, 2).
+         Each mark reports a decision on the corresponding question, not an investment return. -->
+    <g transform="translate(740 0)">
+      <text y="74" fill="#f0faf2" font-size="26" font-weight="650">独立回归 · 逐题判定</text>
+      <text x="630" y="73" text-anchor="end" font-size="21" fill="#b5d6ca">合成披露 · 每组回放两次</text>
+      <path d="M0 96H630" stroke="#659184" stroke-opacity=".65"/>
+      <g class="index">
+        <text x="153" y="132">R1</text>
+        <text x="205" y="132">R2</text>
+        <text x="257" y="132">R3</text>
+        <text x="309" y="132">R4</text>
+        <text x="361" y="132">R5</text>
+        <text x="413" y="132">R6</text>
+        <text x="465" y="132">R7</text>
+        <text x="517" y="132">R8</text>
+      </g>
+      <g transform="translate(0 172)">
+        <text class="row" y="8">关闭经验</text>
+        <use href="#wrong" x="153"/>
+        <use href="#wrong" x="205"/>
+        <use href="#wrong" x="257"/>
+        <use href="#right" x="309"/>
+        <use href="#right" x="361"/>
+        <use href="#wrong" x="413"/>
+        <use href="#right" x="465"/>
+        <use href="#right" x="517"/>
+        <text x="630" y="9" class="metric">4 / 8</text>
+      </g>
+      <g transform="translate(0 228)">
+        <text class="row" y="8">当前版</text>
+        <use href="#wrong" x="153"/>
+        <use href="#wrong" x="205"/>
+        <use href="#right" x="257"/>
+        <use href="#right" x="309"/>
+        <use href="#right" x="361"/>
+        <use href="#wrong" x="413"/>
+        <use href="#right" x="465"/>
+        <use href="#right" x="517"/>
+        <text x="630" y="9" class="metric">5 / 8</text>
+      </g>
+      <g transform="translate(0 284)">
+        <text class="row" y="8">候选版</text>
+        <use href="#right" x="153"/>
+        <use href="#right" x="205"/>
+        <use href="#right" x="257"/>
+        <use href="#right" x="309"/>
+        <use href="#right" x="361"/>
+        <use href="#wrong" x="413"/>
+        <use href="#right" x="465"/>
+        <use href="#right" x="517"/>
+        <text x="630" y="9" class="metric">7 / 8</text>
+      </g>
+      <rect x="388" y="108" width="50" height="206" rx="11" fill="none" stroke="#f3cc88" stroke-width="2"/>
+      <path d="M413 314v18H0" fill="none" stroke="#e6bd80" opacity=".7" stroke-width="1.6"/>
+      <text y="367" font-size="23" font-weight="550" fill="#f1cf96">R6 未通过</text>
+      <text x="133" y="367" font-size="22" fill="#d4e9df">保留当前方法</text>
+    </g>
+  </g>
+</svg>

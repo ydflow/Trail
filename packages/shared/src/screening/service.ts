@@ -1,3 +1,4 @@
+import { MAINLAND_LISTINGS } from '@finagent/core'
 import type {
   CapabilityRegistry,
   CalendarEvent,
@@ -60,48 +61,7 @@ export interface UniverseEntry {
 export type UniverseProvider = () => Promise<UniverseEntry[]>
 
 /** Bounded Shanghai and Shenzhen A-share sample, used only without an explicit universe. */
-export const STATIC_UNIVERSE: UniverseEntry[] = [
-  { symbol: '600519.SH', name: '贵州茅台' },
-  { symbol: '300750.SZ', name: '宁德时代' },
-  { symbol: '600276.SH', name: '恒瑞医药' },
-  { symbol: '688981.SH', name: '中芯国际' },
-  { symbol: '002594.SZ', name: '比亚迪' },
-  { symbol: '601318.SH', name: '中国平安' },
-  { symbol: '600036.SH', name: '招商银行' },
-  { symbol: '000333.SZ', name: '美的集团' },
-  { symbol: '000858.SZ', name: '五粮液' },
-  { symbol: '000651.SZ', name: '格力电器' },
-  { symbol: '600900.SH', name: '长江电力' },
-  { symbol: '601398.SH', name: '工商银行' },
-  { symbol: '601288.SH', name: '农业银行' },
-  { symbol: '601939.SH', name: '建设银行' },
-  { symbol: '601988.SH', name: '中国银行' },
-  { symbol: '600030.SH', name: '中信证券' },
-  { symbol: '601166.SH', name: '兴业银行' },
-  { symbol: '600000.SH', name: '浦发银行' },
-  { symbol: '601899.SH', name: '紫金矿业' },
-  { symbol: '601088.SH', name: '中国神华' },
-  { symbol: '601857.SH', name: '中国石油' },
-  { symbol: '600028.SH', name: '中国石化' },
-  { symbol: '600031.SH', name: '三一重工' },
-  { symbol: '000725.SZ', name: '京东方Ａ' },
-  { symbol: '002475.SZ', name: '立讯精密' },
-  { symbol: '002415.SZ', name: '海康威视' },
-  { symbol: '600887.SH', name: '伊利股份' },
-  { symbol: '600309.SH', name: '万华化学' },
-  { symbol: '601012.SH', name: '隆基绿能' },
-  { symbol: '300274.SZ', name: '阳光电源' },
-  { symbol: '300760.SZ', name: '迈瑞医疗' },
-  { symbol: '300059.SZ', name: '东方财富' },
-  { symbol: '300124.SZ', name: '汇川技术' },
-  { symbol: '300308.SZ', name: '中际旭创' },
-  { symbol: '688012.SH', name: '中微公司' },
-  { symbol: '688111.SH', name: '金山办公' },
-  { symbol: '688041.SH', name: '海光信息' },
-  { symbol: '002371.SZ', name: '北方华创' },
-  { symbol: '600050.SH', name: '中国联通' },
-  { symbol: '600941.SH', name: '中国移动' },
-]
+export const STATIC_UNIVERSE: UniverseEntry[] = MAINLAND_LISTINGS.map(stock => ({ ...stock }))
 
 /**
  * Pure parser for `longbridge watchlist --format json` output — see the
@@ -193,7 +153,7 @@ export class ScreeningService {
       const candidate = strategy.compute({
         symbol: entry.symbol,
         data: symbolData,
-        market: query.market ?? marketForSymbol(entry.symbol),
+        market: marketForSymbol(entry.symbol),
         nowSeconds: Math.floor(this.now() / 1000),
       })
       if (candidate) candidates.push(candidate)
@@ -265,7 +225,12 @@ export class ScreeningService {
         dedupe.set(symbol, { symbol, ...(entry.name ? { name: entry.name } : {}) })
       }
     }
-    return [...dedupe.values()].slice(0, MAX_UNIVERSE)
+    const market = query.market?.trim().toUpperCase()
+    const values = [...dedupe.values()]
+    const filtered = market
+      ? values.filter((entry) => marketForSymbol(entry.symbol) === market)
+      : values
+    return filtered.slice(0, MAX_UNIVERSE)
   }
 
   private buildSpecs(

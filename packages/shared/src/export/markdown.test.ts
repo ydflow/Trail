@@ -33,6 +33,33 @@ describe('reportToMarkdown', () => {
     expect(md).toContain('- Supply chain concentration.')
   })
 
+  it('keeps multi-paragraph risks inside the same list item', () => {
+    const expected = [
+      '## Risks',
+      '',
+      '- Demand has slowed.',
+      '',
+      '  Check the renewal rate next quarter.',
+      '- Component prices increased.',
+    ].join('\n')
+
+    const lf = reportToMarkdown(reportFixture({
+      risks: [
+        'Demand has slowed.\n\nCheck the renewal rate next quarter.',
+        'Component prices increased.',
+      ],
+    }))
+    expect(lf).toContain(expected)
+
+    const crlf = reportToMarkdown(reportFixture({
+      risks: [
+        'Demand has slowed.\r\n\r\nCheck the renewal rate next quarter.',
+        'Component prices increased.',
+      ],
+    }))
+    expect(crlf).toContain(expected)
+  })
+
   it('links every evidence claim to its capability and run id', () => {
     const md = reportToMarkdown(reportFixture())
     expect(md).toContain('## Evidence')

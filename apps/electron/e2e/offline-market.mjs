@@ -4,6 +4,10 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 const [, , method, symbol] = process.argv;
+if (method === 'quote' && process.env.TRAIL_OFFLINE_PROBE === 'isolated' &&
+    existsSync(join(process.env.FINAGENT_USER_DATA_DIR, 'no-quotes'))) {
+  throw new Error('No quote source configured for the sample desk');
+}
 
 // The flow test holds one CLI response until the UI has cancelled its run.
 // Only the isolated fixture process observes these test-profile markers.
@@ -22,20 +26,47 @@ const names = {
   '600519.SH': '贵州茅台', '300750.SZ': '宁德时代', '600276.SH': '恒瑞医药',
   '688981.SH': '中芯国际', '002594.SZ': '比亚迪',
 };
-const timestamp = 1793607300;
+const study = process.env.TRAIL_OFFLINE_PROBE==='isolated' &&
+  existsSync(join(process.env.FINAGENT_USER_DATA_DIR,'market-interval'));
+if (study) names['000300.SH']='沪深 300';
+if (method === 'quote' && process.env.TRAIL_OFFLINE_PROBE === 'isolated' &&
+    existsSync(join(process.env.FINAGENT_USER_DATA_DIR, 'desk-indices'))) {
+  for (const code of ['000001.SH', '000300.SH', '399006.SZ', '399001.SZ']) names[code] = code;
+}
+const timestamp = study ? Date.parse('2026-11-02T15:00:00+08:00')/1000 : 1793607300;
+function intervalBars() {
+  if (symbol==='600276.SH') return [];
+  const minute=process.argv[4]==='minute';
+  const bars=[];
+  for (let i=minute?118:130; i>=0; --i) {
+    const ts = timestamp-i*(minute?60:86400);
+    const day = new Date(ts*1000);
+    if ([0,6].includes(day.getUTCDay()) || day.getUTCMonth()===9 && day.getUTCDate()<9) continue;
+    const close = symbol==='000300.SH' ? (i===0?4040:4000) : minute ? 121+Math.sin(i/7) :
+      i===0 ? 121 : i===3 ? 110 : i===4 ? 100 : 105-i/6+Math.cos(i/6)*5+Math.sin(i*2)*3;
+    const open=close-Math.cos(i*7)*2.8;
+    bars.push({symbol,adjustment:'none',timestamp:ts,open,high:Math.max(open,close)+1.2,low:Math.min(open,close)-1.3,
+      close,volume:Math.round(2200+1300*Math.sin(i/5)+i%8*100),adj_factor:symbol==='300750.SZ'?undefined:i>20?1:2});
+  }
+  if (symbol==='688981.SH') bars.push(bars[4]);
+  return bars;
+}
 if (!['portfolio', '--version'].includes(method) && !Object.hasOwn(names, symbol)) {
   throw new Error('No offline fixture for ' + symbol);
 }
-const last = symbol === '300750.SZ' ? 99 : 100 + (symbol.charCodeAt(0) % 13);
+const verification = process.env.TRAIL_OFFLINE_PROBE === 'isolated' &&
+  existsSync(join(process.env.FINAGENT_USER_DATA_DIR, 'verify-ttm'));
+const last = study && symbol==='600519.SH'?121 : verification ? 128.50 : symbol === '300750.SZ' ? 99 : 100 + (symbol.charCodeAt(0) % 13);
 // Exercise both price directions on the same four-card watchlist.
 const falling = symbol === '300750.SZ' || symbol === '688981.SH';
-const prev = last + (falling ? 1 : -2);
+const prev = study && symbol==='600519.SH'?110 : last + (falling ? 1 : -2);
 const currency = 'CNY';
 function response() {
   switch (method) {
     case '--version': return 'offline-fixture';
-    case 'quote': return { symbol, last_price: last, prev_close: prev, volume: 10000, timestamp };
-    case 'static': return { symbol, name: names[symbol], currency, lot_size: 100 };
+    case 'quote': return { symbol, last_price: last, prev_close: prev, volume: 10000, timestamp,
+      ...(study && {open:last-2.8,high:last+1.2,low:last-4.1}) };
+    case 'static': return { symbol, name: names[symbol], currency, lot_size: 100, ...(verification && { eps_ttm: 5.14 }) };
     case 'calc-index': return { symbol, pe, pb: 2, dps_rate: 0.03, turnover_rate: 0.02, total_market_value: 1000000 };
     case 'financial-report': return { list: { IS: { indicators: [{ title: 'Synthetic',
       accounts: [{ field: 'Revenue', name: '收入', values: [
@@ -43,7 +74,11 @@ function response() {
       ] }],
     }] } } };
     case 'dividend': return [{ id: 'sample', desc: '0.25 ' + currency, ex_date: '2026.03.20' }];
-    case 'kline': return Array.from({ length: 30 }, (_, index) => {
+    case 'news': if (study) return [
+      {id:1,title:'行业资料更新，关注渠道变化',published_at:'2026-10-23T10:00:00+08:00'},
+      {id:2,title:'时间未知，不应出现在事件表中'},
+    ]; throw new Error('No offline news');
+    case 'kline': if (study) return intervalBars(); return Array.from({ length: 30 }, (_, index) => {
       const seed = symbol.charCodeAt(2) + symbol.charCodeAt(4);
       const noise = Math.sin(seed * (index + 1)) + 0.8 * Math.sin(seed + index / 2);
       const close = index === 29 ? last : index === 28 ? prev

@@ -95,6 +95,10 @@ describe('Tushare Pro settings', () => {
   it('requires opt-in after each token change and only queries on explicit test and refresh', async () => {
     const queries: string[] = [];
     const writes: (string | null)[] = [];
+    const quote = {
+      symbol: '600519.SH', lastPrice: 123.45, change: 1, changePercent: 1, volume: 100,
+      high: 124, low: 122, open: 123, prevClose: 122.45, timestamp: Date.UTC(2026, 8, 30, 16, 30) / 1000,
+    };
     const ui = await mount({
       status: async () => ok({ enabled: false, configured: false }),
       setEnabled: async enabled => ok({ enabled, configured: true }),
@@ -108,10 +112,11 @@ describe('Tushare Pro settings', () => {
       },
       test: async () => {
         queries.push('test');
-        return ok({
-          symbol: '600519.SH', lastPrice: 123.45, change: 1, changePercent: 1, volume: 100,
-          high: 124, low: 122, open: 123, prevClose: 122.45, timestamp: Date.UTC(2026, 8, 30, 16, 30) / 1000,
-        });
+        return ok(quote);
+      },
+      testAndEnable: async () => {
+        queries.push('activate');
+        return ok({ status: { configured: true, enabled: true }, quote });
       },
     }, 'zh-CN');
     try {
@@ -125,7 +130,8 @@ describe('Tushare Pro settings', () => {
       await ui.click('save');
       expect(field.value).toBe('');
       expect(ui.get('settings-toggle').getAttribute('aria-checked')).toBe('false');
-      expect(ui.get('test').disabled).toBe(true);
+      expect(ui.get('test').textContent).toBe('测试并启用');
+      expect(ui.get('test').disabled).toBe(false);
       expect(ui.get('catalog-refresh').disabled).toBe(true);
       await ui.click('settings-toggle');
       expect(queries).toEqual([]);
@@ -139,14 +145,22 @@ describe('Tushare Pro settings', () => {
       field.value = 'replacement';
       await ui.click('save');
       expect(field.value).toBe('');
-      expect(ui.get('test').disabled).toBe(true);
+      expect(ui.get('test').textContent).toBe('测试并启用');
+      expect(ui.get('settings').textContent).toContain('已停用');
+      expect(ui.get('catalog-refresh').disabled).toBe(true);
+      expect(queries).toEqual(['test', 'refresh']);
+      await ui.click('test');
+      expect(ui.get('settings-toggle').getAttribute('aria-checked')).toBe('true');
+      expect(ui.get('catalog-refresh').disabled).toBe(false);
+      expect(ui.get('test').textContent).toBe('测试连接');
+      expect(ui.get('settings').textContent).toContain('123.45');
       await ui.click('remove');
       expect(writes).toEqual(['test-token', 'replacement']);
       await ui.click('remove-confirm');
       expect(writes).toEqual(['test-token', 'replacement', null]);
       expect(ui.get('settings-toggle').disabled).toBe(true);
       expect(ui.get('search')).not.toBeNull();
-      expect(queries).toEqual(['test', 'refresh']);
+      expect(queries).toEqual(['test', 'refresh', 'activate']);
     } finally { getDefaultStore().set(commandPaletteOpenAtom, false); await ui.cleanup(); }
   });
 
@@ -158,6 +172,7 @@ describe('Tushare Pro settings', () => {
       setEnabled: async () => fail('TUSHARE_STORAGE'),
       setToken: async () => { enabled = false; return fail('TUSHARE_STORAGE'); },
       test: async () => fail('PERMISSION_DENIED'),
+      testAndEnable: async () => fail('AUTH_EXPIRED'),
       stocks: async refresh => {
         if (refresh) throw new Error('private diagnostic');
         return ok(stocks);
@@ -176,11 +191,45 @@ describe('Tushare Pro settings', () => {
       expect(ui.get('token').value).toBe('');
       expect(ui.get('settings-toggle').getAttribute('aria-checked')).toBe('false');
       expect(ui.get('settings').textContent).not.toContain('private');
+      expect(ui.get('test').textContent).toBe('Test and enable');
+      await ui.click('test');
+      expect(ui.get('settings-error').textContent).toMatch(/token|authentication/i);
+      expect(ui.get('settings-toggle').getAttribute('aria-checked')).toBe('false');
+      expect(ui.get('catalog-refresh').disabled).toBe(true);
+      expect(ui.get('settings').textContent).not.toContain('private');
     } finally { await ui.cleanup(); }
   });
 });
 
 describe('ConnectionsCenter', () => {
+  it('hides serialized empty account names and labels coverage and routing in Chinese', async () => {
+    const entry: ConnectionEntry = {
+      ...ENTRY, routingRole: 'primary', accountLabel: 'null',
+      health: { ...ENTRY.health!, account: 'undefined' },
+      recentResult: { capabilityId: 'market.status', ok: true, at: 123, providerId: 'longbridge', fallbackUsed: false },
+    };
+    const { container, root } = await render(clientWith({ list: async () => ({ ok: true, data: [entry] }) }), 'zh-CN');
+    try {
+      expect(container.textContent).not.toMatch(/null|undefined|market\.status/);
+      expect(container.textContent).toContain('市场状态');
+      expect(container.querySelector('thead')?.textContent).toContain('行情');
+      expect(container.querySelector('[data-testid="primary-longbridge"]')?.getAttribute('aria-pressed')).toBe('true');
+      expect(container.querySelector('[data-testid="status-longbridge"]')?.textContent).toBe('已连接');
+    } finally { await act(async () => root.unmount()); container.remove(); }
+  });
+
+  it('does not mark a completed test as successful when the provider reports an error', async () => {
+    const { container, root } = await render(clientWith({
+      test: async () => ({ ok: true, data: { status: 'error', lastCheck: 123, latencyMs: 5 } }),
+    }), 'zh-CN');
+    try {
+      await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="test-longbridge"]')!.click());
+      const summary = container.querySelector('[role="status"]');
+      expect(summary?.textContent).toContain('连接异常');
+      expect(summary?.textContent).not.toContain('✓');
+    } finally { await act(async () => root.unmount()); container.remove(); }
+  });
+
   it('cancels the real pending flow and does not claim authorization before a URL exists', async () => {
     let entry = { ...ENTRY, status: 'connecting' as ConnectionEntry['status'] };
     let cancelled = false;

@@ -1,4 +1,5 @@
 @import "./desktop-workspaces.css";
+@import "./desktop-markets.css";
 @import "./desktop-expanded.css";
 @import "./desktop-replay.css";
 @import "./desktop-request.css";
@@ -8,6 +9,24 @@
 @import "./desktop-trace.css";
 @import "./desktop-assistant.css";
 @import "./desktop-research.css";
+@import "./desktop-filings.css";
+@import "./desktop-checks.css";
+@import "./desktop-trend.css";
+@import "./desktop-lookup.css";
+@import "./desktop-probe.css";
+@import "./desktop-learning.css";
+@import "./desktop-trial.css";
+@import "./desktop-release.css";
+@import "./desktop-lab.css";
+@import "./desktop-tuning.css";
+@import "./desktop-combinations.css";
+@import "./desktop-judgments.css";
+@import "./desktop-review.css";
+@import "./desktop-tracking.css";
+@import "./desktop-announcements.css";
+@import "./desktop-sample.css";
+@import "./desktop-sample-evidence.css";
+@import "./desktop-start.css";
 
 .trail-opt-in {
   -webkit-app-region: no-drag;
@@ -22,8 +41,10 @@
 }
 .trail-opt-in:hover { background: var(--surface-hover); }
 
-/* Desktop tokens stay local so going back to classic restores its entire theme. */
-.trail-desktop {
+/* The full-screen assistant is a sibling of the desk. Its menus also use portals. */
+.trail-desktop, .ps-view, .tk-overlay, .trail-assistant-focus, .trail-assistant-drawer, .focus-notices,
+body:has(.trail-desktop, .trail-assistant-focus) :is(.ms-model-menu,.ms-thinking-menu),
+body:has(.trail-assistant-focus) :is(.focus-menu,.focus-commands,.focus-tools,.trail-session-dropdown) {
   --background: #faf9f8;
   --surface: #fff;
   --surface-muted: #f6f5f3;
@@ -51,6 +72,8 @@
   --td-gradient: radial-gradient(ellipse at right top, var(--td-warm), transparent 60%),
     linear-gradient(125deg, var(--td-soft), var(--surface) 130%);
   --td-shadow: 0 3px 12px rgb(33 22 49 / 3%);
+}
+.trail-desktop {
   display: flex;
   height: 100%;
   background: var(--background);
@@ -58,7 +81,9 @@
   font: 400 15px/1.5 var(--font-display-stack);
   font-variant-numeric: tabular-nums;
 }
-.dark .trail-desktop {
+.dark :is(.trail-desktop, .ps-view, .tk-overlay, .trail-assistant-focus, .trail-assistant-drawer, .focus-notices),
+body:has(.trail-desktop, .trail-assistant-focus):is(.dark, .dark *) :is(.ms-model-menu,.ms-thinking-menu),
+body:has(.trail-assistant-focus):is(.dark, .dark *) :is(.focus-menu,.focus-commands,.focus-tools,.trail-session-dropdown) {
   --background: #191820;
   --surface: #22212b;
   --surface-muted: #1f1e26;
@@ -128,7 +153,7 @@
 .td-nav-row:has(.td-lab-link) .td-route { padding-right: 38px; }
 .td-route small { color: var(--td-ink); background: var(--td-active); border-radius: 9px; padding: 0 6px; }
 .td-new { min-height: 41px; margin-bottom: 7px; border: 1px solid var(--border-strong); background: var(--surface); box-shadow: var(--td-shadow); }
-.td-new kbd { font: 12px "Segoe UI", sans-serif; color: var(--foreground-muted); }
+.td-new kbd, .td-search kbd { font: 12px "Segoe UI", sans-serif; color: var(--foreground-muted); }
 .td-route[aria-current], .td-nav-row:has([aria-current]) .td-route { color: var(--td-ink); background: var(--td-active); font-weight: 600; }
 .td-route[aria-current] svg { color: currentColor; }
 .td-lab-link { position: absolute; top: 6px; right: 8px; width: 26px; height: 26px; background: var(--td-active); color: var(--td-ink); }
@@ -155,7 +180,9 @@
 .td-classic { font-size: 12px; color: var(--foreground-muted); min-height: 29px; padding: 4px 8px; gap: 7px; }
 .td-profile { gap: 4px; min-height: 44px; }
 .td-profile button:first-child:not(.td-icon) { flex: 1; gap: 10px; font-size: 13px; }
-.td-profile span { display: grid; place-items: center; width: 31px; height: 31px; border-radius: 50%; color: white; background: linear-gradient(140deg, #398573, #0d4739); }
+.td-profile span { display: grid; place-items: center; width: 31px; height: 31px; border-radius: 50%; color: white; background: linear-gradient(140deg, #ac83e9, #7140bb); }
+.td-profile button[aria-current] { color: var(--td-ink); font-weight: 600; }
+.td-profile button[aria-current] span { box-shadow: 0 0 0 3px var(--td-active); }
 .td-rail[data-collapsed="true"] { width: 62px; flex-basis: 62px; }
 .td-rail[data-collapsed="true"] :is(.td-brand, .td-route, .td-row) { justify-content: center; padding-inline: 0; }
 .td-rail[data-collapsed="true"] .td-rail-section { margin-inline: 0; }

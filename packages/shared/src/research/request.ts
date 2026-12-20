@@ -4,8 +4,10 @@ import { Value } from '@sinclair/typebox/value';
 import type {
   CapabilityRegistry, EffectiveResearchPlan, ResearchExecutionIdentity, ResearchRequestV1, ResearchRole,
 } from '@finagent/core';
+import { publicDecisionRoute } from '@finagent/core';
 import { createCodeError } from '../agent/errors.ts';
 import { isStrategyId, RESEARCH_STRATEGIES } from '../strategies/presets.ts';
+import { decisionRoute, identifier, segmentId } from '../filings/validation.ts';
 import { planForStrategy } from './planner.ts';
 
 const strict = { additionalProperties: false };
@@ -20,12 +22,17 @@ const schema = Type.Object({
   mode: Type.Union([Type.Literal('quick'), Type.Literal('standard'), Type.Literal('debate')]),
   allowedSources: Type.Array(Type.Union([Type.Literal('market'), Type.Literal('company'), Type.Literal('research')]),
     { minItems: 1, maxItems: 3, uniqueItems: true }),
+  filingRefs: Type.Optional(Type.Array(Type.Object({ documentId: identifier, segmentId }, strict),
+    { minItems: 1, maxItems: 12, uniqueItems: true })),
   strategyId: Type.String({ maxLength: 32 }),
   model: Type.Literal('local'),
   options: Type.Optional(Type.Object({
     tools: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }),
       { minItems: 1, maxItems: 16, uniqueItems: true })),
+    probe: Type.Optional(Type.Boolean()),
+    decisionRoute,
     followUp: Type.Optional(Type.Boolean()),
+    decision: Type.Optional(Type.Union([Type.Literal('single'), Type.Literal('multi')])),
     maxMinutes: Type.Optional(Type.Integer({ minimum: 1, maximum: 60 })),
     roles: Type.Optional(Type.Object({
       market: roleModel, company: roleModel, research: roleModel, report: roleModel,
@@ -35,7 +42,7 @@ const schema = Type.Object({
     personalNotes: Type.Boolean(), portfolio: Type.Literal(false), externalModel: Type.Boolean(),
   }, strict),
   budget: Type.Object({
-    toolCalls: Type.Integer({ minimum: 1, maximum: 16 }), modelCalls: Type.Integer({ minimum: 1, maximum: 5 }),
+    toolCalls: Type.Integer({ minimum: 1, maximum: 16 }), modelCalls: Type.Integer({ minimum: 1, maximum: 10 }),
   }, strict),
 }, strict);
 
@@ -78,25 +85,34 @@ export function parseRequest(input: unknown): ResearchRequestV1 {
   }
   const question = input.question.trim();
   if (!question) throw createCodeError('RESEARCH_REQUEST_INVALID', 'A research question is required.');
-  const { options } = input;
+  const { options, filingRefs } = input;
+  if (filingRefs && (!input.allowedSources.includes('company') || Object.keys(filingRefs).length !== filingRefs.length ||
+      !filingRefs.every(plainRecord))) denied();
   const { personalNotes, externalModel } = input.permissions;
   if ((options && !plainRecord(options)) || (options?.roles && !plainRecord(options.roles)) ||
       (options?.tools && Object.keys(options.tools).length !== options.tools.length)) denied();
   // A legacy request has no UI for explicitly granting sensitive access.
   if (personalNotes && (!options || input.cutoff !== undefined)) denied();
+  if (options?.decisionRoute && (!plainRecord(options.decisionRoute) || !options.decision)) denied();
   const configured = configuredRoles({ options });
   if (externalModel !== (configured.length > 0)) denied();
-  if (input.budget.modelCalls !== 1 + configured.length) {
-    throw createCodeError('RESEARCH_REQUEST_INVALID', 'Allow exactly one synthesis and one call per configured role.');
+  if ((options?.decision && !filingRefs?.length) || (options?.probe && !options.decision)) denied();
+  const decisions = options?.decision === 'multi' ? 3 : options?.decision ? 1 : 0;
+  if (input.budget.modelCalls !== 1 + configured.length + decisions + (options?.probe ? 2 : 0)) {
+    throw createCodeError('RESEARCH_REQUEST_INVALID', 'Review the synthesis, role and decision budgets.');
   }
 
   // Rebuild in canonical field order. No references to renderer-owned objects survive.
   return {
     version: 1, symbol, question, ...(input.cutoff !== undefined ? { cutoff: input.cutoff } : {}),
     timeZone: input.timeZone, mode: input.mode, allowedSources: [...input.allowedSources].sort(),
+    ...(filingRefs && { filingRefs: filingRefs.map(({ documentId, segmentId }) => ({ documentId, segmentId })) }),
     strategyId: input.strategyId, model: 'local',
     ...(options && { options: {
       ...(options.tools && { tools: [...options.tools] }),
+      ...(options.probe && { probe: true }),
+      ...(options.decisionRoute && { decisionRoute: publicDecisionRoute(options.decisionRoute) }),
+      ...(options.decision && { decision: options.decision }),
       ...(options.followUp !== undefined && { followUp: options.followUp }),
       ...(options.maxMinutes !== undefined && { maxMinutes: options.maxMinutes }),
       ...(options.roles && { roles: Object.fromEntries(roles.filter(role => options.roles![role] !== undefined)
@@ -145,17 +161,17 @@ function resolveCutoff({ cutoff, timeZone }: ResearchRequestV1, now: number): nu
 }
 
 export const topics: Record<string, RegExp> = {
-  'market.quote': /行情|股价|报价|现价|涨跌|quote|price/i,
+  'market.quote': /行情|股价|报价|现价|收盘价|成交量|涨跌|涨幅|跌幅|quote|price|\b(?:previous close|closing|volume)\b/i,
   'market.kline': /日线|周线|K线|趋势|走势|kline|trend|candlestick/i,
   'market.intraday': /分时|日内|intraday/i,
-  'market.capitalFlow': /资金流|净流入|净流出|capital flow/i,
+  'market.capitalFlow': /资金流|资金净额|净流入|净流出|capital flow|net (?:in|out)?flow/i,
   'market.depth': /盘口|买卖盘|order book/i,
   'market.trades': /逐笔|成交明细|trades/i,
   'market.sentiment': /情绪|sentiment/i,
   'market.status': /开市|休市|market status/i,
-  'company.profile': /公司概况|公司简介|主营|profile/i,
+  'company.profile': /公司概况|公司简介|主营|上市日期|上市时间|profile|listing date/i,
   'company.valuation': /估值|市盈率|市净率|valuation|\b(?:pe|pb)\b/i,
-  'company.financials': /财务|财报|报表|负债|利润|营收|收入|毛利|现金流|收现|financial|revenue|cash flow|profit/i,
+  'company.financials': /财务|财报|报表|负债|利润|营收|收入|总资产|资产总|毛利|现金流|收现|渠道回款|销售商品.{0,12}收到的现金|financial|revenue|cash flow|profit|total (?:assets|liabilities)|contract liabilities|cash received from sales|sales receipts/i,
   'company.dividends': /分红|股息|派息|dividend/i,
   'company.earnings': /盈利|每股收益|业绩预期|eps|earnings/i,
   'company.ratings': /评级|目标价|rating/i,
@@ -216,6 +232,7 @@ function publicScope(
   const strategyVersion = digest(RESEARCH_STRATEGIES[request.strategyId]);
   const snapshotId = digest({
     symbol: request.symbol, sources: request.allowedSources, config: model.config, cutoffMs,
+    ...(request.filingRefs && { filingRefs: request.filingRefs }),
     // The same source configuration remains comparable across questions and strategies.
     capabilities: registry.list()
       .filter(cap => inScope(cap.id) && cap.auth === 'public' && cap.riskLevel === 'read')
@@ -232,7 +249,8 @@ function publicScope(
  * External route matching is separately mandatory before dispatch. */
 export function verifyPublicScope(saved: EffectiveResearchPlan, registry: CapabilityRegistry, now: number) {
   const { id, externalModel, availableModel: _picker, ...scope } = saved;
-  const expected = publicScope(saved.request, registry, saved.model, now, saved.notesAvailable === true);
+  const expected = { ...publicScope(saved.request, registry, saved.model, now, saved.notesAvailable === true),
+    ...(saved.methodPin && { methodPin: saved.methodPin }) };
   if (JSON.stringify(scope) !== JSON.stringify(expected) || !!externalModel !== saved.request.permissions.externalModel ||
       (!externalModel && id !== digest(expected))) {
     throw createCodeError('RESEARCH_PLAN_CHANGED', 'The saved public research scope is inconsistent.');
@@ -242,7 +260,7 @@ export function verifyPublicScope(saved: EffectiveResearchPlan, registry: Capabi
 /** Main-process authority for both preview and execution, including recovery. */
 export function resolveResearchPlan(
   input: unknown, registry: CapabilityRegistry, identity: ResearchExecutionIdentity, now: number,
-  roleModel?: ResearchExecutionIdentity, notesAvailable = false,
+  roleModel?: ResearchExecutionIdentity, notesAvailable = false, methodPin?: string,
 ): EffectiveResearchPlan {
   const scope = publicScope(input, registry, identity, now, notesAvailable);
   const { request } = scope;
@@ -252,6 +270,7 @@ export function resolveResearchPlan(
   const external = request.permissions.externalModel ? roleModel : undefined;
   const planData = {
     ...scope,
+    ...(methodPin && { methodPin }),
     ...(external && { externalModel: { provider: external.provider, model: external.model } }),
   };
   // The private route fingerprint binds preview to execution without exposing

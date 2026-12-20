@@ -1,6 +1,6 @@
 import { atom } from 'jotai';
 import { atomFamily } from 'jotai/utils';
-import type { Message, SessionMeta } from '@finagent/core';
+import type { Message, SessionMeta, WorkspaceContext } from '@finagent/core';
 import type { FinagentClient } from '../client';
 
 // The kernel (main process) is the source of truth for sessions and messages;
@@ -13,11 +13,26 @@ const selectedSessionIdAtom = atom<string | null>(null);
 export const activeSessionIdAtom = atom(
   (get) => get(selectedSessionIdAtom),
   (get, set, id: string | null) => {
-    if (!get(sessionInteractionLockedAtom) || id === get(selectedSessionIdAtom)) set(selectedSessionIdAtom, id);
+    const previous = get(selectedSessionIdAtom);
+    if (get(sessionInteractionLockedAtom) || id === previous) return;
+    if (previous) {
+      const queue = followUpsAtomFamily(previous);
+      if (get(queue).after) set(queue, value => ({ ...value, after: null }));
+    }
+    set(selectedSessionIdAtom, id);
   }
 );
 export const sessionDraftAtomFamily = atomFamily((_id: string) => atom(''));
 export const sessionScrollAtomFamily = atomFamily((_id: string) => atom<{ top: number; follow: boolean }>({ top: 0, follow: true }));
+
+// Full-screen choices and unsent follow-ups stay local to one conversation.
+export const sessionAttachmentAtomFamily = atomFamily((_id: string) =>
+  atom<{ page: string; source: WorkspaceContext; context: WorkspaceContext; name?: string } | null>(null));
+export type FollowUp = { id: string; text: string; context: WorkspaceContext };
+export const followUpsAtomFamily = atomFamily((_id: string) =>
+  atom<{ items: FollowUp[]; after: string | null }>({ items: [], after: null }));
+export const editingFollowUpAtomFamily = atomFamily((_id: string) => atom<{ id: string; text: string } | null>(null));
+export const failedHistoryAtom = atom(new Set<string>());
 
 export const activeSessionAtom = atom((get) => {
   const activeId = get(activeSessionIdAtom);
@@ -65,8 +80,16 @@ export const loadMessagesAtom = atom(
     // Ordinary hydration remains a single read; only completion refreshes poll.
     const attempts = minimumCount > 0 ? 8 : 1;
     for (let attempt = 0; attempt < attempts; attempt += 1) {
-      const result = await client.kernel.getMessages(sessionId);
-      if (!result.ok) return;
+      const result = await client.kernel.getMessages(sessionId).catch(() => null);
+      if (!result?.ok) {
+        if (!minimumCount) set(failedHistoryAtom, ids => new Set(ids).add(sessionId));
+        return;
+      }
+      if (get(failedHistoryAtom).has(sessionId)) set(failedHistoryAtom, ids => {
+        const next = new Set(ids);
+        next.delete(sessionId);
+        return next;
+      });
       const previous = get(messagesAtomFamily(sessionId));
       const persisted = result.data;
       const persistedIds = new Set(persisted.map(({ id }) => id));
@@ -114,6 +137,9 @@ export const deleteSessionAtom = atom(
     if (!result.ok) return false;
     set(sessionsAtom, (sessions) => sessions.filter((session) => session.id !== sessionId));
     sessionDraftAtomFamily.remove(sessionId);
+    sessionAttachmentAtomFamily.remove(sessionId);
+    followUpsAtomFamily.remove(sessionId);
+    editingFollowUpAtomFamily.remove(sessionId);
     sessionScrollAtomFamily.remove(sessionId);
     messagesAtomFamily.remove(sessionId);
     answerExpansionAtomFamily.remove(sessionId);
@@ -124,3 +150,37 @@ export const deleteSessionAtom = atom(
     return true;
   }
 );
+
+interface Removal {
+  session: SessionMeta;
+  wasActive: boolean;
+  fallback: string | null;
+}
+export const pendingRemovalsAtom = atom<Removal[]>([]);
+export const deleteFailedAtom = atom(false);
+
+export const restoreSessionAtom = atom(null, (get, set, item: Removal) => {
+  if (get(sessionsAtom).some(s => s.id === item.session.id)) return;
+  set(pendingRemovalsAtom, list => list.filter(entry => entry !== item));
+  set(sessionsAtom, list => [item.session, ...list].sort((a, b) => b.updatedAt - a.updatedAt));
+  if (!get(activeSessionIdAtom) || (item.wasActive && get(activeSessionIdAtom) === item.fallback)) set(activeSessionIdAtom, item.session.id);
+});
+
+// Only the list changes during the grace period. No destructive request
+// is persisted, so closing the window cancels all outstanding removals.
+export const deferDeleteAtom = atom(null, async (get, set, client: FinagentClient, id: string) => {
+  const session = get(sessionsAtom).find(entry => entry.id === id);
+  if (!session || session.status === 'running' || get(sessionInteractionLockedAtom)) return;
+  const remaining = get(sessionsAtom).filter(entry => entry.id !== id);
+  const item = { session, wasActive: get(activeSessionIdAtom) === id, fallback: remaining[0]?.id ?? null };
+  set(sessionsAtom, remaining);
+  if (item.wasActive) set(activeSessionIdAtom, item.fallback);
+  set(pendingRemovalsAtom, list => [...list, item]);
+  await new Promise(resolve => setTimeout(resolve, 10_000));
+  if (!get(pendingRemovalsAtom).includes(item)) return;
+  set(pendingRemovalsAtom, list => list.filter(entry => entry !== item));
+  if (!await set(deleteSessionAtom, client, id).catch(() => false)) {
+    set(restoreSessionAtom, item);
+    set(deleteFailedAtom, true);
+  }
+});

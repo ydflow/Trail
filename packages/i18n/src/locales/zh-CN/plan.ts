@@ -1,4 +1,5 @@
 export const plan = {
+  tushare: "仅保留 Tushare 支持的 {{count}} 项数据",
   debate: "争议深研",
   quick: "快查",
   standard: "标准研究",
@@ -27,6 +28,8 @@ export const plan = {
   market: "行情核对",
   research: "公告与事件",
   report: "报告分析",
+  reviewReport: "让 {{model}} 复核本次报告",
+  reviewReportScope: "开始前需单独确认，调用可能计费。仅发送问题全文（含插入的文字）、标的、时点和公开指标等资料片段，可能包括新闻标题。不附加财报原文或个人笔记。",
   role: "环节",
   scope: "可以读取的内容",
   model: "模型",

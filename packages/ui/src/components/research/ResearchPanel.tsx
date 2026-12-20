@@ -259,7 +259,7 @@ export const ResearchPanel: React.FC = () => {
     } finally { setLoading(false); }
   };
 
-  const saveAction = currentReport && (
+  const saveAction = currentReport && !currentReport.verification?.blocked && (
     <ReportSaveAction key={currentReport.id} report={currentReport}
       onView={() => { setNavSection('thesis'); selectVersion(currentReport.id); }} />
   );
@@ -293,7 +293,11 @@ export const ResearchPanel: React.FC = () => {
           {canRetry && <button type="button" data-testid="run-retry" className="td-outline" disabled={loading || !!activeRun}
             onClick={() => void handleControl(source, { action: 'retry' })}>{t('run.retry')}</button>}
         </>} comparison={comparison} previous={previous}
-          save={saveAction} run={source}
+          save={saveAction} run={source} onRevision={id => {
+            if (store.get(researchReportAtom)?.id !== currentReport.id || store.get(activeSymbolAtom) !== symbol) return;
+            selectVersion(id);
+            store.set(workspaceRefreshAtom, n => n + 1);
+          }}
           onConfigure={() => setSelection(null)} />
       </ContentReveal>
     </div>;

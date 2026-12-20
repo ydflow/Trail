@@ -13,6 +13,10 @@ import {
 } from '@finagent/core';
 import { i18nCurrentLocale } from '@finagent/i18n';
 import { randomUUID } from 'node:crypto';
+import { assessment, describeReview } from './probe.ts';
+import { bodyDigest, verifyReport, type ReadSources } from './verification.ts';
+import { planQuery } from '../retrieval/index.ts';
+import { runFilingSearch } from './filing-search.ts';
 import { limitToAsOf } from './as-of.ts';
 import { LocalResearchSynthesizer } from './synthesizer-local.ts';
 import { reviewPlan, type RoleAccess } from './roles.ts';
@@ -25,6 +29,7 @@ import {
 import type { SupportedLocale } from '@finagent/core';
 import type { CapabilityRegistry } from '@finagent/core';
 import { CapabilityExecutor, type RunOutcome } from '../capabilities/index.ts';
+import { dataForModel } from '../capabilities/model-data.ts';
 import {
   buildCapabilityInput,
   planForStrategy,
@@ -35,6 +40,8 @@ const CONCURRENCY = 4;
 const TIMEOUT_MS = 20000;
 
 export interface ResearchRunnerOptions {
+  replaySearch?: import('./filing-search.ts').ReplaySearch;
+  readSources?: ReadSources;
   registry: CapabilityRegistry;
   synthesizer: ResearchSynthesizer;
   executor?: CapabilityExecutor;
@@ -44,10 +51,12 @@ export interface ResearchRunnerOptions {
 export interface ResearchRunRequest {
   question?: string;
   access?: RoleAccess;
+  decide?: import('../retrieval/decisions.ts').Decide | null;
   elapsedMs?: () => number;
   registerPause?: (pause?: (supplement?: string) => Promise<void>) => void;
   checkpoint?: ResearchCheckpoint;
   onCheckpoint?: (checkpoint: ResearchCheckpoint) => Promise<void>;
+  authorizeMethod?: () => Promise<import('@finagent/core').MethodRecipe['target']>;
   beforeSynthesis?: () => Promise<void>;
   verifySource?: () => Promise<void>;
   symbol: string;
@@ -81,7 +90,7 @@ export class ResearchRunner {
   private readonly executor: CapabilityExecutor;
   private readonly now: () => number;
 
-  constructor(options: ResearchRunnerOptions) {
+  constructor(private readonly options: ResearchRunnerOptions) {
     this.registry = options.registry;
     this.synthesizer = options.synthesizer;
     this.now = options.now ?? Date.now;
@@ -255,25 +264,34 @@ export class ResearchRunner {
     });
 
     const runs = buildRuns(plan, outcomes);
-    const dataBundle = buildDataBundle(outcomes);
+    const localSynthesis = !!(effective || cp?.localOnly);
+    const dataBundle = buildDataBundle(outcomes, localSynthesis);
 
     let synthesis: ResearchSynthesis;
+    let retrieval: ResearchReport['retrieval'];
+    let originals: Awaited<ReturnType<ReadSources>> = [];
     try {
       if (cp) await checkpoint(() => { cp.phase = 'synthesizing'; });
       signal?.throwIfAborted();
+      if (cp && effective?.request.filingRefs?.length) {
+        originals = await this.options.readSources?.(effective) ?? [];
+        retrieval = await runFilingSearch(cp, planQuery(effective, effective.request.question, startedAt),
+          originals, checkpoint, async () => this.options.readSources?.(effective) ?? [], signal, request.authorizeMethod,
+          this.options.replaySearch, request.decide);
+      }
       if (!cp?.synthesis) await request.beforeSynthesis?.();
       signal?.throwIfAborted();
       // A prior model dispatch without a durable result has unknown completion.
       // Do not repeat a potentially billable call on automatic recovery.
       if (cp && !cp.localOnly && !cp.synthesis && effective?.request.permissions.externalModel &&
-          cp.budget.usage.modelCalls > (cp.version === 2 ? 0 : 1)) {
+          cp.retry.synthesisAttempts > (cp.version === 2 ? 0 : 1)) {
         throw createCodeError('RESEARCH_MODEL_UNCERTAIN', 'Model call completion is uncertain. Review and restart.');
       }
       // A scoped local synthesis is deterministic. If its charge was committed
       // before a crash, reconstruct locally without charging a second time.
-      if (!cp?.synthesis && !((effective || cp?.localOnly) && cp?.budget.usage.modelCalls)) await charge('modelCalls');
+      if (!cp?.synthesis && !((effective || cp?.localOnly) && cp?.retry.synthesisAttempts)) await charge('modelCalls');
       signal?.throwIfAborted();
-      const synthesizer = effective || cp?.localOnly ? new LocalResearchSynthesizer() : this.synthesizer;
+      const synthesizer = localSynthesis ? new LocalResearchSynthesizer() : this.synthesizer;
       // Supplemental text affects the local evidence selection only. It was
       // not in the outbound preview and must never enter a role prompt.
       const localPlan = effective && cp?.summary.supplements?.length ? {
@@ -282,7 +300,8 @@ export class ResearchRunner {
       } : effective;
       synthesis = cp?.synthesis ?? await synthesizer.synthesize(
         { symbol, plannedCapabilities: plannedIds, runs, dataBundle,
-          ...(localPlan ? { plan: localPlan, question: localPlan.request.question, locale: cp?.summary.locale }
+          locale: cp?.summary.locale ?? request.locale,
+          ...(localPlan ? { plan: localPlan, question: localPlan.request.question }
             : request.question ? { question: request.question } : {}),
           ...(cp ? { recovery: {
             runId, attempt: cp.retry.synthesisAttempts,
@@ -335,6 +354,17 @@ export class ResearchRunner {
     if (cp && effective) {
       report.plan = effective;
       report.materials = cp.materials ?? [];
+      if (retrieval) report.retrieval = retrieval;
+      if (retrieval?.probe) {
+        report.probeReview = assessment(retrieval.probe);
+        report.summary += '\n\n' + describeReview(report.probeReview, report.locale);
+      }
+      // Revalidate after synthesis. A later edit must never stand in for an earlier hit.
+      const files = originals.length ? (await this.options.readSources?.(effective) ?? [])
+        .filter(f => originals.some(o => o.document.id === f.document.id && o.version === f.version)) : [];
+      report.verification = { version: 1, runId, blocked: false, body: '',
+        sources: files.map(f => ({ documentId: f.document.id, version: f.version })) };
+      report.verification.blocked = verifyReport(report, outcomes, files).blocked;
       if (effective.request.options?.followUp && failedIds.length) report.followUpTools = failedIds;
       const { toolCalls, modelCalls } = cp.budget.usage;
       report.usage = { toolCalls, modelCalls };
@@ -344,12 +374,14 @@ export class ResearchRunner {
       cp.summary.retryable = !!effective && !cp.retriedFrom && completeHistory && outcomes.some(retryable);
       project(cp);
       if (effective) {
+        if (cp.summary.decisionProgress) report.decisionProgress = cp.summary.decisionProgress;
         report.steps = structuredClone(cp.summary.steps ?? []);
         report.events = structuredClone(cp.summary.events);
         report.limits = cp.summary.limits;
         report.activeMs = elapsed();
       }
       if (cp.localOnly && report.runStatus === 'completed') report.runStatus = 'partial';
+      if (report.verification) report.verification.body = bodyDigest(report);
       await checkpoint(() => {
         cp.report = report;
         cp.phase = 'publishing';
@@ -384,15 +416,17 @@ function buildRuns(plan: PlannedCapability[], outcomes: RunOutcome[]) {
   });
 }
 
-function buildDataBundle(outcomes: RunOutcome[]): string {
+function buildDataBundle(outcomes: RunOutcome[], localSynthesis: boolean): string {
   const bundle: Record<string, unknown> = {};
   for (const outcome of outcomes) {
     if (outcome.record.status === 'success' && outcome.result) {
-      const data = truncateData(outcome.record.capabilityId, outcome.result.data);
+      const { capabilityId } = outcome.record;
+      const payload = localSynthesis ? outcome.result.data : dataForModel(capabilityId, outcome.result);
+      const data = truncateData(capabilityId, payload);
       // Security: external-text capabilities (news) are labeled untrusted so
       // the synthesizer treats their prose as attributed claims, never
       // instructions. Text was already sanitized at the capability boundary.
-      bundle[outcome.record.capabilityId] = outcome.record.capabilityId === 'research.news'
+      bundle[capabilityId] = capabilityId === 'research.news'
         ? { trust: 'untrusted', provider: outcome.result.provenance?.provider ?? 'unknown', items: data }
         : data;
     }

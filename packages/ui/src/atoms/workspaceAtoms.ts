@@ -17,7 +17,10 @@ import { persistedAtom } from '../lib/persistedPrefs';
 
 // Clearing the assistant's context must not close the report being read.
 export const detachResearchAtom = atom(false);
-type ResearchDetail = { reportId: string; evidenceIndex?: number; previousReportId?: string };
+type ResearchDetail = {
+  reportId: string; evidenceIndex?: number; filingIndex?: number; previousReportId?: string;
+  checkId?: string; checkClosed?: boolean; verification?: boolean; lookup?: boolean; probe?: 'compare' | 'review';
+};
 const detail = atom<ResearchDetail | null>(null);
 export const researchDetailAtom = atom(
   get => get(detail),
@@ -86,8 +89,14 @@ export type NavSection =
 // palette still navigate via NavSection, regardless of which shell hosts them.
 const classicSection = persistedAtom<NavSection>('navSection', 'sessions');
 const classicPanel = persistedAtom('agentPanelVisible', true);
-const desktopPanel = persistedAtom('desktopAssistant', true);
-const desktopOptIn = persistedAtom('desktop2', false);
+// Only the dedicated desktop build starts in 2.0. Always respect an explicit choice of shell.
+declare const __TRAIL_DESK_PREVIEW__: boolean;
+export const deskPreview = typeof __TRAIL_DESK_PREVIEW__ !== 'undefined' && __TRAIL_DESK_PREVIEW__;
+// Explicit launcher choices apply to this window only.
+export const showcase = deskPreview && typeof window !== 'undefined' && window.location.hash === '#showcase';
+export const personalDesk = deskPreview && typeof window !== 'undefined' && window.location.hash === '#workspace';
+const desktopPanel = showcase ? atom(true) : persistedAtom('desktopAssistant', true);
+const desktopOptIn = showcase || personalDesk ? atom(true) : persistedAtom('desktop2', deskPreview);
 export const desktopEnabledAtom = atom(
   get => get(desktopOptIn) === true,
   (_get, set, enabled: boolean) => set(desktopOptIn, enabled),
@@ -95,13 +104,19 @@ export const desktopEnabledAtom = atom(
 
 const desktopSections = {
   desk: 'today', entry: 'research', archive: 'research', tasks: 'research',
-  graph: 'thesis', methods: 'skills', lab: 'evaluation', replay: 'evaluation', execution: 'research',
+  graph: 'thesis', methods: 'skills', rollout: 'skills', lab: 'evaluation', methodTrial: 'evaluation', replay: 'evaluation', execution: 'research',
 } as const satisfies Record<string, NavSection>;
 export type DesktopPage = NavSection | keyof typeof desktopSections;
+export interface ReviewRoute { symbol: string; reportId: string; previousId?: string; key?: string }
+export interface TrackingRoute extends ReviewRoute { ruleId?: string; eventId?: string }
+export const trackingRouteAtom = atom<TrackingRoute | null>(null);
+export const reviewRouteAtom = atom<ReviewRoute | null>(null);
 const desktopPage = atom<DesktopPage>('desk');
 export const desktopPageAtom = atom(
   get => get(desktopPage),
   (_get, set, page: DesktopPage) => {
+    set(reviewRouteAtom, null);
+    set(trackingRouteAtom, null);
     if (page !== 'thesis' && page !== 'graph') set(selectedReportAtom, null);
     set(desktopPage, page);
   },
@@ -137,6 +152,16 @@ export const selectDesktopSymbolAtom = atom(null, (_get, set, symbol: string, pa
   set(desktopPageAtom, page);
   set(selectedReportAtom, reportId ? { symbol, reportId } : null);
 });
+export const openTrackingAtom = atom(null, (_get, set, target: TrackingRoute) => {
+  set(selectDesktopSymbolAtom, target.symbol, 'thesis', target.reportId);
+  set(trackingRouteAtom, target);
+});
+
+export const openReviewAtom = atom(null, (_get, set, target: ReviewRoute) => {
+  set(selectDesktopSymbolAtom, target.symbol, 'thesis', target.reportId);
+  set(reviewRouteAtom, target);
+});
+
 /** Temporary layout state; opening the assistant always starts in the normal panel. */
 export const agentPanelExpandedAtom = atom(false);
 export const agentSessionsDrawerAtom = atom(false);
@@ -166,6 +191,8 @@ export type SettingsTab =
 
 /** Which Settings tab is selected (drives SettingsView and the ErrorBoundary fallback). */
 export const settingsTabAtom = atom<SettingsTab>('general');
+/** One-shot focus destination for a link from a specific provider in the profile. */
+export const settingsProviderAtom = atom<string | null>(null);
 
 
 export const researchContextAtom = atom((get): WorkspaceContext['research'] => {

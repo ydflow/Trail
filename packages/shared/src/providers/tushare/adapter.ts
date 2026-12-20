@@ -2,6 +2,7 @@ import {
   getProviderSymbol,
   isCanonicalInstrument,
   isMainlandStockSymbol,
+  TUSHARE_CAPABILITIES as capabilities,
   type CalcIndex,
   type CapabilityId,
   type CapitalFlow,
@@ -32,10 +33,7 @@ export interface TushareConfig {
   lookupStock?: (symbol: string) => Promise<TushareStock | undefined>;
 }
 
-const capabilities: CapabilityId[] = [
-  'market.quote', 'market.kline', 'company.profile', 'company.valuation', 'company.financials', 'market.capitalFlow',
-];
-const stockFields = ['ts_code', 'name', 'industry', 'area', 'list_date', 'exchange'];
+const stockFields = ['ts_code', 'name', 'fullname', 'industry', 'area', 'list_date', 'exchange'];
 const dailyFields = ['ts_code', 'trade_date', 'open', 'high', 'low', 'close', 'pre_close', 'change', 'pct_chg', 'vol'];
 const basicFields = ['ts_code', 'trade_date', 'pe', 'pe_ttm', 'pb', 'ps_ttm', 'dv_ttm', 'total_mv', 'circ_mv', 'turnover_rate', 'volume_ratio'];
 const grades = [['sm', 'small'], ['md', 'medium'], ['lg', 'large'], ['elg', 'extraLarge']] as const;
@@ -138,7 +136,7 @@ function stock(row: Row): TushareStock {
   const name = text(row.name);
   if (!isMainlandStockSymbol(row.ts_code) || !name) throw invalid();
   return {
-    symbol: row.ts_code, name, industry: text(row.industry), area: text(row.area),
+    symbol: row.ts_code, name, fullName: text(row.fullname), industry: text(row.industry), area: text(row.area),
     listDate: row.list_date ? new Date(dateSeconds(row.list_date) * 1000).toISOString().slice(0, 10) : undefined,
   };
 }
@@ -250,6 +248,7 @@ const statements = {
       ['total_hldr_eqy_inc_min_int', 'TotalEquity', '股东权益合计'],
       ['total_hldr_eqy_exc_min_int', 'EquityToParent', '归母股东权益'],
       ['money_cap', 'MonetaryFunds', '货币资金'],
+      ['contract_liab', 'ContractLiabilities', '合同负债'],
     ],
   },
   CF: {
@@ -260,6 +259,7 @@ const statements = {
       ['n_cash_flows_fnc_act', 'NetFinanceCashFlow', '筹资活动现金流量净额'],
       ['n_incr_cash_cash_equ', 'NetCashIncrease', '现金及现金等价物净增加额'],
       ['c_cash_equ_end_period', 'EndingCash', '期末现金及现金等价物余额'],
+      ['c_fr_sale_sg', 'CashReceivedFromSales', '销售商品、提供劳务收到的现金'],
     ],
   },
 } as const;

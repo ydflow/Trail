@@ -1,19 +1,26 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAtomValue, useSetAtom, useStore } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowUpRight, ChartNoAxesCombined, ChevronRight, CircleCheck, CircleDot, FileText,
+  ArrowUpRight, ClipboardCheck, NotebookPen, ChartNoAxesCombined, ChevronRight, CircleCheck, CircleDot, FileText,
   FolderClosed, Globe2, Sparkle, Waypoints,
 } from 'lucide-react';
 import {
+  mainlandSourceRevisionAtom, workspaceRefreshAtom,
   activeSessionIdAtom, focusedRunIdAtom, selectedReportAtom, workspaceContextAtom, desktopPageAtom, selectDesktopSymbolAtom,
 } from '../../../atoms';
 import { researchRunsAtom, TERMINAL_RUN_STATUSES } from '../../../atoms/researchAtoms';
 import { useFinagentClient } from '../../../client';
+import { loadPulseSnapshot, type PulseMarketIndex } from '../../../client/pulse';
 import { readPersisted } from '../../../lib/persistedPrefs';
 import { mergeRun } from '../../research/useRunFeed';
 import { DEFAULT_STRATEGY_ID, strategyNameKey } from '../../research/StrategyPicker';
+import { DeskStart } from './DeskStart';
+import { useMode, useOpenSettings } from './DeskMode';
+import { DraftLink, NextLink, SampleLink, StartCard, WorkspaceStatus } from './WorkspaceStart';
 import { Sparkline } from './Sparkline';
+import { openReviewAtom, openTrackingAtom } from '../../../atoms';
 import { formatNumber } from '@finagent/i18n';
 import { useQuote, type DesktopIndex, type useWatchlist } from './useDesktopData';
 
@@ -21,7 +28,8 @@ const formatPrice = (value?: number) => formatNumber(value, undefined, { minimum
 
 export interface DeskProps extends ReturnType<typeof useWatchlist> { index: DesktopIndex }
 
-export function ResearchDesk({ index, watchlist, names, series }: DeskProps) {
+export function ResearchDesk({ index, watchlist, names, series, toolbar }: DeskProps & { toolbar?: HTMLDivElement | null }) {
+  const [indices, showIndices] = useState(false);
   const { t, i18n } = useTranslation();
   const navigate = useSetAtom(desktopPageAtom);
   const select = useSetAtom(selectDesktopSymbolAtom);
@@ -29,6 +37,12 @@ export function ResearchDesk({ index, watchlist, names, series }: DeskProps) {
   const client = useFinagentClient();
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState(false);
+  const review = useSetAtom(openReviewAtom);
+  const pending = index.archive?.find(v => v.pending);
+  const track = useSetAtom(openTrackingAtom);
+  const event = index.tracking?.events.find(e => e.next && !e.decision);
+  const openPending = () => event && event.symbol === pending?.symbol && event.reportId === pending.id ? track({ symbol: event.symbol, reportId: event.reportId, eventId: event.id })
+    : pending && review({ symbol: pending.symbol, reportId: pending.id });
   const report = index.reports?.[0];
   const symbol = report?.symbol ?? watchlist[0];
   const active = index.runs?.find(run => run.symbol === symbol && !(run.status in TERMINAL_RUN_STATUSES));
@@ -49,16 +63,38 @@ export function ResearchDesk({ index, watchlist, names, series }: DeskProps) {
       setError(true);
     } finally { setStarting(false); }
   }
-  const visible = watchlist.slice(0, 4);
+  const mode = useMode();
+  const settings = useOpenSettings();
+  const first = index.versions?.length === 0 && index.runs?.length === 0 && !index.reviews && !event && !index.incomplete;
+  const hasQuotes = !mode || !!mode.feed;
+  const visible = hasQuotes ? watchlist.slice(0, 4) : [];
   const others = watchlist.filter(item => item !== symbol).slice(0, 2);
-  return <div className="td-content td-desk">
-    {visible.length > 0 && <section className="td-market" aria-label={t('navigation.following')}>
+  if (index.loading && !report) return <WorkspaceStatus/>;
+  const market = <>
+    {toolbar && createPortal(<button data-testid="desk-indices"
+      onClick={() => showIndices(!indices)}><Globe2 size={15} />
+      {t(indices ? 'navigation.following' : 'navigation.indices')}</button>, toolbar)}
+    {indices ? <IndexCards /> : visible.length > 0 && <section className="td-market" aria-label={t('navigation.following')}>
       {visible.map(item => <QuoteCard key={item} symbol={item} name={names[item]} closes={series[item]} />)}
     </section>}
+  </>;
+  if (first) return <div className="td-content td-desk">{market}<DeskStart/></div>;
+  if (!report && !index.reviews && !event && !pending) return <div className="td-content td-desk">
+    {market}
+    {(!index.versions || index.incomplete) && <WorkspaceStatus error={t('workspaceStart.graphFailed')}/>}
+    {index.runs?.length ? <ResearchList page="tasks" index={index} names={names}/>
+      : !index.runs && index.versions && !index.incomplete ? <WorkspaceStatus error={t('navigation.loadFailed')}/> : null}
+  </div>;
+  return <div className="td-content td-desk">
+    {market}
+    {!hasQuotes && !indices && <div className="td-row ws-missing">
+      {t('workspaceStart.noQuotes')}<NextLink onClick={() => settings('connections')}>{t('workspaceStart.feeds')}</NextLink>
+    </div>}
     <section className="td-card td-focus">
       <div className="td-row">
         <h2><Sparkle className="td-gem" size={22} />{t('navigation.todayFocus')}</h2>
-        <button className="td-link" onClick={() => index.firstReviewSymbol
+        <button className="td-link" data-testid="desk-reviews" onClick={() => pending
+          ? openPending() : index.firstReviewSymbol
           ? select(index.firstReviewSymbol, 'thesis') : navigate('thesis')}>{t('navigation.reviewNeeded')}
           {index.reviews !== null && <b>{index.reviews}</b>}<ChevronRight size={15} />
         </button>
@@ -67,12 +103,14 @@ export function ResearchDesk({ index, watchlist, names, series }: DeskProps) {
         <div>
           <div className="td-meta">
             {symbol && <b>{names[symbol] || symbol}</b>}
-            {report ? <span>{t('navigation.latestReport')} · {new Date(report.generatedAt).toLocaleDateString(i18n.language)}</span> : symbol}
+            {report ? <span>{t('navigation.latestReport')} · {new Date(report.generatedAt).toLocaleDateString(i18n.language)}</span> : names[symbol ?? ''] ? symbol : null}
           </div>
           <h2>{report ? t('research.reportFor', { symbol: report.symbol }) : t('navigation.startHere')}</h2>
           <p title={report?.summary}>{report?.summary || t('navigation.startHint')}</p>
           <div className="td-actions">
-            {symbol && <button className="td-primary" data-testid="desk-start" disabled={starting}
+            {pending && pending.symbol === report?.symbol && <button className="td-primary" data-testid="desk-compare"
+              onClick={openPending}>{t(event && event.reportId === pending.id ? 'tracking.notice' : 'decisions.compare')} · {pending.pending}</button>}
+            {symbol && <button className={pending && pending.symbol === report?.symbol ? 'td-outline' : 'td-primary'} data-testid="desk-start" disabled={starting}
               onClick={() => void start()}>{t(starting ? 'research.starting' : active ? 'research.viewProgress' : 'research.deepResearch')}
               <ArrowUpRight size={15} />
             </button>}
@@ -87,13 +125,43 @@ export function ResearchDesk({ index, watchlist, names, series }: DeskProps) {
         </div>
         {symbol && visible.includes(symbol) && <DailyChart symbol={symbol} closes={series[symbol]} />}
       </div>
-      {others.map((item, i) => <WatchSummary key={item} symbol={item} name={names[item]} alternate={i === 1} />)}
+      {hasQuotes && others.map((item, i) => <WatchSummary key={item} symbol={item} name={names[item]} alternate={i === 1} />)}
     </section>
     <div className="td-pair">
       <ResearchList page="archive" index={index} names={names} preview />
       <ResearchList page="tasks" index={index} names={names} preview />
     </div>
   </div>;
+}
+
+function IndexCards() {
+  const { t } = useTranslation();
+  const settings = useOpenSettings();
+  const client = useFinagentClient();
+  const revision = useAtomValue(workspaceRefreshAtom);
+  const source = useAtomValue(mainlandSourceRevisionAtom);
+  const [rows, setRows] = useState<PulseMarketIndex[]>();
+  React.useEffect(() => {
+    let active = true;
+    setRows(undefined);
+    // Ask only when opened. No personal context or demo fallback on this surface.
+    void loadPulseSnapshot(client).then(snapshot => {
+      if (active) setRows(snapshot?.indices?.filter(row => Number.isFinite(row.lastPrice)) ?? []);
+    });
+    return () => { active = false; };
+  }, [client, revision, source]);
+  if (!rows) return <p role="status">{t('navigation.pending')}</p>;
+  if (!rows.length) return <div className="td-row ws-missing" role="status" data-testid="desk-indices-unavailable">
+    {t('today.indexQuotesUnavailable')}<NextLink onClick={() => settings('connections')}>{t('workspaceStart.connect')}</NextLink>
+  </div>;
+  return <section className="td-market" aria-label={t('navigation.indices')}>
+    {rows.map(({ symbol, name, lastPrice, changePercent: change }) => <article key={symbol} className="td-quote"
+      data-testid="desk-index" data-index={symbol} data-direction={!change ? 'flat' : change > 0 ? 'up' : 'down'}>
+      <div className="td-row"><span>{name}</span><span>{symbol}</span></div>
+      <strong>{formatPrice(lastPrice)}</strong>
+      <small>{change != null && Number.isFinite(change) ? (change > 0 ? '+' : '') + change.toFixed(2) + '%' : '—'}</small>
+    </article>)}
+  </section>;
 }
 
 function DailyChart({ symbol, closes }: { symbol: string; closes?: number[] }) {
@@ -145,6 +213,18 @@ interface ListProps {
   resume?: boolean;
 }
 
+function TaskSteps() {
+  const { t } = useTranslation();
+  return <ol className="ws-steps">
+    {Object.entries({ draft: NotebookPen, plan: ClipboardCheck, report: FileText }).map(([key, Icon]) =>
+      <li key={key}>
+        <span><Icon size={18}/></span>
+        <strong>{t('workspaceStart.' + key + 'Step')}</strong>
+        <p>{t('workspaceStart.' + key + 'Help')}</p>
+      </li>)}
+  </ol>;
+}
+
 export function ResearchList({ page, index, names, preview, resume }: ListProps) {
   const { t, i18n } = useTranslation();
   const select = useSetAtom(selectDesktopSymbolAtom);
@@ -158,11 +238,18 @@ export function ResearchList({ page, index, names, preview, resume }: ListProps)
   const sources = new Map(index.runs?.map(run => [run.reportId, run]));
   const numbers = new Map<string, number>();
   const counts = new Map<string, number>();
-  for (const version of (index.versions ?? []).slice().reverse()) {
+  for (const version of (index.allVersions ?? index.versions ?? []).slice().reverse()) {
     const number = (counts.get(version.symbol) ?? 0) + 1;
     counts.set(version.symbol, number);
     numbers.set(version.id, number);
   }
+  if (!preview && !archive && !items?.length) return <div data-testid="desktop-list-tasks">
+    {index.loading || !items ? <WorkspaceStatus error={index.loading ? undefined : t('navigation.loadFailed')}/> :
+      <StartCard kind="tasks" footer={<TaskSteps/>}>
+        <DraftLink/><SampleLink/>
+        {!!index.versions?.length && <NextLink onClick={() => navigate('archive')}>{t('navigation.archive')}</NextLink>}
+      </StartCard>}
+  </div>;
   return <section className={'td-card td-list' + (resume ? ' td-resume' : '')} data-testid={'desktop-list-' + page}>
     <div className="td-row">
       <h2>{t(resume ? 'navigation.continueResearch' : 'navigation.' + page)}</h2>
@@ -171,8 +258,8 @@ export function ResearchList({ page, index, names, preview, resume }: ListProps)
     </div>
     {archive && index.incomplete && <p role="status" className="td-badge">{t('research.reportUnavailable')}</p>}
     {!items?.length && !(archive && index.incomplete) && <div className="td-empty">
-      {t(index.loading ? 'navigation.pending' : !items ? 'navigation.loadFailed' : archive ? 'navigation.emptyArchive' : 'navigation.emptyTasks')}
-      {items && <button className="td-link" onClick={() => navigate('entry')}>{t('navigation.entry')}<ChevronRight size={14} /></button>}
+      {t(index.loading ? 'navigation.pending' : !items ? 'navigation.loadFailed' : archive ? 'workspaceStart.archivedHint' : 'workspaceStart.inactiveTask')}
+      {items && !preview && <button className="td-link" onClick={() => navigate('entry')}>{t('navigation.entry')}<ChevronRight size={14} /></button>}
     </div>}
     {items?.slice(0, preview ? 3 : undefined).map(item => {
       const report = 'generatedAt' in item;
@@ -223,6 +310,15 @@ export function AssistantIntro({ index }: { index: DesktopIndex }) {
     ? index.versions?.find(item => item.symbol === active && item.id === reportId)
     : index.reports?.find(item => active === item.symbol));
   const task = research?.runId && index.runs?.find(item => item.id === research.runId);
+  const mode = useMode();
+  const settings = useOpenSettings();
+  if (!session && !task && !report && mode && !mode.ai && !index.loading && !index.versions?.length && page !== 'settings') {
+    return <div className="td-agent-note">
+      <h2><Sparkle className="td-gem" size={21}/>{t('workspaceStart.assistantIntro')}</h2>
+      <p>{t('workspaceStart.' + (['archive', 'tasks', 'thesis', 'evaluation'].includes(page) ? page + 'Hint' : 'promptHint'))}</p>
+      <button onClick={() => settings('llm')}>{t('workspaceStart.models')}<ArrowUpRight size={15}/></button>
+    </div>;
+  }
   return <><div className="td-agent-note">
     <h2><Sparkle className="td-gem" size={21} />{active || t('navigation.' + page)} · {t('navigation.agentContext')}</h2>
     <p>{t(session ? 'navigation.agentHint' : 'navigation.noSession')}</p>

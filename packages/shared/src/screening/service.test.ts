@@ -164,6 +164,30 @@ describe('ScreeningService.runScreening', () => {
   })
 
   it.each([
+    ['HK', 'HK', ['0700.HK'], ['0700.HK:HK']],
+    ['omitted', undefined, ['0700.HK', 'AAPL.US'], ['0700.HK:HK', 'AAPL.US:US']],
+    ['SG', 'SG', [], []],
+  ] as const)('filters mixed-market universes when market is %s before fetching quotes', async (_label, market, expectedRequested, expectedCandidates) => {
+    const universe = ['AAPL.US', '0700.HK']
+    const requested: string[] = []
+    const fixture = makeFixture({
+      symbols: universe,
+      changePercent: () => 5,
+      brokenQuote: (symbol) => {
+        requested.push(symbol)
+        return false
+      },
+    })
+    const run = await makeService(fixture, dir).runScreening(
+      { strategy: 'top-gainers', universe, ...(market ? { market } : {}), limit: 5 },
+      { persist: false },
+    )
+
+    expect([...requested].sort()).toEqual([...expectedRequested].sort())
+    expect(run.candidates.map((c) => `${c.symbol}:${c.market}`).sort()).toEqual([...expectedCandidates].sort())
+  })
+
+  it.each([
     ['top-gainers', { 'AAPL.US': 11, 'MSFT.US': 25 }, 'MSFT.US'],
     ['top-losers', { 'AAPL.US': -11, 'MSFT.US': -25 }, 'MSFT.US'],
   ] as const)('%s keeps the larger move first when both are past 10%%, whatever the input order', async (strategy, moves, top) => {

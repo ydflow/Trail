@@ -1,8 +1,28 @@
-# Current UI screenshot inventory
+# Trail screenshots
 
-All **15 product screenshots** were recaptured from the current Electron client on 2026-10-16 (Asia/Shanghai). The gallery now uses the versioned `ui-2026-10-16/` directory. The old product PNGs at the root of `docs/screenshots/` were removed after checking that each had a replacement. Both language READMEs directly display every image, including the three structured-answer screenshots omitted from the previous refresh; the gallery is no longer collapsed.
+[Model services](#model-services) · [Classic interface](#classic-interface) · [Chinese README](../../README.md) · [English README](../../README.en.md) · [Türkçe](../../README.tr.md)
 
-## Environment and data
+## Model services
+
+Captured on 20 December 2026 in a Windows Electron build of the [model services screen](../../packages/ui/src/components/settings/ModelsTab.tsx). The desktop ran in Chinese with an isolated profile and a loopback gateway. The API key is a test value and is masked. Provider addresses, model IDs and successful checks in these screens describe the test environment. The Windows v2.0.0 installers use the earlier settings screen.
+
+| Screenshot | What to look for |
+| --- | --- |
+| [Provider overview](model-services-2026-12-20/model-services.png) | Eight presets, two saved models and a default model on the active provider card. |
+| [Choose models](model-services-2026-12-20/narrow-editor.png) | Two of 68 chat models selected in a 1184 × 740 window. The default and save action stay visible. |
+| [Quick switch](model-services-2026-12-20/picker.png) | The search field has focus and the current model is marked in the provider group. |
+| [Advanced settings](model-services-2026-12-20/advanced.png) | Per-model protocol, limits, reasoning and provider request settings. |
+| [Manual entry](model-services-2026-12-20/manual.png) | A second provider can be saved without changing the current default. |
+| [Dark mode](model-services-2026-12-20/dark-list.png) | A large catalog with a selected default, a search field and the option to show selected models only. |
+| [Selection missing from the refreshed list](model-services-2026-12-20/unlisted.png) | The selected ID remains visible with a warning so the user can check it before removal. |
+
+The [desktop test](../../apps/electron/e2e/model-services.mjs) captures the first five views and checks streamed Pi replies for OpenAI Chat Completions, OpenAI Responses, Anthropic Messages and Gemini against a simulated provider. The last two captures come from a separate 2,200-entry catalog check. See the [setup and reproduction steps](../model-services.zh-CN.md#开发验证和来源).
+
+## Classic interface
+
+The following record describes the 15 Windows screenshots taken on 16 October 2026 (Asia/Shanghai). The English and Turkish READMEs retain them in a dated, expandable gallery. The paths below refer to `ui-2026-10-16/`.
+
+### Environment and data
 
 - Windows, Bun 1.4.2, Node.js v24.19.0 and repository-pinned Electron 39. Source UI is the implementation merged at `9ecef6225ab35ea3631cef155bb8a5a17823759b`; the starting documentation revision for this follow-up was `ba458279e5b23416f2800e260f5118bbf671933d`.
 - Actual desktop renderer with its preload bridge and main-process kernel, driven with repository-installed Playwright/CDP. Browser plugin not available. No generated UI images or injected financial values were used.
@@ -11,11 +31,11 @@ All **15 product screenshots** were recaptured from the current Electron client 
 - Product demonstration screens use providers disabled in the separate local profile, allowing the UI's built-in sample fallback. Structured-answer screens additionally enable `FINAGENT_DEMO_DATA=1` so real local-agent tool execution generates typed blocks carrying sample badges.
 - Portfolio amounts, holdings and risk comparisons are examples, not a real brokerage account. No credential files, real account identifiers or real account holdings are published.
 
-## Complete replacement map
+### Complete replacement map
 
 Each filename below replaces the root-level PNG with the same basename.
 
-| Current image | Captured state |
+| Archived image | Captured state |
 | --- | --- |
 | [research.png](ui-2026-10-16/research.png) | Loaded NVDA chart, evidence and decision rail; previously generated real DeepSeek report, explicitly partial (15 completed capability calls, 1 failed). |
 | [workspace.png](ui-2026-10-16/workspace.png) | Current Longbridge quote/K-line and a newly executed DeepSeek public quote answer. Missing provider timestamp is disclosed in the answer. |
@@ -26,14 +46,14 @@ Each filename below replaces the root-level PNG with the same basename.
 | [events.png](ui-2026-10-16/events.png) | Sample earnings and macro calendar. |
 | [skills.png](ui-2026-10-16/skills.png) | Current skill list and capability readiness. |
 | [evaluation.png](ui-2026-10-16/evaluation.png) | Existing 15-case offline fixture experiment, with its metric breakdown; not live-model quality. |
-| [settings.png](ui-2026-10-16/settings.png) | Live model/runtime configuration after loading, with blank credential input fields. |
+| [settings.png](ui-2026-10-16/settings.png) | Earlier model and runtime configuration with blank credential fields. See [Model services](#model-services) for the new interface. |
 | [evaluation-settings.png](ui-2026-10-16/evaluation-settings.png) | Tracing switches, privacy and service configuration surfaces; not cloud-export acceptance. |
 | [profile.png](ui-2026-10-16/profile.png) | Loaded local workspace identity and health status. |
 | [agent-typed-blocks-quote.png](ui-2026-10-16/agent-typed-blocks-quote.png) | Newly executed local quote question: `metric_grid` + `time_series_chart`, two sample badges and evidence links. |
 | [agent-typed-blocks-portfolio.png](ui-2026-10-16/agent-typed-blocks-portfolio.png) | Newly executed local portfolio question: `data_table`, sample badge and evidence links. |
 | [agent-typed-blocks-risk.png](ui-2026-10-16/agent-typed-blocks-risk.png) | Newly executed local portfolio-risk question: `comparison_table`, sample badge and evidence links. |
 
-## Verification for this follow-up
+### Verification at capture time
 
 - All 15 expected PNGs exist in the versioned directory, have valid dimensions, and appear in both READMEs. No old root-level product screenshot files or old product screenshot references remain.
 - Actual typed-answer flows: `What is the quote for AAPL.US?`, `Show my portfolio`, and `What is my portfolio risk?`. Their four expected block types and sample badges were checked after rendering. Reopening the three sessions restored their blocks before the final screenshots.
@@ -41,7 +61,7 @@ Each filename below replaces the root-level PNG with the same basename.
 - Research and security screenshots were recaptured after waiting for the visible quote/chart to finish loading. Screenshots do not replace missing values or alter model text.
 - Relative links, GitHub GFM rendering, image loading and direct gallery visibility were checked in both languages. The documentation-only scope does not require repeating the full source test suite.
 
-## Prior source validation and limits
+### Prior source validation and limits
 
 The preceding documentation refresh ran `bun.cmd run build:electron` and `bun.cmd run typecheck` successfully, plus 170 focused tests (0 failures, 784 assertions across 21 files). Those checks were not repeated for this image/reference-only follow-up. The existing fixture experiment completed 15/15 cases with deterministic evaluators and no judge; its visible 100% pass label and 77% aggregate are specific to that fixture run, with lower tool/evidence metrics still visible.
 

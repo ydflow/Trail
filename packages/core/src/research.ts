@@ -70,12 +70,17 @@ export interface ResearchPlanOptions {
   /** Absence restores the preset. An edited plan may only narrow its scope. */
   tools?: string[];
   followUp?: boolean;
+  probe?: boolean;
+  decision?: import('./retrieval.ts').FilingDecision;
+  /** Absent for local scoring. Requires its own per-plan grant, independently of role models. */
+  decisionRoute?: import('./decision-models.ts').DecisionRoute;
   maxMinutes?: number;
   roles?: Partial<Record<ResearchRole, 'local' | 'configured'>>;
 }
 
 /** User intent. A missing cutoff requests current data, not a historical reconstruction. */
 export interface ResearchRequestV1 {
+  filingRefs?: import('./filings.ts').FilingReference[];
   version: 1;
   symbol: string;
   question: string;
@@ -93,6 +98,8 @@ export interface ResearchRequestV1 {
 
 /** Main-process resolution. The renderer can return the digest, never an executable plan. */
 export interface EffectiveResearchPlan {
+  /** Opaque pin only. The executable rule is re-authorized by the host on use. */
+  methodPin?: string;
   version: 1;
   request: ResearchRequestV1;
   cutoffMs?: number;
@@ -139,12 +146,16 @@ export interface ResearchRunEvent {
 }
 
 export interface ResearchRunTrace {
+  decisionProgress?: { lane?: import('./retrieval.ts').DecisionStep['lane']; rounds: number; calls: number; active: boolean };
   steps?: ResearchRunStep[];
   events?: ResearchRunEvent[];
   limits?: { toolCalls?: number; modelCalls?: number; wallClockMs?: number };
 }
 
 export interface ResearchReport extends ResearchRunTrace {
+  verification?: import('./verification.ts').VerificationRecord;
+  probeReview?: import('./retrieval.ts').ProbeReview;
+  retrieval?: import('./retrieval.ts').RetrievalTrace;
   activeMs?: number;
   plan?: EffectiveResearchPlan;
   /** Missing tools eligible for a single, budgeted follow-up. */
