@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import type { Kline, PortfolioSnapshot, Quote } from '@finagent/core';
+import { ANSWER_BLOCK_FENCE_LANG, parseAnswerBlock, type ComparisonTableBlock, type Kline, type PortfolioSnapshot, type Quote } from '@finagent/core';
 import { LocalFinanceAgentBackend } from './local-finance-agent-backend.ts';
 import { MarketDataService } from './market-data-service.ts';
 import { routeFinanceIntent } from './intent-router.ts';
@@ -341,6 +341,147 @@ describe('LocalFinanceAgentBackend', () => {
     const result = await backend.send({ sessionId: 'risk-cny', content: '分析我的组合风险' });
     if (!result.ok) throw new Error(result.error.message);
     expect(result.data.answer).toContain('Total value: ¥10000.00 | Invested: ¥8500.00');
+  });
+
+  it('fetches and reports the top five holdings sorted by market value for portfolio risk regardless of input order', async () => {
+    const holdings: PortfolioSnapshot['holdings'] = [
+      { symbol: '600000.SH', name: '浦发银行', currency: 'CNY', quantity: 10, costPrice: 10, marketPrice: 10, marketValue: 100, marketValueBase: 100, unrealizedPnL: 0, unrealizedPnLPercent: 0 },
+      { symbol: '600001.SH', name: '邯郸钢铁', currency: 'CNY', quantity: 9, costPrice: 10, marketPrice: 10, marketValue: 90, marketValueBase: 90, unrealizedPnL: 0, unrealizedPnLPercent: 0 },
+      { symbol: '600002.SH', name: '齐鲁石化', currency: 'CNY', quantity: 8, costPrice: 10, marketPrice: 10, marketValue: 80, marketValueBase: 80, unrealizedPnL: 0, unrealizedPnLPercent: 0 },
+      { symbol: '600003.SH', name: 'ST东北高', currency: 'CNY', quantity: 7, costPrice: 10, marketPrice: 10, marketValue: 70, marketValueBase: 70, unrealizedPnL: 0, unrealizedPnLPercent: 0 },
+      { symbol: '600004.SH', name: '白云机场', currency: 'CNY', quantity: 6, costPrice: 10, marketPrice: 10, marketValue: 60, marketValueBase: 60, unrealizedPnL: 0, unrealizedPnLPercent: 0 },
+      { symbol: '600519.SH', name: '贵州茅台', currency: 'CNY', quantity: 1, costPrice: 1500, marketPrice: 1500, marketValue: 1500, marketValueBase: 1500, unrealizedPnL: 0, unrealizedPnLPercent: 0 },
+    ];
+    const expectedTopFive = ['600519.SH', '600000.SH', '600001.SH', '600002.SH', '600003.SH'];
+    const originalOrder = holdings.map((holding) => holding.symbol);
+
+    const runScenario = async (inputHoldings: PortfolioSnapshot['holdings'], sessionId: string) => {
+      const quoteSymbols: string[] = [];
+      const klineSymbols: string[] = [];
+      const backend = new LocalFinanceAgentBackend({
+        now: () => 1710000000000,
+        marketData: new MarketDataService({
+          fetchers: {
+            getPortfolio: async () => ({
+              baseCurrency: 'CNY',
+              totalAssets: 1900,
+              cash: 0,
+              accounts: [],
+              holdings: inputHoldings,
+              fetchedAt: 1710000000,
+            }),
+            getQuote: async (symbol) => {
+              quoteSymbols.push(symbol);
+              return { ...quote, symbol, changePercent: 2.04 };
+            },
+            getKline: async (options) => {
+              klineSymbols.push(options.symbol);
+              return [
+                { ...kline, symbol: options.symbol, timestamp: 1710000000, close: 100 },
+                { ...kline, symbol: options.symbol, timestamp: 1710086400, close: 105 },
+                { ...kline, symbol: options.symbol, timestamp: 1710172800, close: 110 },
+              ];
+            },
+          },
+        }),
+      });
+
+      const result = await backend.send({ sessionId, content: '分析我的组合风险' });
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error(result.error.message);
+      return { response: result.data, quoteSymbols, klineSymbols };
+    };
+
+    const forward = await runScenario(holdings, 'risk-top5-forward');
+    const reversedInput = [...holdings].reverse();
+    const reversedOrder = reversedInput.map((holding) => holding.symbol);
+    const reversed = await runScenario(reversedInput, 'risk-top5-reversed');
+
+    expect(holdings.map((holding) => holding.symbol)).toEqual(originalOrder);
+    expect(reversedInput.map((holding) => holding.symbol)).toEqual(reversedOrder);
+
+    for (const run of [forward, reversed]) {
+      expect(run.quoteSymbols).toHaveLength(5);
+      expect(run.klineSymbols).toHaveLength(5);
+      expect(new Set(run.quoteSymbols)).toEqual(new Set(expectedTopFive));
+      expect(new Set(run.klineSymbols)).toEqual(new Set(expectedTopFive));
+      expect(run.quoteSymbols).toContain('600519.SH');
+      expect(run.quoteSymbols).not.toContain('600004.SH');
+
+      expect(run.response.answer).toContain('Total value: ¥1900.00 | Invested: ¥1900.00');
+      expect(run.response.answer).toContain('- 600519.SH: weight 78.9%, 30d vol 0.1%, day 2.04%');
+      expect(run.response.answer).not.toContain('30d vol n/a');
+      expect(run.response.answer).not.toContain('day n/a');
+      expect(run.response.answer).not.toContain('600004.SH');
+
+      const fenceMatch = run.response.answer.match(
+        new RegExp(`\`\`\`${ANSWER_BLOCK_FENCE_LANG}\\n([\\s\\S]*?)\\n\`\`\``)
+      );
+      expect(fenceMatch).not.toBeNull();
+      const parsed = parseAnswerBlock(fenceMatch![1]);
+      expect(parsed.ok).toBe(true);
+      expect(parsed.block?.type).toBe('comparison_table');
+      const table = parsed.block as ComparisonTableBlock;
+      expect(table.columns.map((column) => column.id)).toEqual(expectedTopFive);
+      const weightRow = table.rows.find((row) => row.label === 'Weight');
+      const volRow = table.rows.find((row) => row.label === '30d volatility');
+      const dayRow = table.rows.find((row) => row.label === 'Day change');
+      expect(weightRow?.values[0]).toBeCloseTo(1500 / 1900, 6);
+      expect(volRow?.values).toHaveLength(5);
+      for (const value of volRow?.values ?? []) {
+        expect(typeof value).toBe('number');
+        expect(value as number).toBeGreaterThan(0);
+      }
+      expect(dayRow?.values).toEqual([2.04, 2.04, 2.04, 2.04, 2.04]);
+    }
+
+    expect(reversed.response.answer).toBe(forward.response.answer);
+  });
+
+  it('preserves per-call failure degradation for sorted top-five holdings in portfolio risk', async () => {
+    const holdings: PortfolioSnapshot['holdings'] = [
+      { symbol: '600000.SH', name: '浦发银行', currency: 'CNY', quantity: 10, costPrice: 10, marketPrice: 10, marketValue: 100, marketValueBase: 100, unrealizedPnL: 0, unrealizedPnLPercent: 0 },
+      { symbol: '600001.SH', name: '邯郸钢铁', currency: 'CNY', quantity: 9, costPrice: 10, marketPrice: 10, marketValue: 90, marketValueBase: 90, unrealizedPnL: 0, unrealizedPnLPercent: 0 },
+      { symbol: '600002.SH', name: '齐鲁石化', currency: 'CNY', quantity: 8, costPrice: 10, marketPrice: 10, marketValue: 80, marketValueBase: 80, unrealizedPnL: 0, unrealizedPnLPercent: 0 },
+      { symbol: '600003.SH', name: 'ST东北高', currency: 'CNY', quantity: 7, costPrice: 10, marketPrice: 10, marketValue: 70, marketValueBase: 70, unrealizedPnL: 0, unrealizedPnLPercent: 0 },
+      { symbol: '600004.SH', name: '白云机场', currency: 'CNY', quantity: 6, costPrice: 10, marketPrice: 10, marketValue: 60, marketValueBase: 60, unrealizedPnL: 0, unrealizedPnLPercent: 0 },
+      { symbol: '600519.SH', name: '贵州茅台', currency: 'CNY', quantity: 1, costPrice: 1500, marketPrice: 1500, marketValue: 1500, marketValueBase: 1500, unrealizedPnL: 0, unrealizedPnLPercent: 0 },
+    ];
+    const backend = new LocalFinanceAgentBackend({
+      now: () => 1710000000000,
+      marketData: new MarketDataService({
+        fetchers: {
+          getPortfolio: async () => ({
+            baseCurrency: 'CNY',
+            totalAssets: 1900,
+            cash: 0,
+            accounts: [],
+            holdings,
+            fetchedAt: 1710000000,
+          }),
+          getQuote: async (symbol) => {
+            if (symbol === '600519.SH') throw new Error('quote timeout');
+            return { ...quote, symbol, changePercent: 2.04 };
+          },
+          getKline: async (options) => [
+            { ...kline, symbol: options.symbol, timestamp: 1710000000, close: 100 },
+            { ...kline, symbol: options.symbol, timestamp: 1710086400, close: 105 },
+            { ...kline, symbol: options.symbol, timestamp: 1710172800, close: 110 },
+          ],
+        },
+      }),
+    });
+
+    const result = await backend.send({ sessionId: 'risk-top5-partial-fail', content: '分析我的组合风险' });
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.error.message);
+
+    expect(result.data.answer).toContain('- 600519.SH: weight 78.9%, 30d vol 0.1%, day n/a');
+    expect(result.data.answer).toContain('- 600000.SH: weight 5.3%, 30d vol 0.1%, day 2.04%');
+    expect(result.data.answer).toContain('- Data gaps: get_quote failed.');
+    expect(result.data.toolCalls?.filter((call) => call.status === 'error')).toHaveLength(1);
+    expect(result.data.toolCalls?.filter((call) => call.toolName === 'get_quote')).toHaveLength(5);
+    expect(result.data.toolCalls?.filter((call) => call.toolName === 'get_kline')).toHaveLength(5);
   });
 
   it('routes 股价 and 报价 phrases to get_quote while keeping 股价走势 as get_kline', async () => {

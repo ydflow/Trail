@@ -180,8 +180,8 @@ export class LocalFinanceAgentBackend implements AgentBackend {
     };
 
     const portfolio = await executeStep('get_portfolio', {}) as PortfolioSnapshot | undefined;
-    const positions = portfolio?.holdings ?? [];
-    const symbols = positions.map((position) => position.symbol).slice(0, 5);
+    const positions = selectTopRiskPositions(portfolio?.holdings ?? []);
+    const symbols = positions.map((position) => position.symbol);
     const quotes = new Map<string, Quote>();
     const klines = new Map<string, Kline[]>();
 
@@ -307,14 +307,12 @@ function composePortfolioRiskAnswer(
   const cash = portfolio.cash ?? 0;
   const investedValue = Math.max(totalValue - cash, 0);
   const cashRatio = totalValue > 0 ? cash / totalValue : 0;
-  const sortedPositions = [...portfolio.holdings].sort(
-    (a, b) => (b.marketValueBase ?? b.marketValue ?? 0) - (a.marketValueBase ?? a.marketValue ?? 0)
-  );
-  const topPosition = sortedPositions[0];
+  const topPositions = selectTopRiskPositions(portfolio.holdings);
+  const topPosition = topPositions[0];
   const topPositionValue = topPosition ? (topPosition.marketValueBase ?? topPosition.marketValue ?? 0) : 0;
   const topWeight = topPosition && totalValue > 0 ? topPositionValue / totalValue : 0;
   const failedCalls = toolCalls.filter((toolCall) => toolCall.status === 'error');
-  const volatilityLines = sortedPositions.slice(0, 5).map((position) => {
+  const volatilityLines = topPositions.map((position) => {
     const series = klines.get(position.symbol) ?? [];
     const volatility = estimateVolatility(series);
     const quote = quotes.get(position.symbol);
@@ -350,7 +348,7 @@ function composePortfolioRiskAnswer(
     .map((toolCall) => toolCall.id)
     .slice(0, 4);
   const comparison = buildRiskComparisonBlock(
-    sortedPositions.slice(0, 5).map((position) => {
+    topPositions.map((position) => {
       const positionValue = position.marketValueBase ?? position.marketValue ?? 0;
       const quote = quotes.get(position.symbol);
       return {
@@ -364,6 +362,12 @@ function composePortfolioRiskAnswer(
     source
   );
   return comparison ? appendBlocksToAnswer(text, [comparison]) : text;
+}
+
+function selectTopRiskPositions(holdings: PortfolioSnapshot['holdings'], limit = 5) {
+  return [...holdings]
+    .sort((a, b) => (b.marketValueBase ?? b.marketValue ?? 0) - (a.marketValueBase ?? a.marketValue ?? 0))
+    .slice(0, limit);
 }
 
 function estimateVolatility(klines: Kline[]) {
