@@ -1,3 +1,4 @@
+import { DecisionPicker, preferredRoute, useDecisionStatus } from './DecisionPicker';
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -46,6 +47,15 @@ export function DocumentSearch({ symbol: initial, report, claims, close, inspect
   const [checked, choose] = useState<string[]>([]);
   const [result, show] = useState<KeywordSearch>();
   const [mode, setMode] = useState<'single' | 'multi'>();
+  const status = useDecisionStatus(!report);
+  const [route, setRoute] = useState<import('@finagent/core').DecisionRoute>();
+  const chosen = useRef(false);
+  useEffect(() => {
+    if (!report && !chosen.current && status && status.preferred !== 'keyword') {
+      setMode('multi');
+      setRoute(preferredRoute(status));
+    }
+  }, [status, report]);
   const [round, setRound] = useState(0);
   const [one, setOne] = useState(false);
   const [target, select] = useState<string>();
@@ -64,11 +74,12 @@ export function DocumentSearch({ symbol: initial, report, claims, close, inspect
   const submit = async () => {
     if (!ready) return;
     reset();
+    chosen.current = true;
     const generation = seq.current;
     wait(true);
     try {
       const response = await filings?.search?.(report ? { reportId: report.id, query, cutoffMs }
-        : { symbol, query, cutoffMs, documentIds: checked, ...(mode && { decision: mode }) });
+        : { symbol, query, cutoffMs, documentIds: checked, ...(mode && { decision: mode, ...(route && { decisionRoute: route }) }) });
       if (seq.current !== generation) return;
       if (!response?.ok) throw new Error();
       const value = response.data;
@@ -160,12 +171,14 @@ export function DocumentSearch({ symbol: initial, report, claims, close, inspect
       </fieldset>}
       {!report && <>
         <label>{t('lookup.mode')}<select data-testid="lookup-mode" value={mode ?? ''} onChange={e => {
+          chosen.current = true;
           reset(); setMode(e.target.value === 'multi' ? 'multi' : e.target.value === 'single' ? 'single' : undefined);
         }}>
           <option value="">{t('lookup.keyword')}</option><option value="single">{t('lookup.single')}</option>
           <option value="multi">{t('lookup.multi')}</option>
         </select></label>
-        {mode && <small>{t('lookup.local')} · {t('lookup.notice')}</small>}
+        {mode && <DecisionPicker status={status} disabled={busy} route={route}
+          change={value => { chosen.current = true; reset(); setRoute(value); }} />}
       </>}
       <button className="td-primary" data-testid="lookup-submit" disabled={!ready || busy || (!report && !docs)}>
         <Search size={16} />{t(report?.retrieval?.decisions && (query !== original || date) ? 'lookup.recheck' : 'lookup.search')}</button>

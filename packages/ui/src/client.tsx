@@ -197,6 +197,7 @@ export interface FinagentClient {
     command: (input: import('@finagent/core').AnnouncementCommand) => Promise<ApiResult<import('@finagent/core').AnnouncementStatus>>;
   };
   filings?: {
+    decisions?: (input: import('@finagent/core').DecisionCommand) => Promise<ApiResult<import('@finagent/core').DecisionStatus>>;
     disclosures?: (symbol: string) => Promise<ApiResult<Pick<import('@finagent/core').FilingDocument,'id'|'period'|'published'|'name'>[]>>;
     study?: (input: import('@finagent/core').StudyQuery) => Promise<ApiResult<import('@finagent/core').StudyRow[]>>;
     search?: (input: import('@finagent/core').DocumentQuery) => Promise<ApiResult<import('@finagent/core').KeywordSearch>>;

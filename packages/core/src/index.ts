@@ -692,6 +692,7 @@ export * from './statement-study.ts';
 export * from './interval.ts';
 export * from './holdings.ts';
 export * from './retrieval.ts';
+export * from './decision-models.ts';
 export * from './thesis.ts';
 export * from './alert-rules.ts';
 export * from './readiness.ts';

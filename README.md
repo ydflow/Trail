@@ -114,6 +114,8 @@
 2. **获取模型。** 在密钥框按 Enter 或点「获取模型」，按名称或 ID 搜索并勾选。没有模型目录时可「手动添加」。
 3. **保存选择。** 指定默认模型，点「保存并使用」。新增供应商时也可以选「保留当前默认模型」，再点「仅保存」。
 
+**财报决策模型**可以单独选择。在同一页点「一键下载并启用」安装本机 MiniLM，免装 Python。也可以配置 LingDT、Zev-1、Jev、OpenAI Decisions 或云端重排序服务。新研究附上原件时会采用已选模型，可在计划里临时更改。[查看配置与权限](docs/evidence/local-filing-decisions.md)
+
 [![添加供应商窗口。已从 68 个候选模型中选中两个，并在底部指定默认模型。](docs/screenshots/model-services-2026-12-20/narrow-editor.png)](docs/screenshots/model-services-2026-12-20/narrow-editor.png)
 
 *本机模拟网关返回了 68 个可选的对话模型。图中选了两个，底部指定了默认模型。点击截图可查看原图。*
@@ -241,7 +243,7 @@ Windows 上使用当前主线的 2.0 构建时，双击 `start-trail.cmd`，选�
 
 1. **把问题转成计划。** [规划器](packages/shared/src/research/planner.ts)把策略映射到技能和取数能力。快查最多选三项，标准研究按策略展开，争议深研适合分别核对几种解释。开始前可以调整资料范围、时间、检索次数和分析预算。
 2. **按时点取数。** [数据路由](packages/shared/src/providers/router.ts)按能力选择可用来源。[时点过滤](packages/shared/src/research/as-of.ts)检查资料当时是否已经公开。指定历史时点后，无法核实时间的材料会被排除。
-3. **查原文并找反证。** 默认用 SQLite FTS5 和 BM25 检索本地财报。另行配置本机 ONNX 重排模型后，可选单轮或[多跳检索](packages/shared/src/retrieval/path.ts)。每轮最多取 6 个候选，多跳最多调用本地模型 3 次。
+3. **查原文并找反证。** 默认用 SQLite FTS5 和 BM25 检索本地财报。选用决策模型后可做单轮或[多跳检索](packages/shared/src/retrieval/path.ts)。每轮最多取 6 个候选，多跳最多打分 3 次。
 4. **复算可验证的数字。** [复算器](packages/shared/src/research/recalculation.ts)使用 BigInt 定点计算，统一元、千元、万元和亿元。计算变动率前先核对标的、币种、指标、期间和口径。分母为零或资料不全时，明确标为证据不足。
 5. **保存结果与分歧。** [研究服务](packages/shared/src/research/service.ts)记录工具执行结果、来源和报告。进入[判断复核](packages/shared/src/research/review.ts)后，研究者可以保留原判断或形成新版本，回看每一次修改的理由。
 
@@ -255,7 +257,7 @@ Windows 上使用当前主线的 2.0 构建时，双击 `start-trail.cmd`，选�
 
 两路独立读取原件，共享同一份时间和调用预算。预算不足以完成两路时保留首轮结果。可在「补查对比」返回原页，在「反证与裁决」查看分歧、撤回解释或放弃补查结果。变更另存报告版本。
 
-[本地模型准备与复现步骤](docs/evidence/local-filing-decisions.md) · [原件解析](packages/shared/src/filings/pdf.ts) · [数字核验](packages/shared/src/research/verification.ts)
+[决策模型配置与复现步骤](docs/evidence/local-filing-decisions.md) · [原件解析](packages/shared/src/filings/pdf.ts) · [数字核验](packages/shared/src/research/verification.ts)
 
 </details>
 
@@ -293,6 +295,7 @@ Windows 上使用当前主线的 2.0 构建时，双击 `start-trail.cmd`，选�
 
 - **获取行情与公告。** [长桥](docs/longbridge-auth.zh-CN.md)或 [Tushare](packages/shared/src/providers/tushare/adapter.ts) 接收证券代码与查询参数。核对源时间，区分日线快照、上次行情和新报价。通过 Tushare 查找公告时，下载 PDF 前还需确认原件来源 `static.cninfo.com.cn`。
 - **获取和测试模型。** 「获取模型」会向所填服务地址发送带凭据的目录请求。请先核对地址。「检测协议」和「测试已选」发送固定的简短提示，不附带研究资料。
+- **财报决策模型。** 下载 MiniLM 会连接 Hugging Face，失败时尝试 HF Mirror。安装后可离线使用。选择云端决策模型时，每次检索开始前需要确认发送问题、检索词和所选文件中的原文片段。
 - **调用外部模型。** 研究计划可以为财务分析、行情核对、公告与事件、报告分析分别选择本地规则或兼容模型。点「预览发送内容」，确认本次发送的问题全文、标的、时点和公开资料片段。**插入问题的附件文字也会发送。** 日常助手对话使用外部模型时，请同样在提问前移除敏感信息。
 - **启用追踪与记忆服务。** [Langfuse](docs/langfuse-tracing.zh-CN.md) 默认关闭。[研究记忆服务](docs/mem0-research-memory.md)需单独配置。启用前检查服务地址、隐私级别和保存策略。
 

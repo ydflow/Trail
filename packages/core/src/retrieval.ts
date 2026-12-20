@@ -4,6 +4,7 @@ import type { FilingReference, FilingScope } from './filings.ts';
 export type FilingDecision = 'single' | 'multi';
 export interface FilingQuery extends FilingScope {
   decision?: FilingDecision;
+  decisionRoute?: import('./decision-models.ts').DecisionRoute;
   query: string;
   documentIds: string[];
 }
@@ -53,6 +54,7 @@ export interface SearchRound {
 export interface DecisionPath {
   method: 'keyword' | FilingDecision;
   model?: string;
+  cloud?: boolean;
   stop: 'disabled' | 'failed' | 'empty' | 'noNew' | 'limit' | 'noBridge' | 'budget' | 'interrupted';
   calls: number;
   rounds: SearchRound[];

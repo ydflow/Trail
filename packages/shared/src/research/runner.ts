@@ -51,6 +51,7 @@ export interface ResearchRunnerOptions {
 export interface ResearchRunRequest {
   question?: string;
   access?: RoleAccess;
+  decide?: import('../retrieval/decisions.ts').Decide | null;
   elapsedMs?: () => number;
   registerPause?: (pause?: (supplement?: string) => Promise<void>) => void;
   checkpoint?: ResearchCheckpoint;
@@ -276,7 +277,7 @@ export class ResearchRunner {
         originals = await this.options.readSources?.(effective) ?? [];
         retrieval = await runFilingSearch(cp, planQuery(effective, effective.request.question, startedAt),
           originals, checkpoint, async () => this.options.readSources?.(effective) ?? [], signal, request.authorizeMethod,
-          this.options.replaySearch);
+          this.options.replaySearch, request.decide);
       }
       if (!cp?.synthesis) await request.beforeSynthesis?.();
       signal?.throwIfAborted();

@@ -8,7 +8,7 @@ export function DecisionMap({ path, active, pick }: { path: DecisionPath; active
   const selected = path.rounds[active];
   return <section className="tk-flow tx-map" data-testid="decision-map" data-method={path.method} data-stop={path.stop}>
     <h2><Sparkles size={19} className="td-gem" />{t('lookup.' + path.method)}
-      <small title={path.model}>{path.model ? t('lookup.local') : t('lookup.modeLabel')}</small>
+      <small title={path.model}>{path.cloud ? path.model : path.model ? t('lookup.local') : t('lookup.modeLabel')}</small>
     </h2>
     <nav aria-label={t('lookup.method')}>
       {path.rounds.map((row, i) => {

@@ -1,3 +1,5 @@
+import { DecisionModels } from './decisionModels.ts';
+import { decisionLabel } from '@finagent/core';
 import { validateStudy, buildSeries } from '@finagent/shared/compare';
 import { AnnouncementSync, discoverTushare, downloadOriginal, FilingStore } from '@finagent/shared/filings';
 import { join } from 'node:path';
@@ -281,6 +283,7 @@ export class AgentKernelHost {
   private readonly registry: CapabilityRegistry;
   private readonly executor: CapabilityExecutor;
   readonly filings: FilingStore;
+  readonly decisionModels: DecisionModels;
   readonly announcements: AnnouncementSync;
   private readonly trackingService: TrackingService;
   private readonly reviewService: ReviewService;
@@ -405,6 +408,7 @@ export class AgentKernelHost {
       if (!entry || custom.enabled === false) return;
       return researchModel({ ...model, ...modelTransport(custom, entry) }, custom.apiKey, custom.headers);
     };
+    this.decisionModels = new DecisionModels(userData);
     this.filings = new FilingStore(join(userData, 'filings'));
     this.announcements = new AnnouncementSync(join(userData, 'announcements'), this.filings, {
       connections: async () => {
@@ -436,6 +440,7 @@ export class AgentKernelHost {
       reportId => this.researchService.methodSource(reportId));
     this.researchService = new ResearchService({
       methods: this.methods,
+      getDecision: route => this.decisionModels.scorer(route),
       assertFilings: plan => this.filings.assertReferences(plan),
       readSources: plan => this.filings.readSources(plan),
       getRoleModel: async () => (await roleAdapter())?.identity,
@@ -577,7 +582,29 @@ export class AgentKernelHost {
 
     const marketTools = createCapabilityTools(this.registry.list().filter(cap => cap.auth === 'public' && cap.riskLevel === 'read'));
     this.kernel = new AgentKernel({
-      searchFilings: input => this.filings.search(input),
+      searchFilings: input => this.filings.search(input, async query => {
+        const route = query.decisionRoute;
+        if (!route) return this.decisionModels.scorer();
+        const owner = this.window;
+        const denied = () => createCodeError('FILING_DENIED', 'Cloud search not authorized.');
+        if (!owner || owner.isDestroyed() || !await this.decisionModels.scorer(route)) throw denied();
+        const zh = (await this.effectiveRunLocale()) === 'zh-CN';
+        const calls = query.decision === 'multi' ? 3 : 1;
+        const result = await dialog.showMessageBox(owner, {
+          type: 'question', message: zh ? '允许本次查原文使用云端决策模型吗？' : 'Allow cloud scoring for this search?',
+          detail: [decisionLabel(route), route.origin, query.symbol, query.query,
+            zh ? '将发送问题、检索词和所选 ' + query.documentIds.length + ' 份原件中的候选与已选片段。最多 ' + calls + ' 次，可能产生费用。'
+               : 'Send the question, search terms and candidate and retained excerpts from ' + query.documentIds.length +
+                 ' selected files. Up to ' + calls + ' calls. Charges may apply.'].join('\n'),
+          buttons: zh ? ['拒绝', '仅允许本次'] : ['Deny', 'Allow once'], defaultId: 0, cancelId: 0, noLink: true,
+        });
+        if (result.response !== 1) throw denied();
+        return async (...args) => {
+          const score = await this.decisionModels.scorer(route);
+          if (!score || owner.isDestroyed() || owner !== this.window) throw denied();
+          return score(...args);
+        };
+      }),
       storageDir: join(userData, 'store'),
       piSessionDir: join(userData, 'pi-sessions'),
       provider,
@@ -2977,6 +3004,7 @@ export class AgentKernelHost {
   async dispose() {
     if (this.automationTimer) clearInterval(this.automationTimer);
     this.announcements.dispose();
+    this.decisionModels.dispose();
     this.filings.dispose();
     this.tushare.dispose();
     this.alertEngine.stop();

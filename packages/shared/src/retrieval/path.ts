@@ -1,3 +1,4 @@
+import { decisionLabel } from '@finagent/core';
 import { createHash } from 'node:crypto';
 import type {
   DecisionLedger, DecisionPath, DecisionStep, FilingHit, FilingQuery, KeywordSearch, SearchRound,
@@ -15,7 +16,7 @@ export interface RetrievalOptions {
   decide?: Decide | null;
   /** Small, fixed in-memory fixtures only. Never supplied by an IPC request. */
   fixtureRank?: typeof import('./search.ts').rank;
-  /** Identifies an injected offline ranker without attributing its scores to MiniLM. */
+  /** Bind the candidate ledger to the actual model, including during offline replay. */
   rankerId?: string;
   ledger?: Ledger;
   replay?: boolean;
@@ -85,8 +86,9 @@ export async function retrieve(input: FilingQuery, sources: FilingSource[], opts
   const snapshot = digest(files.map(f => [f.document.id, f.version]));
   if (ledger.snapshot && ledger.snapshot !== snapshot) throw invalid();
   ledger.snapshot = snapshot;
-  const decide = opts.decide === undefined ? localDecision() : opts.decide;
-  const model = opts.rankerId ?? decisionModel;
+  const route = input.decisionRoute;
+  const decide = opts.decide === undefined && !route ? localDecision() : opts.decide;
+  const model = route ? decisionLabel(route) : opts.rankerId ?? decisionModel;
   const path: DecisionPath = { method: 'keyword', rounds: [], stop: 'limit', calls: 0 };
   const used = new Set<string>();
   const seen = new Set<string>();
@@ -114,7 +116,7 @@ export async function retrieve(input: FilingQuery, sources: FilingSource[], opts
     const { hits, terms, expanded } = batch;
     const bridge = via?.bridge.note?.heading ?? via?.bridge.words.join(' · ');
     const query = bridge ?? input.query;
-    const candidates = digest([query, input.query, model, hits.map(h => [keyOf(h), h.version, h.excerpt])]);
+    const candidates = digest([query, input.query, route ?? model, hits.map(h => [keyOf(h), h.version, h.excerpt])]);
     const step: DecisionStep = prior ?? { lane, round, candidates, called: false, elapsedMs: 0, state: 'pending' };
     if (step.candidates !== candidates || (step.scores && step.scores.length !== hits.length)) throw invalid();
     if (!prior) {
@@ -136,7 +138,7 @@ export async function retrieve(input: FilingQuery, sources: FilingSource[], opts
           const names = amount && terms.includes(amount.short) ? amount.fields : [];
           const question = [input.query, ...terms, ...names].join(' ');
           const scores = await decide(question, hits.map(h => [bridge && via?.bridge.note?.heading,
-            h.excerpt, h.note].filter(Boolean).join(' ')), signal, { lane, query: input.query });
+            h.excerpt, h.note].filter(Boolean).join(' ')), signal, { lane, query: input.query, evidence: retained.map(hit => hit.excerpt) });
           signal?.throwIfAborted();
           if (scores.length !== hits.length || !scores.every(n => Number.isFinite(n) && n >= 0 && n <= 1)) throw invalid();
           step.scores = scores;
@@ -152,7 +154,11 @@ export async function retrieve(input: FilingQuery, sources: FilingSource[], opts
       step.state = 'interrupted';
       await opts.persist?.(step, false);
     }
-    if (step.called) { path.calls++; path.model = model; }
+    if (step.called) {
+      path.calls++;
+      path.model = model;
+      if (route) path.cloud = true;
+    }
     elapsedMs += step.elapsedMs;
     const choices: SearchRound['choices'] = step.state === 'judged' && step.scores
       ? select(hits, step.scores, seen, 6 - retained.length)
