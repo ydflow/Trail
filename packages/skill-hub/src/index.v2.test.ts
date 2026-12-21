@@ -213,6 +213,6 @@ describe('SkillHub V2', () => {
     expect(metadata.id).toBe('report-demo');
     expect(metadata.keywords).toContain('revenue');
     expect(metadata.keywords).toContain('cost');
-    expect(hub.getSkill('report-demo')?.prompt.system).toBe('# Report');
+    expect(hub.getSkill('report-demo')?.prompt?.system).toBe('# Report');
   });
 });
