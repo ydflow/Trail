@@ -167,6 +167,9 @@ export function parseFlags(argv: string[]): CliOptions {
       throw new Error('--research-replay freezes both strategies and all inputs. Only --out is supported.');
     }
     const inlineValue = equalsAt < 0 ? undefined : flag.slice(equalsAt + 1);
+    if (inlineValue !== undefined && ['--research-replay', '--help', '--smoke', '--preflight-only'].includes(name)) {
+      throw new Error(`${name} does not accept a value.`);
+    }
     const value = (positional: string, next: number): string | undefined =>
       inlineValue ?? (positional === name ? take(name, next) : undefined);
     const advance = () => {
@@ -174,7 +177,6 @@ export function parseFlags(argv: string[]): CliOptions {
     };
     switch (name) {
       case '--research-replay':
-        if (inlineValue !== undefined) throw new Error('--research-replay does not accept a value.');
         options.researchReplay = true;
         break;
       case '--help':
