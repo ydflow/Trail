@@ -118,6 +118,18 @@ describe('buildComparison', () => {
     expect(cell(comparison, 'ROE', 'NVDA.US')?.display).toBe('132.3%');
   });
 
+  it('keeps a flat zero over the report value and fills other metrics from the report', async () => {
+    const fixture = readFileSync('packages/longbridge-tools/src/testing/fixtures/financial-report.json', 'utf8');
+    const report = parseFinancialReportResponse(fixture, 'NVDA.US');
+    const registry = createCapabilityRegistry([
+      makeCap('company.financials', 'get_financials', () => ({ ...report, revenueGrowth: 0 })),
+    ]);
+    const comparison = await buildComparison(['NVDA.US'], registry, { now: () => 1 });
+    expect(cell(comparison, 'Revenue Growth', 'NVDA.US')?.value).toBe(0);
+    expect(cell(comparison, 'Gross Margin', 'NVDA.US')?.display).toBe('74.9%');
+    expect(cell(comparison, 'ROE', 'NVDA.US')?.display).toBe('132.3%');
+  });
+
   it('labels A-share prices and market caps in yuan without converting amounts or changing US cells', async () => {
     const registry = createCapabilityRegistry([
       makeCap('market.quote', 'get_quote', symbol => ({ symbol, lastPrice: 100.5 })),
