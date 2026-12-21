@@ -45,6 +45,72 @@ describe('benchmark evidence validation',()=>{
     expect(strictPayload('company.earnings',[{epsMean:'12'}])).toBe(false);
     expect(strictPayload('company.dividends',[])).toBe(true);expect(strictPayload('unknown',{})).toBe(false);
   });
+  const financials = (indicators: unknown[]) => {
+    const statement = { indicators };
+    return { symbol: 'TEST', statements: { IS: statement, BS: statement, CF: statement } };
+  };
+  const nullPayloads: [string, unknown][] = [
+    ['research.news', [null]],
+    ['market.kline', [null, null]],
+    ['company.earnings', [null]],
+    ['company.financials', financials([null])],
+    ['company.financials', financials([{ accounts: [null] }])],
+    ['company.financials', financials([{ accounts: [{ field: 'Revenue', values: [null] }] }])],
+  ];
+  it.each(nullPayloads)('rejects null entries in %s', (id, payload) => {
+    expect(strictPayload(id, payload)).toBe(false);
+  });
+  it('still accepts zero-valued results and valid indicators alongside nulls', () => {
+    expect(strictPayload('company.earnings', [{ epsMean: 0 }])).toBe(true);
+    expect(strictPayload('market.kline', [{ close: 0, timestamp: 0 }, { close: 0, timestamp: 1 }])).toBe(true);
+    expect(strictPayload('research.news', [{ title: 'Example', timestamp: 0 }])).toBe(true);
+    expect(strictPayload('company.financials', financials([
+      null,
+      { accounts: [null, { field: 'Revenue', values: [null, { value: 0 }] }] },
+    ]))).toBe(true);
+  });
+  it('records a bad payload, excludes its pair, and keeps auditing the next pair', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'research-audit-'));
+    try {
+      const capabilityId = 'research.news';
+      const row = (round: number, mode: 'serial' | 'parallel', invalid = false) => {
+        const trialId = `${round}-${mode}`;
+        const payloadFile = `${trialId}.json`;
+        const raw = JSON.stringify(invalid ? [null] : [{ title: 'Example', timestamp: 0 }]);
+        writeFileSync(join(dir, payloadFile), raw);
+        return JSON.stringify({
+          trialId, caseId: 'a', round, warmup: false, mode, status: 'completed',
+          fetchMs: mode === 'serial' ? 200 : 50, maxActive: 1, evidenceCount: 0,
+          sourceAttributionValid: true, semanticPayloadsValid: true, planned: [capabilityId],
+          traces: [{
+            capabilityId, status: 'success', payloadFile,
+            payloadHash: createHash('sha256').update(raw).digest('hex'),
+            submittedMs: 0, startedMs: 0, finishedMs: 10,
+          }],
+        });
+      };
+      writeFileSync(join(dir, 'manifest.json'), JSON.stringify({
+        sourceHashes: {}, protocol: { repeats: 2, warmupPairsPerCase: 0, cases: [{ id: 'a' }] },
+      }));
+      writeFileSync(join(dir, 'trials.jsonl'), [
+        row(1, 'serial', true), row(1, 'parallel'), row(2, 'serial'), row(2, 'parallel'),
+      ].join('\n'));
+      writeFileSync(join(dir, 'summary.json'), JSON.stringify({
+        eligiblePairs: 1, serial: { medianMs: 200 }, parallel: { medianMs: 50 },
+        reductionOfMediansPct: 75,
+      }));
+
+      const result = audit(dir);
+      expect(result.errors).toEqual([]);
+      expect(result.payloadFailures).toEqual([{ trialId: '1-serial', capabilityId }]);
+      expect(result.pairs.map(pair => pair.eligible)).toEqual([false, true]);
+      const cli = Bun.spawnSync([process.execPath, join(import.meta.dir, 'audit-research-fetch.ts'), dir]);
+      expect(cli.exitCode).toBe(1);
+      expect(JSON.parse(cli.stdout.toString()).payloadFailures).toEqual(result.payloadFailures);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
   it('recomputes overlap rather than trusting a claimed concurrency number',()=>{
     expect(observedConcurrency([{startedMs:0,finishedMs:2},{startedMs:1,finishedMs:3}])).toBe(2);
     expect(observedConcurrency([{startedMs:0,finishedMs:2},{startedMs:2,finishedMs:3}])).toBe(1);
