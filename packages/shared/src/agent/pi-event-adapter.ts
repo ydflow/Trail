@@ -236,6 +236,9 @@ function flattenTextContent(content: unknown): string {
  * Normalize provider usage into {@link TokenUsage}. Pi reports it per assistant
  * message as `usage.input/output/cacheRead/cacheWrite/cost`; a runtime may also
  * report it on the event itself, and other providers use longer field names.
+ * `cost` may be a number or a breakdown object (`{input,output,...,total}`),
+ * in which case only its `total` is the reported spend; a breakdown without a
+ * valid total yields no cost rather than a sum of its parts.
  * Returns undefined when nothing usable is reported, so a provider that omits
  * usage never turns into a failed run.
  */
@@ -250,7 +253,7 @@ function extractProviderUsage(event: Record<string, unknown>): TokenUsage | unde
   if (cacheRead !== undefined) usage.cacheReadTokens = cacheRead;
   const cacheWrite = toFiniteNumber(record.cacheWrite ?? record.cacheWriteTokens);
   if (cacheWrite !== undefined) usage.cacheWriteTokens = cacheWrite;
-  const cost = toFiniteNumber(record.cost ?? record.costUsd);
+  const cost = toFiniteNumber(record.cost ?? record.costUsd) ?? toFiniteNumber(readRecord(record.cost).total);
   if (cost !== undefined) usage.costUsd = cost;
   return usage;
 }

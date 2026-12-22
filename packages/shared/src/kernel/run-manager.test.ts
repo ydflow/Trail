@@ -11,6 +11,7 @@ import type {
   RuntimeSession,
   ToolDefinition,
 } from '@finagent/core';
+import { PiEventAdapter } from '../agent/pi-event-adapter.ts';
 import { JsonFileStore } from '../storage/json-file-store.ts';
 import { MessageRepository } from '../storage/message-repository.ts';
 import { RunRepository } from '../storage/run-repository.ts';
@@ -768,6 +769,39 @@ describe('RunManager budgets and runaway detection', () => {
       { budgets: { defaults: { costUsd: 0.01 } } }
     );
     const session = await sessions.createSession('Usage');
+
+    const run = await runs.startRun(session.id, 'q');
+    await waitFor(async () => !runs.isRunning());
+
+    expect(runtime.cancelCalls).toHaveLength(1);
+    expect(await sessions.getRun(session.id, run.id)).toMatchObject({
+      stopReason: 'budget_exhausted',
+      stopDetail: { key: 'costUsd', limit: 0.01, used: 0.05 },
+    });
+  });
+
+  it('counts a nested Pi cost breakdown toward the cost budget once converted', async () => {
+    const { sessions, runs, runtime } = makeKernel(
+      async function* (input) {
+        const adapter = new PiEventAdapter({ sessionId: input.sessionId, runId: input.runId, now: () => clock });
+        yield* adapter.consume({
+          type: 'agent_end',
+          messages: [
+            { role: 'user', content: 'q' },
+            {
+              role: 'assistant',
+              content: 'done',
+              usage: {
+                input: 1200, output: 300, cacheRead: 0, cacheWrite: 0, totalTokens: 1500,
+                cost: { input: 0.02, output: 0.03, cacheRead: 0, cacheWrite: 0, total: 0.05 },
+              },
+            },
+          ],
+        });
+      },
+      { budgets: { defaults: { costUsd: 0.01 } } }
+    );
+    const session = await sessions.createSession('Nested cost');
 
     const run = await runs.startRun(session.id, 'q');
     await waitFor(async () => !runs.isRunning());
