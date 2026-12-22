@@ -401,7 +401,8 @@ const ExperimentsTab: React.FC<{
   baselines: EvaluationBaseline[];
   onViewSummary: (experimentId: string) => void;
 }> = ({ experiments, baselines, onViewSummary }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage ?? i18n.language;
   if (experiments.length === 0) {
     return (
       <div className="rounded-[10px] border border-[var(--mac-border)] bg-white p-4 text-[12px] text-foreground/48 shadow-[0_1px_2px_rgba(15,23,42,0.035)]">
@@ -440,7 +441,7 @@ const ExperimentsTab: React.FC<{
                   </td>
                   <td className="px-3 py-2 text-foreground/72">{experimentModelLabel(experiment)}</td>
                   <td className="px-3 py-2 font-mono text-foreground/54">{shortSha(experiment.metadata.gitSha)}</td>
-                  <td className="px-3 py-2 text-foreground/54">{formatDate(experiment.startedAt)}</td>
+                  <td className="px-3 py-2 text-foreground/54">{formatDate(experiment.startedAt, locale)}</td>
                   <td className="px-3 py-2 text-right font-semibold tabular-nums text-foreground">
                     {scorePercent(experiment.summary?.compositeScore)}
                   </td>
