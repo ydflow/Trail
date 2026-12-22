@@ -23,6 +23,7 @@ import type { FinagentClient } from '../client';
 
 export interface SessionTraceSource {
   run: Run;
+  /** Transcript entries attributed to `run` (the store returns the whole session). */
   messages: Message[];
   /** Live tool state + actual runtime context for a CURRENTLY running run. */
   liveToolCalls?: ToolCall[];
@@ -66,7 +67,37 @@ export function projectEvaluationTrace(source: EvaluationTraceSource): TrailTrac
   });
 }
 
-/** Load persisted session sources for one run (existing kernel IPC). */
+/**
+ * Attribute session transcript entries to one run (ydflow/Trail#472).
+ *
+ * `Run` and `Message` share no id, so the only persisted link is time: the
+ * user message is appended at `run.startedAt` and the assistant message is
+ * stamped at `run.completedAt` (run-manager). Ownership is decided by that
+ * time window alone — never by answer text. A message that also lies inside
+ * another finished run's window is ambiguous and is dropped rather than
+ * guessed; a run whose window contains no records keeps the missing state.
+ * Only a finished run can own recorded assistant messages (they are written
+ * once, at completion), so a run still `running` never contests its neighbours.
+ */
+function messagesForRun(run: Run, runs: Run[], messages: Message[]): Message[] {
+  const windowOf = (entry: Run): [number, number] => [
+    entry.startedAt,
+    entry.completedAt ?? Number.POSITIVE_INFINITY,
+  ];
+  const within = (timestamp: number, [from, to]: [number, number]) => timestamp >= from && timestamp <= to;
+  const target = windowOf(run);
+  // A run without a usable start timestamp has no reliable window at all.
+  if (!Number.isFinite(target[0]) || target[0] <= 0) return [];
+  const otherWindows = runs
+    .filter((entry) => entry.id !== run.id && entry.completedAt !== undefined)
+    .map(windowOf);
+  return messages.filter(
+    (message) =>
+      within(message.timestamp, target) &&
+      !otherWindows.some((window) => within(message.timestamp, window))
+  );
+}
+
 /**
  * Load persisted session sources for one run (existing kernel IPC). Also
  * resolves the persisted TraceCorrelation link (V9.1 §41): a normal Agent run
@@ -96,5 +127,5 @@ export async function loadSessionTraceSources(
   if (linkResult?.ok && linkResult.data?.traceRef) {
     traceRef = linkResult.data.traceRef;
   }
-  return { run, messages, traceRef };
+  return { run, messages: messagesForRun(run, runs, messages), traceRef };
 }
