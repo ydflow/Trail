@@ -14,11 +14,14 @@ export function periods() {
     .filter(date => date < day);
 }
 export type Screen = { period: string; cutoff: string; scope: string; rules: Criterion[]; query: string };
-export type Comparison = { period: string; cutoff: string; symbols: string[]; fields: StudyFields };
+type MetricTab = 'trend' | 'earn' | 'custom';
+export type Comparison = { tab?: MetricTab; period: string; cutoff: string; symbols: string[]; fields: StudyFields };
 export type StudyFields = [Criterion['key'],Criterion['key']];
 export const screenAtom = atom<Screen>({ period: periods()[0], cutoff: shanghaiDay(), scope:'all',
   query:'', rules:parseCriteria('合同负债下降、销售收现增长') });
-export const comparingAtom = atom<StudyFields>(['balance','cash']);
+export const comparingAtom = atom<{ tab: MetricTab | 'value' | 'policy'; fields: StudyFields }>({
+  tab:'trend', fields:['balance','cash'],
+});
 export const screensAtom = persistedAtom<Screen[]>('statementScreens',[]);
 export const historyAtom = persistedAtom<Screen[]>('statementHistory',[]);
 export const comparisonsAtom = persistedAtom<Comparison[]>('statementComparisons',[]);
