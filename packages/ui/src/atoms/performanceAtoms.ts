@@ -42,10 +42,15 @@ export const performanceAtom = atom<PerformanceState>({
 /** Active horizon tab (1w / 1m / 3m). */
 export const performanceHorizonAtom = atom<PerformanceHorizon>('1m');
 
+/** Id of the most recent refresh; only that refresh may write `performanceAtom`. */
+const performanceRequestSeqAtom = atom(0);
+
 /** Refresh all four aggregations for a horizon; results land in `performanceAtom`. */
 export const refreshPerformanceAtom = atom(
   null,
-  async (_get, set, horizon: PerformanceHorizon) => {
+  async (get, set, horizon: PerformanceHorizon) => {
+    const seq = get(performanceRequestSeqAtom) + 1;
+    set(performanceRequestSeqAtom, seq);
     set(performanceAtom, (state) => ({ ...state, loading: true }));
     const [skills, strategies, calibrations, strategyCalibrations] = await Promise.all([
       loadSkillPerformance(horizon),
@@ -53,6 +58,9 @@ export const refreshPerformanceAtom = atom(
       loadSkillCalibration(horizon),
       loadStrategyCalibration(horizon),
     ]);
+    // A newer refresh started while this one was in flight: drop the stale
+    // result and leave `loading` to the newer request.
+    if (get(performanceRequestSeqAtom) !== seq) return;
     set(performanceAtom, {
       loading: false,
       skills,
