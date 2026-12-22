@@ -222,25 +222,29 @@ export function FilingManager({ api, symbol, initialFiles, refs, change, close, 
               {t('filings.unreadableEntries', { count: unreadable })}
             </p>}
             {!filtered.length && !failure && <p className="tf-hint">{t(loading ? 'filings.loading' : 'filings.empty')}</p>}
-            {filtered.map(doc => <div key={doc.id} className="tf-card" data-testid="filing-document" data-document-id={doc.id}>
-              <div className="tf-actions"><FilingTitle doc={doc} />
-                <button className="td-link" data-testid="filing-open" disabled={busy} onClick={() => { confirm(undefined); open(doc.id); }}>
-                  {t('filings.open')}
-                </button>
-                <button className="td-icon" data-testid="filing-delete" title={t('filings.delete')} disabled={busy}
-                  aria-label={t('filings.delete')} onClick={() => confirm(doc.id)}><Trash2 size={16} /></button>
-              </div>
-              <p className="tf-hint" title={doc.hash}>
-                {t('filings.details', { pages: doc.pageCount, count: doc.segmentCount })} · SHA-256 {doc.hash.slice(0, 12)}
-              </p>
-              {doc.warnings.map(code => <p key={code} className="tf-warning">{t(issueKey(code), t('filings.review'))}</p>)}
-              {removing === doc.id && <div role="alert" className="tf-actions tf-error">
-                <span>{t('filings.confirm')}</span>
-                <button disabled={busy} className="td-outline" onClick={() => confirm(undefined)}>{t('common.cancel')}</button>
-                <button disabled={busy} className="td-outline" data-testid="filing-confirm-delete"
-                  onClick={() => void perform({ action: 'delete', symbol: doc.symbol, documentId: doc.id })}>{t('filings.delete')}</button>
-              </div>}
-            </div>)}
+            {filtered.map(doc => {
+              const target = `${doc.name} · ${t('filings.publishedAt', { date: doc.published.replace('T', ' ') })}`;
+              const deleteLabel = t('filings.delete', { target });
+              return <div key={doc.id} className="tf-card" data-testid="filing-document" data-document-id={doc.id}>
+                <div className="tf-actions"><FilingTitle doc={doc} />
+                  <button className="td-link" data-testid="filing-open" disabled={busy} onClick={() => { confirm(undefined); open(doc.id); }}>
+                    {t('filings.open')}
+                  </button>
+                  <button className="td-icon" data-testid="filing-delete" title={deleteLabel} disabled={busy}
+                    aria-label={deleteLabel} onClick={() => confirm(doc.id)}><Trash2 size={16} /></button>
+                </div>
+                <p className="tf-hint" title={doc.hash}>
+                  {t('filings.details', { pages: doc.pageCount, count: doc.segmentCount })} · SHA-256 {doc.hash.slice(0, 12)}
+                </p>
+                {doc.warnings.map(code => <p key={code} className="tf-warning">{t(issueKey(code), t('filings.review'))}</p>)}
+                {removing === doc.id && <div role="alert" className="tf-actions tf-error">
+                  <span>{t('filings.confirm', { target })}</span>
+                  <button disabled={busy} className="td-outline" onClick={() => confirm(undefined)}>{t('common.cancel')}</button>
+                  <button disabled={busy} className="td-outline" data-testid="filing-confirm-delete"
+                    onClick={() => void perform({ action: 'delete', symbol: doc.symbol, documentId: doc.id })}>{t('filings.confirmDelete', { target })}</button>
+                </div>}
+              </div>;
+            })}
           </>}
         </>}
     </div>
