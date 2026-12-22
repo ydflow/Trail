@@ -223,7 +223,8 @@ export function FilingManager({ api, symbol, initialFiles, refs, change, close, 
             </p>}
             {!filtered.length && !failure && <p className="tf-hint">{t(loading ? 'filings.loading' : 'filings.empty')}</p>}
             {filtered.map(doc => {
-              const target = `${doc.name} · ${t('filings.publishedAt', { date: doc.published.replace('T', ' ') })}`;
+              const duplicate = filtered.some(other => other.id !== doc.id && other.name === doc.name && other.published === doc.published);
+              const target = `${doc.name} · ${t('filings.publishedAt', { date: doc.published.replace('T', ' ') })}${duplicate ? ` · SHA-256 ${doc.hash.slice(0, 12)}` : ''}`;
               const deleteLabel = t('filings.delete', { target });
               return <div key={doc.id} className="tf-card" data-testid="filing-document" data-document-id={doc.id}>
                 <div className="tf-actions"><FilingTitle doc={doc} />
