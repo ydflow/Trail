@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, it, mock, spyOn } from 'bun:test';
 import React, { act } from 'react';
 import { createStore, Provider } from 'jotai';
 import type { HoldingCommand, HoldingValuation, HoldingView, Kline } from '@finagent/core';
-import { activeSymbolAtom, desktopPageAtom } from '../../atoms';
+import { activeSymbolAtom, desktopPageAtom, sessionDraftAtomFamily, sessionsAtom } from '../../atoms';
 import { fallbackClient, FinagentClientProvider, type FinagentClient } from '../../client';
 import { installHappyDom } from '../../test/setupHappyDom';
 import { withI18n } from '../../test/i18n';
@@ -22,8 +22,9 @@ const props = {
 const ok = <T,>(data: T) => ({ ok: true as const, data });
 function gate() {
   let release!: () => void;
-  const wait = new Promise<void>(resolve => { release = resolve; });
-  return { wait, release };
+  let reject!: (error: Error) => void;
+  const wait = new Promise<void>((resolve, fail) => { release = resolve; reject = fail; });
+  return { wait, release, reject };
 }
 async function mount(store: ReturnType<typeof createStore>, client: FinagentClient, element: React.ReactNode) {
   const { createRoot } = await import('react-dom/client');
@@ -142,5 +143,65 @@ it.each(['reprice', 'preview', 'failure'])('hides all amounts before queued IPC 
     await privacy();
     expect(commands.at(-1)).toEqual({ action: 'privacy', hidden: false });
     expect(container.textContent).toContain('12,345');
+  } finally { await close(); }
+});
+
+it.each(['edited', 'unchanged', 'failure', 'retry'])('handles market-ask during session creation (%s)', async state => {
+  const { MarketSide } = await import('./MarketSide');
+  const { Simulate } = await import('react-dom/test-utils');
+  const store = createStore();
+  const session = { id: 'market', title: 'Market', status: 'idle' as const, createdAt: 1, updatedAt: 1, messageCount: 0 };
+  let pending = gate();
+  const createSession = mock(async () => {
+    await pending.wait;
+    return ok(session);
+  });
+  const client = { ...fallbackClient, kernel: { ...fallbackClient.kernel, createSession } };
+  function Panel() {
+    const [context, setContext] = React.useState(symbol);
+    return <MarketSide aside={null} context={context}>
+      <button data-testid="change-context" onClick={() => setContext('000001.SZ')}>切换</button>
+    </MarketSide>;
+  }
+  const { container, button, click, close } = await mount(store, client, <Panel />);
+  const input = container.querySelector<HTMLTextAreaElement>('[data-testid="market-ask"]')!;
+  const edit = (value: string) => act(async () => {
+    input.value = value;
+    Simulate.change(input);
+  });
+  const notice = () => container.querySelector('form small')!.textContent;
+  const initialNotice = notice();
+  const draft = sessionDraftAtomFamily(session.id);
+  const question = '  最近表现如何？  ';
+  const followUp = '还有哪些风险？';
+  try {
+    await edit(question);
+    await click('market-draft');
+    expect(createSession).toHaveBeenCalledTimes(1);
+    expect(button('market-draft').disabled).toBe(true);
+    expect(input.disabled || input.readOnly).toBe(false);
+    if (state === 'edited') {
+      await edit(followUp);
+      await click('change-context');
+      await click('market-draft');
+      expect(createSession).toHaveBeenCalledTimes(1);
+    }
+    if (state === 'failure' || state === 'retry') {
+      await act(async () => pending.reject(Error('Unavailable')));
+      expect(store.get(sessionsAtom)).toEqual([]);
+      expect(store.get(draft)).toBe('');
+      expect(input.value).toBe(question);
+      expect(notice()).toBe('新建会话失败，请重试。');
+      expect(button('market-draft').disabled).toBe(false);
+      if (state === 'failure') return;
+      pending = gate();
+      await click('market-draft');
+    }
+    await act(async () => pending.release());
+    expect(createSession).toHaveBeenCalledTimes(state === 'retry' ? 2 : 1);
+    expect(store.get(sessionsAtom)).toEqual([session]);
+    expect(store.get(draft)).toBe(symbol + '\n' + question.trim());
+    expect(input.value).toBe(state === 'edited' ? followUp : '');
+    expect(notice()).toBe(initialNotice);
   } finally { await close(); }
 });

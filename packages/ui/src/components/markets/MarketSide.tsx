@@ -33,7 +33,8 @@ export function MarketSide({ aside, context, question, children, actions, compos
       const created = await store.set(createSessionAtom, client);
       if (!created) throw Error();
       store.set(sessionDraftAtomFamily(created.id), context+'\n'+input.trim());
-      write('');
+      write(current => current === input ? '' : current);
+      fail(false);
       if (page === store.get(desktopPageAtom)) store.set(agentPanelExpandedAtom,true);
     } catch { fail(true); } finally { wait(false); }
   }
