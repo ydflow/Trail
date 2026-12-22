@@ -68,6 +68,31 @@ describe('parseSkillMarkdown', () => {
     expect(parsed.frontmatter).toEqual({});
     expect(parsed.body).toBe('plain body');
   });
+
+  it('parses a leading UTF-8 BOM the same as the plain file (LF and CRLF)', () => {
+    for (const eol of ['\n', '\r\n']) {
+      const text = [
+        '---',
+        'id: report-demo',
+        'name: Report demo',
+        'keywords: revenue, cost',
+        '---',
+        '# Report',
+      ].join(eol);
+      expect(parseSkillMarkdown(`\uFEFF${text}`)).toEqual(parseSkillMarkdown(text));
+    }
+  });
+
+  it('keeps the body-only fallback when a BOM file has no frontmatter', () => {
+    const parsed = parseSkillMarkdown('\uFEFFplain body');
+    expect(parsed.frontmatter).toEqual({});
+    expect(parsed.body).toBe('plain body');
+  });
+
+  it('preserves a BOM character inside the body', () => {
+    const parsed = parseSkillMarkdown('---\nname: demo\n---\nbefore \uFEFF after');
+    expect(parsed.body).toBe('before \uFEFF after');
+  });
 });
 
 describe('SkillHub V2', () => {
@@ -169,5 +194,25 @@ describe('SkillHub V2', () => {
     expect(metadata.tier).toBe('read');
     expect(metadata.license).toBe('MIT');
     expect(metadata.defaultInstall).toBe(true);
+  });
+
+  it('loads a BOM SKILL.md under its declared id, not the directory name', async () => {
+    const bomSkill = [
+      '---',
+      'id: report-demo',
+      'name: Report demo',
+      'keywords: revenue, cost',
+      '---',
+      '# Report',
+    ].join('\r\n');
+    await writeFileAt('some-other-folder/SKILL.md', `\uFEFF${bomSkill}`);
+    const hub = new SkillHub({ skillsDirectory: dir, stateFile: join(dir, 'state.json') });
+    await hub.loadSkills();
+
+    const metadata = hub.listSkillMetadata()[0];
+    expect(metadata.id).toBe('report-demo');
+    expect(metadata.keywords).toContain('revenue');
+    expect(metadata.keywords).toContain('cost');
+    expect(hub.getSkill('report-demo')?.prompt?.system).toBe('# Report');
   });
 });

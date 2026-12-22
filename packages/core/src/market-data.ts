@@ -83,7 +83,8 @@ export interface FinancialReportValue {
   /** Display period, e.g. `Q1 2027`. */
   period: string;
   year: number;
-  value: number;
+  /** Undisclosed amounts are absent. A reported zero is a valid value. */
+  value?: number;
   ratio?: string;
   yoy?: string;
 }

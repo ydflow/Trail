@@ -64,7 +64,18 @@ export function StatementStudy({ toolbar, aside, watchlist, names }: MarketProps
   const [saved, save] = useAtom(screensAtom);
   const [mode, show] = useState('');
   const [selected, choose] = useState<string[]>([]);
-  const [draft, edit] = useState(value.query || tr('query'));
+  const describe = (c: Criterion) => tr(c.key)+' '+c.op+' '+c.limit+'%';
+  const formatRules = (rules: Criterion[]) => rules.map(describe).join(', ');
+  // Older screens may pair a manually edited rule with the original query.
+  function queryFor(screen: Screen) {
+    const query = screen.query || tr('query');
+    const parsed = parseCriteria(query);
+    return parsed.length === screen.rules.length && parsed.every(({key, op, limit}, i) => {
+      const rule = screen.rules[i];
+      return key === rule.key && op === rule.op && limit === rule.limit;
+    }) ? query : formatRules(screen.rules);
+  }
+  const [draft, edit] = useState(() => queryFor(value));
   const [invalid, warn] = useState(false);
   const [changed, dirty] = useState(false);
   const [more, expand] = useState(false);
@@ -82,18 +93,21 @@ export function StatementStudy({ toolbar, aside, watchlist, names }: MarketProps
     choose([]); update({...value,...v}); show(''); warn(false);
   };
   function parse() {
+    // An unchanged draft already represents the active rules, including very small limits.
+    if (!changed) return;
     const parsed = parseCriteria(draft);
     if (!parsed.length) { warn(true); return; }
     change({query:draft,rules:parsed}); dirty(false);
   }
   function setRules(rules:Criterion[]) {
-    change({rules,query:draft}); dirty(false);
+    const query = formatRules(rules);
+    edit(query);
+    change({rules,query}); dirty(false);
   }
   function add() {
     const key = !rules.some(c=>c.key==='operating') ? 'operating' : studyFields.find(k=>!rules.some(r=>r.key===k));
     if (key) setRules([...rules,{key,op:'>',limit:0}]);
   }
-  const describe = (c: Criterion) => tr(c.key)+' '+c.op+' '+c.limit+'%';
   const entries = mode==='history'?history:saved;
   const config = rules.map(describe).join(' · ');
   const toolbarContent = <div className="td-run-toolbar">
@@ -121,7 +135,8 @@ export function StatementStudy({ toolbar, aside, watchlist, names }: MarketProps
       <div className="td-row"><b>{tr(mode)}</b><button className="td-icon" aria-label={tr('clear')} onClick={()=>show('')}><X size={16}/></button></div>
       {!entries.length && tr('empty')}
       {entries.map((v,i)=><div className="td-row mk-divider" key={i}><button data-testid="study-restore" onClick={()=>{
-        edit(v.query||tr('query'));change(v);dirty(false);refresh();
+        const query = queryFor(v);
+        edit(query);change({...v,query});dirty(false);refresh();
       }}>{shortPeriod(v.period)} · {v.scope} · {v.rules.map(describe).join(' / ')} · {v.cutoff}</button>
         <button aria-label={tr('clear')} onClick={()=> (mode==='history'?record:save)(entries.filter((_,idx)=>idx!==i))}><X size={14}/></button></div>)}
     </section>}

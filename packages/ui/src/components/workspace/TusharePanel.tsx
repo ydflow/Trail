@@ -82,7 +82,7 @@ function StatementTable({ report, kind }: { report: FinancialReport; kind: State
     const values = new Map<number, number>();
     for (const { fpEnd, announcedAt, value } of account.values) {
       dates.set(fpEnd, announcedAt ?? dates.get(fpEnd));
-      values.set(fpEnd, value);
+      if (value !== undefined) values.set(fpEnd, value);
     }
     return { account, values };
   });

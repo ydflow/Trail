@@ -51,6 +51,25 @@ describe('buildQuoteAnswerBlocks', () => {
     }
   });
 
+  it('omits asOf when the quote time is unknown', () => {
+    const blocks = buildQuoteAnswerBlocks({ ...quote, timestamp: 0 }, [], ['get_quote-1']);
+    const grid = blocks[0];
+    if (grid.type !== 'metric_grid') throw new Error('expected a metric grid');
+
+    expect(grid.metrics[0].asOf).toBeUndefined();
+    expect('asOf' in grid.metrics[0]).toBe(false);
+    expect(parseAnswerBlock(JSON.stringify(grid)).ok).toBe(true);
+  });
+
+  it('keeps valid second and millisecond quote times', () => {
+    for (const timestamp of [1_710_000_000, 1_710_000_000_000]) {
+      const blocks = buildQuoteAnswerBlocks({ ...quote, timestamp }, [], ['get_quote-1']);
+      const grid = blocks[0];
+      if (grid.type !== 'metric_grid') throw new Error('expected a metric grid');
+      expect(grid.metrics[0].asOf).toBe('2024-03-09T16:00:00.000Z');
+    }
+  });
+
   it('omits the chart when no usable series exists, keeping the KPI grid', () => {
     const blocks = buildQuoteAnswerBlocks(quote, [], ['get_quote-1']);
     expect(blocks).toHaveLength(1);
