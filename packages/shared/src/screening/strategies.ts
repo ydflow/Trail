@@ -168,12 +168,15 @@ interface ReportAccount {
 function statementAccounts(report: FinancialReport | undefined, kind: 'IS' | 'BS' | 'CF'): ReportAccount[] {
   const statement = report?.statements?.[kind]
   const accounts: ReportAccount[] = []
-  for (const indicator of statement?.indicators ?? []) {
-    for (const account of indicator.accounts ?? []) {
+  const indicators = Array.isArray(statement?.indicators) ? statement.indicators : []
+  for (const indicator of indicators) {
+    // Skip malformed entries (e.g. null) instead of letting one throw away the whole report.
+    for (const account of Array.isArray(indicator?.accounts) ? indicator.accounts : []) {
+      if (typeof account?.field !== 'string') continue
       const values: ReportAccountValue[] = []
-      for (const entry of account.values ?? []) {
-        const value = toFiniteNumber(entry.value)
-        const yoy = toFiniteNumber(entry.yoy)
+      for (const entry of Array.isArray(account.values) ? account.values : []) {
+        const value = toFiniteNumber(entry?.value)
+        const yoy = toFiniteNumber(entry?.yoy)
         values.push({ ...(value !== undefined ? { value } : {}), ...(yoy !== undefined ? { yoy } : {}) })
       }
       accounts.push({ field: account.field, values, cumulative: report?.source === 'tushare' })
