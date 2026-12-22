@@ -3,6 +3,9 @@ import { sessionBars, sessionDay, shanghaiTime, type Kline, type PriceBasis, typ
 import { useFinagentClient } from '../../client';
 
 export type MarketEvent = { id:string; published:string; title:string; documentId?:string; period?:string };
+export type BenchmarkState =
+  | { scope:string; attempt:number; status:'loading'|'error' }
+  | { scope:string; attempt:number; status:'ready'; data:ReferenceSeries };
 const indexSymbol = '000300.SH';
 
 export function useSessions(symbol:string, minute:boolean, basis:PriceBasis, compare:boolean) {
@@ -13,7 +16,7 @@ export function useSessions(symbol:string, minute:boolean, basis:PriceBasis, com
   const [events, collect] = useState<MarketEvent[]>([]);
   const [incomplete, warn] = useState(false);
   const [factors, adjust] = useState<ReferenceSeries>();
-  const [benchmark, index] = useState<ReferenceSeries>();
+  const [benchmark, index] = useState<BenchmarkState>();
   // Invalidate only the fetched data. The study keeps its draft and date anchors.
   function refreshSessions() {
     days(undefined);
@@ -50,6 +53,8 @@ export function useSessions(symbol:string, minute:boolean, basis:PriceBasis, com
     return ()=>{current=false;};
   },[client,symbol,minute,minutes,revision]);
   const tushare = daily?.[0]?.source==='tushare';
+  const scope = `${symbol}:${tushare ? 'tushare' : 'longbridge'}`;
+  const [benchmarkAttempt, retryBenchmark] = useState(0);
   useEffect(()=>{
     if (!tushare || basis==='none' || factors) return;
     let current=true;
@@ -60,22 +65,41 @@ export function useSessions(symbol:string, minute:boolean, basis:PriceBasis, com
     return ()=>{current=false;};
   },[tushare,symbol,client,basis,factors]);
   useEffect(()=>{
-    if (!compare || benchmark || !daily?.length) return;
+    if (!compare) { index(undefined); return; }
+    if (!daily?.length) return;
+    if (daily[0]?.symbol!==symbol) return;
     let current=true;
+    index({scope,attempt:benchmarkAttempt,status:'loading'});
     void (async()=>{
       if (tushare) {
         const result = await client.tushare?.reference?.(indexSymbol);
-        if (current) index(result?.ok ? result.data : {});
+        if (current) {
+          index(result?.ok
+            ? {scope,attempt:benchmarkAttempt,status:'ready',data:result.data}
+            : {scope,attempt:benchmarkAttempt,status:'error'});
+        }
       } else {
         const result = await client.market.getKline({symbol:indexSymbol,period:'1d',limit:500});
-        const aligned = sessionBars(indexSymbol,result.ok?result.data:[],'none');
-        if (current) index(aligned.issue ? {} : Object.fromEntries(aligned.bars.map(b=>[sessionDay(b),b.close])));
+        if (!current) return;
+        if (!result.ok) {
+          index({scope,attempt:benchmarkAttempt,status:'error'});
+          return;
+        }
+        const aligned = sessionBars(indexSymbol,result.data,'none');
+        if (current) {
+          index({scope,attempt:benchmarkAttempt,status:'ready',data:aligned.issue
+            ? {}
+            : Object.fromEntries(aligned.bars.map(b=>[sessionDay(b),b.close]))});
+        }
       }
-    })().catch(()=>current && index({}));
+    })().catch(()=>{
+      if (current) index({scope,attempt:benchmarkAttempt,status:'error'});
+    });
     return ()=>{current=false;};
-  },[tushare,client,daily,compare,benchmark]);
+  },[tushare,client,daily,compare,scope,benchmarkAttempt]);
   const data = useMemo(()=>sessionBars(symbol, (minute ? minutes : daily) ?? [],basis,factors,minute),
     [symbol,minute,minutes,daily,basis,factors]);
   const loading = minute ? !minutes : !daily || (tushare && basis!=='none' && !factors);
-  return { ...data, events, incomplete, benchmark, loading, tushare, refreshSessions };
+  const activeBenchmark = compare && benchmark?.scope===scope && benchmark?.attempt===benchmarkAttempt ? benchmark : undefined;
+  return { ...data, events, incomplete, benchmark:activeBenchmark, retryBenchmark: () => retryBenchmark(n => n + 1), loading, tushare, refreshSessions };
 }

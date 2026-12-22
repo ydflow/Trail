@@ -62,7 +62,7 @@ function Study({aside,toolbar,symbol,watchlist,names}:Props) {
   const [original,open] = useState<string>();
   const [requested,request] = useState(false);
   const minute = period==='minute';
-  const {bars,issue,partial,events,incomplete,benchmark,loading,tushare,refreshSessions}=useSessions(symbol,minute,basis,requested);
+  const {bars,issue,partial,events,incomplete,benchmark,retryBenchmark,loading,tushare,refreshSessions}=useSessions(symbol,minute,basis,requested);
   function refresh() {
     say('');
     refreshSessions();
@@ -219,6 +219,6 @@ function Study({aside,toolbar,symbol,watchlist,names}:Props) {
     </> : tab==='fundamentals' ? <div className="mk-legacy"><FinancialsView/></div> : tab==='overview' ? <div className="mk-legacy"><OverviewView/></div> : timeline}
     {original && <Dialog open className="ta-dialog" onClose={()=>open(undefined)}><FilingViewer inspect symbol={symbol} documentId={original} close={()=>open(undefined)}/></Dialog>}
     <IntervalSummary canSelect={!minute && !issue && bars.length >= 2} aside={aside} context={context} event={event} range={range} benchmark={requested?benchmark:undefined}
-      compare={()=>request(v=>!v)} save={()=>{if(anchor && price){ save(items=>prepend(items,{...anchor,event:event?.id}));say(tr('saved')); }}}/>
+      compare={()=>request(v=>!v)} retryBenchmark={retryBenchmark} save={()=>{if(anchor && price){ save(items=>prepend(items,{...anchor,event:event?.id}));say(tr('saved')); }}}/>
   </div>;
 }

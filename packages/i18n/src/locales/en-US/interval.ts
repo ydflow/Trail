@@ -34,6 +34,7 @@ export const interval = {
   reference: "CSI 300 over this range",
   indexHint: "Compare exact daily endpoints only.",
   unmatched: "No matching index close",
+  referenceFailed: "Could not load the index",
   noData: "No prices available. Check connection and permissions.",
   notices: "Filings",
   events: "Range events",
