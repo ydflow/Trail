@@ -115,6 +115,25 @@ describe('Tushare Pro security workspace', () => {
     } finally { await ui.cleanup(); }
   });
 
+  it('keeps an undisclosed period as a dash, distinct from a reported zero', async () => {
+    const zero = { period: 'Q1', year: 2026, fpEnd: Date.UTC(2026, 2, 30, 16) / 1000, value: 0 };
+    const undisclosed = { period: 'Q2', year: 2026, fpEnd: Date.UTC(2026, 5, 30) / 1000,
+      announcedAt: Date.UTC(2026, 7, 1) / 1000 };
+    const ui = await mount({
+      financials: async (symbol, kind) => ok<FinancialReport>({ symbol, source: 'tushare', report: 'qf', statements: {
+        [kind]: { indicators: [{ title: kind, currency: 'CNY', accounts: [
+          { field: 'NetProfit', name: '净利润', values: [zero, undisclosed] },
+        ] }] },
+      } }),
+    }, <FinancialsView />, {}, 'en-US');
+    try {
+      await ui.tab('IS');
+      const table = ui.get('financial-table')!;
+      expect(table.querySelector('thead')?.textContent).toContain('2026-06-302026-08-01');
+      expect(Array.from(table.querySelectorAll('td')).map(td => td.textContent)).toEqual(['—', '0']);
+    } finally { await ui.cleanup(); }
+  });
+
   it('gates queries on configuration and enablement, then shows a safe error alongside available valuation', async () => {
     let configured = false, enabled = false, calls = 0;
     const ui = await mount({
