@@ -107,11 +107,18 @@ export function MethodLibrary({ aside, toolbar }: { aside: HTMLElement | null; t
     const result = await research?.methods?.(cmd).catch(() => null);
     if (n !== seq.current) return;
     setBusy(false);
-    setError(!result?.ok);
+    const failed = !result?.ok;
+    const manualSave = cmd.action === 'save' && !cmd.parent;
+    setError(failed);
     setPending(undefined);
     setHistory(false);
-    edit(undefined);
-    if (!result?.ok) { setRows([]); select(null); return; }
+    // Keeping the draft on a failed manual save lets the user retry without
+    // re-entering the recipe; other commands still reset the view on failure.
+    if (!failed || !manualSave) edit(undefined);
+    if (failed) {
+      if (!manualSave) { setRows([]); select(null); }
+      return;
+    }
     setRows(result.data);
     const keep = cmd.action === 'list' || cmd.action === 'archive' || cmd.action === 'revoke';
     select(keep && result.data.some(r => r.id === selected) ? selected : result.data[0]?.id ?? null);
@@ -123,6 +130,7 @@ export function MethodLibrary({ aside, toolbar }: { aside: HTMLElement | null; t
   }, [research]);
   function choose(id: string | null) {
     if (editing && !window.confirm(t('learning.unsaved'))) return;
+    setError(false);
     setPending(undefined);
     select(id);
     edit(id ? undefined : { ...blank });
@@ -184,9 +192,12 @@ export function MethodLibrary({ aside, toolbar }: { aside: HTMLElement | null; t
         })}
         <div><ShieldCheck size={17}/><b>{t('learning.weak')}</b><span>{t('learning.defer')}</span></div>
       </div>
+      {editing && error && <p role="alert" className="mt-2 text-xs text-destructive">{t('learning.error')}</p>}
       <footer><small><Globe2 size={15}/>{t('learning.scope')}</small><div className="td-flex"/>
         {editing ? <>
-          <button className="td-outline" onClick={() => { edit(undefined); if (!row) select(rows[0]?.id ?? null); }}>{t('learning.cancel')}</button>
+          <button className="td-outline" onClick={() => {
+            setError(false); edit(undefined); if (!row) select(rows[0]?.id ?? null);
+          }}>{t('learning.cancel')}</button>
           <button className="td-primary" data-testid="method-save" disabled={busy} onClick={() =>
             void run({ action: 'save', recipe: editing, ...(row && { parent: row.id }) })}>{t('learning.save')}</button>
         </> : <>
