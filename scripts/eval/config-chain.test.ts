@@ -188,6 +188,23 @@ describe('inline CLI values', () => {
     expect(inline).toEqual(positional);
   });
 
+  it.each([
+    ['--smoke', '--smoke=false'],
+    ['--smoke', '--smoke='],
+    ['--preflight-only', '--preflight-only=0'],
+    ['--preflight-only', '--preflight-only='],
+    ['--help', '--help=false'],
+    ['--help', '--help='],
+  ])('rejects an inline value for %s: %s', (flag, arg) => {
+    expect(() => parseFlags([arg])).toThrow(`${flag} does not accept a value.`);
+  });
+
+  it('continues accepting bare switches with value-taking options', () => {
+    expect(parseFlags(['--mode=fixture', '--smoke'])).toMatchObject({ mode: 'fixture', smoke: true });
+    expect(parseFlags(['--mode', 'live', '--preflight-only'])).toMatchObject({ mode: 'live', preflightOnly: true });
+    expect(parseFlags(['--help'])).toMatchObject({ help: true });
+  });
+
   it('preserves values containing additional equals signs', () => {
     expect(parseFlags(['--out=results/run.json?view=a=b']).out).toBe('results/run.json?view=a=b');
   });
