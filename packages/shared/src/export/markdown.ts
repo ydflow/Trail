@@ -97,6 +97,7 @@ export function reportToMarkdown(report: ResearchReport, options: MarkdownOption
   if (includeEvidence) {
     lines.push('')
     lines.push('## Evidence')
+    let hasCitedCheck = false
     const checks = options.checks
     if (checks && checks.reportId === report.id && !checks.blocked) {
       lines.push('', 'Report ' + report.id + ' · ' + report.runStatus)
@@ -105,12 +106,20 @@ export function reportToMarkdown(report: ResearchReport, options: MarkdownOption
       for (const [index, check] of citations.entries()) {
         if (!check.cited) continue
         const locations = check.sources.map(s => s.ref
-          ? [s.period, s.basis, 'p.' + s.page, 'T' + s.table, 'R' + s.row, 'C' + s.column, s.currency, s.version].join(' ')
+          ? [
+              s.period, s.basis,
+              s.page != null ? 'p.' + s.page : undefined,
+              s.table != null ? 'T' + s.table : undefined,
+              s.row != null ? 'R' + s.row : undefined,
+              s.column != null ? 'C' + s.column : undefined,
+              s.currency, s.version,
+            ].filter(Boolean).join(' ')
           : s.provider === 'tushare' && (s.basis === 'ytd' || s.basis === 'balance')
             ? [s.provider, s.field, s.period, s.basis, s.published, s.runId, s.version].join(' ')
             : [s.runId, s.field, s.version].join(' '))
         lines.push('', '- [' + (index + 1) + '] ' + check.field + ' · ' + check.semantic +
           ' · ' + (check.formula ?? '—') + ' · ' + locations.join(' / '))
+        hasCitedCheck = true
       }
     }
     const refs = report.sections.flatMap((section) =>
@@ -122,7 +131,7 @@ export function reportToMarkdown(report: ResearchReport, options: MarkdownOption
         fetchedAt: ref.fetchedAt,
       }))
     )
-    if (refs.length === 0) {
+    if (!hasCitedCheck && refs.length === 0) {
       lines.push('')
       lines.push('_None listed._')
     } else {

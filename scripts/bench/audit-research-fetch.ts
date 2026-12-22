@@ -14,11 +14,11 @@ export function strictPayload(id: string, data: any): boolean {
   if (id === 'company.valuation') return !!data && nonempty(data.symbol) && ['pe', 'pb', 'totalMarketValue'].some(k => finite(data[k]));
   if (id === 'company.financials') return !!data && nonempty(data.symbol) && ['IS', 'BS', 'CF'].every(k =>
     Array.isArray(data.statements?.[k]?.indicators) && data.statements[k].indicators.some((i: any) =>
-      Array.isArray(i.accounts) && i.accounts.some((a: any) => nonempty(a.field) && Array.isArray(a.values) && a.values.some((v: any) => finite(v.value)))));
+      Array.isArray(i?.accounts) && i.accounts.some((a: any) => nonempty(a?.field) && Array.isArray(a.values) && a.values.some((v: any) => finite(v?.value)))));
   if (id === 'company.ratings') return nonempty(data?.symbol) && (nonempty(data.recommend) || finite(data.target));
-  if (id === 'company.earnings') return Array.isArray(data) && data.length > 0 && data.every(x => finite(x.epsMean));
-  if (id === 'market.kline') return Array.isArray(data) && data.length >= 2 && data.every(x => finite(x.close) && finite(x.timestamp));
-  if (id === 'research.news') return Array.isArray(data) && data.length > 0 && data.every(x => nonempty(x.title) && finite(x.timestamp));
+  if (id === 'company.earnings') return Array.isArray(data) && data.length > 0 && data.every(x => finite(x?.epsMean));
+  if (id === 'market.kline') return Array.isArray(data) && data.length >= 2 && data.every(x => finite(x?.close) && finite(x.timestamp));
+  if (id === 'research.news') return Array.isArray(data) && data.length > 0 && data.every(x => nonempty(x?.title) && finite(x.timestamp));
   if (id === 'company.dividends') return Array.isArray(data); // empty is explicitly allowed
   return false; // unknown data never silently passes an audit
 }

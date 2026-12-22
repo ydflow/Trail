@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import type { CheckedClaim, ReportChecks } from '@finagent/core'
 import { reportToMarkdown, strategyName } from './index.ts'
 import { reportFixture } from './test-helpers.ts'
 
@@ -117,6 +118,63 @@ describe('reportToMarkdown', () => {
     expect(md).not.toContain('undefined')
     expect(md).not.toContain('NaN')
     expect(md).toContain('Confidence: 0%')
+  })
+
+  describe('verification evidence', () => {
+    const report = reportFixture({ sections: [], risks: [] })
+    const source = {
+      field: 'revenue', symbol: report.symbol, period: '2025', version: 'v1',
+      ref: { documentId: 'doc1', segmentId: 'segment1' },
+      path: '/private/filings/annual.pdf', name: 'annual.pdf', snippet: 'Confidential excerpt',
+    }
+    const claim: CheckedClaim = {
+      id: 'claim1', field: source.field, status: 'supported', semantic: 'supported',
+      cited: true, sources: [{ ...source, page: 4 }],
+    }
+    const checks: ReportChecks = { reportId: report.id, blocked: false, claims: [claim] }
+
+    function evidence(options: ReportChecks) {
+      const md = reportToMarkdown(report, { checks: options })
+      expect(md).not.toContain('/private/filings')
+      expect(md).not.toContain(source.name)
+      expect(md).not.toContain(source.snippet)
+      return md.split('## Evidence\n')[1].split('\n## ')[0]
+    }
+
+    it('keeps paragraph page and version without missing coordinates', () => {
+      const section = evidence(checks)
+      expect(section).not.toContain('undefined')
+      expect(section).toContain('2025 p.4 v1')
+      expect(section).not.toContain('_None listed._')
+    })
+
+    it('counts cited table trend points as evidence', () => {
+      const table = { ...source, basis: 'ytd' as const, page: 5, table: 1, row: 2, column: 3, currency: 'USD' }
+      const section = evidence({
+        ...checks, claims: [],
+        trend: { periods: ['2025'], points: [{ ...claim, sources: [table] }] },
+      })
+      expect(section).toContain('2025 ytd p.5 T1 R2 C3 USD v1')
+      expect(section).not.toContain('_None listed._')
+    })
+
+    it('preserves zero coordinates and omits absent page and row', () => {
+      const section = evidence({ ...checks, claims: [{ ...claim, sources: [{ ...source, table: 0, column: 0 }] }] })
+      expect(section).toContain('2025 T0 C0 v1')
+      expect(section).not.toContain('undefined')
+    })
+
+    it('marks evidence empty when no check is eligible for export', () => {
+      for (const options of [
+        { ...checks, blocked: true },
+        { ...checks, reportId: 'other' },
+        { ...checks, claims: [{ ...claim, cited: false }] },
+      ]) {
+        const section = evidence(options)
+        expect(section).not.toContain(claim.field)
+        expect(section).toContain('_None listed._')
+      }
+    })
   })
 
   it('marks empty bullet lists instead of silently dropping them', () => {

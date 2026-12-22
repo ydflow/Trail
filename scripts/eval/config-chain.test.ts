@@ -188,6 +188,23 @@ describe('inline CLI values', () => {
     expect(inline).toEqual(positional);
   });
 
+  it.each([
+    ['--smoke', '--smoke=false'],
+    ['--smoke', '--smoke='],
+    ['--preflight-only', '--preflight-only=0'],
+    ['--preflight-only', '--preflight-only='],
+    ['--help', '--help=false'],
+    ['--help', '--help='],
+  ])('rejects an inline value for %s: %s', (flag, arg) => {
+    expect(() => parseFlags([arg])).toThrow(`${flag} does not accept a value.`);
+  });
+
+  it('continues accepting bare switches with value-taking options', () => {
+    expect(parseFlags(['--mode=fixture', '--smoke'])).toMatchObject({ mode: 'fixture', smoke: true });
+    expect(parseFlags(['--mode', 'live', '--preflight-only'])).toMatchObject({ mode: 'live', preflightOnly: true });
+    expect(parseFlags(['--help'])).toMatchObject({ help: true });
+  });
+
   it('preserves values containing additional equals signs', () => {
     expect(parseFlags(['--out=results/run.json?view=a=b']).out).toBe('results/run.json?view=a=b');
   });
@@ -274,4 +291,38 @@ describe('CLI → service → runtime → metadata chain', () => {
       expect.objectContaining({ key: 'model', reason: expect.stringContaining('no provider resolved') })
     );
   });
+});
+
+describe('explicit --case selection in fixture mode', () => {
+  function run(...args: string[]) {
+    return Bun.spawnSync({
+      cmd: [process.execPath, join(import.meta.dir, 'run.ts'), '--mode=fixture',
+        '--store', join(dir, 'store'), '--out', join(dir, 'result.json'), ...args],
+      cwd: dir,
+    });
+  }
+
+  it('accepts repeated ids in both forms, intersected with tags and capped', () => {
+    const result = run('--case=fv1-market-001', '--case', 'fv1-market-002',
+      '--case=fv1-market-002', '--tag=quote', '--max-cases=1');
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout.toString()).toContain('running 1 case(s)');
+  });
+
+  for (const [name, args, invalid] of [
+    ['mixed', ['--case=fv1-market-001', '--case', 'missing', '--max-cases=1'], ['missing']],
+    ['unknown', ['--case=x', '--case=y'], ['"x"', '"y"']],
+    ['empty', ['--case='], ['empty']],
+    ['blank', ['--case', '  ', '--case=unknown'], ['empty', 'unknown']],
+  ] as const) {
+    it(`rejects ${name} ids before starting or writing results`, async () => {
+      const result = run(...args);
+      expect(result.exitCode).toBe(1);
+      const error = result.stderr.toString();
+      expect(error).toContain('--case');
+      for (const id of invalid) expect(error).toContain(id);
+      expect(result.stdout.toString()).not.toContain('running ');
+      expect(await Bun.file(join(dir, 'result.json')).exists()).toBe(false);
+    });
+  }
 });

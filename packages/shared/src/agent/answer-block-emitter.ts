@@ -52,7 +52,7 @@ export function buildQuoteAnswerBlocks(
   source?: string
 ): AnswerBlock[] {
   const currency = currencyForSymbol(quote.symbol);
-  const asOf = toIso(quote.timestamp);
+  const asOf = quote.timestamp > 0 ? toIso(quote.timestamp) : undefined;
 
   const metricGrid: MetricGridBlock = {
     version: 1,
@@ -66,7 +66,7 @@ export function buildQuoteAnswerBlocks(
         value: quote.lastPrice,
         unit: 'price',
         currency,
-        asOf,
+        ...(asOf === undefined ? {} : { asOf }),
         change: quote.change,
         changePercent: quote.changePercent,
         evidenceIds: evidenceIds.slice(0, 1),

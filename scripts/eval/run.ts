@@ -167,6 +167,9 @@ export function parseFlags(argv: string[]): CliOptions {
       throw new Error('--research-replay freezes both strategies and all inputs. Only --out is supported.');
     }
     const inlineValue = equalsAt < 0 ? undefined : flag.slice(equalsAt + 1);
+    if (inlineValue !== undefined && ['--research-replay', '--help', '--smoke', '--preflight-only'].includes(name)) {
+      throw new Error(`${name} does not accept a value.`);
+    }
     const value = (positional: string, next: number): string | undefined =>
       inlineValue ?? (positional === name ? take(name, next) : undefined);
     const advance = () => {
@@ -174,7 +177,6 @@ export function parseFlags(argv: string[]): CliOptions {
     };
     switch (name) {
       case '--research-replay':
-        if (inlineValue !== undefined) throw new Error('--research-replay does not accept a value.');
         options.researchReplay = true;
         break;
       case '--help':
@@ -809,6 +811,17 @@ async function main(): Promise<number> {
     if (issues.length > 0) {
       console.error(`Invalid Gold Case dataset ${dataset.id}@${dataset.version}:`);
       for (const issue of issues) console.error(`  ${issue.path}: ${issue.message}`);
+      return 1;
+    }
+  }
+  // Validate against the entire dataset before tags or limits can hide a typo.
+  if (options.caseIds?.length) {
+    const known = new Set(dataset.cases.map((item) => item.id));
+    const requested = new Set(options.caseIds.map((id) => id.trim()));
+    const invalid = [...requested].filter((id) => !id || !known.has(id));
+    if (invalid.length > 0) {
+      const ids = invalid.map((id) => id ? JSON.stringify(id) : '<empty>');
+      console.error(`Invalid --case ID(s) for ${dataset.id}: ${ids.join(', ')}.`);
       return 1;
     }
   }
