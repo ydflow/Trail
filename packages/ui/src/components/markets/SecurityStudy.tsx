@@ -54,6 +54,7 @@ function Study({aside,toolbar,symbol,watchlist,names}:Props) {
   const [anchor,set] = useState<Anchor|undefined>(()=>pending?.symbol===symbol ? pending : undefined);
   const [basis,adjust] = useState<PriceBasis>(anchor?.basis??'none');
   const [period,chart] = useState<ChartPeriod>('day');
+  const [returning,setReturning] = useState(false);
   const [indicator,show] = useState('MA');
   const [limit,zoom] = useState(76);
   const [selecting,brush] = useState(false);
@@ -62,7 +63,7 @@ function Study({aside,toolbar,symbol,watchlist,names}:Props) {
   const [original,open] = useState<string>();
   const [requested,request] = useState(false);
   const minute = period==='minute';
-  const {bars,issue,partial,events,incomplete,benchmark,retryBenchmark,loading,tushare,refreshSessions}=useSessions(symbol,minute,basis,requested);
+  const {bars,issue,partial,events,incomplete,benchmark,retryBenchmark,loading,tushare,minuteStatus,refreshSessions,retryMinute}=useSessions(symbol,minute,basis,requested);
   function refresh() {
     say('');
     refreshSessions();
@@ -106,6 +107,23 @@ function Study({aside,toolbar,symbol,watchlist,names}:Props) {
     set({symbol,start:a,end:b,basis,event:id}); brush(false);
   }
   function clear() { set(undefined);brush(false);say(''); }
+  function changePeriod(next:ChartPeriod) {
+    if (next==='minute') {
+      if (tushare) return;
+      brush(false);
+    }
+    if (minute && next!=='minute' && anchor) setReturning(true);
+    chart(next);
+  }
+  // Only validate a return against the loaded daily sessions, never minute timestamps.
+  useEffect(()=>{
+    if (!returning || minute || loading) return;
+    setReturning(false);
+    if (anchor && !issue && (from<0 || to<=from)) {
+      clear();
+      say(t('interval.reset'));
+    }
+  },[returning,minute,loading,anchor,issue,from,to,t]);
   function focus(id:string,day:string) {
     setTab('security'); setView('chart');
     if (minute || issue || day<dates[0] || day>dates.at(-1)!) {say(tr('reset'));return;}
@@ -124,6 +142,11 @@ function Study({aside,toolbar,symbol,watchlist,names}:Props) {
   const switches = ['security','fundamentals','notices','news','overview'];
   const named = names[symbol] && names[symbol] !== symbol;
   const noChart = !loading && !issue && !visible.length;
+  const [emptyTitle,emptyHelp] = !minute ? ['chartMissing','chartHelp']
+    : minuteStatus==='unsupported' ? ['minuteUnsupported','minuteUnsupportedHelp']
+    : minuteStatus==='empty' ? ['minuteEmpty','minuteEmptyHelp']
+    : minuteStatus==='error' ? ['minuteFailed','minuteFailedHelp']
+    : ['minuteMissing','minuteHelp'];
   const timeline = <section className="mk-divider">
     <div className="td-row"><h2>{tr(tab==='security'?'events':tab)}</h2>
       {tab==='security' && <button className="td-actions" onClick={()=>{filter(!only);if(!only && event && !event.documentId)set({...anchor!,event:undefined});}}
@@ -164,9 +187,8 @@ function Study({aside,toolbar,symbol,watchlist,names}:Props) {
     {message && <small role="status">{message}</small>}
     {tab==='security' ? <>
       <div className="td-actions mi-controls">
-        {(Object.keys(periods) as ChartPeriod[]).map(k=><button data-testid={'chart-'+k} key={k} aria-pressed={period===k} onClick={()=>{
-          if (minute || k==='minute') {clear();adjust('none');} chart(k);
-        }}>{tr(k)}</button>)}
+        {(Object.keys(periods) as ChartPeriod[]).map(k=><button data-testid={'chart-'+k} key={k} aria-pressed={period===k} disabled={k==='minute' && tushare}
+          onClick={()=>changePeriod(k)}>{tr(k)}</button>)}
         {!minute && !noChart && <><select aria-label={tr('indicator')} value={indicator} data-testid="interval-indicator" onChange={e=>show(e.target.value)}>
           <option value="">{tr('indicator')}</option><option>MA</option><option>EMA</option></select>
           <select aria-label={tr('adjust')} data-testid="interval-basis" title={tr('referenceSource')} value={basis} onChange={e=>{
@@ -178,11 +200,12 @@ function Study({aside,toolbar,symbol,watchlist,names}:Props) {
           <button aria-label={tr('zoomIn')} data-testid="interval-in" disabled={limit<=12} onClick={()=>zoom(Math.max(12,Math.floor(limit/2)))}><ZoomIn size={16}/></button>
           <button aria-label={tr('zoomOut')} data-testid="interval-out" disabled={limit>=grouped.length} onClick={()=>zoom(limit*2)}><ZoomOut size={16}/></button></>}
       </div>
+      {tushare && <small role="note">{t('workspaceStart.minuteUnsupported')}</small>}
       {loading ? <div className="mk-blank" role="status">{t('navigation.pending')}</div> : <>
         {issue && <small role="alert">{tr(issue)}</small>}
         {!issue && partial && <small role="alert" data-testid="interval-partial">{tr('partial')}</small>}
-        {!issue && anchor && (!price || (anchor.event&&!event)) && <small role="alert">{tr('reset')}</small>}
-        {(anchor||selecting) && <div className="td-actions mi-selection" data-testid="interval-selected">
+        {!minute && !issue && anchor && (!price || (anchor.event&&!event)) && <small role="alert">{tr('reset')}</small>}
+        {!minute && (anchor||selecting) && <div className="td-actions mi-selection" data-testid="interval-selected">
           {price ? tr('selected')+' '+range.length+' '+tr('sessions') : tr('drag')}
           {(['start','end'] as const).map(k=><select data-testid={'range-'+k} aria-label={tr(k)} key={k}
             value={anchor?.[k]??(k==='start'?dates[0]:dates.at(-1))}
@@ -203,10 +226,11 @@ function Study({aside,toolbar,symbol,watchlist,names}:Props) {
           <small>{tushare?'Tushare':'Longbridge'} · {minute ? dates[0] : leftDate(0)+' – '+rightDate(visible.length-1)} · {visible.length} {tr('points')} · {tr('daily')}</small>
         </> : noChart && <section className="ws-market" data-testid="interval-empty">
           <ChartLine size={34}/>
-          <h2>{t(minute ? 'workspaceStart.minuteMissing' : 'workspaceStart.chartMissing')}</h2>
-          <p>{t(minute ? 'workspaceStart.minuteHelp' : 'workspaceStart.chartHelp')}</p>
+          <h2>{t('workspaceStart.'+emptyTitle)}</h2>
+          <p>{t('workspaceStart.'+emptyHelp)}</p>
           <div className="td-actions">
-            {minute && <button className="td-primary" onClick={()=>chart('day')}>{tr('day')}</button>}
+            {minute && <button className="td-primary" onClick={()=>changePeriod('day')}>{tr('day')}</button>}
+            {minute && (minuteStatus==='empty' || minuteStatus==='error') && <button className="td-outline" onClick={retryMinute}>{tr('refresh')}</button>}
             <button className={minute ? 'td-outline' : 'td-primary'} data-testid="interval-connect" onClick={()=>settings('connections')}>
               {t('workspaceStart.connect')}
             </button>
