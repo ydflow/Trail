@@ -231,9 +231,13 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
+// Keep the simulated runtime independent of the checkout and of synchronous Git subprocesses.
+const fixtureSha = '0123456789abcdef0123456789abcdef01234567';
+const getGitSha = () => fixtureSha;
+
 function createService(kernel: FakeKernel, evalBackend: EvaluationBackend = backend): ExperimentService {
   const correlation = new TraceCorrelationService({ backend: evalBackend, store });
-  return new ExperimentService({ store, kernel, backend: evalBackend, correlation });
+  return new ExperimentService({ store, kernel, backend: evalBackend, correlation, getGitSha });
 }
 
 /** Script a healthy quote run for the case id. */
@@ -369,7 +373,7 @@ function createStalledService(
   timing: { terminalGraceMs?: number; teardownMs?: number }
 ): ExperimentService {
   const correlation = new TraceCorrelationService({ backend, store });
-  return new ExperimentService({ store, kernel, backend, correlation, timing });
+  return new ExperimentService({ store, kernel, backend, correlation, timing, getGitSha });
 }
 
 // ── Tests ──────────────────────────────────────────────────────────────────
@@ -385,7 +389,7 @@ describe('ExperimentService.runExperiment', () => {
 
     expect(experiment.status).toBe('completed');
     expect(experiment.id).toMatch(/^exp-\d+-[a-f0-9]{6}$/);
-    expect(experiment.metadata.gitSha).toBeTypeOf('string');
+    expect(experiment.metadata.gitSha).toBe(fixtureSha);
     expect(experiment.metadata.runtimeVersion).toBe(process.version);
     expect(experiment.metadata.providerConfiguration).toMatchObject({ model: undefined });
 

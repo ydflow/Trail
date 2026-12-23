@@ -106,6 +106,8 @@ export interface ExperimentServiceOptions {
   backend: EvaluationBackend;
   correlation: TraceCorrelationService;
   now?: () => number;
+  /** Resolve the current checkout once per experiment. Tests can supply a deterministic revision. */
+  getGitSha?: () => string | undefined;
   /** Test/ops overrides for the runner's wait budgets (§79 guardrails). */
   timing?: {
     /** Grace on top of the case budget before the runner gives up waiting. */
@@ -221,9 +223,9 @@ export function currentTrailVersion(): string | undefined {
   }
 }
 
-function buildMetadata(config: ExperimentConfig, startedAt: number): ExperimentMetadata {
+function buildMetadata(config: ExperimentConfig, startedAt: number, gitSha: string | undefined): ExperimentMetadata {
   return {
-    gitSha: currentGitSha(),
+    gitSha,
     trailVersion: currentTrailVersion(),
     runtimeVersion: process.version,
     piVersion: process.env.FINAGENT_PI_VERSION ?? undefined,
@@ -270,6 +272,7 @@ export class ExperimentService {
   private readonly backend: EvaluationBackend;
   private readonly correlation: TraceCorrelationService;
   private readonly now: () => number;
+  private readonly getGitSha: () => string | undefined;
   private readonly terminalGraceMs: number;
   private readonly teardownMs: number;
 
@@ -279,6 +282,7 @@ export class ExperimentService {
     this.backend = options.backend;
     this.correlation = options.correlation;
     this.now = options.now ?? Date.now;
+    this.getGitSha = options.getGitSha ?? currentGitSha;
     this.terminalGraceMs = options.timing?.terminalGraceMs ?? TERMINAL_GRACE_MS;
     this.teardownMs = options.timing?.teardownMs ?? RUNTIME_TEARDOWN_MS;
   }
@@ -316,7 +320,7 @@ export class ExperimentService {
       status: 'running',
       mode: config.mode,
       config,
-      metadata: buildMetadata(config, startedAt),
+      metadata: buildMetadata(config, startedAt, this.getGitSha()),
       startedAt,
       runIds: [],
       resultIds: [],
