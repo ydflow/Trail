@@ -67,8 +67,9 @@ export class StreamEventLog {
     const events: StreamEvent[] = [];
     let skipped = 0;
     let duplicates = 0;
-    const runOrder: string[] = [];
-    const seen = new Set<string>();
+    // 活跃顺序（队首 = 最久未活跃，队尾 = 最近接受过事件）：与内存 LRU 一致，
+    // 收缩时按它淘汰，而不是按首次出现顺序（否则刚完成的老任务会被误删）。
+    const activeOrder = new Map<string, true>();
     // 每个 run 已接受的最大 sequence：磁盘里的重复行（历史缺陷或并发写回）
     // 在此被幂等丢弃，避免恢复出的重复 seq 破坏 replay 的连续性检查。
     const lastSeqByRun = new Map<string, number>();
@@ -93,18 +94,18 @@ export class StreamEventLog {
         }
         lastSeqByRun.set(event.runId, event.sequence);
         events.push(event);
-        if (!seen.has(event.runId)) {
-          seen.add(event.runId);
-          runOrder.push(event.runId);
-        }
+        // 刷新活跃位置：删除后重新插入，使其移到队尾。
+        activeOrder.delete(event.runId);
+        activeOrder.set(event.runId, true);
       } catch {
         skipped += 1;
       }
     }
 
-    // 收缩：只保留最近 maxRuns 个 run（按首次出现顺序），并重写文件控制磁盘。
+    // 收缩：只保留最近活跃的 maxRuns 个 run（按最后被接受事件的顺序），并重写文件控制磁盘。
     // 注意：这是 load 唯一的写路径，且只裁剪超限 run；恢复历史本身绝不回写
     // 因此连续重启不会让文件增长。
+    const runOrder = [...activeOrder.keys()];
     if (runOrder.length > this.maxRuns) {
       const keep = new Set(runOrder.slice(-this.maxRuns));
       const kept = events.filter((e) => keep.has(e.runId));
