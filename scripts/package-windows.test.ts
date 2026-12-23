@@ -6,10 +6,30 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 
 const load = createRequire(import.meta.url);
-const { windowsIdentity, checkTree, checkResources } = load('./package-windows.cjs');
+const { windowsIdentity, checkTree, checkResources, copyPiDependencies } = load('./package-windows.cjs');
 const { desktopProfile } = load('./windows-entry.cjs');
 const previewProfile = (root: string) => desktopProfile(root, 'trail-preview');
 const temp = () => mkdtempSync(join(tmpdir(), 'trail-package-'));
+
+it('ships the Pi model manifest without copying other hidden files', () => {
+  const runtime = temp();
+  const pi = temp();
+  const data = 'node_modules/@earendil-works/pi-ai/dist/providers/data';
+  mkdirSync(join(runtime, data), { recursive: true });
+  writeFileSync(join(runtime, data, '.manifest.json'), '{"schemaVersion":6}');
+  writeFileSync(join(runtime, data, '.env.local'), 'private');
+  writeFileSync(join(runtime, 'node_modules', '.manifest.json'), 'unrelated');
+  copyPiDependencies(runtime, pi);
+  expect(readFileSync(join(pi, data, '.manifest.json'), 'utf8')).toBe('{"schemaVersion":6}');
+  expect(() => readFileSync(join(pi, data, '.env.local'))).toThrow('ENOENT');
+  expect(() => readFileSync(join(pi, 'node_modules', '.manifest.json'))).toThrow('ENOENT');
+});
+
+it('fails packaging if the locked Pi runtime lacks its model manifest', () => {
+  const runtime = temp();
+  mkdirSync(join(runtime, 'node_modules'));
+  expect(() => copyPiDependencies(runtime, temp())).toThrow('.manifest.json');
+});
 
 it('uses an independent stable identity and profile for Trail 2', () => {
   const source = load('../apps/electron/package.json');
