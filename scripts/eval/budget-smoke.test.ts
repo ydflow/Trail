@@ -75,16 +75,30 @@ describe('budget-smoke parseFlags', () => {
   });
 
   it.each(['--expect', '--model', '--provider', '--search-tools', '--prompt'])(
-    'rejects missing, blank, and flag-like values for %s',
+    'rejects missing, blank, and standalone flag values for %s (including padded flags)',
     (flag) => {
       const base = flag === '--prompt' ? [] : ['--prompt', 'demo'];
 
       expect(() => parseFlags([...base, flag])).toThrow(flag);
       expect(() => parseFlags([...base, flag, '   '])).toThrow(flag);
       expect(() => parseFlags([...base, flag, '--help'])).toThrow(flag);
+      expect(() => parseFlags([...base, flag, ' --help'])).toThrow(flag);
       expect(() => parseFlags([...base, flag, '-h'])).toThrow(flag);
+      expect(() => parseFlags([...base, flag, ' -h '])).toThrow(flag);
+      expect(() => parseFlags([...base, flag, '--max-model-calls'])).toThrow(flag);
     },
   );
+
+  it('preserves valid prompts that begin with a hyphen or negative sign', () => {
+    const bulletPrompt = '- 检查收入\n- 对比毛利率';
+    const negativePrompt = '-5% 时触发哪个条件？';
+
+    expect(parseFlags(['--prompt', bulletPrompt]).prompt).toBe(bulletPrompt);
+    expect(parseFlags(['--prompt', negativePrompt]).prompt).toBe(negativePrompt);
+    expect(parseFlags(['--prompt', '  - keep leading spaces  ']).prompt).toBe(
+      '  - keep leading spaces  ',
+    );
+  });
 
   it('rejects comma-only --search-tools values', () => {
     expect(() => parseFlags(['--prompt', 'demo', '--search-tools', ' , , '])).toThrow('--search-tools');

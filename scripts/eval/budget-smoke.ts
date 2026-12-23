@@ -58,6 +58,33 @@ const USAGE = `Usage: bun scripts/eval/budget-smoke.ts [flags]
   --wait-ms <n>             how long to wait for the run to settle before
                             cancelling it (default: 600000)`;
 
+const KNOWN_FLAGS = new Set([
+  '--prompt',
+  '--provider',
+  '--model',
+  '--max-model-calls',
+  '--max-tool-calls',
+  '--wall-clock-ms',
+  '--max-cost-usd',
+  '--max-input-tokens',
+  '--loop-threshold',
+  '--search-tools',
+  '--expect',
+  '--timeout-ms',
+  '--health-timeout-ms',
+  '--wait-ms',
+  '--help',
+  '-h',
+]);
+
+function isStandaloneFlag(value: string): boolean {
+  return (
+    KNOWN_FLAGS.has(value) ||
+    /^--[A-Za-z][A-Za-z0-9-]*$/.test(value) ||
+    /^-[A-Za-z]$/.test(value)
+  );
+}
+
 export function parseFlags(argv: string[]): CliOptions {
   const options: CliOptions = {
     help: false,
@@ -74,7 +101,8 @@ export function parseFlags(argv: string[]): CliOptions {
     const value = argv[i + 1];
     const takeText = () => {
       i += 1;
-      if (value === undefined || value.trim() === '' || value.startsWith('-')) {
+      const trimmed = value?.trim() ?? '';
+      if (value === undefined || trimmed === '' || isStandaloneFlag(trimmed)) {
         throw new Error(`${flag} needs a non-empty value`);
       }
       return value;
