@@ -176,29 +176,29 @@ export class OutcomeEngine {
       )
     }
 
-    const bars = [...history].sort((a, b) => barMs(a) - barMs(b))
-
     const end = horizonEndMs(opinion)
 
     // The measured window is [createdAt, horizonEnd]. Bars from before the
     // opinion existed are not part of its outcome: using them would let history
     // the author never saw set the entry price and inflate drawdown.
     //
-    // Closes are also validated here rather than at each read: a bar whose close
-    // is non-finite or non-positive is not a traded price (a halted session, a
-    // provider placeholder), so it must not anchor the entry, set the exit, or
-    // enter the drawdown series. Dropping them in one place keeps entry, exit and
-    // drawdown reading the same clean series, and lets a single bad print be
-    // skipped instead of discarding an otherwise measurable opinion.
-    const windowBars = bars.filter((bar) => {
-      const ms = barMs(bar)
-      return (
-        ms >= opinion.createdAt &&
-        ms <= end &&
-        Number.isFinite(bar.close) &&
-        bar.close > 0
-      )
-    })
+    // Timestamps and closes are validated BEFORE sorting: a non-finite
+    // timestamp (NaN/Infinity) breaks the comparator's ordering and scrambles
+    // valid bars around it, and a non-finite or non-positive close is not a
+    // traded price. Filtering into a fresh array first keeps the caller's input
+    // untouched and ensures every remaining bar compares cleanly.
+    const windowBars = history
+      .filter((bar) => {
+        const ms = barMs(bar)
+        return (
+          Number.isFinite(ms) &&
+          ms >= opinion.createdAt &&
+          ms <= end &&
+          Number.isFinite(bar.close) &&
+          bar.close > 0
+        )
+      })
+      .sort((a, b) => barMs(a) - barMs(b))
     if (windowBars.length === 0) {
       // Nothing observable inside the window: no price reached it yet, the
       // symbol stopped trading, or every close in range was invalid. Never

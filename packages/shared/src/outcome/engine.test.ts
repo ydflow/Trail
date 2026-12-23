@@ -355,6 +355,40 @@ describe('OutcomeEngine invalid closes', () => {
     expect(outcome.exitPrice).toBe(90)
     expect(outcome.maximumDrawdown).toBeCloseTo(25, 5)
   })
+
+  it('invalid timestamps at head, middle, or tail never disrupt sorting or mutate input', () => {
+    const opinion = makeOpinion({ entryPrice: 100 })
+    const evalNow = NOW_MS + 32 * DAY_SEC * 1000
+    for (const badTs of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const placements = [
+        [makeKline(badTs, 77), makeKline(startSec + DAY_SEC, 120), makeKline(startSec, 100)],
+        [makeKline(startSec + DAY_SEC, 120), makeKline(badTs, 77), makeKline(startSec, 100)],
+        [makeKline(startSec + DAY_SEC, 120), makeKline(startSec, 100), makeKline(badTs, 77)],
+      ]
+      for (const bars of placements) {
+        const snapshot = bars.map((bar) => ({ timestamp: bar.timestamp, close: bar.close }))
+        const outcome = engine.evaluate(opinion, bars, { now: evalNow })
+        expect(outcome.status).toBe('evaluated')
+        expect(outcome.exitPrice).toBe(120)
+        expect(outcome.returnPercent).toBeCloseTo(20, 5)
+        expect(outcome.directionCorrect).toBe(true)
+        expect(outcome.maximumDrawdown).toBe(0)
+        expect(bars.map((bar) => ({ timestamp: bar.timestamp, close: bar.close }))).toEqual(snapshot)
+      }
+    }
+  })
+
+  it('history with only invalid timestamps → unable no-window-data', () => {
+    const opinion = makeOpinion({ entryPrice: 100 })
+    const bars = [
+      makeKline(Number.NaN, 100),
+      makeKline(Number.POSITIVE_INFINITY, 120),
+      makeKline(Number.NEGATIVE_INFINITY, 80),
+    ]
+    const outcome = engine.evaluate(opinion, bars, { now: NOW_MS + 32 * DAY_SEC * 1000 })
+    expect(outcome.status).toBe('unable')
+    expect(outcome.reason).toBe('no-window-data')
+  })
 })
 
 describe('OutcomeEngine stamping', () => {
