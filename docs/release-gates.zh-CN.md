@@ -54,7 +54,7 @@ beta.3 发布记录确认 NSIS 安装版和便携版均已实测，两者均未�
 |---|---|
 | 仓库级单元/集成测试 | `bun run test:unit` |
 | 仓库级类型检查 | `bun run typecheck` |
-| UI 组件测试 | `bun run test:ui`（`bun test packages/ui`） |
+| UI 组件测试 | `bun run test:ui`（`bun test --isolate packages/ui`） |
 
 - `bun run test:integration` = 测试 + 类型检查合二为一。
 - **Lead/CI 规则（规格 §66）：** Lead 在合并后运行层级 2 + 层级 3；
