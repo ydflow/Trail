@@ -6,7 +6,10 @@ import { FinagentClientProvider, fallbackClient, type FinagentClient } from '../
 import { withI18n } from '../../test/i18n';
 import { installHappyDom } from '../../test/setupHappyDom';
 
-mock.module('../chart/FinancialKLineChart', () => ({ FinancialKLineChart: () => null }));
+mock.module('../chart/FinancialKLineChart', () => ({
+  FinancialKLineChart: ({ period, bars }: { period: string; bars: { close: number }[] }) =>
+    <div data-testid="chart-data" data-period={period}>{bars.map(b => b.close).join(',')}</div>,
+}));
 let restore: () => void;
 beforeAll(() => { restore = installHappyDom().restore; });
 afterAll(() => restore());
@@ -88,5 +91,135 @@ it.each(['same', 'changed', 'missing', 'failed', 'out-of-order'])('refreshes pri
     expect(answer()).toBeUndefined();
     expect(field<HTMLTextAreaElement>('market-ask').value).toBe('');
     expect(field('interval-indicator').value).toBe('MA');
+  } finally { act(() => root.unmount()); }
+});
+
+it.each([
+  'tushare', 'unsupported-controls', 'unsupported-empty', 'missing-controls', 'missing-empty',
+  'empty', 'error', 'success', 'rapid-return', 'switch-symbol',
+])('handles intraday prices without losing daily analysis (%s)', async scenario => {
+  const { createRoot } = await import('react-dom/client');
+  const { SecurityStudy } = await import('./SecurityStudy');
+  const store = createStore();
+  const toolbar = document.createElement('div');
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const known = scenario === 'tushare';
+  const missing = scenario.startsWith('missing-');
+  const unsupported = missing || scenario.startsWith('unsupported-');
+  const delayed = scenario === 'rapid-return' || scenario === 'switch-symbol';
+  const dates = ['2025-11-03', '2025-11-04', '2025-11-05', '2025-11-06'];
+  const factors = Object.fromEntries(dates.map((day, i) => [day, i < 2 ? 1 : 2]));
+  const bar = (symbol: string, time: string, close: number): Kline => ({
+    symbol, source: known ? 'tushare' : undefined, adjustment: 'none', adjFactor: factors[time.slice(0,10)],
+    timestamp: Date.parse(time + '+08:00') / 1000, open: close, high: close, low: close, close, volume: 1,
+  });
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const requests: string[] = [];
+  let dailyRequests = 0;
+  const client: FinagentClient = { ...fallbackClient,
+    tushare: { ...fallbackClient.tushare!, reference: async () => ({ ok: true, data: factors }) },
+    market: {
+      ...fallbackClient.market,
+      getNews: async () => ({ ok: true, data: [] }),
+      getQuote: async symbol => ({ ok: true, data: { ...bar(symbol, dates[3]+'T15:00', 13),
+        lastPrice: 13, prevClose: 12, change: 1, changePercent: 8.33 } }),
+      getKline: async ({ symbol, period }) => {
+        if (period === '1d') {
+          const data = dates.map((day, i) => bar(symbol, day+'T15:00', 10+i));
+          return { ok: true, data: ++dailyRequests > 1 && missing ? data.slice(2) : data };
+        }
+        if (period !== '1m') throw Error('Unexpected period');
+        requests.push(symbol);
+        if (unsupported) return { ok: false, error: { code: 'UNSUPPORTED_CAPABILITY', message: 'Unsupported' } };
+        if (requests.length === 1) {
+          if (scenario === 'empty') return { ok: true, data: [] };
+          if (scenario === 'error') throw Error('Offline');
+          if (delayed) {
+            await pending;
+            return { ok: true, data: [] };
+          }
+        }
+        return { ok: true, data: [bar(symbol, '2025-11-06T09:30', 21), bar(symbol, '2025-11-06T09:31', 22)] };
+      },
+    },
+  };
+  const render = (symbol: string) => act(async () => root.render(withI18n(<Provider store={store}>
+    <FinagentClientProvider client={client}>
+      <SecurityStudy symbol={symbol} watchlist={[]} names={{}} series={{}} toolbar={toolbar} aside={null}
+        index={{ versions: null, reports: null, runs: null, reviews: null, loading: false, incomplete: false }} />
+    </FinagentClientProvider>
+  </Provider>, 'en-US')));
+  const field = <T extends HTMLElement = HTMLSelectElement,>(id: string) => container.querySelector<T>(`[data-testid="${id}"]`)!;
+  const click = (button: HTMLElement) => act(async () => button.click());
+  const select = (id: string, value: string) => act(async () => {
+    field(id).value = value;
+    field(id).dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  const emptyButton = (label: string) => Array.from(field('interval-empty').querySelectorAll('button'))
+    .find(button => button.textContent === label)!;
+  const symbol = '600519.SH';
+  const reason = 'This data source does not provide intraday prices';
+  try {
+    await render(symbol);
+    await click(field('interval-select'));
+    await select('range-start', dates[1]);
+    await select('range-end', dates[2]);
+    await select('interval-basis', 'forward');
+    const summary = field('interval-answer').textContent;
+    expect(summary).toContain('5.50 → 12.00');
+    const checkDaily = () => {
+      expect(field('chart-data').dataset.period).toBe('1d');
+      expect(field('range-start').value).toBe(dates[1]);
+      expect(field('range-end').value).toBe(dates[2]);
+      expect(field('interval-basis').value).toBe('forward');
+      expect(field('interval-answer').textContent).toBe(summary);
+      expect(field('interval-start').disabled).toBe(false);
+    };
+    expect(field('chart-minute').disabled).toBe(known);
+    await click(field('chart-minute'));
+    if (known) {
+      expect(container.querySelector('[role="note"]')?.textContent).toBe(reason);
+      expect(requests).toEqual([]);
+      checkDaily();
+      return;
+    }
+    expect(requests).toEqual([symbol]);
+    expect(field('interval-selected')).toBeNull();
+    expect(container.textContent).not.toContain('Range or event no longer available');
+    if (unsupported) {
+      expect(field('interval-empty').querySelector('h2')?.textContent).toBe(reason);
+      expect(field('interval-empty').textContent).toContain('Switch back to daily candles to continue your analysis.');
+      if (missing) await click(toolbar.querySelector<HTMLButtonElement>('[aria-label="Refresh"]')!);
+      await click(scenario.endsWith('-empty') ? emptyButton('Daily') : field('chart-day'));
+      if (missing) {
+        expect(field('interval-selected')).toBeNull();
+        expect(field('interval-answer')).toBeNull();
+        expect(container.textContent).toContain('Range or event no longer available');
+      } else checkDaily();
+      return;
+    }
+    if (scenario === 'empty' || scenario === 'error') {
+      expect(field('interval-empty').querySelector('h2')?.textContent).toBe(
+        scenario === 'empty' ? 'No intraday data right now' : 'Could not load intraday prices');
+      await click(emptyButton('Refresh'));
+      expect(requests).toEqual([symbol, symbol]);
+      expect(dailyRequests).toBe(1);
+    }
+    if (delayed) {
+      if (scenario === 'switch-symbol') await render('300750.SZ');
+      else await click(field('chart-day'));
+      await click(field('chart-minute'));
+      expect(requests).toEqual([symbol, scenario === 'switch-symbol' ? '300750.SZ' : symbol]);
+      await act(async () => release());
+    }
+    expect(field('chart-data').dataset.period).toBe('1m');
+    expect(field('chart-data').textContent).toBe('21,22');
+    await click(field('chart-day'));
+    if (scenario === 'switch-symbol') {
+      expect(field('interval-basis').value).toBe('none');
+      expect(field('interval-selected')).toBeNull();
+    } else checkDaily();
   } finally { act(() => root.unmount()); }
 });

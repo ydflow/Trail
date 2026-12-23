@@ -13,6 +13,7 @@ export function useSessions(symbol:string, minute:boolean, basis:PriceBasis, com
   const [revision, reload] = useState(0);
   const [daily, days] = useState<Kline[]>();
   const [minutes, ticks] = useState<Kline[]>();
+  const [minuteStatus, setMinuteStatus] = useState<'idle'|'loading'|'unsupported'|'empty'|'error'>('idle');
   const [events, collect] = useState<MarketEvent[]>([]);
   const [incomplete, warn] = useState(false);
   const [factors, adjust] = useState<ReferenceSeries>();
@@ -21,11 +22,16 @@ export function useSessions(symbol:string, minute:boolean, basis:PriceBasis, com
   function refreshSessions() {
     days(undefined);
     ticks(undefined);
+    setMinuteStatus('idle');
     collect([]);
     warn(false);
     adjust(undefined);
     index(undefined);
     reload(n => n + 1);
+  }
+  function retryMinute() {
+    ticks(undefined);
+    setMinuteStatus('idle');
   }
   useEffect(()=>{
     let current = true;
@@ -47,9 +53,18 @@ export function useSessions(symbol:string, minute:boolean, basis:PriceBasis, com
   useEffect(()=>{
     if (!minute || minutes) return;
     let current=true;
+    setMinuteStatus('loading');
     void client.market.getKline({symbol,period:'1m',limit:300}).then(r=>{
-      if (current) ticks(r.ok?r.data:[]);
-    }).catch(()=>current && ticks([]));
+      if (!current) return;
+      if (r.ok) {
+        if (r.data.length === 0) { ticks([]); setMinuteStatus('empty'); }
+        else { ticks(r.data); setMinuteStatus('idle'); }
+      } else if (r.error?.code === 'UNSUPPORTED_CAPABILITY') {
+        ticks([]); setMinuteStatus('unsupported');
+      } else {
+        ticks([]); setMinuteStatus('error');
+      }
+    }).catch(()=>{ if (current) { ticks([]); setMinuteStatus('error'); } });
     return ()=>{current=false;};
   },[client,symbol,minute,minutes,revision]);
   const tushare = daily?.[0]?.source==='tushare';
@@ -97,9 +112,9 @@ export function useSessions(symbol:string, minute:boolean, basis:PriceBasis, com
     });
     return ()=>{current=false;};
   },[tushare,client,daily,compare,scope,benchmarkAttempt]);
-  const data = useMemo(()=>sessionBars(symbol, (minute ? minutes : daily) ?? [],basis,factors,minute),
+  const data = useMemo(()=>sessionBars(symbol, (minute ? minutes : daily) ?? [], minute ? 'none' : basis, minute ? undefined : factors, minute),
     [symbol,minute,minutes,daily,basis,factors]);
   const loading = minute ? !minutes : !daily || (tushare && basis!=='none' && !factors);
   const activeBenchmark = compare && benchmark?.scope===scope && benchmark?.attempt===benchmarkAttempt ? benchmark : undefined;
-  return { ...data, events, incomplete, benchmark:activeBenchmark, retryBenchmark: () => retryBenchmark(n => n + 1), loading, tushare, refreshSessions };
+  return { ...data, events, incomplete, benchmark:activeBenchmark, retryBenchmark: () => retryBenchmark(n => n + 1), loading, tushare, minuteStatus, refreshSessions, retryMinute };
 }
