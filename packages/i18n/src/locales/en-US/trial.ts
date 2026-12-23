@@ -67,6 +67,7 @@ export const trial = {
   expense: "No extra fee and P95 increase ≤ 20%",
   repeat: "All arms repeat consistently",
   passed: "Passed",
+  attention: "Risk or issue",
   failed: "Failed",
   cases: "Case details",
   failures: "Failed cases",
