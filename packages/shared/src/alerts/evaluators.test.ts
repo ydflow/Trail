@@ -64,6 +64,37 @@ describe('price_above', () => {
     const r = rule({}, { symbol: 'NVDA.US', type: 'price_above', targetPrice: 100 });
     expect(await evaluateRule(r, registry, { now })).toBeNull();
   });
+
+  it('ignores quotes for a different or missing symbol', async () => {
+    const r = rule({}, { symbol: 'NVDA.US', type: 'price_above', targetPrice: 100 });
+    const mismatched = makeRegistry({ 'market.quote': makeQuote(150, 'AAPL.US') });
+    const blank = makeRegistry({ 'market.quote': makeQuote(150, '') });
+    const missing = makeRegistry({ 'market.quote': { ...makeQuote(150), symbol: undefined } });
+    expect(await evaluateRule(r, mismatched, { now })).toBeNull();
+    expect(await evaluateRule(r, blank, { now })).toBeNull();
+    expect(await evaluateRule(r, missing, { now })).toBeNull();
+  });
+
+  it('matches the quote symbol ignoring case and surrounding whitespace', async () => {
+    const registry = makeRegistry({ 'market.quote': makeQuote(150, ' nvda.us ') });
+    const r = rule({}, { symbol: 'NVDA.US', type: 'price_above', targetPrice: 100 });
+    const event = await evaluateRule(r, registry, { now });
+    expect(event).not.toBeNull();
+    expect(event?.payload).toEqual({ price: 150, targetPrice: 100 });
+  });
+
+  it('ignores non-positive or non-finite quote and target prices', async () => {
+    const r = rule({}, { symbol: 'NVDA.US', type: 'price_above', targetPrice: 100 });
+    for (const badPrice of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const registry = makeRegistry({ 'market.quote': makeQuote(badPrice) });
+      expect(await evaluateRule(r, registry, { now })).toBeNull();
+    }
+    const validQuote = makeRegistry({ 'market.quote': makeQuote(150) });
+    for (const badTarget of [0, -10, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const badRule = rule({}, { symbol: 'NVDA.US', type: 'price_above', targetPrice: badTarget });
+      expect(await evaluateRule(badRule, validQuote, { now })).toBeNull();
+    }
+  });
 });
 
 describe('price_below', () => {
@@ -96,6 +127,16 @@ describe('price_below', () => {
     const registry = makeRegistry({ 'market.quote': null });
     const r = rule({}, { symbol: 'NVDA.US', type: 'price_below', targetPrice: 100 });
     expect(await evaluateRule(r, registry, { now })).toBeNull();
+  });
+
+  it('ignores mismatched symbols and non-positive or non-finite prices', async () => {
+    const r = rule({}, { symbol: 'NVDA.US', type: 'price_below', targetPrice: 100 });
+    const mismatched = makeRegistry({ 'market.quote': makeQuote(50, 'AAPL.US') });
+    expect(await evaluateRule(r, mismatched, { now })).toBeNull();
+    for (const badPrice of [0, -5, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const registry = makeRegistry({ 'market.quote': makeQuote(badPrice) });
+      expect(await evaluateRule(r, registry, { now })).toBeNull();
+    }
   });
 });
 

@@ -245,9 +245,21 @@ async function evaluatePrice(
   ctx: AlertEvaluatorContext
 ): Promise<AlertTriggerEvent | null> {
   const quote = await run<Quote>(registry, 'market.quote', { symbol: rule.symbol }, ctx.now);
-  if (!quote || typeof quote.lastPrice !== 'number') return null;
+  if (
+    !quote ||
+    typeof quote.symbol !== 'string' ||
+    !sameSymbol(quote.symbol, rule.symbol) ||
+    typeof quote.lastPrice !== 'number' ||
+    !Number.isFinite(quote.lastPrice) ||
+    quote.lastPrice <= 0
+  ) {
+    return null;
+  }
   const lastPrice = quote.lastPrice;
   const targetPrice = rule.targetPrice;
+  if (typeof targetPrice !== 'number' || !Number.isFinite(targetPrice) || targetPrice <= 0) {
+    return null;
+  }
   const crossed = rule.type === 'price_above' ? lastPrice > targetPrice : lastPrice < targetPrice;
   if (!crossed) return null;
   const direction = rule.type === 'price_above' ? 'above' : 'below';
