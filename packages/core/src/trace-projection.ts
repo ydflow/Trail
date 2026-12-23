@@ -294,7 +294,7 @@ export function projectTrace(input: TraceProjectionInput): TrailTrace {
     startedAt,
     completedAt,
     latencyMs,
-    input: run?.input ?? evaluationRun?.answer ?? '',
+    input: run?.input ?? evaluationCase?.input.prompt ?? '',
     answer,
     error: run?.error?.message ?? evaluationRun?.error?.message,
     completeness: deriveCompleteness(Boolean(run || evaluationRun), tools, traceEvents, traceRefForOutput),

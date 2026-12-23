@@ -260,4 +260,83 @@ describe('projectTrace (V9.1)', () => {
     const toolStep = trace.steps.find((s) => s.kind === 'tool' && s.tool?.id === 'live-run');
     expect(toolStep?.status).toBe('running');
   });
+
+  it('uses the evaluation case prompt as input and keeps the actual answer (pure eval scenario)', () => {
+    const caseDef: EvaluationCase = {
+      id: 'case-quote',
+      name: 'Quote lookup',
+      category: 'tool-selection',
+      difficulty: 'golden',
+      input: { prompt: '查询 600519.SH 报价' },
+      expected: { requiredCapabilities: ['market.quote'] },
+      tags: [],
+      source: 'hand-authored',
+    };
+    const evalRun: EvaluationRun = {
+      id: 'eval-run-quote',
+      experimentId: 'exp-1',
+      caseId: 'case-quote',
+      datasetId: 'ds-1',
+      status: 'completed',
+      startedAt: 1000,
+      completedAt: 2000,
+      latencyMs: 1000,
+      answer: '示例报价为 100 元。',
+      toolCalls: [],
+      failureModes: [],
+    };
+
+    const trace = projectTrace({ evaluationRun: evalRun, evaluationCase: caseDef });
+    expect(trace.input).toBe('查询 600519.SH 报价');
+    expect(trace.answer).toBe('示例报价为 100 元。');
+  });
+
+  it('keeps evaluation case prompt visible when the run has no answer', () => {
+    const caseDef: EvaluationCase = {
+      id: 'case-quote',
+      name: 'Quote lookup',
+      category: 'tool-selection',
+      difficulty: 'golden',
+      input: { prompt: '查询 600519.SH 报价' },
+      expected: { requiredCapabilities: ['market.quote'] },
+      tags: [],
+      source: 'hand-authored',
+    };
+    const evalRun: EvaluationRun = {
+      id: 'eval-run-quote',
+      experimentId: 'exp-1',
+      caseId: 'case-quote',
+      datasetId: 'ds-1',
+      status: 'completed',
+      startedAt: 1000,
+      completedAt: 2000,
+      latencyMs: 1000,
+      toolCalls: [],
+      failureModes: [],
+    };
+
+    const trace = projectTrace({ evaluationRun: evalRun, evaluationCase: caseDef });
+    expect(trace.input).toBe('查询 600519.SH 报价');
+    expect(trace.answer).toBeUndefined();
+  });
+
+  it('keeps input unrecorded when evaluation case is unavailable', () => {
+    const evalRun: EvaluationRun = {
+      id: 'eval-run-no-case',
+      experimentId: 'exp-1',
+      caseId: 'case-missing',
+      datasetId: 'ds-1',
+      status: 'completed',
+      startedAt: 1000,
+      completedAt: 2000,
+      latencyMs: 1000,
+      answer: '示例报价为 100 元。',
+      toolCalls: [],
+      failureModes: [],
+    };
+
+    const trace = projectTrace({ evaluationRun: evalRun });
+    expect(trace.input).toBe('');
+    expect(trace.answer).toBe('示例报价为 100 元。');
+  });
 });
