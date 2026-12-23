@@ -6,6 +6,7 @@
 // agent (spec §87), so backend methods return statuses/lists instead of
 // throwing into agent execution paths.
 import type { TraceReference } from '@finagent/core';
+import { stripTrailingSlashes } from './endpoint.ts';
 
 export type EvaluationBackendKind = 'langsmith' | 'langfuse' | 'local' | 'none';
 
@@ -127,7 +128,7 @@ interface LangSmithRunResource {
 function normalizeLangSmithEndpoint(raw?: string): string {
   const trimmed = raw?.trim() || DEFAULT_LANGSMITH_API;
   const withScheme = /^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(trimmed) ? trimmed : `https://${trimmed}`;
-  return withScheme.replace(/\/+$/, '');
+  return stripTrailingSlashes(withScheme);
 }
 
 export class LangSmithEvaluationBackend implements EvaluationBackend {
@@ -151,9 +152,9 @@ export class LangSmithEvaluationBackend implements EvaluationBackend {
   }
 
   private deriveUiBase(apiBase: string): string {
-    if (apiBase.includes('api.smith.langchain.com')) return DEFAULT_LANGSMITH_UI;
     try {
-      return new URL(apiBase).origin;
+      const url = new URL(apiBase);
+      return url.hostname === 'api.smith.langchain.com' ? DEFAULT_LANGSMITH_UI : url.origin;
     } catch {
       return '';
     }

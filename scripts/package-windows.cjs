@@ -61,8 +61,8 @@ function stagePi(root, out) {
     },
   });
   checkResources(pi);
-  const agent = path.join(pi, 'node_modules/@mariozechner/pi-coding-agent');
-  if (require(path.join(agent, 'package.json')).version !== require(path.join(files, 'package.json')).dependencies['@mariozechner/pi-coding-agent']
+  const agent = path.join(pi, 'node_modules/@earendil-works/pi-coding-agent');
+  if (require(path.join(agent, 'package.json')).version !== require(path.join(files, 'package.json')).dependencies['@earendil-works/pi-coding-agent']
       || !fs.statSync(path.join(agent, 'dist/cli.js')).isFile()) throw new Error('Wrong Pi runtime');
   // electron-builder filters a matcher root's node_modules directory.
   // Give the runtime its own matcher so its locked transitive dependencies survive.
@@ -127,7 +127,7 @@ function prepare(root, preview, deskBeta) {
   const pkg = {
     name, version, author: 'ydflow', description: 'Trail · 研迹 — AI investment research desktop',
     type: 'module', main: 'src/main/windows-entry.cjs', private: true,
-    trail: { channel, buildSha: sha, sourceVersion: source.version, packagingRevision: 'windows.4' },
+    trail: { channel, buildSha: sha, sourceVersion: source.version, packagingRevision: 'windows.5' },
   };
   fs.writeFileSync(path.join(appDir, 'package.json'), JSON.stringify(pkg, null, 2));
   fs.copyFileSync(path.join(root, 'scripts/windows-entry.cjs'), path.join(appDir, pkg.main));
@@ -180,7 +180,7 @@ if (require.main === module) {
     ], { cwd: root, stdio: 'inherit', env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false' } });
     if (!args.includes('--preview')) {
       const rootDir = path.join(root, 'dist/windows-v' + prepared.version, 'win-unpacked/resources/pi');
-      for (const file of ['llm-presets.json', 'pi-presets.mjs', 'node_modules/@mariozechner/pi-coding-agent/dist/cli.js']) {
+      for (const file of ['llm-presets.json', 'pi-presets.mjs', 'node_modules/@earendil-works/pi-coding-agent/dist/cli.js']) {
         if (!fs.statSync(path.join(rootDir, file)).isFile()) throw new Error('Missing packaged runtime file ' + file);
       }
     }

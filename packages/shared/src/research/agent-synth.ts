@@ -133,10 +133,13 @@ function extractJson(text: string): unknown {
   // fence inside a JSON string value. A reply that has both, plus trailing
   // prose containing "}", is not handled here; the {...} fallback below may
   // still recover it when the trailing text has no "}".
-  for (const pattern of [/```(?:json)?\s*([\s\S]*?)```/, /```(?:json)?\s*([\s\S]*)```/]) {
-    const fenced = trimmed.match(pattern);
-    if (fenced) {
-      const parsed = tryParse(fenced[1]);
+  const opening = trimmed.indexOf('```');
+  if (opening >= 0) {
+    const start = opening + 3;
+    const first = trimmed.indexOf('```', start);
+    for (const end of new Set([first, trimmed.lastIndexOf('```')])) {
+      if (end < start) continue;
+      const parsed = tryParse(trimmed.slice(start, end).replace(/^json/, '').trimStart());
       if (parsed !== undefined) return parsed;
     }
   }

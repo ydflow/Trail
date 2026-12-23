@@ -269,7 +269,7 @@ function interfaceChecks(report: ResearchReport, outcomes: RunOutcome[]) {
           : undefined;
         // Verify the whole sentence with only the amounts substituted. Equal
         // amounts for different fiscal periods, units or labels cannot match.
-        const drafts = Array.from(text.matchAll(/(-?\d+\.\d{2}) (?:亿元|× CNY 100 million)/g), m => m[1]);
+        const drafts = Array.from(text.matchAll(/(?<!\d)(-?\d+\.\d{2}) (?:亿元|× CNY 100 million)/g), m => m[1]);
         if (!snapshot || !base || describeStatements(snapshot, zh, drafts) !== text) {
           add(claim('financial-period', key, [], gap('invalid')));
         } else {
@@ -293,7 +293,7 @@ function interfaceChecks(report: ResearchReport, outcomes: RunOutcome[]) {
         }
       }
       // Older reports only recorded how many statement types had numeric values.
-      const count = /(\d+) (?:类报表|statement types)/.exec(text)?.[1];
+      const count = /(?<!\d)(\d+) (?:类报表|statement types)/.exec(text)?.[1];
       if (count) {
         const statements = row && isRecord(row.statements) ? row.statements : undefined;
         const value = statements && ['IS', 'BS', 'CF'].filter(k => {

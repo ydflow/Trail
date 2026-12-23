@@ -67,7 +67,7 @@ function textOf(node: ElementContent): string {
   return node.type === 'element' ? node.children.map(textOf).join('') : '';
 }
 
-const amount = /^[+-−(]?\s*[¥￥$€£]?\s*\d[\d,]*(?:\.\d+)?\s*(?:[%％]|个百分点|倍|[亿万千][元股]?|元|股|bps?|x)?\)?$/i;
+const amount = /^[+−(-]?\s*[¥￥$€£]?\s*\d[\d,]*(?:\.\d+)?\s*(?:[%％]|个百分点|倍|[亿万千][元股]?|元|股|bps?|x)?\)?$/i;
 const missing = /^(?:[-—–]+|N\/A|暂无)?$/i;
 
 /** Keep explicit GFM alignment. Infer a column only when *all* its actual

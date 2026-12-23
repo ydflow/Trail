@@ -38,7 +38,7 @@ function zhI18n() {
     interpolation: { escapeValue: false },
     nsSeparator: '.',
     keySeparator: '.',
-    initImmediate: false,
+    initAsync: false,
   });
   return instance;
 }

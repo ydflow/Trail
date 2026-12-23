@@ -25,7 +25,7 @@ try {
     const calls = globalThis.decisionAudit = { downloads: 0, batches: 0, confirmations: 0, allow: false };
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [pdf] });
     dialog.showMessageBox = async (_, options) => {
-      if (!options.detail?.includes('https://api.zleap.com')) return { response: 0 };
+      if (options.detail?.split('\n')[1] !== 'https://api.zleap.com') return { response: 0 };
       calls.confirmations++;
       return { response: calls.allow ? 1 : 0 };
     };

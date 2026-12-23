@@ -69,8 +69,9 @@ export function extractJsonObject(text: string): unknown {
   } catch {
     // Only inspect Markdown wrappers when the response is not already valid JSON.
   }
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/);
-  const candidate = fenced ? fenced[1].trim() : trimmed;
+  const opening = trimmed.indexOf('```');
+  const closing = opening < 0 ? -1 : trimmed.indexOf('```', opening + 3);
+  const candidate = closing < 0 ? trimmed : trimmed.slice(opening + 3, closing).replace(/^json/, '').trim();
 
   try {
     return JSON.parse(candidate);

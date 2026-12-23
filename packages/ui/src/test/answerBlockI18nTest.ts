@@ -29,7 +29,7 @@ export function makeAnswerBlockTestI18n(locale: 'en-US' | 'zh-CN'): I18nInstance
     nsSeparator: '.',
     keySeparator: '.',
     returnEmptyString: false,
-    initImmediate: false,
+    initAsync: false,
   })
   return instance
 }
