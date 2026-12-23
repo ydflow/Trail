@@ -39,6 +39,26 @@ function checkResources(dir) {
   }
 }
 
+const piModelManifest = 'node_modules/@earendil-works/pi-ai/dist/providers/data/.manifest.json';
+
+function copyPiDependencies(runtime, pi) {
+  fs.cpSync(path.join(runtime, 'node_modules'), path.join(pi, 'node_modules'), {
+    recursive: true, filter(file) {
+      if (path.basename(file).startsWith('.') || /\.(?:exe|map|d\.ts)$/i.test(file)) return false;
+      if (file.endsWith('koffi.node') && path.basename(path.dirname(file)) !== 'win32_x64') return false;
+      if (fs.lstatSync(file).isSymbolicLink()) throw new Error('Unexpected dependency link.');
+      return true;
+    },
+  });
+  checkResources(pi);
+  // Pi imports this JSON at startup. Keep the general hidden-file filter strict.
+  const manifest = path.join(runtime, piModelManifest);
+  if (!fs.lstatSync(manifest, { throwIfNoEntry: false })?.isFile()) {
+    throw new Error('Missing or linked Pi model manifest: ' + piModelManifest);
+  }
+  fs.copyFileSync(manifest, path.join(pi, piModelManifest), fs.constants.COPYFILE_EXCL);
+}
+
 // Install only the locked Pi runtime in a fresh project, outside the monorepo.
 function stagePi(root, out) {
   const files = path.join(root, 'scripts/windows-pi');
@@ -52,15 +72,7 @@ function stagePi(root, out) {
   const pi = path.join(out, 'pi');
   fs.mkdirSync(pi);
   for (const file of ['llm-presets.json', 'pi-presets.mjs']) fs.copyFileSync(path.join(files, file), path.join(pi, file));
-  fs.cpSync(path.join(runtime, 'node_modules'), path.join(pi, 'node_modules'), {
-    recursive: true, filter(file) {
-      if (path.basename(file).startsWith('.') || /\.(?:exe|map|d\.ts)$/i.test(file)) return false;
-      if (file.endsWith('koffi.node') && path.basename(path.dirname(file)) !== 'win32_x64') return false;
-      if (fs.lstatSync(file).isSymbolicLink()) throw new Error('Unexpected dependency link.');
-      return true;
-    },
-  });
-  checkResources(pi);
+  copyPiDependencies(runtime, pi);
   const agent = path.join(pi, 'node_modules/@earendil-works/pi-coding-agent');
   if (require(path.join(agent, 'package.json')).version !== require(path.join(files, 'package.json')).dependencies['@earendil-works/pi-coding-agent']
       || !fs.statSync(path.join(agent, 'dist/cli.js')).isFile()) throw new Error('Wrong Pi runtime');
@@ -180,11 +192,11 @@ if (require.main === module) {
     ], { cwd: root, stdio: 'inherit', env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false' } });
     if (!args.includes('--preview')) {
       const rootDir = path.join(root, 'dist/windows-v' + prepared.version, 'win-unpacked/resources/pi');
-      for (const file of ['llm-presets.json', 'pi-presets.mjs', 'node_modules/@earendil-works/pi-coding-agent/dist/cli.js']) {
+      for (const file of ['llm-presets.json', 'pi-presets.mjs', 'node_modules/@earendil-works/pi-coding-agent/dist/cli.js', piModelManifest]) {
         if (!fs.statSync(path.join(rootDir, file)).isFile()) throw new Error('Missing packaged runtime file ' + file);
       }
     }
   }
 }
 
-module.exports = { windowsIdentity, checkTree, checkResources };
+module.exports = { windowsIdentity, checkTree, checkResources, copyPiDependencies };

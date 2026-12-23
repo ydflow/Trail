@@ -11,17 +11,17 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ydflow/Trail/releases/tag/v2.0.1-windows"><img src="https://img.shields.io/badge/release-v2.0.1-0d8468?style=flat-square&amp;logo=github&amp;logoColor=white" alt="研迹 v2.0.1 正式版" /></a>
+  <a href="https://github.com/ydflow/Trail/releases/tag/v2.0.2-windows"><img src="https://img.shields.io/badge/release-v2.0.2-0d8468?style=flat-square&amp;logo=github&amp;logoColor=white" alt="研迹 v2.0.2 正式版" /></a>
   <a href="https://github.com/ydflow/Trail/actions/workflows/pr.yml"><img src="https://img.shields.io/github/actions/workflow/status/ydflow/Trail/pr.yml?branch=main&amp;label=CI&amp;style=flat-square&amp;logo=githubactions&amp;logoColor=white" alt="main 分支 CI 状态" /></a>
-  <a href="#系统架构"><img src="https://img.shields.io/badge/Electron-39.8.9-267b99?style=flat-square&amp;logo=electron&amp;logoColor=9fe6f6" alt="Electron 39.8.9" /></a>
+  <a href="#系统架构"><img src="https://img.shields.io/badge/Electron-45.8.2-267b99?style=flat-square&amp;logo=electron&amp;logoColor=9fe6f6" alt="Electron 45.8.2" /></a>
   <a href="#验证改动"><img src="https://img.shields.io/badge/TypeScript-5.9.3-3178c6?style=flat-square&amp;logo=typescript&amp;logoColor=white" alt="TypeScript 5.9.3" /></a>
   <a href="#从源码运行"><img src="https://img.shields.io/badge/Bun-1.4.2-996529?style=flat-square&amp;logo=bun&amp;logoColor=white" alt="Bun 1.4.2" /></a>
   <a href="https://github.com/ydflow/Trail/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-6755b4?style=flat-square&amp;logo=github&amp;logoColor=white" alt="研迹社区讨论" /></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/ydflow/Trail/releases/download/v2.0.1-windows/Trail-2.0.1-windows-x64-setup.exe"><img src="docs/assets/readme-v2/download-setup.svg" width="140" alt="下载 Windows x64 安装版" /></a>&nbsp;
-  <a href="https://github.com/ydflow/Trail/releases/download/v2.0.1-windows/Trail-2.0.1-windows-x64-portable.exe"><img src="docs/assets/readme-v2/download-portable.svg" width="140" alt="下载 Windows x64 便携版" /></a>
+  <a href="https://github.com/ydflow/Trail/releases/download/v2.0.2-windows/Trail-2.0.2-windows-x64-setup.exe"><img src="docs/assets/readme-v2/download-setup.svg" width="140" alt="下载 Windows x64 安装版" /></a>&nbsp;
+  <a href="https://github.com/ydflow/Trail/releases/download/v2.0.2-windows/Trail-2.0.2-windows-x64-portable.exe"><img src="docs/assets/readme-v2/download-portable.svg" width="140" alt="下载 Windows x64 便携版" /></a>
 </p>
 
 <p align="center">
@@ -108,7 +108,7 @@
 
 ## 接入自己的模型
 
-在 [Windows 2.0.1 正式版](#安装与校验)或[源码工作台](#从源码运行)中打开 **设置 → 模型服务**。支持 **OpenAI Chat Completions、OpenAI Responses、Anthropic Messages、Gemini** 四种协议。
+在 [Windows 2.0.2 正式版](#安装与校验)或[源码工作台](#从源码运行)中打开 **设置 → 模型服务**。支持 **OpenAI Chat Completions、OpenAI Responses、Anthropic Messages、Gemini** 四种协议。
 
 1. **填写连接信息。** 选用 8 个预设之一，只需填入 API Key。自定义接口请点「添加供应商」，填写 Base URL 和 API Key。
 2. **获取模型。** 在密钥框按 Enter 或点「获取模型」，按名称或 ID 搜索并勾选。没有模型目录时可「手动添加」。
@@ -413,28 +413,29 @@ console.log(result.checks)
 
 | Windows x64 | 适用场景与启动方式 |
 | --- | --- |
-| [下载 2.0.1 安装版](https://github.com/ydflow/Trail/releases/download/v2.0.1-windows/Trail-2.0.1-windows-x64-setup.exe) | 适合日常使用。安装后从开始菜单打开 **Trail 2** |
-| [下载 2.0.1 便携版](https://github.com/ydflow/Trail/releases/download/v2.0.1-windows/Trail-2.0.1-windows-x64-portable.exe) | 免安装试用。双击下载的便携版程序 |
+| [下载 2.0.2 安装版](https://github.com/ydflow/Trail/releases/download/v2.0.2-windows/Trail-2.0.2-windows-x64-setup.exe) | 适合日常使用。安装后从开始菜单打开 **Trail 2** |
+| [下载 2.0.2 便携版](https://github.com/ydflow/Trail/releases/download/v2.0.2-windows/Trail-2.0.2-windows-x64-portable.exe) | 免安装试用。双击下载的便携版程序 |
 
-两个文件均未签名。请从[正式发布页](https://github.com/ydflow/Trail/releases/tag/v2.0.1-windows)下载，在下载目录打开 PowerShell，计算文件哈希，与 [SHA256SUMS.txt](https://github.com/ydflow/Trail/releases/download/v2.0.1-windows/SHA256SUMS.txt) 的同名条目比对。使用便携版时将文件名中的 `setup` 改为 `portable`。
+两个文件均未签名。请从[正式发布页](https://github.com/ydflow/Trail/releases/tag/v2.0.2-windows)下载，在下载目录打开 PowerShell，计算文件哈希，与 [SHA256SUMS.txt](https://github.com/ydflow/Trail/releases/download/v2.0.2-windows/SHA256SUMS.txt) 的同名条目比对。使用便携版时将文件名中的 `setup` 改为 `portable`。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\Trail-2.0.1-windows-x64-setup.exe
+Get-FileHash -Algorithm SHA256 .\Trail-2.0.2-windows-x64-setup.exe
 ```
 
 - **进入全屏助手**　新档案首次打开时，点右上角「离线演示」→「退出离线演示」。在研迹助手中点「放大」，输入 `/` 选择研究指令。
 - **档案与升级**　安装版与便携版沿用 2.0.0 的 `%APPDATA%\Trail 2\profile-v2`。切换前先退出程序。2.0 正式版可与 Beta 和旧版并存，旧档案不会自动迁入。升级前先备份自己的档案。
-- **模型与行情**　Windows 2.0.1 发布包内置 Pi，可在设置中接入自己的模型和 Tushare。长桥需要另行安装 CLI 并完成[授权](docs/longbridge-auth.zh-CN.md)。只体验离线案例可以跳过这些设置。
-- **核对版本**　在「关于」中查看版本、通道和源码提交，与 [BUILDINFO.json](https://github.com/ydflow/Trail/releases/download/v2.0.1-windows/BUILDINFO.json) 对照。左下角「返回旧版」可切换到经典界面。
+- **模型与行情**　Windows 2.0.2 发布包内置 Pi，可在设置中接入自己的模型和 Tushare。长桥需要另行安装 CLI 并完成[授权](docs/longbridge-auth.zh-CN.md)。只体验离线案例可以跳过这些设置。
+- **核对版本**　在「关于」中查看版本、通道和源码提交，与 [BUILDINFO.json](https://github.com/ydflow/Trail/releases/download/v2.0.2-windows/BUILDINFO.json) 对照。左下角「返回旧版」可切换到经典界面。
 
 ## 从源码运行
 
-在 Windows x64 上准备 Git、Node.js 24 和 Bun 1.4.2。在 PowerShell 中运行以下命令。如果已有源码，请在仓库根目录从 `bun install` 开始。复现正式版时可在克隆命令中加上 `--branch v2.0.1-windows`。
+在 Windows x64 上准备 Git、Node.js 24 和 Bun 1.4.2。在 PowerShell 中运行以下命令。如果已有源码，请在仓库根目录从 `bun install` 开始。复现正式版时可在克隆命令中加上 `--branch v2.0.2-windows`。
 
 ```powershell
 git clone https://github.com/ydflow/Trail.git
 Set-Location Trail
 bun install --frozen-lockfile
+node apps/electron/node_modules/electron/install.js
 $env:TRAIL_DESK_V2 = '1'
 bun run build
 .\start-trail.cmd
@@ -466,17 +467,17 @@ bun run test:unit
 <details>
 <summary><strong>在本机打包 Windows 正式版</strong></summary>
 
-使用干净的 `v2.0.1-windows` 工作区，在安装依赖后执行以下命令。输出目录为 `dist/windows-v2.0.1`。冒烟测试启动解包后的应用并使用独立测试档案。
+使用干净的 `v2.0.2-windows` 工作区，在安装依赖后执行以下命令。输出目录为 `dist/windows-v2.0.2`。冒烟测试启动解包后的应用并使用独立测试档案。
 
 ```powershell
 $env:TRAIL_DESK_V2 = '1'
 bun run build
 bun run --cwd apps/electron build:extension
 node scripts/package-windows.cjs
-node apps/electron/e2e/windows-package-smoke.mjs "dist/windows-v2.0.1/win-unpacked/Trail 2.exe"
+node apps/electron/e2e/windows-package-smoke.mjs "dist/windows-v2.0.2/win-unpacked/Trail 2.exe"
 ```
 
-[Windows 构建说明](docs/releases/v2.0.1-windows.md) · [打包脚本](scripts/package-windows.cjs) · [启动与档案配置](scripts/windows-entry.cjs)
+[Windows 构建说明](docs/releases/v2.0.2-windows.md) · [打包脚本](scripts/package-windows.cjs) · [启动与档案配置](scripts/windows-entry.cjs)
 
 </details>
 
@@ -514,4 +515,4 @@ node apps/electron/e2e/windows-package-smoke.mjs "dist/windows-v2.0.1/win-unpack
 
 研迹用于整理和核验研究资料。示例、模型输出与情景测算均不构成投资建议。使用前请回到原始披露文件与数据源核实。
 
-<p align="center"><a href="#受控-rsi">回到 RSI 实验</a> · <a href="#离线体验">离线示例</a> · <a href="https://github.com/ydflow/Trail/releases/tag/v2.0.1-windows">下载 Trail 2</a></p>
+<p align="center"><a href="#受控-rsi">回到 RSI 实验</a> · <a href="#离线体验">离线示例</a> · <a href="https://github.com/ydflow/Trail/releases/tag/v2.0.2-windows">下载 Trail 2</a></p>
