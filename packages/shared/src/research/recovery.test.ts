@@ -19,18 +19,29 @@ const local = new LocalResearchSynthesizer();
 const unavailable: ResearchSynthesizer = { async synthesize() { throw new Error('provider disconnected'); } };
 const repository = () => new ResearchReportRepository(new JsonFileStore(dir));
 function service(overrides: Partial<ResearchServiceOptions> = {}) {
-  return new ResearchService({
+  let wake: () => void;
+  const waitForProgress = () => new Promise<void>(resolve => { wake = resolve; });
+  let next = waitForProgress();
+  const svc = new ResearchService({
     registry: createCapabilityRegistry([fakeCap('company.profile'), fakeCap('research.news')]),
     synthesizer: local, repository: repository(), ...overrides,
+    onProgress(run) {
+      wake();
+      next = waitForProgress();
+      return overrides.onProgress?.(run);
+    },
   });
+  return Object.assign(svc, { nextProgress: () => next });
 }
-async function settled(svc: ResearchService, id: string) {
-  for (let i = 0; i < 400; i++) {
+async function settled(svc: ReturnType<typeof service>, id: string) {
+  // Subscribe before reading so a commit during getRun cannot be missed.
+  // The test runner still bounds the wait if the worker stops making progress.
+  for (;;) {
+    const progress = svc.nextProgress();
     const run = await svc.getRun(id);
     if (run && ['interrupted', 'completed', 'partial', 'failed', 'cancelled'].includes(run.status)) return run;
-    await Bun.sleep(5);
+    await progress;
   }
-  throw new Error('Run did not settle');
 }
 async function interrupted() {
   const svc = service({ synthesizer: unavailable });
