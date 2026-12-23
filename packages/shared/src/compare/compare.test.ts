@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { parseFinancialReportResponse } from '../../../longbridge-tools/src/parser.ts';
 import { Type } from '@sinclair/typebox';
 import { describe, expect, it } from 'bun:test';
 import type { Comparison, FinanceCapability } from '@finagent/core';
@@ -79,6 +82,8 @@ function expectedReturn(bars: Bars, days: number): number {
   return ((latest - base) / base) * 100;
 }
 
+const fixturePath = fileURLToPath(new URL('../../../longbridge-tools/src/testing/fixtures/financial-report.json', import.meta.url));
+
 describe('buildComparison', () => {
   it('builds a full table with correctly formatted cells', async () => {
     const comparison = await buildComparison(['AAPL.US', 'MSFT.US'], fullRegistry(), { now: () => 1 });
@@ -102,6 +107,40 @@ describe('buildComparison', () => {
     expect(cell(comparison, '1Y Return', 'AAPL.US')?.value).toBeCloseTo(expectedReturn(bars, 252), 6);
     // 1M ≈ +6.2% and 3M ≈ +21.3%: same sign, |1M| >= 5% → 'Strong'.
     expect(cell(comparison, 'Momentum', 'AAPL.US')?.display).toBe('Strong');
+  });
+
+  it('extracts financial metrics from a parsed Longbridge report', async () => {
+    const fixture = readFileSync(fixturePath, 'utf8');
+    const report = parseFinancialReportResponse(fixture, 'NVDA.US');
+    const registry = createCapabilityRegistry([
+      makeCap('company.financials', 'get_financials', () => report),
+    ]);
+    const comparison = await buildComparison(['NVDA.US'], registry, { now: () => 1 });
+    expect(cell(comparison, 'Revenue Growth', 'NVDA.US')?.display).toBe('85.2%');
+    expect(cell(comparison, 'Gross Margin', 'NVDA.US')?.display).toBe('74.9%');
+    expect(cell(comparison, 'ROE', 'NVDA.US')?.display).toBe('132.3%');
+  });
+
+  it('keeps a flat zero over the report value and fills other metrics from the report', async () => {
+    const fixture = readFileSync(fixturePath, 'utf8');
+    const report = parseFinancialReportResponse(fixture, 'NVDA.US');
+    const registry = createCapabilityRegistry([
+      makeCap('company.financials', 'get_financials', () => ({ ...report, revenueGrowth: 0 })),
+    ]);
+    const comparison = await buildComparison(['NVDA.US'], registry, { now: () => 1 });
+    expect(cell(comparison, 'Revenue Growth', 'NVDA.US')?.value).toBe(0);
+    expect(cell(comparison, 'Gross Margin', 'NVDA.US')?.display).toBe('74.9%');
+    expect(cell(comparison, 'ROE', 'NVDA.US')?.display).toBe('132.3%');
+  });
+
+  it('keeps a flat zero when a statement report has a null indicator and leaves unavailable metrics missing', async () => {
+    const registry = createCapabilityRegistry([
+      makeCap('company.financials', 'get_financials', () => ({ revenueGrowth: 0, statements: { IS: { indicators: [null] } } })),
+    ]);
+    const comparison = await buildComparison(['NVDA.US'], registry, { now: () => 1 });
+    expect(cell(comparison, 'Revenue Growth', 'NVDA.US')?.value).toBe(0);
+    expect(cell(comparison, 'Gross Margin', 'NVDA.US')?.display).toBe('\u2014');
+    expect(cell(comparison, 'ROE', 'NVDA.US')?.display).toBe('\u2014');
   });
 
   it('labels A-share prices and market caps in yuan without converting amounts or changing US cells', async () => {

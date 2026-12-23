@@ -4,8 +4,10 @@ import {
   type Comparison,
   type ComparisonCell,
   type ComparisonRow,
+  type FinancialReport,
 } from '@finagent/core';
 import { CapabilityExecutor, type RunAllSpec } from '../capabilities/executor.ts';
+import { extractFinancialMetrics, type SymbolData } from '../screening/strategies.ts';
 import { isRecord, toFiniteNumber } from '../guards.ts';
 
 const DASH = '\u2014';
@@ -192,10 +194,20 @@ function row(metric: string): ComparisonRow {
 
 function extractFinancials(data: unknown): FinancialReportData {
   if (!isRecord(data)) return {};
-  return {
+  const flat = {
     revenueGrowth: toFiniteNumber(data.revenueGrowth),
     grossMargin: toFiniteNumber(data.grossMargin),
     roe: toFiniteNumber(data.roe),
+  };
+  // Only a value with a `statements` object is a statement report; anything else
+  // leaves the statement-derived metrics empty instead of being cast only after this check.
+  const financials = isRecord(data.statements) ? (data as unknown as FinancialReport) : undefined;
+  const input: SymbolData = { symbol: '', evidence: [], financials };
+  const reported = extractFinancialMetrics(input);
+  return {
+    revenueGrowth: flat.revenueGrowth ?? reported.revenueGrowth,
+    grossMargin: flat.grossMargin ?? reported.grossMargin,
+    roe: flat.roe ?? reported.roe,
   };
 }
 
