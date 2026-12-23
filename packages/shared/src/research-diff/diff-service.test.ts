@@ -6,6 +6,7 @@ import type {
   ResearchSection,
 } from '@finagent/core'
 import { buildDiff, diffIdFor, thesisImpactFromDiff } from './diff-service.ts'
+import { createMarketIntradayCapability } from '../capabilities/manifests/market-intraday.ts'
 
 function evidence(capabilityId: string, runId: string, summary: string): EvidenceRef {
   return {
@@ -483,5 +484,84 @@ describe('buildDiff price from K-line summary', () => {
     expect(price.before).toBe(217.23)
     expect(price.after).toBe(214.13)
     expect(price.evidence).toEqual(['capability:market.kline run:run-kline-cur fetchedAt:1700000000000'])
+  })
+})
+
+describe('buildDiff price from intraday summary', () => {
+  async function intradaySummary(symbol: string, points: Array<{ timestamp: number; price: number; volume?: number }>): Promise<string> {
+    const cap = createMarketIntradayCapability({
+      getIntraday: async (s: string) => points.map((p) => ({ symbol: s, volume: 1, ...p })),
+    } as never)
+    const result = await cap.execute({ symbol }, { now: () => 1_700_000_000_000 })
+    return result.summary ?? ''
+  }
+
+  function intradaySection(id: string, summary: string) {
+    return section('technical', 'neutral', 'Technical', 'Intraday', [
+      evidence('market.intraday', id, summary),
+    ])
+  }
+
+  it('uses the last intraday price from the real summary', async () => {
+    const previous = report('report-intraday-prev', {
+      sections: [intradaySection('run-intraday-prev', await intradaySummary('600519.SH', [
+        { timestamp: 1_717_918_200, price: 100 },
+        { timestamp: 1_717_918_260, price: 103 },
+      ]))],
+      capabilityRuns: [{ runId: 'run-intraday-prev', capabilityId: 'market.intraday', status: 'success', fetchedAt: 1_700_000_000_000 }],
+    })
+    const current = report('report-intraday-cur', {
+      sections: [intradaySection('run-intraday-cur', await intradaySummary('600519.SH', [
+        { timestamp: 1_717_999_000, price: 101 },
+        { timestamp: 1_717_999_060, price: 99 },
+      ]))],
+      capabilityRuns: [{ runId: 'run-intraday-cur', capabilityId: 'market.intraday', status: 'success', fetchedAt: 1_700_086_400_000 }],
+    })
+
+    const diff = buildDiff(previous, current)
+    const price = findChange(diff, (c) => c.category === 'technical' && c.label === 'Price')
+    expect(price.before).toBe(103)
+    expect(price.after).toBe(99)
+    expect(price.direction).toBe('worsened')
+    expect(price.evidence).toEqual(['capability:market.intraday run:run-intraday-cur fetchedAt:1700000000000'])
+  })
+
+  it('compares intraday prices by last tick, including edge cases', async () => {
+    const build = async (id: string, points: Array<{ timestamp: number; price: number }>) =>
+      report(id, {
+        sections: [intradaySection(id, await intradaySummary('600519.SH', points))],
+        capabilityRuns: [{ runId: id, capabilityId: 'market.intraday', status: 'success', fetchedAt: 1_700_000_000_000 }],
+      })
+
+    const firstSameLastDifferent = buildDiff(
+      await build('prev-first-same', [{ timestamp: 1, price: 100 }, { timestamp: 2, price: 103 }]),
+      await build('cur-first-same', [{ timestamp: 3, price: 100 }, { timestamp: 4, price: 99 }]),
+    )
+    expect(findChange(firstSameLastDifferent, (c) => c.label === 'Price')).toMatchObject({
+      before: 103,
+      after: 99,
+      direction: 'worsened',
+    })
+
+    const lastSameFirstDifferent = buildDiff(
+      await build('prev-last-same', [{ timestamp: 1, price: 100 }, { timestamp: 2, price: 103 }]),
+      await build('cur-last-same', [{ timestamp: 3, price: 101 }, { timestamp: 4, price: 103 }]),
+    )
+    expect(lastSameFirstDifferent.changes.find((c) => c.label === 'Price')).toBeUndefined()
+
+    const singlePoint = buildDiff(
+      await build('prev-single', [{ timestamp: 1, price: 100 }]),
+      await build('cur-single', [{ timestamp: 2, price: 99 }]),
+    )
+    expect(findChange(singlePoint, (c) => c.label === 'Price')).toMatchObject({
+      before: 100,
+      after: 99,
+    })
+
+    const emptySummary = buildDiff(
+      await build('prev-empty', []),
+      await build('cur-empty', []),
+    )
+    expect(emptySummary.changes.find((c) => c.label === 'Price')).toBeUndefined()
   })
 })
