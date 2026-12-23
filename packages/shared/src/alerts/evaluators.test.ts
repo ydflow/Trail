@@ -1,9 +1,21 @@
-import { describe, expect, it } from 'bun:test';
-import { spawnSync } from 'node:child_process';
+import { beforeAll, describe, expect, it } from 'bun:test';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import type { AlertRule, AlertRuleBase, Quote } from '@finagent/core';
 import { parseDividendResponse } from '@finagent/longbridge-tools';
 import { evaluateRule } from './evaluators.ts';
 import { base, makeRegistry, makeSnapshotContext } from './testing.ts';
+
+// Keep TZ process-local without blocking Bun's test runner on a synchronous child.
+const runFile = promisify(execFile);
+async function runZoneScript<T>(zone: string, script: string): Promise<T> {
+  const { stdout } = await runFile(process.execPath, ['-e', script], {
+    env: { ...process.env, TZ: zone },
+    encoding: 'utf8',
+    timeout: 4_000,
+  });
+  return JSON.parse(stdout) as T;
+}
 
 const NOW_MS = 1_700_000_000_000;
 const NOW_S = NOW_MS / 1000;
@@ -238,7 +250,7 @@ describe('earnings', () => {
       localDateAheadOfUtc: string | null;
     }
 
-    function runInZone(zone: string): ZoneResult {
+    function runInZone(zone: string): Promise<ZoneResult> {
       const script = `
         import { parseCalendarResponse } from ${JSON.stringify(
           new URL('../../../longbridge-tools/src/parser.ts', import.meta.url).href
@@ -306,47 +318,42 @@ describe('earnings', () => {
           localDateAheadOfUtc: ahead === null ? null : ahead.message,
         }));
       `;
-      const result = spawnSync(process.execPath, ['-e', script], {
-        env: { ...process.env, TZ: zone },
-        encoding: 'utf8',
-        timeout: 20_000,
-      });
-      expect(result.error).toBeUndefined();
-      expect(result.status).toBe(0);
-      return JSON.parse(result.stdout) as ZoneResult;
+      return runZoneScript<ZoneResult>(zone, script);
     }
 
     for (const zone of ['America/New_York', 'Etc/UTC']) {
       describe(`under TZ=${zone}`, () => {
-        let cached: ZoneResult | undefined;
-        const parsed = () => (cached ??= runInZone(zone));
+        let parsed: ZoneResult;
+        beforeAll(async () => {
+          parsed = await runInZone(zone);
+        });
 
         it('runs in the requested zone', () => {
-          expect(parsed().tz).toBe(zone);
+          expect(parsed.tz).toBe(zone);
         });
 
         it('shows the feed calendar date for the NVDA.US sample (May 20)', () => {
-          expect(parsed().nvda.localDate).toBe('2026-05-20');
-          expect(parsed().nvda.date).toBe(Date.UTC(2026, 4, 20) / 1000);
-          expect(parsed().nvda.message).toBe(`Earnings expected ${MAY_20}.`);
+          expect(parsed.nvda.localDate).toBe('2026-05-20');
+          expect(parsed.nvda.date).toBe(Date.UTC(2026, 4, 20) / 1000);
+          expect(parsed.nvda.message).toBe(`Earnings expected ${MAY_20}.`);
         });
 
         it('keeps the payload date as the timestamp in ms', () => {
-          expect(parsed().nvda.payloadDate).toBe(Date.UTC(2026, 4, 20));
+          expect(parsed.nvda.payloadDate).toBe(Date.UTC(2026, 4, 20));
         });
 
         it('falls back to the UTC calendar date when localDate is missing', () => {
-          expect(parsed().missingLocalDate).toBe(`Earnings expected ${MAY_20}.`);
+          expect(parsed.missingLocalDate).toBe(`Earnings expected ${MAY_20}.`);
         });
 
         it('falls back to the UTC calendar date when localDate is not a valid YYYY-MM-DD', () => {
-          expect(parsed().invalidLocalDates).toEqual(
+          expect(parsed.invalidLocalDates).toEqual(
             INVALID_LOCAL_DATES.map(() => `Earnings expected ${MAY_20}.`)
           );
         });
 
         it('prefers localDate over the UTC day of the timestamp', () => {
-          expect(parsed().localDateAheadOfUtc).toBe(`Earnings expected ${MAY_20}.`);
+          expect(parsed.localDateAheadOfUtc).toBe(`Earnings expected ${MAY_20}.`);
         });
       });
     }
@@ -425,7 +432,7 @@ describe('dividend', () => {
     const FIXED_NOW_S = FIXED_NOW_MS / 1000;
 
     for (const zone of ['America/Los_Angeles', 'Etc/UTC']) {
-      it(`renders 2026-06-04 under TZ=${zone}`, () => {
+      it(`renders 2026-06-04 under TZ=${zone}`, async () => {
         const script = `
           import { parseDividendResponse } from ${JSON.stringify(
             new URL('../../../longbridge-tools/src/parser.ts', import.meta.url).href
@@ -458,19 +465,11 @@ describe('dividend', () => {
             message: event === null ? null : event.message,
           }));
         `;
-        const result = spawnSync(process.execPath, ['-e', script], {
-          env: { ...process.env, TZ: zone },
-          encoding: 'utf8',
-          timeout: 20_000,
-        });
-        expect(result.error).toBeUndefined();
-        expect(result.status).toBe(0);
-
-        const parsed = JSON.parse(result.stdout) as {
+        const parsed = await runZoneScript<{
           tz: string;
           exDate: number;
           message: string | null;
-        };
+        }>(zone, script);
         // Same stored instant in both processes: UTC midnight of June 4.
         expect(parsed.exDate).toBe(Date.UTC(2026, 5, 4) / 1000);
         expect(parsed.tz).toBe(zone);

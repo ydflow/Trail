@@ -13,6 +13,9 @@ on:
       - 'docs/**'
       - 'artifacts/**'
 
+permissions:
+  contents: read
+
 concurrency:
   group: pr-checks-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -27,8 +30,6 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
     outputs:
       docs_only: ${{ steps.paths.outputs.docs_only }}
     steps:
