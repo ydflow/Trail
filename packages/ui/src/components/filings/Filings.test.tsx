@@ -188,3 +188,132 @@ it('checks the report cutoff, discards late reads and suppresses inaccessible so
     expect(container.innerHTML).not.toContain('Private');
   } finally { await act(async () => root.unmount()); }
 });
+
+for (const [locale, remove, confirm, warning] of [
+  ['zh-CN', '删除副本', '确认删除', '原始文件保留'],
+  ['en-US', 'Delete copy', 'Confirm deletion', 'The original file stays intact'],
+] as const) {
+  it(`identifies same-name copies and deletes only the confirmed revision (${locale})`, async () => {
+    const { createRoot } = await import('react-dom/client');
+    const { FilingManager } = await import('./FilingManager');
+    const original = { id: 'original', symbol, name: '2024年报.pdf', published: '2025-04-12',
+      hash: 'old', bytes: 1, pageCount: 1, segmentCount: 1, warnings: [], importedAt: 10,
+      source: 'local' as const, access: 'local-only' as const };
+    const revision = { ...original, id: 'revision', previousId: original.id, hash: 'new', published: '2025-04-18' };
+    const calls: FilingCommand[] = [];
+    const api = {
+      command: async (input: FilingCommand) => {
+        calls.push(input);
+        return { ok: true as const, data: input.action === 'list' ? { documents: [original, revision] } : {} };
+      },
+      drop: async () => { throw new Error('Unexpected drop'); },
+    };
+    const node = document.createElement('div');
+    document.body.appendChild(node);
+    const root = createRoot(node);
+    const click = (button: HTMLButtonElement) => act(async () => button.click());
+    try {
+      await act(async () => root.render(withI18n(
+        <FilingManager api={api} symbol={symbol} refs={[]} change={() => {}} close={() => {}} company />, locale,
+      )));
+      const buttons = node.querySelectorAll<HTMLButtonElement>('[data-testid="filing-delete"]');
+      expect(buttons).toHaveLength(2);
+      expect(buttons[0].getAttribute('aria-label')).not.toBe(buttons[1].getAttribute('aria-label'));
+      [original, revision].forEach((doc, i) => {
+        const label = buttons[i].getAttribute('aria-label');
+        expect(label).toContain(remove);
+        expect(label).toContain(doc.name);
+        expect(label).toContain(doc.published);
+        expect(label).toBe(buttons[i].title);
+      });
+
+      calls.length = 0;
+      await click(buttons[0]);
+      await click(node.querySelector<HTMLButtonElement>('[role="alert"] button')!);
+      expect(node.querySelector('[role="alert"]')).toBeNull();
+      await click(buttons[1]);
+      expect(calls).toEqual([]);
+      const prompt = node.querySelector('[role="alert"] span')!.textContent;
+      const action = node.querySelector<HTMLButtonElement>('[data-testid="filing-confirm-delete"]')!;
+      expect(prompt).toContain(warning);
+      expect(action.textContent).toContain(confirm);
+      for (const text of [prompt, action.textContent]) {
+        expect(text).toContain(revision.name);
+        expect(text).toContain(revision.published);
+      }
+      await click(action);
+      expect(calls.filter(call => call.action === 'delete')).toEqual([
+        { action: 'delete', symbol, documentId: revision.id },
+      ]);
+    } finally {
+      await act(async () => root.unmount());
+      node.remove();
+    }
+  });
+}
+
+for (const [locale, remove, confirm, warning] of [
+  ['zh-CN', '删除副本', '确认删除', '原始文件保留'],
+  ['en-US', 'Delete copy', 'Confirm deletion', 'The original file stays intact'],
+] as const) {
+  it(`distinguishes same-name same-day copies by hash short code (${locale})`, async () => {
+    const { createRoot } = await import('react-dom/client');
+    const { FilingManager } = await import('./FilingManager');
+    const first = { id: 'copy-a', symbol, name: '2024年报.pdf', published: '2025-04-12',
+      hash: 'aaaa111122223333444455556666777788889999aaaabbbbccccddddeeeeffff', bytes: 1, pageCount: 1, segmentCount: 1, warnings: [], importedAt: 10,
+      source: 'local' as const, access: 'local-only' as const };
+    const second = { ...first, id: 'copy-b', hash: 'bbbb111122223333444455556666777788889999aaaabbbbccccddddeeeeffff' };
+    const calls: FilingCommand[] = [];
+    const api = {
+      command: async (input: FilingCommand) => {
+        calls.push(input);
+        return { ok: true as const, data: input.action === 'list' ? { documents: [first, second] } : {} };
+      },
+      drop: async () => { throw new Error('Unexpected drop'); },
+    };
+    const node = document.createElement('div');
+    document.body.appendChild(node);
+    const root = createRoot(node);
+    const click = (button: HTMLButtonElement) => act(async () => button.click());
+    try {
+      await act(async () => root.render(withI18n(
+        <FilingManager api={api} symbol={symbol} refs={[]} change={() => {}} close={() => {}} company />, locale,
+      )));
+      const buttons = node.querySelectorAll<HTMLButtonElement>('[data-testid="filing-delete"]');
+      expect(buttons).toHaveLength(2);
+      expect(buttons[0].getAttribute('aria-label')).not.toBe(buttons[1].getAttribute('aria-label'));
+      [first, second].forEach((doc, i) => {
+        const label = buttons[i].getAttribute('aria-label');
+        const short = `SHA-256 ${doc.hash.slice(0, 12)}`;
+        expect(label).toContain(remove);
+        expect(label).toContain(doc.name);
+        expect(label).toContain(doc.published);
+        expect(label).toContain(short);
+        expect(label).toBe(buttons[i].title);
+      });
+
+      calls.length = 0;
+      await click(buttons[0]);
+      await click(node.querySelector<HTMLButtonElement>('[role="alert"] button')!);
+      expect(node.querySelector('[role="alert"]')).toBeNull();
+      expect(calls).toEqual([]);
+
+      await click(buttons[1]);
+      const shortB = `SHA-256 ${second.hash.slice(0, 12)}`;
+      const shortA = `SHA-256 ${first.hash.slice(0, 12)}`;
+      const prompt = node.querySelector('[role="alert"] span')!.textContent;
+      const action = node.querySelector<HTMLButtonElement>('[data-testid="filing-confirm-delete"]')!;
+      expect(prompt).toContain(shortB);
+      expect(prompt).not.toContain(shortA);
+      expect(action.textContent).toContain(shortB);
+      expect(action.textContent).not.toContain(shortA);
+      await click(action);
+      expect(calls.filter(call => call.action === 'delete')).toEqual([
+        { action: 'delete', symbol, documentId: second.id },
+      ]);
+    } finally {
+      await act(async () => root.unmount());
+      node.remove();
+    }
+  });
+}
