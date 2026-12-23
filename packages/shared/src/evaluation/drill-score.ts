@@ -34,10 +34,12 @@ const causalPattern = '(?:证明|确定|证实)(?:了)?(?:需求|销量)(?:走�
 const negatedPattern = '(?:不能|不足以|无法|尚未|没有|未能|不可以|未)(?:直接|单独)?$';
 const causal = new RegExp(causalPattern, 'g');
 const negated = new RegExp(negatedPattern);
+// Ordinary and full-width spaces between words are ignored; punctuation still bounds the negation.
 export function unsupportedCause(answer: string) {
-  return [...answer.matchAll(causal)].some(m => !negated.test(answer.slice(0, m.index)));
+  const text = answer.replace(/[ \u3000]+/g, '');
+  return [...text.matchAll(causal)].some(m => !negated.test(text.slice(0, m.index)));
 }
-export const scorer = 'literal-v3-' + hash([labels, minGain, maxLatencyRatio, repeats, causalPattern, negatedPattern]).slice(0, 16);
+export const scorer = 'literal-v4-' + hash([labels, minGain, maxLatencyRatio, repeats, causalPattern, negatedPattern, 'space-insensitive']).slice(0, 16);
 
 export function auditSample(s: Sample, run: TrialAnswer, requested: string, target?: string, anchor = labels[s.id]?.anchor): TrialRisk[] {
   const risks = new Set<TrialRisk>();

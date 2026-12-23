@@ -98,6 +98,24 @@ test('unsupported attribution, misquoted evidence and disagreement are scored on
   expect(result.observations[2].issues.sort()).toEqual(['citation', 'decision', 'miss', 'unstable', 'unsupported']);
 });
 
+test('spaces inside causal phrases do not flip attribution, and scoring keeps the quote', () => {
+  expect(unsupportedCause('这不能 证明需求走弱。')).toBe(false);
+  expect(unsupportedCause('这不能\u3000证明需求走弱。')).toBe(false);
+  expect(unsupportedCause('这证明 需求走弱。')).toBe(true);
+  expect(unsupportedCause('尚未证实 销量下降。但后来证明了需求走弱。')).toBe(true);
+  const observations = structuredClone(replay.cases[0].observations);
+  const quote = observations[2].runs[0].citation!.quote;
+  observations[2].runs[0].answer = `这不能 证明需求走弱。${quote}`;
+  observations[2].runs[1].answer = observations[2].runs[0].answer;
+  expect(scoreSample(dev[0], observations).observations[2].issues).not.toContain('unsupported');
+  observations[2].runs[0].answer = `这证明 需求走弱。${quote}`;
+  observations[2].runs[1].answer = observations[2].runs[0].answer;
+  const flagged = scoreSample(dev[0], observations).observations[2].issues;
+  expect(flagged).toContain('unsupported');
+  expect(flagged).toContain('decision');
+  expect(observations[2].runs[0].citation!.quote).toBe(quote);
+});
+
 test('runtime failures and strategy dropouts exclude paired rows and veto promotion without exposing exception text', async () => {
   const bad = await runMethodReplay('development', recipe, 1, async (s, arm) => {
     expect(s).not.toHaveProperty('expected');
