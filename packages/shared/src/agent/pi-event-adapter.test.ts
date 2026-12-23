@@ -86,14 +86,17 @@ describe('PiEventAdapter provider usage', () => {
     expect(completed?.payload).not.toHaveProperty('usage.costUsd');
   });
 
-  it.each([NaN, Infinity, 'abc', {}])('omits costUsd when the breakdown total is %p', (total) => {
+  it.each([NaN, Infinity, 'abc', {}, -0.05])('omits costUsd when the breakdown total is %p', (total) => {
     const events = adapter().consume({
       type: 'agent_end',
-      usage: { input: 10, output: 4, cost: { input: 0.02, output: 0.03, total } },
+      usage: { input: 10, output: 4, cacheRead: 800, cacheWrite: 0, cost: { input: 0.02, output: 0.03, total } },
     });
 
+    expect(events.map((event) => event.type)).toEqual(['message_completed', 'run_completed']);
     const completed = events.find((event) => event.type === 'message_completed');
-    expect(completed?.payload).toMatchObject({ usage: { inputTokens: 10, outputTokens: 4 } });
+    expect(completed?.payload).toMatchObject({
+      usage: { inputTokens: 10, outputTokens: 4, cacheReadTokens: 800, cacheWriteTokens: 0 },
+    });
     expect(completed?.payload).not.toHaveProperty('usage.costUsd');
   });
 
