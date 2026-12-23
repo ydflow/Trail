@@ -251,6 +251,44 @@ describe('MarketDataService', () => {
     expect(first[0]?.timestamp).toBe(firstRange.start);
   });
 
+  it('refetches empty 1m bars immediately and caches the recovered bars', async () => {
+    let calls = 0;
+    const service = new MarketDataService({
+      now: () => 0,
+      fetchers: {
+        getKline: async () => {
+          calls += 1;
+          return calls === 1 ? [] : [kline];
+        },
+      },
+    });
+    const request = { symbol: kline.symbol, period: '1m', limit: 300 } as const;
+
+    expect(await service.getKline(request)).toEqual([]);
+    const retry = await service.getKline(request);
+    expect(calls).toBe(2);
+    expect(retry).toEqual([kline]);
+    expect(await service.getKline(request)).toEqual([kline]);
+    expect(calls).toBe(2);
+  });
+
+  it('still caches empty daily bars', async () => {
+    let calls = 0;
+    const service = new MarketDataService({
+      now: () => 0,
+      fetchers: {
+        getKline: async () => {
+          calls += 1;
+          return [];
+        },
+      },
+    });
+
+    await service.getKline(firstRange);
+    await service.getKline(firstRange);
+    expect(calls).toBe(1);
+  });
+
   it('treats omitted kline period, limit and range like their defaults', async () => {
     const { service, requests } = createRangeKlineService();
 

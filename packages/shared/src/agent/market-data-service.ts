@@ -145,7 +145,13 @@ export class MarketDataService {
   getKline(options: GetKlineOptions) {
     // start/end 与 getKline 取数保持一致：未传或为 0 时都视为不限定范围。
     const key = `kline:${options.symbol}:${options.period ?? '1d'}:${options.limit ?? 100}:${options.start || ''}:${options.end || ''}`;
-    return this.cached(key, this.klineTTL, () => this.fetchers.getKline(options));
+    // Allow an immediate retry when the intraday view has no bars yet.
+    return this.cached(
+      key,
+      this.klineTTL,
+      () => this.fetchers.getKline(options),
+      (bars) => options.period !== '1m' || bars.length > 0
+    );
   }
 
   getIntraday(symbol: string) {
@@ -248,7 +254,12 @@ export class MarketDataService {
     this.inFlight.clear();
   }
 
-  private async cached<T>(key: string, ttl: number, fetcher: () => Promise<T>): Promise<T> {
+  private async cached<T>(
+    key: string,
+    ttl: number,
+    fetcher: () => Promise<T>,
+    shouldCache?: (data: T) => boolean,
+  ): Promise<T> {
     const entry = this.cache.get(key) as CacheEntry<T> | undefined;
     if (entry && entry.expiresAt > this.now()) {
       return entry.data;
@@ -262,7 +273,9 @@ export class MarketDataService {
     const promise = fetcher()
       .then((data) => {
         // A provider switch may have invalidated this request while it was running.
-        if (this.inFlight.get(key) === promise) this.cache.set(key, { data, expiresAt: this.now() + ttl });
+        if (this.inFlight.get(key) === promise && (!shouldCache || shouldCache(data))) {
+          this.cache.set(key, { data, expiresAt: this.now() + ttl });
+        }
         return data;
       })
       .finally(() => {
