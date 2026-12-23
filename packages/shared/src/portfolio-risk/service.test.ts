@@ -4,6 +4,7 @@ import type {
   FinanceCapability,
   Kline,
   NewsItem,
+  PortfolioRiskReport,
   PortfolioSnapshot,
   Holding,
   Quote,
@@ -11,6 +12,7 @@ import type {
 import { defineCapability } from '../capabilities/define.ts';
 import type { CapabilityFetchers } from '../capabilities/fetchers.ts';
 import { createResearchEventsCapability } from '../capabilities/manifests/phase-two.ts';
+import { createResearchNewsCapability } from '../capabilities/manifests/research-news.ts';
 import { createCapabilityRegistry } from '../capabilities/registry.ts';
 import { CapabilityExecutor } from '../capabilities/executor.ts';
 import {
@@ -142,7 +144,12 @@ function flatKlines(symbol: string, high: number, close: number): Kline[] {
   }));
 }
 
-function news(symbol: string, timestampsSec: number[]): NewsItem[] {
+/** Distinct ids per item; `extra` lets a case flag an untrustworthy timestamp. */
+function news(
+  symbol: string,
+  timestampsSec: number[],
+  extra: Partial<NewsItem> = {}
+): NewsItem[] {
   return timestampsSec.map((ts, i) => ({
     id: `${symbol}-${i}`,
     title: 'News',
@@ -150,7 +157,15 @@ function news(symbol: string, timestampsSec: number[]): NewsItem[] {
     url: '',
     timestamp: ts,
     symbols: [symbol],
+    ...extra,
   }));
+}
+
+/** The real `research.news` capability bound to a stub `getNews`. */
+function newsCap(items: NewsItem[]): FinanceCapability {
+  return createResearchNewsCapability({
+    getNews: async () => items,
+  } as unknown as CapabilityFetchers);
 }
 
 const summaryCap = (data: PortfolioSnapshot) =>
@@ -377,6 +392,85 @@ describe('PortfolioRiskService signals', () => {
       })),
     ]);
     expect((await noSector.analyze()).signals.some((s) => s.kind === 'sector_exposure')).toBe(false);
+  });
+});
+
+describe('PortfolioRiskService news exposure', () => {
+  const SYMBOL = '600519.SH';
+  // NewsItem.timestamp is epoch seconds; the report clock (FIXED_NOW) is epoch ms.
+  const sec = (deltaMs: number) => (FIXED_NOW + deltaMs) / 1000;
+  const validThree = () => news(SYMBOL, [sec(0), sec(-60_000), sec(-120_000)]);
+
+  function newsService(items: NewsItem[]): PortfolioRiskService {
+    const data = portfolio([holding(SYMBOL, { marketValue: 100 })]);
+    return makeService([
+      summaryCap(data),
+      positionsCap(data.holdings),
+      quoteCap(),
+      newsCap(items),
+    ]);
+  }
+
+  async function newsSignal(items: NewsItem[]) {
+    const report = await newsService(items).analyze();
+    return { report, signal: report.signals.find((s) => s.kind === 'news_exposure') };
+  }
+
+  it('counts only trustworthy news published within [now - 7d, now]', async () => {
+    // Three valid items (at report time, 1 and 2 minutes before) → 3, low.
+    const three = await newsSignal(validThree());
+    expect(three.signal?.severity).toBe('low');
+    expect(three.signal?.detail).toContain('3 recent news items');
+
+    // A future item (1s after the report time) must not be counted.
+    const future = await newsSignal(news(SYMBOL, [sec(0), sec(-60_000), sec(-120_000), sec(1000)]));
+    expect(future.signal?.severity).toBe('low');
+    expect(future.signal?.detail).toContain('3 recent news items');
+
+    // An item with an unverified timestamp must not be counted either.
+    const unverified = await newsSignal([
+      ...validThree(),
+      ...news(SYMBOL, [sec(0)], { id: 'unverified', timestampUnverified: true }),
+    ]);
+    expect(unverified.signal?.severity).toBe('low');
+    expect(unverified.signal?.detail).toContain('3 recent news items');
+
+    // Four valid items still escalate to medium.
+    const four = await newsSignal(news(SYMBOL, [sec(0), sec(-60_000), sec(-120_000), sec(-180_000)]));
+    expect(four.signal?.severity).toBe('medium');
+    expect(four.signal?.detail).toContain('4 recent news items');
+  });
+
+  it('generates no news signal when every timestamp is invalid', async () => {
+    const unverifiedOnly = await newsSignal(
+      news(SYMBOL, [sec(0)], { timestampUnverified: true })
+    );
+    expect(unverifiedOnly.signal).toBeUndefined();
+
+    // Non-finite timestamps are not trustworthy publish times either.
+    const nonFinite = await newsSignal(news(SYMBOL, [Infinity, NaN]));
+    expect(nonFinite.signal).toBeUndefined();
+
+    // Other risk signals are untouched by the news filter.
+    expect(unverifiedOnly.report.signals.map((s) => s.kind)).toEqual([
+      'concentration',
+      'large_position',
+    ]);
+  });
+
+  it('treats the 7-day window and report time as inclusive bounds (fixed clock)', async () => {
+    const atLowerBound = await newsSignal(news(SYMBOL, [sec(-7 * DAY_MS)]));
+    expect(atLowerBound.signal?.severity).toBe('low');
+    expect(atLowerBound.signal?.detail).toContain('1 recent news item');
+
+    const beforeLowerBound = await newsSignal(news(SYMBOL, [sec(-7 * DAY_MS - 1000)]));
+    expect(beforeLowerBound.signal).toBeUndefined();
+
+    const atReportTime = await newsSignal(news(SYMBOL, [sec(0)]));
+    expect(atReportTime.signal?.severity).toBe('low');
+
+    const afterReportTime = await newsSignal(news(SYMBOL, [sec(1000)]));
+    expect(afterReportTime.signal).toBeUndefined();
   });
 });
 
