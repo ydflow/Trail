@@ -289,6 +289,12 @@ function extractPrice(summary: string): number | undefined {
   const closes = [...summary.matchAll(/\bC[$¥]([0-9]+(?:\.[0-9]+)?)/gi)]
   const latestClose = closes.at(-1)
   if (latestClose) return Number(latestClose[1])
+  // Intraday summaries render one row per tick, oldest first; the latest price is the last row.
+  if (/\bIntraday\b/.test(summary)) {
+    const prices = [...summary.matchAll(/[$¥]([0-9]+(?:\.[0-9]+)?)/g)]
+    const latest = prices.at(-1)
+    return latest ? Number(latest[1]) : undefined
+  }
   // Quote summaries lead with the last price, e.g. "[up] NVDA.US: $128.45".
   const amount = /[$¥]([0-9]+(?:\.[0-9]+)?)/.exec(summary)
   return amount ? Number(amount[1]) : undefined
