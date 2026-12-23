@@ -241,7 +241,7 @@ jobs:
                   if (at <= claimAt) return false;
                   const line = firstLineOf(c.body);
                   if (claimFirstLine(line) || releaseFirstLine(line)) return false;
-                  return String(c.body || '').trim().length >= 10;
+                  return String(c.body || '').trim().length > 0;
                 });
 
                 const lastProgressAt = progressComments.reduce(
