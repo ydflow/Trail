@@ -33,9 +33,9 @@
 **合同负债下降 32%，就能说明需求走弱吗？** [离线案例](#离线体验)里，现金流量表显示销售收现反而增长了 6%。无需账号或 API Key，就能核对两张报表、查看判断如何修订，再到[受控 RSI 实验](#受控-rsi)中验证这套核查方法能否用于其他公司。
 
 <p align="center">
-  <a href="https://ydflow.github.io/Trail/trail-2.0.mp4"><img src="docs/assets/readme-v2/trail-2.0-motion.webp" width="960" alt="点击观看研迹 2.0 宣传片《开发集 8/8，为什么没通过？》" /></a>
+  <a href="https://ydflow.github.io/Trail/trail-2.0.mp4?v=page16"><img src="docs/assets/readme-v2/trail-2.0-motion.webp" width="960" alt="点击观看研迹 2.0 宣传片《第 16 页》" /></a>
   <br />
-  <a href="https://ydflow.github.io/Trail/trail-2.0.mp4"><strong>▶ 播放研迹 2.0 完整宣传片</strong></a> · 1 分 34 秒 · 1080p · 60 fps
+  <a href="https://ydflow.github.io/Trail/trail-2.0.mp4?v=page16"><strong>▶ 播放研迹 2.0 宣传片《第 16 页》</strong></a> · 1 分 20 秒 · 4K · 60 fps
 </p>
 
 ## 受控 RSI
