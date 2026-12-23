@@ -82,6 +82,28 @@ describe('StreamEventLog', () => {
     expect(again.events).toEqual(result.events);
   });
 
+  it('超限收缩按最后活跃时间保留：交错 run 重启后仍可补发刚完成的事件', () => {
+    const log = new StreamEventLog(dir, { maxRuns: 2 });
+    // A1 → B1 → A2 (run_completed) → C1：A 首次出现最早，但最后活跃早于 C 之前仍是 A。
+    log.append(make('A', 1, 'run_started'));
+    log.append(make('B', 1, 'run_started'));
+    log.append(make('A', 2, 'run_completed'));
+    log.append(make('C', 1, 'run_started'));
+
+    const loaded = log.load();
+    expect(loaded.events.map((e) => [e.runId, e.sequence])).toEqual([
+      ['A', 1],
+      ['A', 2],
+      ['C', 1],
+    ]);
+
+    const history = new StreamEventHistory({ log, persisted: loaded.events });
+    const replayed = history.replay('A', 1);
+    expect(replayed.recoverable).toBe(true);
+    expect(replayed.events.map((e) => [e.runId, e.sequence])).toEqual([['A', 2]]);
+    expect(replayed.atEnd).toBe(true);
+  });
+
   it('连续 3 次重启：只恢复不写回，文件行数不增长且 replay 保持连续', () => {
     const log = new StreamEventLog(dir);
     log.append(make('run-1', 1, 'run_started'));
