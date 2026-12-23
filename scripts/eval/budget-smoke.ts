@@ -19,7 +19,8 @@ import { join } from 'node:path';
 import type { AgentEvent } from '../../packages/core/src/index.ts';
 import { AgentKernel } from '../../packages/shared/src/kernel/agent-kernel.ts';
 
-interface CliOptions {
+export interface CliOptions {
+  help: boolean;
   prompt: string;
   provider: string;
   model?: string;
@@ -57,8 +58,9 @@ const USAGE = `Usage: bun scripts/eval/budget-smoke.ts [flags]
   --wait-ms <n>             how long to wait for the run to settle before
                             cancelling it (default: 600000)`;
 
-function parseFlags(argv: string[]): CliOptions {
+export function parseFlags(argv: string[]): CliOptions {
   const options: CliOptions = {
+    help: false,
     prompt: '',
     provider: 'anthropic',
     searchTools: [],
@@ -70,6 +72,13 @@ function parseFlags(argv: string[]): CliOptions {
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     const value = argv[i + 1];
+    const takeText = () => {
+      i += 1;
+      if (value === undefined || value.trim() === '' || value.startsWith('-')) {
+        throw new Error(`${flag} needs a non-empty value`);
+      }
+      return value;
+    };
     const takeNumber = () => {
       i += 1;
       const parsed = Number(value);
@@ -78,16 +87,13 @@ function parseFlags(argv: string[]): CliOptions {
     };
     switch (flag) {
       case '--prompt':
-        i += 1;
-        options.prompt = value ?? '';
+        options.prompt = takeText();
         break;
       case '--provider':
-        i += 1;
-        options.provider = value ?? 'anthropic';
+        options.provider = takeText().trim();
         break;
       case '--model':
-        i += 1;
-        options.model = value;
+        options.model = takeText().trim();
         break;
       case '--max-model-calls':
         options.maxModelCalls = takeNumber();
@@ -107,13 +113,17 @@ function parseFlags(argv: string[]): CliOptions {
       case '--loop-threshold':
         options.loopThreshold = takeNumber();
         break;
-      case '--search-tools':
-        i += 1;
-        options.searchTools = (value ?? '').split(',').filter((entry) => entry !== '');
+      case '--search-tools': {
+        const tools = takeText()
+          .split(',')
+          .map((entry) => entry.trim())
+          .filter((entry) => entry !== '');
+        if (tools.length === 0) throw new Error(`${flag} needs a non-empty value`);
+        options.searchTools = tools;
         break;
+      }
       case '--expect':
-        i += 1;
-        options.expect = value ?? '';
+        options.expect = takeText().trim();
         break;
       case '--timeout-ms':
         options.timeoutMs = takeNumber();
@@ -126,19 +136,22 @@ function parseFlags(argv: string[]): CliOptions {
         break;
       case '--help':
       case '-h':
-        console.log(USAGE);
-        process.exit(0);
+        options.help = true;
         break;
       default:
         throw new Error(`unknown flag ${flag}\n\n${USAGE}`);
     }
   }
-  if (options.prompt.trim() === '') throw new Error(`--prompt is required\n\n${USAGE}`);
+  if (!options.help && options.prompt.trim() === '') throw new Error(`--prompt is required\n\n${USAGE}`);
   return options;
 }
 
 async function main(): Promise<number> {
   const options = parseFlags(process.argv.slice(2));
+  if (options.help) {
+    console.log(USAGE);
+    return 0;
+  }
   if (!process.env.ANTHROPIC_API_KEY && !process.env.FINAGENT_PROVIDER_OVERRIDES) {
     console.error('no LLM credential: set ANTHROPIC_API_KEY or FINAGENT_PROVIDER_OVERRIDES');
     return 1;
@@ -272,9 +285,11 @@ async function main(): Promise<number> {
   return 0;
 }
 
-main()
-  .then((code) => process.exit(code))
-  .catch((error: unknown) => {
-    console.error(error instanceof Error ? error.message : String(error));
-    process.exit(1);
-  });
+if (import.meta.main) {
+  main()
+    .then((code) => process.exit(code))
+    .catch((error: unknown) => {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exit(1);
+    });
+}
