@@ -1,9 +1,9 @@
 import React from 'react';
 import { Bookmark, ChartNoAxesCombined } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { benchmarkReturn, sessionDay, splitRange, type Kline, type ReferenceSeries } from '@finagent/core';
+import { benchmarkReturn, sessionDay, splitRange, type Kline } from '@finagent/core';
 import { MarketSide, type MarketProps } from './MarketSide';
-import type { MarketEvent } from './useSessions';
+import type { BenchmarkState, MarketEvent } from './useSessions';
 
 export function percent(n?:number) {
   return n==null?'—':(n>0?'+':'')+n.toFixed(2)+'%';
@@ -11,16 +11,17 @@ export function percent(n?:number) {
 export function money(n?:number) {
   return n && Number.isFinite(n) ? n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:3}) : '—';
 }
-export function IntervalSummary({canSelect,aside,context,range,event,benchmark,compare,save}:{
-  canSelect:boolean; aside:MarketProps['aside']; context:string; range:Kline[]; event?:MarketEvent; benchmark?:ReferenceSeries;
-  compare():void; save():void;
+export function IntervalSummary({canSelect,aside,context,range,event,benchmark,compare,retryBenchmark,save}:{
+  canSelect:boolean; aside:MarketProps['aside']; context:string; range:Kline[]; event?:MarketEvent; benchmark?:BenchmarkState;
+  compare():void; retryBenchmark():void; save():void;
 }) {
   const {t}=useTranslation();
   const tr=(k:string)=>t('interval.'+k);
   const split=splitRange(range,event?.published);
   const first=range[0], last=range.at(-1);
-  const index=benchmark && benchmarkReturn(range,benchmark);
-  const gap=benchmark && Object.keys(benchmark).some(day=>first && last && day>=sessionDay(first) && day<=sessionDay(last) &&
+  const series=benchmark?.status==='ready' ? benchmark.data : undefined;
+  const index=series && benchmarkReturn(range,series);
+  const gap=series && Object.keys(series).some(day=>first && last && day>=sessionDay(first) && day<=sessionDay(last) &&
     !range.some(b=>sessionDay(b)===day));
   function row(label:string,n?:number) {
     return <div className="mi-segment"><div className="td-row">{label}<strong className={!n?'':n>0?'mi-up':'mi-down'}>{percent(n)}</strong></div>
@@ -31,7 +32,13 @@ export function IntervalSummary({canSelect,aside,context,range,event,benchmark,c
     {!last ? <p>{canSelect ? tr('drag')+' · '+tr('daily') : t('workspaceStart.chartNote')}</p> : <div data-testid="interval-answer" className="mi-results">
       <p>{sessionDay(first)} → {sessionDay(last)}<br/>{money(first.close)} → {money(last.close)} CNY</p>
       <div className="td-row">{tr('price')} <b className={!split.total?'':split.total>0?'mi-up':'mi-down'}>{percent(split.total)}</b></div>
-      {benchmark && <div className="td-row" data-testid="interval-reference">{tr('reference')} <b>{index==null?tr('unmatched'):percent(index)}</b></div>}
+      {benchmark && <div className="td-row" data-testid="interval-reference" aria-busy={benchmark.status==='loading'}>
+        {tr('reference')} {benchmark.status==='loading'
+          ? <b>{t('common.loading')}</b>
+          : benchmark.status==='error'
+            ? <><b role="alert">{tr('referenceFailed')}</b> <button className="td-link" data-testid="interval-reference-retry" onClick={retryBenchmark}>{t('common.retry')}</button></>
+            : <b>{index==null?tr('unmatched'):percent(index)}</b>}
+      </div>}
       {gap && <small>{tr('partial')}</small>}
       {event && <section className="mk-card">
         <b>{tr('parts')}</b>

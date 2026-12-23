@@ -34,6 +34,7 @@ export const interval = {
   reference: "同期沪深 300",
   indexHint: "仅查询指数日收盘，按区间端点对齐。",
   unmatched: "缺少同日指数收盘价",
+  referenceFailed: "指数取数失败",
   noData: "没有可用行情，请核对连接和权限。",
   notices: "公告",
   events: "区间事件",
