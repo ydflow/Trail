@@ -67,6 +67,7 @@ export const trial = {
   expense: "费用不增加，P95 增幅不超过 20%",
   repeat: "三组两次回答一致",
   passed: "通过",
+  attention: "存在风险或问题",
   failed: "未通过",
   cases: "逐题记录",
   failures: "失败样例",

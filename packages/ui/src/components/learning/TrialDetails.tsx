@@ -72,9 +72,13 @@ export function TrialDetails({ report, detail, close }: { report: MethodReplay; 
       {metric && <section data-testid="trial-definition"><p>{t('trial.def_' + metric)}</p>
         {report.metrics.map(m => <b key={m.arm}>{t('trial.' + m.arm)}　{display(m, metric)}
           {' · '}{t('trial.denom')} {ratio(m, metric)[1]}　</b>)}</section>}
-      <nav>{report.cases.map(c => <button className="td-outline" key={c.id} aria-pressed={selected.id === c.id}
-        data-testid={'trial-case-' + c.id} onClick={() => choose(c)}>{c.id}
-        {c.observations.some(o => o.risks.length || o.issues.length) && <i/>}</button>)}</nav>
+      <nav>{report.cases.map(c => {
+        const flagged = c.observations.some(o => o.risks.length || o.issues.length);
+        return <button className="td-outline" key={c.id} aria-pressed={selected.id === c.id}
+          aria-label={flagged ? c.id + ' · ' + t('trial.attention') : undefined}
+          data-testid={'trial-case-' + c.id} onClick={() => choose(c)}>{c.id}
+          {flagged && <i/>}</button>;
+      })}</nav>
       <CaseAnswers key={selected.id} item={selected}/>
     </>}
   </Dialog>;
