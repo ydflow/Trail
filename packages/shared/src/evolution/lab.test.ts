@@ -84,7 +84,7 @@ test('a revoked recipe cannot resume or leak into the built-in history', () =>
 test('real repeated development replays, seeded ancestry, safety, costs and stability gates', () =>
   isolated(async (store, methods) => {
     let run = (await labCommand(store, methods, start)).run!;
-    expect(run.manifest.scorer).toBe('literal-v3-a4f7c11ec27b01d0');
+    expect(run.manifest.scorer).toBe('literal-v4-5fb2c42a173d4c8e');
     while (run.state === 'paused') run = (await labCommand(store, methods, next(run))).run!;
     expect(run.state).toBe('complete');
     const [base, first] = run.candidates;
