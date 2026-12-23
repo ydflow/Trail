@@ -1,1 +1,9 @@
-{"private":true,"dependencies":{"@mariozechner/pi-coding-agent":"0.73.1"}}
+{
+  "private": true,
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.11.0"
+  },
+  "overrides": {
+    "semver": "7.8.6"
+  }
+}

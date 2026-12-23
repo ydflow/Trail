@@ -89,10 +89,6 @@ async function waitForCdp(timeoutMs) {
   throw new Error('Packaged app CDP endpoint did not come up in time.');
 }
 
-function evaluateIpC(page, expr) {
-  return page.evaluate(`(async () => (${expr}))()`);
-}
-
 async function main() {
   const appBinary = findAppBinary();
   console.log(`Launching ${appBinary}`);
@@ -136,7 +132,7 @@ async function main() {
 
     // B. Skills load from the packaged resources.
     try {
-      const result = await evaluateIpC(page, 'window.electronAPI.skills.list()');
+      const result = await page.evaluate(() => window.electronAPI.skills.list());
       if (!result?.ok) throw new Error(`skills:list failed: ${JSON.stringify(result)}`);
       const skills = result.data;
       if (!Array.isArray(skills) || skills.length < 10) {
@@ -150,7 +146,7 @@ async function main() {
 
     // C. Agent tools include finance tools.
     try {
-      const result = await evaluateIpC(page, 'window.electronAPI.agent.getTools()');
+      const result = await page.evaluate(() => window.electronAPI.agent.getTools());
       if (!result?.ok) throw new Error(`agent:getTools failed: ${JSON.stringify(result)}`);
       const inner = result.data;
       const tools = Array.isArray(inner) ? inner : inner?.data;
@@ -169,14 +165,14 @@ async function main() {
 
     // D. Create a session and run a local agent run to completion.
     try {
-      const created = await evaluateIpC(page, 'window.electronAPI.kernel.createSession("Smoke")');
+      const created = await page.evaluate(() => window.electronAPI.kernel.createSession('Smoke'));
       if (!created?.ok) throw new Error(`sessions:create failed: ${JSON.stringify(created)}`);
       const sessionId = created.data?.id;
       if (!sessionId) throw new Error(`sessions:create returned no id: ${JSON.stringify(created)}`);
 
-      const started = await evaluateIpC(
-        page,
-        `window.electronAPI.kernel.startRun({ sessionId: ${JSON.stringify(sessionId)}, content: 'Hello, are you there?' })`
+      const started = await page.evaluate(
+        id => window.electronAPI.kernel.startRun({ sessionId: id, content: 'Hello, are you there?' }),
+        sessionId
       );
       if (!started?.ok) throw new Error(`runs:start failed: ${JSON.stringify(started)}`);
       const runId = started.data?.id;
@@ -186,10 +182,7 @@ async function main() {
       const deadline = Date.now() + 30_000;
       let run = null;
       while (Date.now() < deadline) {
-        const runs = await evaluateIpC(
-          page,
-          `window.electronAPI.kernel.listRuns(${JSON.stringify(sessionId)})`
-        );
+        const runs = await page.evaluate(id => window.electronAPI.kernel.listRuns(id), sessionId);
         const candidate = runs?.ok && Array.isArray(runs.data) ? runs.data.find((r) => r.id === runId) : undefined;
         if (candidate && candidate.status !== 'running') {
           run = candidate;

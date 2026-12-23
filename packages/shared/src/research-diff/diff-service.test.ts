@@ -235,7 +235,7 @@ describe('buildDiff', () => {
       report.symbol = '600519.SH'
       for (const ref of report.sections.flatMap(section => section.evidence)) {
         ref.summary = ref.summary?.replace('NVDA.US', report.symbol)
-        if (report === current) ref.summary = ref.summary?.replace('$', '¥')
+        if (report === current) ref.summary = ref.summary?.replaceAll('$', '¥')
       }
     }
     const diff = buildDiff(previous, current)

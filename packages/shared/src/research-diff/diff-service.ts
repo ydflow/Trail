@@ -263,7 +263,7 @@ function extractReportMetrics(report: ResearchReport): Partial<Record<MetricKind
         if (rating !== undefined) found.rating = { kind: 'rating', value: rating, source: sourceOf(ref) }
       }
       if (found.targetPrice === undefined) {
-        const target = extractNumber(summary, /\btarget\s*(?:price)?\s*[:=]?\s*[$¥]?([0-9]+(?:\.[0-9]+)?)/i)
+        const target = extractNumber(summary, /\btarget\s*(?:price\s*)?(?:[:=]\s*)?[$¥]?([0-9]+(?:\.[0-9]+)?)/i)
         if (target !== undefined) {
           found.targetPrice = { kind: 'targetPrice', value: target, source: sourceOf(ref) }
         }

@@ -5,6 +5,8 @@
 // gold cases, and production Copilot runs can be sliced without parsing
 // free-text names.
 
+import { stripTrailingSlashes } from '../endpoint.ts';
+
 export type LangfuseRunKind = 'normal' | 'evaluation';
 
 export const LANGFUSE_DEFAULT_HOST = 'https://cloud.langfuse.com';
@@ -97,5 +99,5 @@ export function langfuseMetadataRecord(meta: TrailLangfuseMetadata): Record<stri
 export function normalizeLangfuseHost(host: string | undefined): string {
   const trimmed = host?.trim();
   if (!trimmed) return LANGFUSE_DEFAULT_HOST;
-  return trimmed.replace(/\/+$/, '');
+  return stripTrailingSlashes(trimmed);
 }

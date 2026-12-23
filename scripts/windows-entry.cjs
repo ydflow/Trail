@@ -49,7 +49,7 @@ function start() {
     env.FINAGENT_ENV_FILE = path.join(profile, stable ? 'trail.env' : 'beta.env');
     env.FINAGENT_AGENT_PROVIDER = 'pi-runtime';
     env.FINAGENT_PI_COMMAND = process.execPath;
-    env.FINAGENT_PI_ARGS = './pi/node_modules/@mariozechner/pi-coding-agent/dist/cli.js --mode rpc ' +
+    env.FINAGENT_PI_ARGS = './pi/node_modules/@earendil-works/pi-coding-agent/dist/cli.js --mode rpc ' +
       '--no-extensions --extension ./extensions/finagent/index.js --extension ./pi/pi-presets.mjs ' +
       '--no-skills --no-prompt-templates --no-themes --no-context-files --no-tools';
     env.PI_CODING_AGENT_DIR = path.join(profile, 'pi');

@@ -13,7 +13,7 @@
 // Env: ANTHROPIC_API_KEY (+ ANTHROPIC_BASE_URL / ANTHROPIC_MODEL /
 // FINAGENT_PI_MODEL). Exit 0 = all assertions held.
 import assert from 'node:assert/strict';
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { delimiter } from 'node:path';
@@ -35,7 +35,10 @@ mkdirSync(join(output, 'pi-sessions'), { recursive: true });
 // Fixture-replay shim for the Longbridge CLI transport (declared stub scope).
 rmSync(shimDir, { recursive: true, force: true });
 mkdirSync(shimDir, { recursive: true });
-execSync(`bun build --compile ${join(here, 'apps/electron/e2e/longbridge-shim.ts')} --outfile ${join(shimDir, 'longbridge.exe')}`, { stdio: 'pipe' });
+execFileSync('bun', [
+  'build', '--compile', join(here, 'apps/electron/e2e/longbridge-shim.ts'),
+  '--outfile', join(shimDir, 'longbridge.exe'),
+], { stdio: 'pipe' });
 process.env.PATH = `${shimDir}${delimiter}${process.env.PATH ?? ''}`;
 
 const kernel = new AgentKernel({

@@ -24,6 +24,20 @@ describe('LangSmithEvaluationBackend endpoint handling', () => {
     expect(backend.traceUrl('trace-1')).toBe('https://smith.langchain.com/o/org-1/projects/p/demo/r/trace-1?peek=1');
   });
 
+  it('uses the exact API hostname and preserves the origin of a self-hosted endpoint', async () => {
+    for (const [endpoint, origin] of [
+      ['https://api.smith.langchain.com///', 'https://smith.langchain.com'],
+      ['https://traces.example.org/api.smith.langchain.com///', 'https://traces.example.org'],
+    ]) {
+      const backend = new LangSmithEvaluationBackend({
+        apiKey: 'test', project: 'demo', endpoint,
+        fetchImpl: async () => Response.json({ projects: [{ org_id: 'org' }] }),
+      });
+      expect((await backend.status()).endpoint).toBe(endpoint.slice(0, -3));
+      expect(backend.traceUrl('trace')).toBe(origin + '/o/org/projects/p/demo/r/trace?peek=1');
+    }
+  });
+
   it('falls back to DEFAULT_LANGSMITH_API for whitespace-only endpoints', async () => {
     const backend = new LangSmithEvaluationBackend({
       apiKey: 'ls-test',

@@ -11,7 +11,7 @@ export function parseCondition(query: string): Partial<TrackingSpec> | undefined
     : /期限|due date|deadline|payment period/i.test(query) ? 'deadline'
     : /预付|付款条件|经销商付款|结算条款|advance|prepay/i.test(query) ? 'advance' : undefined;
   if (!field) return;
-  const threshold = Number(/(\d+(?:\.\d+)?)\s*(?:[%％]|个百分点|天|days?|points?)/i.exec(query)?.[1] ?? 0);
+  const threshold = Number(/(?<!\d)(\d+(?:\.\d+)?)\s*(?:[%％]|个百分点|天|days?|points?)/i.exec(query)?.[1] ?? 0);
   if (threshold > 10000) return;
   if (field === 'method' && threshold) return;
   return { field, threshold, direction: field === 'method' ? 'changed' : /下调|下降|减少|缩短|下滑|fall|decreas|down/i.test(query) ? 'down'

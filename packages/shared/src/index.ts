@@ -43,17 +43,17 @@ export const appConfigSchema = z.object({
       quoteTTL: z.number().default(30000), // 30s
       klineTTL: z.number().default(300000), // 5min
       portfolioTTL: z.number().default(120000), // 2min
-    }).default({}),
-  }).default({}),
+    }).prefault({}),
+  }).prefault({}),
   ui: z.object({
     theme: z.enum(['light', 'dark', 'system']).default('system'),
     fontSize: z.number().default(14),
-  }).default({}),
+  }).prefault({}),
   storage: z.object({
     sessionsPath: z.string().default('~/.finagent/sessions'),
     alertsPath: z.string().default('~/.finagent/alerts.json'),
     watchlistPath: z.string().default('~/.finagent/watchlist.json'),
-  }).default({}),
+  }).prefault({}),
 });
 
 export type AppConfig = z.infer<typeof appConfigSchema>;
