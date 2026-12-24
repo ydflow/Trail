@@ -665,7 +665,11 @@ const newsSurge: ScreeningStrategyDef = {
     const items = ctx.data.news ?? []
     if (items.length === 0) return null
     const cutoff = ctx.nowSeconds - NEWS_SURGE_WINDOW_DAYS * 86_400
-    const fresh = items.filter((item) => item.timestamp >= cutoff)
+    // NaN and infinite timestamps fail these comparisons, so they are excluded too.
+    const fresh = items.filter(
+      (item) =>
+        !item.timestampUnverified && item.timestamp >= cutoff && item.timestamp <= ctx.nowSeconds
+    )
     if (fresh.length < NEWS_SURGE_MIN) return null
     const score = clamp01(fresh.length / 10)
     const newest = fresh.reduce((latest, item) =>
