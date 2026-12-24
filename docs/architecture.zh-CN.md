@@ -227,7 +227,7 @@ RunManager                              broadcast → IPC → UI; persistence
 ## 10. 安全架构
 
 - `contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`。
-- IPC 在 preload 中逐通道白名单化（源码 `index.ts`、运行时 `index.cjs`，通过 `bun run build:preload` 构建）。
+- IPC 在 preload 中逐通道白名单化（源码 `index.ts`、运行时 `index.cjs`，通过 `bun run --cwd apps/electron build:preload` 构建）。
 - **CredentialStore**：API 密钥和自定义提供商配置在静态存储时用 Electron `safeStorage` 加密（`<userData>/credentials.json`）。渲染进程只能一次性发送机密信息，之后只收到元数据。机密内容会从错误、日志和追踪中脱敏（`redactSecrets`）。
 - 提供商覆盖项按“主进程 → Pi 的 spawn 环境（`FINAGENT_PROVIDER_OVERRIDES`）→ finagent 扩展的 `registerProvider`”流动——这是 Trail 自有的配置，绝不触碰用户的全局 Pi 配置。凭据变更会重启 Pi 子进程（会话不受影响）。
 - LongBridge 访问保持在 `longbridge-tools` 之后（参数化的 execa 数组参数、标的校验）。
