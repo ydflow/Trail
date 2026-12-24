@@ -228,7 +228,7 @@ All handlers wrap results in the `{ ok, data | error }` envelope (`toIpcResult`)
 ## 10. Security Architecture
 
 - `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`.
-- IPC is whitelisted channel-by-channel in the preload (`index.ts` source, `index.cjs` runtime, built with `bun run build:preload`).
+- IPC is whitelisted channel-by-channel in the preload (`index.ts` source, `index.cjs` runtime, built with `bun run --cwd apps/electron build:preload`).
 - **CredentialStore**: API keys and custom provider configs are encrypted at rest with Electron `safeStorage` (`<userData>/credentials.json`). The renderer sends secrets in once and only ever receives metadata back. Secret material is redacted from errors, logs, and traces (`redactSecrets`).
 - Provider overrides flow main → Pi spawn env (`FINAGENT_PROVIDER_OVERRIDES`) → the finagent extension's `registerProvider` — Trail-owned config, never touching the user's global Pi config. Credential changes restart the Pi subprocess (sessions survive).
 - LongBridge access stays behind `longbridge-tools` (parameterized execa array arguments, symbol validation).
