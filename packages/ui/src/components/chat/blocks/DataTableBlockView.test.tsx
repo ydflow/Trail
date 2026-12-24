@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { installHappyDom } from '../../../test/setupHappyDom';
@@ -61,6 +61,43 @@ describe('DataTableBlockView sorting', () => {
       root.unmount();
     });
     container.remove();
+  });
+});
+
+describe('DataTableBlockView clipboard text', () => {
+  it.each([
+    {
+      label: '说明',
+      value: '一\t二\r\n三',
+      expected: '名称\t说明\n甲\t一 二 三',
+    },
+    {
+      label: '说\t明\r及\n备\r\n注',
+      value: '一\t二\r三\n四\r\n五',
+      expected: '名称\t说 明 及 备 注\n甲\t一 二 三 四 五',
+    },
+    {
+      label: '列  编号',
+      value: 'Bond  A',
+      expected: '名称\t列  编号\n甲\tBond  A',
+    },
+  ])('preserves TSV separators and flattens embedded tabs and line breaks %#', async ({ label, value, expected }) => {
+    const block = {
+      ...sampleBlock,
+      columns: [{ key: 'name', label: '名称' }, { key: 'v', label }],
+      rows: [{ name: '甲', v: value }],
+    };
+    const writeText = spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    try {
+      act(() => { root.render(withI18n(<DataTableBlockView block={block} />)); });
+      await act(async () => { container.querySelector('button')!.click(); });
+      expect(writeText.mock.calls).toEqual([[expected]]);
+    } finally {
+      writeText.mockRestore();
+      act(() => { root.unmount(); });
+    }
   });
 });
 
