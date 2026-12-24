@@ -76,6 +76,11 @@ describe('DataTableBlockView clipboard text', () => {
       value: '一\t二\r三\n四\r\n五',
       expected: '名称\t说 明 及 备 注\n甲\t一 二 三 四 五',
     },
+    {
+      label: '列  编号',
+      value: 'Bond  A',
+      expected: '名称\t列  编号\n甲\tBond  A',
+    },
   ])('preserves TSV separators and flattens embedded tabs and line breaks %#', async ({ label, value, expected }) => {
     const block = {
       ...sampleBlock,

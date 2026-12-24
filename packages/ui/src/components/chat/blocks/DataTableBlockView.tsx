@@ -136,7 +136,7 @@ function sortRows(
 }
 
 function sanitizeCopyCell(value: string): string {
-  return value.replace(/[ \t\r\n]+/g, ' ');
+  return value.replace(/[\t\r\n]+/g, ' ');
 }
 
 function formatCell(
