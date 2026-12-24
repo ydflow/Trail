@@ -23,8 +23,8 @@ export const DataTableBlockView: React.FC<{ block: DataTableBlock; streaming?: b
     const writeText = navigator.clipboard?.writeText;
     if (typeof writeText !== 'function') return;
     const tsv = [
-      block.columns.map((column) => column.label).join('\t'),
-      ...rows.map((row) => block.columns.map((column) => formatCell(row[column.key], column.unit, column.currency)).join('\t')),
+      block.columns.map((column) => sanitizeCopyCell(column.label)).join('\t'),
+      ...rows.map((row) => block.columns.map((column) => sanitizeCopyCell(formatCell(row[column.key], column.unit, column.currency))).join('\t')),
     ].join('\n');
     try {
       await writeText.call(navigator.clipboard, tsv);
@@ -133,6 +133,10 @@ function sortRows(
         : String(left).localeCompare(String(right));
     return order * direction;
   });
+}
+
+function sanitizeCopyCell(value: string): string {
+  return value.replace(/[ \t\r\n]+/g, ' ');
 }
 
 function formatCell(
