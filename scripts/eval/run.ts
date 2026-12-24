@@ -814,14 +814,18 @@ async function main(): Promise<number> {
       return 1;
     }
   }
-  // Validate against the entire dataset before tags or limits can hide a typo.
-  if (options.caseIds?.length) {
-    const known = new Set(dataset.cases.map((item) => item.id));
-    const requested = new Set(options.caseIds.map((id) => id.trim()));
-    const invalid = [...requested].filter((id) => !id || !known.has(id));
+  // Validate each filter against the full dataset before intersection or limits.
+  for (const [flag, values] of [['--case', options.caseIds], ['--tag', options.tags]] as const) {
+    if (!values?.length) continue;
+    const known = new Set(flag === '--case'
+      ? dataset.cases.map((item) => item.id)
+      : dataset.cases.flatMap((item) => item.tags));
+    const requested = new Set(values.map((value) => value.trim()));
+    const invalid = [...requested].filter((value) => !value || !known.has(value));
     if (invalid.length > 0) {
-      const ids = invalid.map((id) => id ? JSON.stringify(id) : '<empty>');
-      console.error(`Invalid --case ID(s) for ${dataset.id}: ${ids.join(', ')}.`);
+      const items = invalid.map((value) => value ? JSON.stringify(value) : '<empty>');
+      const label = flag === '--case' ? '--case ID(s)' : '--tag value(s)';
+      console.error(`Invalid ${label} for ${dataset.id}: ${items.join(', ')}.`);
       return 1;
     }
   }

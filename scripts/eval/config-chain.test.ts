@@ -293,7 +293,7 @@ describe('CLI → service → runtime → metadata chain', () => {
   });
 });
 
-describe('explicit --case selection in fixture mode', () => {
+describe('explicit --case and --tag selection in fixture mode', () => {
   function run(...args: string[]) {
     return Bun.spawnSync({
       cmd: [process.execPath, join(import.meta.dir, 'run.ts'), '--mode=fixture',
@@ -309,17 +309,27 @@ describe('explicit --case selection in fixture mode', () => {
     expect(result.stdout.toString()).toContain('running 1 case(s)');
   });
 
-  for (const [name, args, invalid] of [
-    ['mixed', ['--case=fv1-market-001', '--case', 'missing', '--max-cases=1'], ['missing']],
-    ['unknown', ['--case=x', '--case=y'], ['"x"', '"y"']],
-    ['empty', ['--case='], ['empty']],
-    ['blank', ['--case', '  ', '--case=unknown'], ['empty', 'unknown']],
+  it('accepts tags from the full dataset and unions them before intersecting with ids', () => {
+    const result = run('--case=fv1-market-001', '--case=fv1-market-002', '--case=fv1-market-004',
+      '--tag=us-market', '--tag', ' market-status ', '--tag=day-range');
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout.toString()).toContain('running 2 case(s)');
+  });
+
+  for (const [flag, name, args, invalid] of [
+    ['--case', 'mixed', ['--case=fv1-market-001', '--case', 'missing', '--max-cases=1'], ['missing']],
+    ['--case', 'unknown', ['--case=x', '--case=y'], ['"x"', '"y"']],
+    ['--case', 'empty', ['--case='], ['empty']],
+    ['--case', 'blank', ['--case', '  ', '--case=unknown'], ['empty', 'unknown']],
+    ['--tag', 'mixed', ['--tag=quote', '--tag', 'nope', '--max-cases=1'], ['"nope"']],
+    ['--tag', 'empty', ['--tag='], ['<empty>']],
+    ['--tag', 'blank', ['--tag', '   ', '--tag=missing'], ['<empty>', '"missing"']],
   ] as const) {
-    it(`rejects ${name} ids before starting or writing results`, async () => {
+    it(`rejects ${name} ${flag} values before starting or writing results`, async () => {
       const result = run(...args);
       expect(result.exitCode).toBe(1);
       const error = result.stderr.toString();
-      expect(error).toContain('--case');
+      expect(error).toContain(flag);
       for (const id of invalid) expect(error).toContain(id);
       expect(result.stdout.toString()).not.toContain('running ');
       expect(await Bun.file(join(dir, 'result.json')).exists()).toBe(false);
