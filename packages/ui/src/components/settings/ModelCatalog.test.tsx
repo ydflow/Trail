@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import React, { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Simulate } from 'react-dom/test-utils';
 import { installHappyDom } from '../../test/setupHappyDom';
 import { withI18n } from '../../test/i18n';
 import { ModelCatalog } from './ModelCatalog';
@@ -48,6 +49,37 @@ describe('ModelCatalog', () => {
       expect(view.container.querySelector('output')?.textContent).toBe('224');
       await view.click('清空已选');
       expect(view.container.querySelector('output')?.textContent).toBe('0');
+    } finally { await view.close(); }
+  });
+
+  it('keeps the search across status changes and clears it only on reset', async () => {
+    const view = await mount();
+    try {
+      const input = view.container.querySelector<HTMLInputElement>('input[type="search"]')!;
+      const rows = () => view.container.querySelectorAll('.ms-grid button[aria-pressed]');
+      const search = (value: string) => act(async () => {
+        input.value = value;
+        Simulate.change(input);
+      });
+      await search('223');
+      await view.click('只看已选');
+      expect(input.value).toBe('223');
+      expect(rows()).toHaveLength(1);
+      expect(rows()[0].textContent).toContain('vendor-223');
+
+      await search('0');
+      await view.click('只看失败');
+      expect(input.value).toBe('0');
+      expect(rows()).toHaveLength(0);
+      await view.click('只看失败');
+      expect(input.value).toBe('0');
+      expect(rows()[0].textContent).toContain('vendor-0');
+
+      await view.click('只看失败');
+      await view.click('重置筛选');
+      expect(input.value).toBe('');
+      expect(rows().length).toBeGreaterThan(2);
+      expect(view.container.querySelector('output')?.textContent).toBe('2');
     } finally { await view.close(); }
   });
 
