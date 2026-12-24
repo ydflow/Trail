@@ -307,7 +307,11 @@ export function computePersonalImpact(
   return { scope: 'watchlist', items }
 }
 
-/** Holding market value as a share of portfolio total assets (%), when computable. */
+/**
+ * Combined market value of every holding row for `symbol` as a share of
+ * portfolio total assets (%). One row without a usable value in the base
+ * currency makes the share unknown: a partial sum would read as the full one.
+ */
 export function portfolioExposurePercent(
   symbol: string,
   portfolio?: PortfolioSnapshot
@@ -316,13 +320,17 @@ export function portfolioExposurePercent(
   const total = portfolio.totalAssets
   if (total === undefined || !Number.isFinite(total) || total <= 0) return undefined
   const target = normalizeSymbol(symbol)
+  const baseCurrency = portfolio.baseCurrency?.trim().toUpperCase()
+  let value: number | undefined
   for (const holding of portfolio.holdings) {
     if (normalizeSymbol(holding.symbol) !== target) continue
-    const weight = holding.marketValueBase ?? holding.marketValue
-    if (weight === undefined || !Number.isFinite(weight)) return undefined
-    return round2((weight / total) * 100)
+    const currency = holding.currency?.trim().toUpperCase()
+    const sameCurrency = !currency || !baseCurrency || currency === baseCurrency
+    const rowValue = holding.marketValueBase ?? (sameCurrency ? holding.marketValue : undefined)
+    if (rowValue === undefined || !Number.isFinite(rowValue)) return undefined
+    value = (value ?? 0) + rowValue
   }
-  return undefined
+  return value === undefined ? undefined : round2((value / total) * 100)
 }
 
 // ── Boundary guards (typed at source, `unknown` after the executor erases) ──

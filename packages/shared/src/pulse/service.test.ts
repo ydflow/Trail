@@ -283,10 +283,52 @@ describe('portfolioExposurePercent', () => {
   it('returns undefined without a snapshot or when totalAssets is missing', () => {
     expect(portfolioExposurePercent('AAPL.US')).toBeUndefined()
     expect(portfolioExposurePercent('AAPL.US', { ...PORTFOLIO, totalAssets: undefined })).toBeUndefined()
+    expect(portfolioExposurePercent('AAPL.US', { ...PORTFOLIO, totalAssets: 0 })).toBeUndefined()
+  })
+
+  it('adds up every row of the same symbol, in any order', () => {
+    const rows = [
+      { symbol: 'AAPL.US', name: 'Apple', marketValueBase: 1_500 },
+      { symbol: ' aapl.us ', name: 'Apple', marketValue: 500 },
+    ]
+    expect(portfolioExposurePercent('AAPL.US', { ...PORTFOLIO, holdings: rows })).toBe(20)
+    expect(portfolioExposurePercent('AAPL.US', { ...PORTFOLIO, holdings: [...rows].reverse() })).toBe(20)
+  })
+
+  it('returns undefined when one matching row has no usable value, without affecting other symbols', () => {
+    for (const marketValue of [undefined, Number.NaN]) {
+      const holdings = [...PORTFOLIO.holdings, { symbol: 'AAPL.US', name: 'Apple', marketValue }]
+      expect(portfolioExposurePercent('AAPL.US', { ...PORTFOLIO, holdings })).toBeUndefined()
+      expect(portfolioExposurePercent('AAPL.US', { ...PORTFOLIO, holdings: holdings.reverse() })).toBeUndefined()
+      expect(portfolioExposurePercent('MSFT.US', { ...PORTFOLIO, holdings })).toBe(25)
+    }
+  })
+
+  it('does not mix a value in another currency into the base-currency total', () => {
+    const hkd = { symbol: '700.HK', name: 'Tencent', currency: 'HKD', marketValue: 7_800 }
+    const portfolio = { ...PORTFOLIO, baseCurrency: 'USD' }
+    const base = { ...hkd, marketValueBase: 1_000 }
+    expect(portfolioExposurePercent('700.HK', { ...portfolio, holdings: [base, base] })).toBe(20)
+    expect(portfolioExposurePercent('700.HK', { ...portfolio, holdings: [base, hkd] })).toBeUndefined()
   })
 })
 
 describe('computePersonalImpact', () => {
+  it('reports the combined portfolio share of a symbol held in two rows', () => {
+    const rows = [
+      { symbol: 'AAPL.US', name: 'Apple', marketValueBase: 1_500 },
+      { symbol: 'AAPL.US', name: 'Apple', marketValue: 500 },
+    ]
+    for (const holdings of [rows, [...rows].reverse()]) {
+      const impact = computePersonalImpact(
+        [candidate('AAPL.US', 6.2)],
+        [{ symbol: 'AAPL.US', lastPrice: 100 }],
+        { ...PORTFOLIO, holdings }
+      )
+      expect(impact!.items[0]).toMatchObject({ watchlistExposurePercent: 100, portfolioExposurePercent: 20 })
+    }
+  })
+
   const movers = [
     candidate('AAPL.US', 6.2),
     candidate('MSFT.US', -3.4),
