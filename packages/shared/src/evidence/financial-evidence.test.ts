@@ -73,6 +73,61 @@ describe('buildFinancialEvidence', () => {
     expect(records.map((record) => record.kind)).toEqual(['fundamental', 'historical']);
   });
 
+  describe('quote asOf', () => {
+    const fetchedAt = 1_700_000_123_000;
+    const quoteEvidence = (data: Record<string, unknown>, marketTime?: number) =>
+      buildFinancialEvidence({
+        sessionId: 's',
+        runId: 'r',
+        toolCalls: [call({
+          result: {
+            data: { symbol: 'AAPL.US', lastPrice: 210.5, ...data },
+            provenance: { providerId: 'longbridge', fetchedAt, ...(marketTime === undefined ? {} : { marketTime }) },
+          },
+        })],
+      })[0];
+
+    it('keeps a valid explicit marketTime', () => {
+      expect(quoteEvidence({ timestamp: 1_600_000_000 }, 1_700_000_000_000).asOf).toBe(1_700_000_000_000);
+      expect(quoteEvidence({ timestamp: 1_600_000_000, timestampUnverified: true }, 1_700_000_000_000).asOf)
+        .toBe(1_700_000_000_000);
+    });
+
+    it('converts the quote timestamp from seconds when marketTime is missing or invalid', () => {
+      expect(quoteEvidence({ timestamp: 1_700_000_000 }).asOf).toBe(1_700_000_000_000);
+      expect(quoteEvidence({ timestamp: 1_700_000_000 }, 0).asOf).toBe(1_700_000_000_000);
+      expect(quoteEvidence({ timestamp: 1_700_000_000 }, Number.NaN).asOf).toBe(1_700_000_000_000);
+    });
+
+    it('does not convert a fallback that is already in milliseconds', () => {
+      expect(quoteEvidence({ timestamp: 1_700_000_000_000 }).asOf).toBe(1_700_000_000_000);
+    });
+
+    it('omits asOf when the fallback is unverified, and keeps retrievedAt', () => {
+      const record = quoteEvidence({ timestamp: 1_700_000_000, timestampUnverified: true });
+      expect(record).not.toHaveProperty('asOf');
+      expect(record.retrievedAt).toBe(fetchedAt);
+    });
+
+    it.each([undefined, null, 0, -1_700_000_000, Number.NaN, Number.POSITIVE_INFINITY, 20_231_114, 1.7e18, '1700000000'])(
+      'omits asOf when the fallback is %p',
+      (timestamp) => {
+        const record = quoteEvidence({ timestamp });
+        expect(record).not.toHaveProperty('asOf');
+        expect(record.retrievedAt).toBe(fetchedAt);
+      },
+    );
+
+    it('leaves the time of other tools as it is', () => {
+      const [record] = buildFinancialEvidence({
+        sessionId: 's',
+        runId: 'r',
+        toolCalls: [call({ toolName: 'get_kline', result: { data: [{ close: 9, timestamp: 1_700_000_000 }] } })],
+      });
+      expect(record.asOf).toBe(1_700_000_000);
+    });
+  });
+
   it('removes secret-shaped query and result fields before persistence', () => {
     const [record] = buildFinancialEvidence({
       sessionId: 's',
