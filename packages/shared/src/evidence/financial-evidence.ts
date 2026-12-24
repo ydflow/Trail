@@ -51,7 +51,9 @@ export function buildFinancialEvidence(input: BuildFinancialEvidenceInput): Fina
     const provenance = result.provenance ?? {};
     const provider = stringValue(provenance.providerId) ?? stringValue(provenance.provider) ?? 'unknown';
     const retrievedAt = numberValue(provenance.fetchedAt) ?? toolCall.completedAt ?? toolCall.startedAt;
-    const asOf = numberValue(provenance.marketTime) ?? inferAsOf(result.data);
+    const asOf = mapping.kind === 'quote'
+      ? positiveNumber(provenance.marketTime) ?? inferQuoteAsOf(result.data)
+      : numberValue(provenance.marketTime) ?? inferAsOf(result.data);
     const instrumentId = readInstrumentId(provenance) ?? canonicalInstrument(toolCall.args.symbol ?? inferSymbol(result.data));
     const values = collectValues(result.data, result.evidence);
     const snapshot = redact(result.data);
@@ -188,6 +190,14 @@ function inferAsOf(data: unknown): number | undefined {
   return numberValue(record.asOf) ?? numberValue(record.timestamp) ?? numberValue(record.time);
 }
 
+function inferQuoteAsOf(data: unknown): number | undefined {
+  if (asRecord(Array.isArray(data) ? data[0] : data).timestampUnverified) return undefined;
+  const time = inferAsOf(data);
+  if (time === undefined) return undefined;
+  if (time >= 100_000_000 && time < 10_000_000_000) return time * 1000;
+  return time >= 100_000_000_000 && time <= 8_640_000_000_000_000 ? time : undefined;
+}
+
 function isTimeMetric(path: string): boolean {
   return /(?:^|\.)(?:asOf|timestamp|time|date)$/i.test(path);
 }
@@ -208,6 +218,11 @@ function stringValue(value: unknown): string | undefined {
 
 function numberValue(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function positiveNumber(value: unknown): number | undefined {
+  const number = numberValue(value);
+  return number !== undefined && number > 0 ? number : undefined;
 }
 
 function hashText(value: string): string {
