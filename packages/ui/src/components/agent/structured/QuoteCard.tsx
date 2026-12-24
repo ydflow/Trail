@@ -1,18 +1,13 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Quote } from '@finagent/core';
+import { formatCompactNumber, formatNumber } from '@finagent/i18n';
 import { MetricGrid } from './MetricGrid';
 
 const fmtNum = (n: number | null | undefined, digits = 2): string =>
-  n == null || Number.isNaN(n) ? '—' : n.toFixed(digits);
+  formatNumber(n ?? undefined, undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-const fmtCompact = (n: number | null | undefined): string => {
-  if (n == null || Number.isNaN(n)) return '—';
-  if (Math.abs(n) >= 1e9) return `${(n / 1e9).toFixed(2)}B`;
-  if (Math.abs(n) >= 1e6) return `${(n / 1e6).toFixed(2)}M`;
-  if (Math.abs(n) >= 1e3) return `${(n / 1e3).toFixed(2)}K`;
-  return String(n);
-};
+const fmtCompact = (n: number | null | undefined): string => formatCompactNumber(n ?? undefined);
 
 const fmtTime = (ts: number | null | undefined): string =>
   ts == null || Number.isNaN(ts) ? '—' : new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -41,7 +36,7 @@ export const QuoteCard: React.FC<QuoteCardProps> = ({ quote }) => {
         </div>
         <div className="text-right">
           <div className="text-[20px] font-semibold tracking-tight text-foreground">
-            ${fmtNum(quote.lastPrice)}
+            {fmtNum(quote.lastPrice)}
           </div>
           <div className={`text-[12px] font-semibold ${tone}`}>
             {signed(change)} ({signed(changePercent)}%)

@@ -1,5 +1,6 @@
 import type { AlertTriggerEvent } from '@finagent/core';
 import type { JsonFileStore } from '../storage/json-file-store.ts';
+import { withWriteLock } from '../storage/write-lock.ts';
 
 const EVENTS_FILE = 'alerts-events.json';
 const MAX_EVENTS = 200;
@@ -24,12 +25,14 @@ export class AlertEventLog {
   }
 
   async append(event: AlertTriggerEvent): Promise<void> {
-    const events = await this.list();
-    events.unshift(event);
-    await this.store.write(EVENTS_FILE, events.slice(0, MAX_EVENTS));
+    await withWriteLock(this.store.resolve(EVENTS_FILE), async () => {
+      const events = await this.list();
+      events.unshift(event);
+      await this.store.write(EVENTS_FILE, events.slice(0, MAX_EVENTS));
+    });
   }
 
   async clear(): Promise<void> {
-    await this.store.write(EVENTS_FILE, []);
+    await withWriteLock(this.store.resolve(EVENTS_FILE), () => this.store.write(EVENTS_FILE, []));
   }
 }

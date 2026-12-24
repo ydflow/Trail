@@ -19,20 +19,22 @@ export const TimeSeriesChartBlockView: React.FC<{ block: TimeSeriesChartBlock; s
   streaming,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const [hoverRatio, setHoverRatio] = useState<number | null>(null);
 
   const { path, area, min, max, yFor, xFor } = useMemo(() => computeGeometry(block.points), [block.points]);
   const first = block.points[0];
   const last = block.points[block.points.length - 1];
-  const hover = hoverIndex !== null ? block.points[hoverIndex] : null;
+  // Recompute the nearest point when a streamed update replaces the series.
+  const hoverIndex = hoverRatio === null ? null : Math.round(hoverRatio * (block.points.length - 1));
+  const hover = hoverIndex === null ? null : block.points[hoverIndex];
 
   const handleMove = (event: React.MouseEvent<SVGSVGElement>) => {
     const svg = svgRef.current;
     if (!svg) return;
     const rect = svg.getBoundingClientRect();
+    if (rect.width <= 0) return;
     const ratio = (event.clientX - rect.left) / rect.width;
-    const index = Math.round(ratio * (block.points.length - 1));
-    setHoverIndex(Math.max(0, Math.min(block.points.length - 1, index)));
+    setHoverRatio(Math.max(0, Math.min(1, ratio)));
   };
 
   const unitLabel = block.currency ? `${block.unit} · ${block.currency}` : block.unit;
@@ -52,7 +54,7 @@ export const TimeSeriesChartBlockView: React.FC<{ block: TimeSeriesChartBlock; s
           className="block w-full"
           role="img"
           onMouseMove={handleMove}
-          onMouseLeave={() => setHoverIndex(null)}
+          onMouseLeave={() => setHoverRatio(null)}
         >
           {[0, 0.5, 1].map((fraction) => {
             const y = PAD_TOP + fraction * (VIEW_H - PAD_TOP - PAD_BOTTOM);
@@ -70,10 +72,10 @@ export const TimeSeriesChartBlockView: React.FC<{ block: TimeSeriesChartBlock; s
           })}
           <path d={area} style={{ fill: 'rgba(var(--accent-rgb), 0.14)', stroke: 'none' }} />
           <path d={path} style={{ stroke: 'rgb(var(--accent-rgb))' }} strokeWidth={1.6} fill="none" strokeLinejoin="round" strokeLinecap="round" />
-          {hoverIndex !== null && (
+          {hoverIndex !== null && hover && (
             <circle
               cx={xFor(hoverIndex)}
-              cy={yFor(block.points[hoverIndex].v)}
+              cy={yFor(hover.v)}
               r={2.6}
               style={{ fill: 'rgb(var(--accent-rgb))' }}
             />

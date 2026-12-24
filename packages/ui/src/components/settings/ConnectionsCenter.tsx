@@ -1,4 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useAtom } from 'jotai';
+import { settingsProviderAtom } from '../../atoms/workspaceAtoms';
 import { useTranslation } from 'react-i18next';
 import type { ProviderCoverage } from '@finagent/core';
 import { useFinagentClient } from '../../client';
@@ -11,6 +13,7 @@ import {
   type ConnectionEntry,
 } from '../../client/connections';
 import { ConnectionCard } from './ConnectionCard';
+import { TushareSettings } from './TushareSettings';
 
 /**
  * Connections tab (spec §11, §14): provider cards + capability matrix.
@@ -23,6 +26,19 @@ export const ConnectionsCenter: React.FC = () => {
   const [entries, setEntries] = useState<ConnectionEntry[]>([]);
   const [coverage, setCoverage] = useState<ProviderCoverage[]>([]);
   const [loading, setLoading] = useState(true);
+
+  const [target, setTarget] = useAtom(settingsProviderAtom);
+  const panel = useRef<HTMLDivElement>(null);
+
+  // Follow the selected service as soon as its settings are mounted, even if other providers are still loading.
+  useEffect(() => {
+    if (!target || (loading && target !== 'tushare')) return;
+    const cards = panel.current?.querySelectorAll<HTMLElement>('[data-connection-provider]');
+    const card = cards && Array.from(cards).find(node => node.dataset.connectionProvider === target);
+    card?.focus({ preventScroll: true });
+    card?.scrollIntoView?.({ block: 'nearest' });
+    setTarget(null);
+  }, [target, loading, setTarget]);
 
   const channelAvailable = typeof client.connections?.list === 'function';
 
@@ -50,7 +66,9 @@ export const ConnectionsCenter: React.FC = () => {
     entries.find((entry) => entry.providerId === providerId)?.name ?? providerId;
 
   return (
-    <div className="max-w-4xl space-y-7" data-testid="connections-center">
+    <div className="max-w-4xl space-y-7" ref={panel} data-testid="connections-center">
+      {client.tushare && <TushareSettings channel={client.tushare} />}
+
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-[15px] font-semibold text-foreground">{t('connections.title')}</h2>
@@ -72,7 +90,7 @@ export const ConnectionsCenter: React.FC = () => {
             {t('connections.noneConfigured')}
           </div>
         ) : (
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="ts-connections grid gap-3">
             {entries.map((entry) => (
               <ConnectionCard key={entry.providerId} entry={entry} onChanged={() => void refresh()} />
             ))}
@@ -80,7 +98,7 @@ export const ConnectionsCenter: React.FC = () => {
         )}
       </section>
 
-      <section className="space-y-3">
+      {!loading && channelAvailable && <section className="space-y-3">
         <h2 className="text-[15px] font-semibold text-foreground">{t('connections.capabilityMatrix')}</h2>
         {coverage.length === 0 ? (
           <div className="rounded-xl border border-border bg-surface p-5 text-[12px] text-foreground/48 shadow-sm">
@@ -95,7 +113,7 @@ export const ConnectionsCenter: React.FC = () => {
                   <th className="px-4 py-3 pr-3 text-left font-medium text-foreground/54">{t('connections.provider')}</th>
                   {CAPABILITY_FAMILIES.map((family) => (
                     <th key={family} className="px-3 py-3 text-center font-medium text-foreground/54">
-                      {family}
+                      {t('connections.families.' + family)}
                     </th>
                   ))}
                 </tr>
@@ -104,15 +122,19 @@ export const ConnectionsCenter: React.FC = () => {
                 {coverage.map((entry) => (
                   <tr key={entry.providerId} className="border-b border-border last:border-b-0">
                     <td className="px-4 py-3 pr-3 text-foreground">{nameFor(entry.providerId)}</td>
-                    {CAPABILITY_FAMILIES.map((family) => (
-                      <td key={family} className="px-3 py-2 text-center tabular-nums">
-                        {familyCovered(entry, family) ? (
-                        <span className="text-success">✓</span>
-                        ) : (
-                          <span className="text-foreground/30">—</span>
-                        )}
-                      </td>
-                    ))}
+                    {CAPABILITY_FAMILIES.map((family) => {
+                      const supported = familyCovered(entry, family);
+                      return (
+                        <td key={family} className="px-3 py-2 text-center tabular-nums">
+                          <span aria-hidden="true" className={supported ? 'text-success' : 'text-foreground/30'}>
+                            {supported ? '✓' : '—'}
+                          </span>
+                          <span className="sr-only">
+                            {supported ? t('connections.capabilitySupported') : t('connections.capabilityUnsupported')}
+                          </span>
+                        </td>
+                      );
+                    })}
                   </tr>
                 ))}
               </tbody>
@@ -120,7 +142,7 @@ export const ConnectionsCenter: React.FC = () => {
             </div>
           </div>
         )}
-      </section>
+      </section>}
     </div>
   );
 };

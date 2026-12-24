@@ -19,8 +19,9 @@ export interface SkillRowProps {
 
 /**
  * A skills-home row: name, description, readiness badge, and an enabled
- * toggle. Clicking the row (or Enter/Space) opens the detail drawer. The
- * toggle is a separate control so activating it never opens the drawer.
+ * toggle. The row's main area is a real button that opens the detail drawer;
+ * the toggle is a sibling control, never nested inside it, so each keeps its
+ * own semantics and activating the toggle never opens the drawer.
  */
 export const SkillRow: React.FC<SkillRowProps> = ({
   skill,
@@ -35,42 +36,31 @@ export const SkillRow: React.FC<SkillRowProps> = ({
   const toggleBusy = togglingId !== null;
   const rowError = toggleError?.skillId === skill.id ? toggleError.message : null;
 
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      onOpen(skill, event.currentTarget);
-    }
-  };
-
   return (
     <div className="overflow-hidden border-b border-border last:border-b-0">
-      <div
-        role="button"
-        tabIndex={0}
-        data-testid={`skill-row-${skill.id}`}
-        onClick={(event) => onOpen(skill, event.currentTarget)}
-        onKeyDown={handleKeyDown}
-        className="flex w-full cursor-pointer items-center gap-3 px-5 py-4 text-left transition-smooth hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-      >
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-semibold text-foreground">{skill.name}</div>
-          {skill.description && (
-            <div className="truncate text-[12px] text-foreground/54">{skill.description}</div>
-          )}
-        </div>
-        <SkillReadinessBadge readiness={readiness} />
-        <span
-          onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
+      <div className="flex items-center gap-3 pr-5 transition-smooth hover:bg-surface-hover">
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          data-testid={`skill-row-${skill.id}`}
+          onClick={(event) => onOpen(skill, event.currentTarget)}
+          className="trail-skill-row-open flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-4 pl-5 pr-3 text-left"
         >
-          <SkillToggle
-            checked={skill.enabled}
-            onChange={() => onToggle(skill)}
-            disabled={toggleBusy}
-            loading={isToggling}
-            label={`${skill.enabled ? t('settings.skills.disable') : t('settings.skills.enable')} ${skill.name}`}
-          />
-        </span>
+          <span className="block min-w-0 flex-1">
+            <span className="block truncate text-[13px] font-semibold text-foreground">{skill.name}</span>
+            {skill.description && (
+              <span className="block truncate text-[12px] text-foreground/54">{skill.description}</span>
+            )}
+          </span>
+          <SkillReadinessBadge readiness={readiness} />
+        </button>
+        <SkillToggle
+          checked={skill.enabled}
+          onChange={() => onToggle(skill)}
+          disabled={toggleBusy}
+          loading={isToggling}
+          label={`${skill.enabled ? t('settings.skills.disable') : t('settings.skills.enable')} ${skill.name}`}
+        />
       </div>
       {rowError && (
         <div

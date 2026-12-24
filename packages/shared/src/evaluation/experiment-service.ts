@@ -56,6 +56,11 @@ import { DEFAULT_EVALUATION_SETTINGS } from './settings.ts';
 import { EvaluationStore } from './store.ts';
 import { LangfuseEvaluationBackend } from './langfuse/backend.ts';
 import { scoresFromEvaluation } from './langfuse/scores.ts';
+import { labCommand } from '../evolution/lab.ts';
+import { releaseCommand } from '../evolution/release.ts';
+import { tuneCommand } from '../evolution/tuning.ts';
+import { methodTrial } from './method-replay.ts';
+import { runResearchReplay } from './research-replay.ts';
 
 /**
  * LLM control surface the runner needs to apply + verify experiment config
@@ -101,6 +106,8 @@ export interface ExperimentServiceOptions {
   backend: EvaluationBackend;
   correlation: TraceCorrelationService;
   now?: () => number;
+  /** Resolve the current checkout once per experiment. Tests can supply a deterministic revision. */
+  getGitSha?: () => string | undefined;
   /** Test/ops overrides for the runner's wait budgets (§79 guardrails). */
   timing?: {
     /** Grace on top of the case budget before the runner gives up waiting. */
@@ -133,6 +140,7 @@ export interface GateEvaluation {
 const DEFAULT_TIMEOUT_MS = 120_000;
 /** Grace margin on top of the runtime budget before the runner gives up waiting. */
 const TERMINAL_GRACE_MS = 30_000;
+export const MAX_EVALUATION_TIMEOUT_MS = 2_147_483_647 - TERMINAL_GRACE_MS;
 /** Bounded wait for the runtime to finish terminal persistence after a settle. */
 const RUNTIME_TEARDOWN_MS = 10_000;
 
@@ -215,9 +223,9 @@ export function currentTrailVersion(): string | undefined {
   }
 }
 
-function buildMetadata(config: ExperimentConfig, startedAt: number): ExperimentMetadata {
+function buildMetadata(config: ExperimentConfig, startedAt: number, gitSha: string | undefined): ExperimentMetadata {
   return {
-    gitSha: currentGitSha(),
+    gitSha,
     trailVersion: currentTrailVersion(),
     runtimeVersion: process.version,
     piVersion: process.env.FINAGENT_PI_VERSION ?? undefined,
@@ -249,11 +257,22 @@ function toApiErrorLike(error: unknown): ApiError {
 }
 
 export class ExperimentService {
+  /** No user kernel, live provider, evaluation store or trace exporter participates in local replay. */
+  static runLab = labCommand;
+  static runRollout = releaseCommand;
+  static runTuning = tuneCommand;
+  static runMethodTrial = methodTrial;
+
+  static runResearchReplay() {
+    return runResearchReplay();
+  }
+
   private readonly store: EvaluationStore;
   private readonly kernel: ExperimentKernel;
   private readonly backend: EvaluationBackend;
   private readonly correlation: TraceCorrelationService;
   private readonly now: () => number;
+  private readonly getGitSha: () => string | undefined;
   private readonly terminalGraceMs: number;
   private readonly teardownMs: number;
 
@@ -263,6 +282,7 @@ export class ExperimentService {
     this.backend = options.backend;
     this.correlation = options.correlation;
     this.now = options.now ?? Date.now;
+    this.getGitSha = options.getGitSha ?? currentGitSha;
     this.terminalGraceMs = options.timing?.terminalGraceMs ?? TERMINAL_GRACE_MS;
     this.teardownMs = options.timing?.teardownMs ?? RUNTIME_TEARDOWN_MS;
   }
@@ -300,7 +320,7 @@ export class ExperimentService {
       status: 'running',
       mode: config.mode,
       config,
-      metadata: buildMetadata(config, startedAt),
+      metadata: buildMetadata(config, startedAt, this.getGitSha()),
       startedAt,
       runIds: [],
       resultIds: [],
@@ -844,7 +864,7 @@ export class ExperimentService {
     const traceId = run.traceRef?.traceId;
     if (!traceId || !this.backend.submitScores) return;
     try {
-      const mapped = scoresFromEvaluation(scores);
+      const mapped = scoresFromEvaluation(scores, run.toolCalls);
       if (typeof run.latencyMs === 'number' && !mapped.some((score) => score.name === 'latency_ms')) {
         mapped.push({ name: 'latency_ms', value: run.latencyMs });
       }

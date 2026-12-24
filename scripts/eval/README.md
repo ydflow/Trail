@@ -3,6 +3,24 @@
 Hand-run evaluation/verification tooling for the agent-evaluation domain
 (docs/EVALUATION.md). Nothing here runs as part of app startup.
 
+## Offline deep-research replay
+
+```sh
+bun scripts/eval/run.ts --research-replay --out replay.json
+```
+
+This standalone command compares the value and growth presets using the same
+synthetic A-share snapshot, question, local synthesizer and per-run budget.
+Omit `--out` to print the full artifact. The adapter runs the production
+planner, manifests and research runner without opening the agent kernel,
+contacting providers or writing the user's report history.
+
+Check the requested and effective plans against the calls, report and evidence
+ids. A mismatch invalidates the comparison, clears its ranking and exits with
+code 2. The ranking compares tool recall on four requested dimensions only.
+Equal scores tie. It says nothing about investment performance. Ordinary
+assistant experiments still record a requested strategy as unapplied.
+
 ## `trace-smoke.mjs`
 
 Spawns the Pi runtime with the Finagent + LangSmith extensions and sends a
@@ -46,6 +64,24 @@ Without an LLM credential (`ANTHROPIC_API_KEY` or any key listed in
 `FINAGENT_LLM_ENV_KEYS`) the script prints `skipped: no LLM credential` and
 exits 0; without `LANGSMITH_PI_API_KEY` the prompt still runs but the LangSmith
 query step is skipped.
+
+## `i18n-smoke.mjs`
+
+Runs the zh-CN subset (`trail-agent-v1-zh`) in deterministic fixture mode, so
+the eval runner exercises the bilingual path (case locale `zh-CN` → runtime
+language instruction) without LLM credentials, network, or touching the `en`
+baseline. It wraps `run.ts --smoke --dataset trail-agent-v1-zh --mode fixture`
+with a throwaway store dir and propagates its exit code.
+
+```sh
+bun run eval:i18n-smoke          # from the repo root
+bun run scripts/eval/i18n-smoke.mjs
+```
+
+Only the installed dev dependencies are needed (`bun install`). Exit codes
+are the same as `run.ts` (below): `0` = valid run, `1` = quality gate
+regression or usage error, `2` = invalid/inconclusive execution, `3` =
+cancelled.
 
 ## `run.ts` — experiment runner CLI (spec §70-71, §79)
 

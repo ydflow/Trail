@@ -1,5 +1,6 @@
 import type { AutomationRule, AutomationRun } from '@finagent/core'
 import type { JsonFileStore } from '../storage/json-file-store.ts'
+import { withWriteLock } from '../storage/write-lock.ts'
 
 /**
  * Automation persistence (spec §21–25). Two files under the injected
@@ -39,36 +40,42 @@ export class AutomationRuleRepository {
 
   /** Upsert a rule by id — first-run seeding and UI edits share this path. */
   async save(rule: AutomationRule): Promise<AutomationRule> {
-    const rules = await this.list()
-    const index = rules.findIndex((existing) => existing.id === rule.id)
-    const next = [...rules]
-    if (index >= 0) {
-      next[index] = rule
-    } else {
-      next.push(rule)
-    }
-    await this.store.write(RULES_FILE, next)
-    return rule
+    return withWriteLock(this.store.resolve(RULES_FILE), async () => {
+      const rules = await this.list()
+      const index = rules.findIndex((existing) => existing.id === rule.id)
+      const next = [...rules]
+      if (index >= 0) {
+        next[index] = rule
+      } else {
+        next.push(rule)
+      }
+      await this.store.write(RULES_FILE, next)
+      return rule
+    })
   }
 
   async remove(id: string): Promise<void> {
-    const rules = await this.list()
-    await this.store.write(
-      RULES_FILE,
-      rules.filter((rule) => rule.id !== id)
-    )
+    await withWriteLock(this.store.resolve(RULES_FILE), async () => {
+      const rules = await this.list()
+      await this.store.write(
+        RULES_FILE,
+        rules.filter((rule) => rule.id !== id)
+      )
+    })
   }
 
   /** Flip the enabled flag; returns the updated rule, or null when unknown. */
   async enable(id: string, enabled: boolean): Promise<AutomationRule | null> {
-    const rules = await this.list()
-    const index = rules.findIndex((rule) => rule.id === id)
-    if (index < 0) return null
-    const updated = { ...rules[index], enabled }
-    const next = [...rules]
-    next[index] = updated
-    await this.store.write(RULES_FILE, next)
-    return updated
+    return withWriteLock(this.store.resolve(RULES_FILE), async () => {
+      const rules = await this.list()
+      const index = rules.findIndex((rule) => rule.id === id)
+      if (index < 0) return null
+      const updated = { ...rules[index], enabled }
+      const next = [...rules]
+      next[index] = updated
+      await this.store.write(RULES_FILE, next)
+      return updated
+    })
   }
 }
 
@@ -85,10 +92,12 @@ export class AutomationRunRepository {
 
   /** Append a run (upsert by id); the list stays sorted newest-first. */
   async record(run: AutomationRun): Promise<void> {
-    const file = await this.read()
-    const next = [run, ...file.runs.filter((existing) => existing.id !== run.id)]
-    next.sort((a, b) => b.ranAt - a.ranAt || a.id.localeCompare(b.id))
-    await this.store.write(RUNS_FILE, { runs: next })
+    await withWriteLock(this.store.resolve(RUNS_FILE), async () => {
+      const file = await this.read()
+      const next = [run, ...file.runs.filter((existing) => existing.id !== run.id)]
+      next.sort((a, b) => b.ranAt - a.ranAt || a.id.localeCompare(b.id))
+      await this.store.write(RUNS_FILE, { runs: next })
+    })
   }
 
   async list(): Promise<AutomationRun[]> {

@@ -5,7 +5,7 @@
 //
 // Steps (each prints PASS/FAIL; exits 1 on any failure):
 //   A. three-pane workbench renders + session bootstrap
-//   B. NVDA.US click → security header + agent context chip
+//   B. 600276.SH click → security header + agent context chip
 //   C. rapid symbol switching settles on the last symbol
 //   D. agent run streams an answer using the workspace symbol
 
@@ -197,43 +197,43 @@ async function main() {
       fail('A2: agent panel resize works', error);
     }
 
-    // B. NVDA click → header + context + chart
+    // B. 600276.SH click → header + context + chart
     try {
-      await page.locator('[data-testid="watchlist-row-NVDA.US"]').first().click();
+      await page.locator('[data-testid="watchlist-row-600276.SH"]').first().click();
       await page
         .locator('[data-testid="security-header-symbol"]')
-        .filter({ hasText: 'NVDA.US' })
+        .filter({ hasText: '600276.SH' })
         .waitFor({ timeout: 15_000 });
       await page
         .locator('[data-testid="context-chip"]')
-        .filter({ hasText: 'NVDA.US' })
+        .filter({ hasText: '600276.SH' })
         .waitFor({ timeout: 15_000 });
       // Chart tab renders the K-line canvas for the active symbol.
       await page.getByRole('tab', { name: /^Chart$/i }).click();
       await page.locator('[data-testid="chart-canvas"]').waitFor({ timeout: 15_000 });
       await page.locator('[data-testid="chart-canvas"] canvas').first().waitFor({ timeout: 20_000 });
-      pass('B: NVDA.US switches header, agent context, and chart');
+      pass('B: 600276.SH switches header, agent context, and chart');
     } catch (error) {
-      fail('B: NVDA.US switches header and agent context', error);
+      fail('B: 600276.SH switches header and agent context', error);
     }
 
     // C. Rapid switching settles on the last symbol
     try {
-      for (const symbol of ['AAPL.US', 'TSLA.US', 'NVDA.US']) {
+      for (const symbol of ['600519.SH', '300750.SZ', '600276.SH']) {
         await page.locator(`[data-testid="watchlist-row-${symbol}"]`).first().click();
       }
       await page
         .locator('[data-testid="security-header-symbol"]')
-        .filter({ hasText: 'NVDA.US' })
+        .filter({ hasText: '600276.SH' })
         .waitFor({ timeout: 15_000 });
-      pass('C: rapid symbol switching settles on NVDA.US');
+      pass('C: rapid symbol switching settles on 600276.SH');
     } catch (error) {
-      fail('C: rapid symbol switching settles on NVDA.US', error);
+      fail('C: rapid symbol switching settles on 600276.SH', error);
     }
 
     // D. Agent run with workspace context
     try {
-      await page.locator('[data-testid="watchlist-row-NVDA.US"]').first().click();
+      await page.locator('[data-testid="watchlist-row-600276.SH"]').first().click();
       const input = page.locator('[data-testid="agent-input"]');
       await input.waitFor({ timeout: 15_000 });
       await input.fill('最近走势怎么样？');
@@ -248,7 +248,7 @@ async function main() {
           () => {
             const panel = document.querySelector('[data-testid="agent-panel"]');
             const text = panel?.textContent ?? '';
-            return /NVDA|K-Line|走势/i.test(text);
+            return /600276|K-Line|走势/i.test(text);
           },
           { timeout: 30_000 }
         );
@@ -263,7 +263,7 @@ async function main() {
     // E. Deep Research (local provider: deterministic synthesis, real
     // Longbridge capability fetches) → evidence-backed report in the UI.
     try {
-      await page.locator('[data-testid="watchlist-row-NVDA.US"]').first().click();
+      await page.locator('[data-testid="watchlist-row-600276.SH"]').first().click();
       await page.locator('[data-testid="deep-research-button"]').first().click();
       // SecurityHeader navigates to the research section.
       await page.locator('[data-testid="research-panel"]').waitFor({ timeout: 15_000 });
@@ -285,7 +285,7 @@ async function main() {
       fail('E: Deep Research produces an evidence-backed report', error);
     }
 
-    // F. Save as Thesis (uses the report from E for NVDA.US)
+    // F. Save as Thesis (uses the report from E for 600276.SH)
     try {
       await page.getByRole('button', { name: /^Thesis$/i }).first().click();
       await page.locator('[data-testid="thesis-panel"]').waitFor({ timeout: 15_000 });
@@ -300,7 +300,7 @@ async function main() {
       fail('F: research report saves as an investment thesis', error);
     }
 
-    // G. Compare NVDA / AMD with structured data
+    // G. Compare 600276.SH / 688981.SH with structured data
     try {
       await page.getByRole('button', { name: /^Compare$/i }).first().click();
       await page.locator('[data-testid="compare-workspace"]').waitFor({ timeout: 15_000 });
@@ -313,17 +313,17 @@ async function main() {
         console.log(`G-DUMP ${label}:`, JSON.stringify(info));
       };
       await dumpCompare('mounted');
-      await page.locator('[data-testid="compare-symbol-input"]').first().fill('NVDA.US');
+      await page.locator('[data-testid="compare-symbol-input"]').first().fill('600276.SH');
       await dumpCompare('filled1');
       await page.locator('[data-testid="compare-add"]').first().click();
       await dumpCompare('added1');
-      await page.locator('[data-testid="compare-symbol-input"]').first().fill('AMD.US');
+      await page.locator('[data-testid="compare-symbol-input"]').first().fill('688981.SH');
       await dumpCompare('filled2');
       await page.locator('[data-testid="compare-add"]').first().click();
       await dumpCompare('added2');
       await page.locator('[data-testid="compare-table"]').waitFor({ timeout: 120_000 });
       const compareText = await page.locator('[data-testid="compare-table"]').first().textContent();
-      if (!/Market Cap/.test(compareText ?? '') || !/NVDA/.test(compareText ?? '')) {
+      if (!/Market Cap/.test(compareText ?? '') || !/600276/.test(compareText ?? '')) {
         throw new Error('comparison rows missing');
       }
       pass('G: compare workspace builds a structured comparison');

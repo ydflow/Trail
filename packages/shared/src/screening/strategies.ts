@@ -162,20 +162,24 @@ interface ReportAccountValue {
 interface ReportAccount {
   field: string
   values: ReportAccountValue[]
+  cumulative: boolean
 }
 
 function statementAccounts(report: FinancialReport | undefined, kind: 'IS' | 'BS' | 'CF'): ReportAccount[] {
   const statement = report?.statements?.[kind]
   const accounts: ReportAccount[] = []
-  for (const indicator of statement?.indicators ?? []) {
-    for (const account of indicator.accounts ?? []) {
+  const indicators = Array.isArray(statement?.indicators) ? statement.indicators : []
+  for (const indicator of indicators) {
+    // Skip malformed entries (e.g. null) instead of letting one throw away the whole report.
+    for (const account of Array.isArray(indicator?.accounts) ? indicator.accounts : []) {
+      if (typeof account?.field !== 'string') continue
       const values: ReportAccountValue[] = []
-      for (const entry of account.values ?? []) {
-        const value = toFiniteNumber(entry.value)
-        const yoy = toFiniteNumber(entry.yoy)
+      for (const entry of Array.isArray(account.values) ? account.values : []) {
+        const value = toFiniteNumber(entry?.value)
+        const yoy = toFiniteNumber(entry?.yoy)
         values.push({ ...(value !== undefined ? { value } : {}), ...(yoy !== undefined ? { yoy } : {}) })
       }
-      accounts.push({ field: account.field, values })
+      accounts.push({ field: account.field, values, cumulative: report?.source === 'tushare' })
     }
   }
   return accounts
@@ -195,6 +199,8 @@ function latestAccountYoy(accounts: ReportAccount[], field: string): number | un
   if (!account) return undefined
   const latest = account.values[0]
   if (latest?.yoy !== undefined) return latest.yoy
+  // Adjacent year-to-date quarters are not comparable to the prior-year period.
+  if (account.cumulative) return undefined
   // yoy missing on the newest period → compute from the two most recent values.
   const [newest, previous] = account.values
   if (newest?.value !== undefined && previous?.value !== undefined && previous.value !== 0) {

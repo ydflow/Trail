@@ -98,4 +98,32 @@ describe('ToolActivity', () => {
     expect(text).not.toContain('get_quote');
     expect(container.innerHTML).not.toContain('unsafe-1');
   });
+
+  it.each([0, 12])('does not show a %ims call as 0.0s', async (elapsedMs) => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const fast: ToolCall = {
+      id: 'fast-1',
+      toolName: 'get_quote',
+      args: { symbol: 'AAPL.US' },
+      startedAt: 1_699_999_999_000,
+      completedAt: 1_699_999_999_000 + elapsedMs,
+      status: 'success',
+    };
+
+    await act(async () => {
+      root.render(
+        <I18nextProvider i18n={makeTestI18n('en-US')}>
+          <ToolActivity toolCalls={[fast]} />
+        </I18nextProvider>
+      );
+    });
+
+    const toggle = container.querySelector<HTMLButtonElement>('[data-testid="tool-activity-toggle"]');
+    act(() => toggle?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+
+    const text = container.querySelector('[data-testid="tool-activity-call"]')?.textContent ?? '';
+    expect(text).not.toContain('0.0s');
+    expect(text).toContain('<0.1s');
+  });
 });

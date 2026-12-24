@@ -85,6 +85,19 @@ describe('PiRpcClient LLM control plane', () => {
     } finally { await client.dispose(); }
   });
 
+  it('drops private SDK properties on all model-returning control paths', async () => {
+    const raw = { ...MODELS[0], headers: { 'X-Tenant': 'confidential' }, apiKey: 'confidential' };
+    const client = scriptedClient((line, proc) => {
+      const data = line.type === 'get_state' ? { model: raw } : line.type === 'get_available_models' ? { models: [raw] } : raw;
+      proc.respond(line, { type: 'response', command: line.type, success: true, data });
+    });
+    try {
+      const received = [await client.getState(), await client.getAvailableModels(), await client.setModel('anthropic', 'claude-x')];
+      expect(JSON.stringify(received)).not.toContain('confidential');
+      expect(received[0]).toMatchObject({ model: { id: 'claude-x' } });
+    } finally { await client.dispose(); }
+  });
+
   it('lists models from get_available_models', async () => {
     const client = scriptedClient((line, proc) => {
       if (line.type === 'get_available_models') {

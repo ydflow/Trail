@@ -35,6 +35,11 @@ export interface ResearchChange {
   evidence: string[];
 }
 
+/** Symbol-only callers request the latest pair. Never infer half of a pinned pair. */
+export type ResearchDiffRequest =
+  | { symbol: string; previousReportId: string; currentReportId: string }
+  | { symbol: string; previousReportId?: never; currentReportId?: never };
+
 export interface ResearchDiff {
   id: string;
   symbol: string;

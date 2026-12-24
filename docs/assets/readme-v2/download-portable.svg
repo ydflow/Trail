@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="152" height="50" viewBox="0 0 152 50" role="img" aria-labelledby="title desc">
+  <title id="title">下载 Trail 的 Windows x64 便携版</title>
+  <desc id="desc">无需安装，直接打开便携版程序。</desc>
+  <rect x=".75" y=".75" width="150.5" height="48.5" rx="9" fill="#edf7f3" stroke="#88b7a7" stroke-width="1.5"/>
+  <path d="M15 19.5 25.5 14 36 19.5v11L25.5 36 15 30.5zm0 0 10.5 5.6L36 19.5m-10.5 5.6V36m-5-19.3 10.4 5.5v4.6" stroke="#126656" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+  <g font-family="'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif">
+    <text x="48" y="22.5" fill="#104f45" font-size="15" font-weight="600">下载便携版</text>
+    <text x="48" y="38.5" fill="#3d655e" font-size="11.5" font-weight="500">Windows x64</text>
+  </g>
+  <path d="M136 19v12m-5-5 5 5 5-5" fill="none" stroke="#246d5d" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

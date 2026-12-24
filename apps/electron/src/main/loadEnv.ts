@@ -4,6 +4,8 @@ import { join, resolve } from 'node:path';
 interface LoadFinagentEnvOptions {
   cwd?: string;
   roots?: string[];
+  workspace?: boolean;
+  workspaceHasPi?: boolean;
 }
 
 export function loadFinagentEnv(options: LoadFinagentEnvOptions = {}) {
@@ -17,6 +19,9 @@ export function loadFinagentEnv(options: LoadFinagentEnvOptions = {}) {
       if (shellEnv.has(key)) continue;
       process.env[key] = value;
     }
+  }
+  if (options.workspace && !process.env.FINAGENT_AGENT_PROVIDER) {
+    process.env.FINAGENT_AGENT_PROVIDER = options.workspaceHasPi ? 'pi-runtime' : 'local';
   }
 }
 

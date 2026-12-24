@@ -1,3 +1,4 @@
+import { formatMarketPrice } from '../format-price.ts';
 import { Type } from '@sinclair/typebox';
 import {
   DEFAULT_INSTRUMENT_CATALOG,
@@ -26,11 +27,11 @@ export function createMarketQuoteCapability(
     riskLevel: 'read',
     auth: 'public',
     description:
-      'Get a real-time quote for a single symbol: last price, change, volume, and the day high/low/open/prev-close. Use this whenever the user asks for the current price or the day move of a specific stock.',
+      'Get a quote for a single symbol (as of the reported timestamp, end-of-day for Tushare Pro): last price, change, volume, and the day high/low/open/prev-close. Use this whenever the user asks for the current price or the day move of a specific stock.',
     inputSchema: Type.Object({
       symbol: Type.String({
-        description: 'Stock symbol, e.g. AAPL.US, 0700.HK, 600519.SH',
-        examples: ['AAPL.US', '0700.HK'],
+        description: 'Stock symbol, e.g. 600519.SH or 300750.SZ',
+        examples: ['600519.SH', '300750.SZ'],
       }),
     }),
     async execute(input, ctx, reportProvider) {
@@ -51,7 +52,9 @@ export function createMarketQuoteCapability(
           ...(quote.timestamp > 0 ? { marketTime: quote.timestamp * 1000 } : {}),
           stale: quote.timestamp <= 0,
         },
-        summary: formatQuote(quote),
+        summary: quote.source === 'tushare'
+          ? `Tushare Pro · close ${new Date(quote.timestamp * 1000).toISOString().slice(0, 10)} (not live)\n${formatQuote(quote)}`
+          : formatQuote(quote),
       };
     },
   });
@@ -70,11 +73,11 @@ function formatQuote(quote: Quote) {
   const asOf = quote.timestamp > 0 ? new Date(quote.timestamp * 1000).toLocaleString() : 'Not supplied by the provider';
 
   return [
-    `${changeIcon} ${quote.symbol}: $${quote.lastPrice.toFixed(2)}`,
+    `${changeIcon} ${quote.symbol}: ${formatMarketPrice(quote.symbol, quote.lastPrice)}`,
     `Change: ${changeStr}`,
     `Volume: ${quote.volume.toLocaleString()}`,
-    `High: $${quote.high.toFixed(2)} | Low: $${quote.low.toFixed(2)}`,
-    `Open: $${quote.open.toFixed(2)} | Prev Close: $${quote.prevClose.toFixed(2)}`,
+    `High: ${formatMarketPrice(quote.symbol, quote.high)} | Low: ${formatMarketPrice(quote.symbol, quote.low)}`,
+    `Open: ${formatMarketPrice(quote.symbol, quote.open)} | Prev Close: ${formatMarketPrice(quote.symbol, quote.prevClose)}`,
     `As of: ${asOf}`,
   ].join('\n');
 }

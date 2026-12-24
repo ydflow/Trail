@@ -21,6 +21,8 @@ export type AgentProvider = 'local' | 'pi-runtime';
 export interface AgentKernelOptions {
   /** Directory for Trail session/message/run persistence. */
   storageDir: string;
+  /** Interactive read-only tool. Never register local-only documents with a remote runtime. */
+  searchFilings?: (input: unknown) => Promise<import('@finagent/core').KeywordSearch>;
   /** Directory for per-session runtime conversation files (Pi JSONL). */
   piSessionDir: string;
   provider?: AgentProvider;
@@ -63,7 +65,10 @@ export class AgentKernel {
   readonly runtime: AgentRuntime;
   readonly marketData: MarketDataService;
 
+  private readonly searchOriginals?: AgentKernelOptions['searchFilings'];
+
   constructor(options: AgentKernelOptions) {
+    this.searchOriginals = options.searchFilings;
     const now = options.now ?? Date.now;
     const store = new JsonFileStore(options.storageDir);
     this.marketData = options.marketData ?? new MarketDataService();
@@ -88,6 +93,11 @@ export class AgentKernel {
       // 与 kernel 存储同目录落盘流事件日志，支持跨重启 replay。
       streamLogDir: join(options.storageDir, 'stream-events'),
     });
+  }
+
+  async searchFilings(input: unknown) {
+    if (!this.searchOriginals) throw createCodeError('FILING_DENIED', 'Local search is unavailable.');
+    return this.searchOriginals(input);
   }
 
   getTools(): Promise<ApiResult<ToolDefinition[]>> {

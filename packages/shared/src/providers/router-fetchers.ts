@@ -64,6 +64,11 @@ export class ProviderFetchError extends Error {
  * companion used by the traceable quote capability.
  */
 export interface RouterCapabilityFetchers {
+  getKlineResult: (options: GetKlineOptions, signal?: AbortSignal) => Promise<CapabilityFetchResult<Kline[]>>;
+  getStaticInfoResult: (symbol: string, signal?: AbortSignal) => Promise<CapabilityFetchResult<StaticInfo>>;
+  getCalcIndexResult: (symbol: string, signal?: AbortSignal) => Promise<CapabilityFetchResult<CalcIndex>>;
+  getCapitalFlowResult: (symbol: string, signal?: AbortSignal) => Promise<CapabilityFetchResult<CapitalFlow>>;
+  getFinancialReportResult: (symbol: string, kind?: 'IS' | 'BS' | 'CF' | 'ALL', report?: string, signal?: AbortSignal) => Promise<CapabilityFetchResult<FinancialReport>>;
   getQuote: (symbol: string) => Promise<Quote>;
   getQuoteResult: (symbol: string, signal?: AbortSignal) => Promise<CapabilityFetchResult<Quote>>;
   getKline: (options: GetKlineOptions) => Promise<Kline[]>;
@@ -165,6 +170,16 @@ export function createRouterFetchers(
 ): RouterCapabilityFetchers {
   const resolve = options.resolve;
   return {
+    getKlineResult: (options, signal) =>
+      fetchResult(router, 'market.kline', bindSymbolInput(options.symbol, { ...options }, resolve), signal),
+    getStaticInfoResult: (symbol, signal) =>
+      fetchResult(router, 'company.profile', bindSymbolInput(symbol, {}, resolve), signal),
+    getCalcIndexResult: (symbol, signal) =>
+      fetchResult(router, 'company.valuation', bindSymbolInput(symbol, {}, resolve), signal),
+    getCapitalFlowResult: (symbol, signal) =>
+      fetchResult(router, 'market.capitalFlow', bindSymbolInput(symbol, {}, resolve), signal),
+    getFinancialReportResult: (symbol, kind, report, signal) =>
+      fetchResult(router, 'company.financials', bindSymbolInput(symbol, { kind, report }, resolve), signal),
     getQuote: (symbol) => fetch(router, 'market.quote', bindSymbolInput(symbol, {}, resolve)),
     getQuoteResult: (symbol, signal) =>
       fetchResult(router, 'market.quote', bindSymbolInput(symbol, {}, resolve), signal),

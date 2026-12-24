@@ -18,6 +18,7 @@ export const ComparisonTableBlockView: React.FC<{ block: ComparisonTableBlock; s
               {block.columns.map((column) => (
                 <th
                   key={column.id}
+                  scope="col"
                   className="whitespace-nowrap border-b mac-section-divider px-2 py-1.5 text-right font-semibold text-foreground/72"
                 >
                   {column.label}
@@ -28,9 +29,9 @@ export const ComparisonTableBlockView: React.FC<{ block: ComparisonTableBlock; s
           <tbody>
             {block.rows.map((row) => (
               <tr key={row.label} className="hover:bg-foreground/[0.03]">
-                <td className="whitespace-nowrap border-b mac-section-divider px-2 py-1.5 align-top font-medium text-foreground/82">
+                <th scope="row" className="whitespace-nowrap border-b mac-section-divider px-2 py-1.5 text-left align-top font-medium text-foreground/82">
                   {row.label}
-                </td>
+                </th>
                 {row.values.map((value, index) => (
                   <td
                     key={`${row.label}-${block.columns[index]?.id ?? index}`}

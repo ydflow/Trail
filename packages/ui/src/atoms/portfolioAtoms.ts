@@ -29,7 +29,7 @@ export const portfolioCacheAtom = atom<PortfolioCache>({
 
 export const fetchPortfolioAtom = atom(
   null,
-  async (_get, set, client: FinagentClient) => {
+  async (get, set, client: FinagentClient) => {
     let requestFailure: PortfolioFailure | null = null;
     set(portfolioCacheAtom, (cache) => ({ ...cache, loading: true, error: null }));
 
@@ -38,12 +38,6 @@ export const fetchPortfolioAtom = atom(
       if (!result.ok) {
         const failure = portfolioFailureFromError(result.error);
         requestFailure = failure;
-        set(portfolioCacheAtom, (cache) => ({
-          ...cache,
-          loading: false,
-          error: failure.message,
-          failure,
-        }));
         throw new Error(failure.message);
       }
 
@@ -75,18 +69,17 @@ export const fetchPortfolioAtom = atom(
       return snapshot;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to fetch portfolio';
-      // Provider unavailable (not connected / offline): fall back to the
-      // badged sample portfolio instead of an empty state.
-      const demo = demoPortfolioSnapshot();
+      const previous = get(portfolioCacheAtom);
+      const snapshot = previous.data ?? demoPortfolioSnapshot();
       set(portfolioCacheAtom, {
-        data: demo,
+        data: snapshot,
         failure: requestFailure ?? portfolioFailureFromError(error),
-        isDemo: true,
-        timestamp: Date.now(),
+        isDemo: previous.data ? previous.isDemo : true,
+        timestamp: previous.timestamp,
         loading: false,
         error: message,
       });
-      return demo;
+      return snapshot;
     }
   }
 );
@@ -130,6 +123,8 @@ export function holdingMarket(symbol: string): string | undefined {
 /** A view scoped to the selected account (or the combined overview). */
 export interface PortfolioView {
   snapshot: PortfolioSnapshot;
+  /** A broker refresh failed and the displayed snapshot is the last successful one. */
+  showingLastSnapshot?: boolean;
   accounts: PortfolioAccount[];
   account: PortfolioAccount | null;
   holdings: Holding[];
@@ -175,7 +170,7 @@ export const portfolioViewAtom = atom<PortfolioView | null>((get) => {
     };
   }
 
-  const snapshot = get(portfolioCacheAtom).data;
+  const { data: snapshot, isDemo, failure } = get(portfolioCacheAtom);
   if (!snapshot) return null;
 
   const account = selectedId === null
@@ -188,6 +183,7 @@ export const portfolioViewAtom = atom<PortfolioView | null>((get) => {
 
   return {
     snapshot,
+    showingLastSnapshot: !isDemo && !!failure && failure.kind !== 'partial' && failure.kind !== 'empty',
     accounts: snapshot.accounts,
     account,
     holdings,

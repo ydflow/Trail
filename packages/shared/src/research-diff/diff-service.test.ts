@@ -6,6 +6,7 @@ import type {
   ResearchSection,
 } from '@finagent/core'
 import { buildDiff, diffIdFor, thesisImpactFromDiff } from './diff-service.ts'
+import { createMarketIntradayCapability } from '../capabilities/manifests/market-intraday.ts'
 
 function evidence(capabilityId: string, runId: string, summary: string): EvidenceRef {
   return {
@@ -158,6 +159,36 @@ describe('buildDiff', () => {
     })
   })
 
+  it('separates ratings target price from quote price in any evidence order', () => {
+    const prevRatings = evidence('company.ratings', 'rprev', 'Ratings for NVDA.US: consensus buy target $140.00.')
+    const curRatings = evidence('company.ratings', 'rcur', 'Ratings for NVDA.US: consensus buy target $150.00.')
+    const prevQuote = evidence('market.quote', 'qprev', '[up] NVDA.US: $120.00')
+    const curQuote = evidence('market.quote', 'qcur', '[up] NVDA.US: $126.00')
+    const buildReport = (id: string, refs: EvidenceRef[]) =>
+      report(id, { sections: [section('market', 'neutral', 'Market', 'summary', refs)] })
+    for (const { prev, cur, hasPrice } of [
+      { prev: [prevRatings], cur: [curRatings], hasPrice: false },
+      { prev: [prevRatings, prevQuote], cur: [curRatings, curQuote], hasPrice: true },
+      { prev: [prevQuote, prevRatings], cur: [curQuote, curRatings], hasPrice: true },
+    ]) {
+      const diff = buildDiff(buildReport('prev', prev), buildReport('cur', cur))
+      expect(findChange(diff, (c) => c.label === 'Target price')).toMatchObject({
+        before: 140,
+        after: 150,
+        evidence: [expect.stringContaining('capability:company.ratings run:rcur')],
+      })
+      if (hasPrice) {
+        expect(findChange(diff, (c) => c.label === 'Price')).toMatchObject({
+          before: 120,
+          after: 126,
+          evidence: [expect.stringContaining('capability:market.quote run:qcur')],
+        })
+      } else {
+        expect(diff.changes.find((c) => c.label === 'Price')).toBeUndefined()
+      }
+    }
+  })
+
   it('flags a 5% price move as material via the Price change', () => {
     const { previous, current } = fixturePair()
     const diff = buildDiff(previous, current)
@@ -169,6 +200,47 @@ describe('buildDiff', () => {
       direction: 'improved',
       material: true,
     })
+  })
+
+  it('uses market evidence for mainland prices even when a rating comes first', () => {
+    const mainland = (id: string, target: string) => report(id, {
+      symbol: '600519.SH',
+      strategyId: 'event-driven',
+      sections: [
+        section('analyst-rating', 'positive', 'Rating', 'Buy', [
+          evidence('company.ratings', id, `Ratings for 600519.SH: consensus buy target ${target}.`),
+        ]),
+      ],
+    })
+    const previous = mainland('previous', '$140.00')
+    const current = mainland('current', '¥150.00')
+    const ratings = buildDiff(previous, current)
+    expect(ratings.changes.map(change => change.label)).toEqual(['Target price'])
+    expect(ratings.material).toBe(false)
+
+    previous.sections.push(section('technical', 'neutral', 'Quote', 'Flat', [
+      evidence('market.quote', 'quote-1', '[up] 600519.SH: $120.00'),
+    ]))
+    current.sections.push(section('technical', 'neutral', 'Quote', 'Flat', [
+      evidence('market.quote', 'quote-2', '[up] 600519.SH: ¥121.00'),
+    ]))
+    const withQuotes = buildDiff(previous, current)
+    expect(findChange(withQuotes, c => c.label === 'Price')).toMatchObject({ before: 120, after: 121, material: false })
+    expect(findChange(withQuotes, c => c.label === 'Target price')).toMatchObject({ before: 140, after: 150 })
+  })
+
+  it('compares a prior dollar-formatted summary with a corrected mainland quote and target', () => {
+    const { previous, current } = fixturePair()
+    for (const report of [previous, current]) {
+      report.symbol = '600519.SH'
+      for (const ref of report.sections.flatMap(section => section.evidence)) {
+        ref.summary = ref.summary?.replace('NVDA.US', report.symbol)
+        if (report === current) ref.summary = ref.summary?.replaceAll('$', '¥')
+      }
+    }
+    const diff = buildDiff(previous, current)
+    expect(findChange(diff, c => c.label === 'Price')).toMatchObject({ before: 120, after: 126 })
+    expect(findChange(diff, c => c.label === 'Target price')).toMatchObject({ before: 140, after: 150 })
   })
 
   it('extracts rating label change and target price change', () => {
@@ -215,6 +287,53 @@ describe('buildDiff', () => {
     expect(catalystRemoved).toMatchObject({ category: 'growth', before: 'Earnings beat', material: false })
     const riskAdded = findChange(diff, (c) => c.label === 'Risk' && c.direction === 'new')
     expect(riskAdded).toMatchObject({ category: 'risk', after: 'Regulatory scrutiny', material: true })
+  })
+
+  it('emits one new risk per distinct text and counts it once in the summary', () => {
+    const current = report('c', { risks: ['Supply disruption', 'Supply disruption'] })
+    const diff = buildDiff(report('p'), current)
+
+    expect(diff.changes).toMatchObject([
+      { label: 'Risk', after: 'Supply disruption', direction: 'new', material: true },
+    ])
+    expect(diff.summary).toBe('1 material change(s): Risk (risk).')
+    expect(current.risks).toEqual(['Supply disruption', 'Supply disruption'])
+  })
+
+  it('emits one removed risk per distinct text and counts it once in the summary', () => {
+    const previous = report('p', { risks: ['Supply disruption', 'Supply disruption'] })
+    const diff = buildDiff(previous, report('c'))
+
+    expect(diff.changes).toMatchObject([
+      { label: 'Risk', before: 'Supply disruption', direction: 'removed' },
+    ])
+    expect(diff.summary).toBe('1 minor change(s) since the previous report — nothing material.')
+    expect(previous.risks).toEqual(['Supply disruption', 'Supply disruption'])
+  })
+
+  it('keeps distinct risk changes in first appearance order', () => {
+    const risks = ['Supply disruption', 'Regulatory scrutiny', 'Supply disruption']
+    const added = buildDiff(report('p'), report('c', { risks }))
+    const removed = buildDiff(report('p', { risks }), report('c'))
+
+    expect(added.changes.map((item) => item.after)).toEqual(['Supply disruption', 'Regulatory scrutiny'])
+    expect(removed.changes.map((item) => item.before)).toEqual(['Supply disruption', 'Regulatory scrutiny'])
+  })
+
+  it('ignores duplicate count changes when risk text exists in both reports', () => {
+    const addedDuplicate = buildDiff(
+      report('p', { risks: ['Supply disruption'] }),
+      report('c', { risks: ['Supply disruption', 'Supply disruption'] })
+    )
+    const removedDuplicate = buildDiff(
+      report('p', { risks: ['Supply disruption', 'Supply disruption'] }),
+      report('c', { risks: ['Supply disruption'] })
+    )
+
+    expect(addedDuplicate.changes).toEqual([])
+    expect(removedDuplicate.changes).toEqual([])
+    expect(addedDuplicate.summary).toBe('No changes since the previous report.')
+    expect(removedDuplicate.summary).toBe('No changes since the previous report.')
   })
 
   it('attaches run ids + fetchedAt as evidence on section changes', () => {
@@ -336,5 +455,113 @@ describe('thesisImpactFromDiff', () => {
   it('leaves thesisImpact undefined when no thesis exists', () => {
     const { previous, current } = fixturePair()
     expect(buildDiff(previous, current).thesisImpact).toBeUndefined()
+  })
+})
+
+describe('buildDiff price from K-line summary', () => {
+  it('reads the latest close from a multi-line K-line summary', () => {
+    const klineSummary = (closes: string[]) =>
+      [
+        'NVDA.US K-Line (1d)',
+        '-----------------',
+        ...closes.map((close, index) => `day${index + 1}: O$220.00 H$230.00 L$218.00 C$${close} V1000`),
+      ].join('\n')
+    const klineSection = (id: string, closes: string[]) =>
+      section('technical', 'neutral', 'Technical', 'Range', [
+        evidence('market.kline', id, klineSummary(closes)),
+      ])
+    const previous = report('report-kline-prev', {
+      sections: [klineSection('run-kline-prev', ['226.32', '220.10', '217.23'])],
+      capabilityRuns: [{ runId: 'run-kline-prev', capabilityId: 'market.kline', status: 'success', fetchedAt: 1_700_000_000_000 }],
+    })
+    const current = report('report-kline-cur', {
+      sections: [klineSection('run-kline-cur', ['226.32', '220.10', '217.23', '214.13'])],
+      capabilityRuns: [{ runId: 'run-kline-cur', capabilityId: 'market.kline', status: 'success', fetchedAt: 1_700_086_400_000 }],
+    })
+
+    const diff = buildDiff(previous, current)
+    const price = findChange(diff, (c) => c.category === 'technical' && c.label === 'Price')
+    expect(price.before).toBe(217.23)
+    expect(price.after).toBe(214.13)
+    expect(price.evidence).toEqual(['capability:market.kline run:run-kline-cur fetchedAt:1700000000000'])
+  })
+})
+
+describe('buildDiff price from intraday summary', () => {
+  async function intradaySummary(symbol: string, points: Array<{ timestamp: number; price: number; volume?: number }>): Promise<string> {
+    const cap = createMarketIntradayCapability({
+      getIntraday: async (s: string) => points.map((p) => ({ symbol: s, volume: 1, ...p })),
+    } as never)
+    const result = await cap.execute({ symbol }, { now: () => 1_700_000_000_000 })
+    return result.summary ?? ''
+  }
+
+  function intradaySection(id: string, summary: string) {
+    return section('technical', 'neutral', 'Technical', 'Intraday', [
+      evidence('market.intraday', id, summary),
+    ])
+  }
+
+  it('uses the last intraday price from the real summary', async () => {
+    const previous = report('report-intraday-prev', {
+      sections: [intradaySection('run-intraday-prev', await intradaySummary('600519.SH', [
+        { timestamp: 1_717_918_200, price: 100 },
+        { timestamp: 1_717_918_260, price: 103 },
+      ]))],
+      capabilityRuns: [{ runId: 'run-intraday-prev', capabilityId: 'market.intraday', status: 'success', fetchedAt: 1_700_000_000_000 }],
+    })
+    const current = report('report-intraday-cur', {
+      sections: [intradaySection('run-intraday-cur', await intradaySummary('600519.SH', [
+        { timestamp: 1_717_999_000, price: 101 },
+        { timestamp: 1_717_999_060, price: 99 },
+      ]))],
+      capabilityRuns: [{ runId: 'run-intraday-cur', capabilityId: 'market.intraday', status: 'success', fetchedAt: 1_700_086_400_000 }],
+    })
+
+    const diff = buildDiff(previous, current)
+    const price = findChange(diff, (c) => c.category === 'technical' && c.label === 'Price')
+    expect(price.before).toBe(103)
+    expect(price.after).toBe(99)
+    expect(price.direction).toBe('worsened')
+    expect(price.evidence).toEqual(['capability:market.intraday run:run-intraday-cur fetchedAt:1700000000000'])
+  })
+
+  it('compares intraday prices by last tick, including edge cases', async () => {
+    const build = async (id: string, points: Array<{ timestamp: number; price: number }>) =>
+      report(id, {
+        sections: [intradaySection(id, await intradaySummary('600519.SH', points))],
+        capabilityRuns: [{ runId: id, capabilityId: 'market.intraday', status: 'success', fetchedAt: 1_700_000_000_000 }],
+      })
+
+    const firstSameLastDifferent = buildDiff(
+      await build('prev-first-same', [{ timestamp: 1, price: 100 }, { timestamp: 2, price: 103 }]),
+      await build('cur-first-same', [{ timestamp: 3, price: 100 }, { timestamp: 4, price: 99 }]),
+    )
+    expect(findChange(firstSameLastDifferent, (c) => c.label === 'Price')).toMatchObject({
+      before: 103,
+      after: 99,
+      direction: 'worsened',
+    })
+
+    const lastSameFirstDifferent = buildDiff(
+      await build('prev-last-same', [{ timestamp: 1, price: 100 }, { timestamp: 2, price: 103 }]),
+      await build('cur-last-same', [{ timestamp: 3, price: 101 }, { timestamp: 4, price: 103 }]),
+    )
+    expect(lastSameFirstDifferent.changes.find((c) => c.label === 'Price')).toBeUndefined()
+
+    const singlePoint = buildDiff(
+      await build('prev-single', [{ timestamp: 1, price: 100 }]),
+      await build('cur-single', [{ timestamp: 2, price: 99 }]),
+    )
+    expect(findChange(singlePoint, (c) => c.label === 'Price')).toMatchObject({
+      before: 100,
+      after: 99,
+    })
+
+    const emptySummary = buildDiff(
+      await build('prev-empty', []),
+      await build('cur-empty', []),
+    )
+    expect(emptySummary.changes.find((c) => c.label === 'Price')).toBeUndefined()
   })
 })

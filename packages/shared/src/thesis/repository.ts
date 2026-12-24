@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { InvestmentThesis, ThesisImpact } from '@finagent/core';
 import { JsonFileStore } from '../storage/json-file-store.ts';
+import { withWriteLock } from '../storage/write-lock.ts';
 
 const INDEX_FILE = 'index.json';
 
@@ -111,9 +112,12 @@ export class ThesisImpactRepository {
   }
 
   async append(impact: ThesisImpact): Promise<void> {
-    const existing = await this.store.read<ThesisImpact[]>(this.path(impact.thesisId), []);
-    existing.push(impact);
-    await this.store.write(this.path(impact.thesisId), existing);
+    const file = this.path(impact.thesisId);
+    await withWriteLock(this.store.resolve(file), async () => {
+      const existing = await this.store.read<ThesisImpact[]>(file, []);
+      existing.push(impact);
+      await this.store.write(file, existing);
+    });
   }
 
   async list(thesisId: string): Promise<ThesisImpact[]> {

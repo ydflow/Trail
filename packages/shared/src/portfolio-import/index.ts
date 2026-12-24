@@ -7,3 +7,4 @@
 export * from './parsers.ts'
 export * from './draft.ts'
 export * from './repository.ts'
+export { HoldingsBook } from './holdings-book.ts'

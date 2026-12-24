@@ -106,7 +106,7 @@ async function main() {
 
     // Research start (from a symbol in the watchlist) — go to the workspace first
     await page.locator('[aria-label="工作台"], [aria-label="Workspace"]').first().click();
-    await page.locator('[data-testid="watchlist-row-NVDA.US"]').first().click();
+    await page.locator('[data-testid="watchlist-row-600276.SH"]').first().click();
     await page.locator('[aria-label="研究"], [aria-label="Research"]').first().click();
     await page.locator('[data-testid="research-panel"]').waitFor({ timeout: 15_000 });
     await page.waitForTimeout(800);
@@ -145,7 +145,7 @@ async function main() {
     await page.waitForTimeout(1200);
     await capture('10-settings', 1440, 900);
 
-    // Agent panel context (NVDA selected)
+    // Agent panel context (600276.SH selected)
     await page.locator('[aria-label="研究"], [aria-label="Research"]').first().click();
     await page.waitForTimeout(600);
     await capture('11-agent-context', 1440, 900);

@@ -7,7 +7,7 @@ export const today = {
   quietWorkspace: '安静工作区',
   greeting: '今日概览',
   heroSubtitle: '从市场变化出发，回到你的判断。',
-  searchPlaceholder: '搜索证券，例如 NVDA.US',
+  searchPlaceholder: '搜索证券，例如 600519.SH',
   searchAria: '搜索证券',
   quickActionDeepResearch: '深度研究',
   quickActionDeepResearchHint: '基于依据的报告',

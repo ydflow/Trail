@@ -104,6 +104,45 @@ describe('WorkspaceContext → prompt', () => {
     expect(events).toContain('run_completed');
   });
 
+  it('includes only valid comparison securities in the Pi prompt', async () => {
+    const proc = new FakePiProcess();
+    const client = new PiRpcClient({ spawnProcess: createSpawn(proc) });
+    const adapter = new PiRuntimeAdapter({ rpcClient: client, sessionDir: '/tmp/ws-test' });
+    for (const comparisonSymbols of [['600519.SH', '300750.SZ'], ['invalid\nselection']]) {
+      for await (const _event of adapter.run({
+        sessionId: 'comparison', runId: 'r' + comparisonSymbols.length, content: 'Compare margins',
+        workspaceContext: { comparisonSymbols },
+      })) { /* consume */ }
+    }
+    const [valid, invalid] = proc.received.filter(line => line.type === 'prompt').map(line => String(line.message));
+    expect(valid).toContain('Comparison symbols: 600519.SH, 300750.SZ');
+    expect(valid).not.toContain('Active symbol:');
+    expect(invalid).not.toContain('Comparison symbols:');
+  });
+
+  it('identifies the pinned comparison and evidence without injecting report contents or stale context', async () => {
+    const proc = new FakePiProcess();
+    const client = new PiRpcClient({ spawnProcess: createSpawn(proc) });
+    const adapter = new PiRuntimeAdapter({ rpcClient: client, sessionDir: '/tmp/ws-test' });
+    const research = {
+      runId: 'run-B', previousReportId: 'report-A', reportId: 'report-B',
+      evidenceRunId: 'source-2', evidenceIndex: 1, claim: 'Private claim',
+    };
+    for (const context of [{ activeSymbol: 'AAPL.US', research }, { activeSymbol: 'NVDA.US' }]) {
+      for await (const _event of adapter.run({
+        sessionId: 's1', runId: context.activeSymbol, content: 'Which version?', workspaceContext: context,
+      })) { /* consume the stream */ }
+    }
+    const [first, next] = proc.received.filter(line => line.type === 'prompt').map(line => String(line.message));
+    for (const id of ['run-B', 'report-A', 'report-B', 'source-2']) {
+      expect(first).toContain(id);
+      expect(next).not.toContain(id);
+    }
+    expect(first).toContain('evidenceIndex":1');
+    expect(first).not.toContain('Private claim');
+    expect(first.endsWith('User request: Which version?')).toBe(true);
+  });
+
   it('omits the workspace section when no context is provided', async () => {
     const proc = new FakePiProcess();
     const client = new PiRpcClient({ spawnProcess: createSpawn(proc) });

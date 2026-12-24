@@ -1,12 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { Provider, createStore } from 'jotai'
 import type { PortfolioSnapshot, Quote } from '@finagent/core'
-import { formatCurrency } from '@finagent/i18n'
+import { formatCurrency, formatDateTime } from '@finagent/i18n'
 import { fallbackClient, FinagentClientProvider, type FinagentClient } from '../../client'
 import { installHappyDom } from '../../test/setupHappyDom'
 import { makeTestI18n, I18nextProvider } from '../../test/i18nTest'
 import { TodayView } from './TodayView'
+import { watchlistAtom } from '../../atoms'
+import { PortfolioSection } from '../workspace/PortfolioSection'
 
 let restoreDom: (() => void) | undefined
 
@@ -31,9 +34,9 @@ const SNAPSHOT: PortfolioSnapshot = {
 }
 
 const CHANGE: Record<string, number> = {
-  'AAPL.US': 2.5,
-  'TSLA.US': -3.1,
-  'NVDA.US': 1.2,
+  '600519.SH': 2.5,
+  '300750.SZ': -3.1,
+  '600276.SH': 1.2,
 }
 
 function makeQuote(symbol: string, changePercent: number): Quote {
@@ -80,6 +83,42 @@ async function flushAsync(rounds = 5): Promise<void> {
 }
 
 describe('TodayView', () => {
+  it('keeps the confirmed portfolio and timestamp across failed background refreshes on both screens', async () => {
+    const store = createStore()
+    const client = clientWithPortfolio()
+    const snapshot: PortfolioSnapshot = {
+      ...SNAPSHOT, fetchedAt: 1700000000000, holdings: [{ symbol: 'AAPL.US', name: 'Apple' }],
+    }
+    let online = true
+    client.market.getPortfolio = async () => online ? { ok: true, data: snapshot }
+      : { ok: false, error: { code: 'NOT_CONNECTED', message: 'Offline' } }
+    const i18n = makeTestI18n('en-US')
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    const render = async (screen: React.ReactNode) => {
+      await act(async () => root.render(<I18nextProvider i18n={i18n}>
+        <Provider store={store}><FinagentClientProvider client={client}>{screen}</FinagentClientProvider></Provider>
+      </I18nextProvider>))
+      await flushAsync()
+    }
+    const card = () => container.querySelector('.trail-portfolio-summary-card')!
+    try {
+      await render(<TodayView />)
+      expect(card().querySelector('[role="status"]')).toBeNull()
+      online = false
+      for (const screen of [<PortfolioSection />, <TodayView />]) {
+        await render(screen)
+        const notice = card().querySelector('[role="status"]')?.textContent
+        expect(notice).toContain('Showing the last available portfolio')
+        expect(notice).toContain(formatDateTime(snapshot.fetchedAt))
+        expect(card().textContent).toContain(formatCurrency(snapshot.totalAssets, snapshot.baseCurrency))
+      }
+      online = true
+      await render(<PortfolioSection />)
+      expect(card().querySelector('[role="status"]')).toBeNull()
+    } finally { await act(async () => root.unmount()) }
+  })
+
   it('renders portfolio + movers data without NaN/undefined', async () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
@@ -106,8 +145,9 @@ describe('TodayView', () => {
     // system-locale formatMoney made this assertion host-dependent
     // ("US$12,345.67" on zh-CN Windows vs "$12,345.67" in the card).
     expect(text).toContain(formatCurrency(SNAPSHOT.totalAssets, SNAPSHOT.baseCurrency))
-    // Top absolute mover (TSLA -3.1%) surfaces with its symbol.
-    expect(text).toContain('TSLA.US')
+    const mover = container.querySelector('[data-testid="today-mover-300750.SZ"]')
+    expect(mover?.textContent).toBe('300750.SZ')
+    expect(mover?.parentElement?.textContent).toContain(formatCurrency(100, 'CNY'))
     // Numerics are optional-domain values — nothing may render as JS garbage.
     expect(text).not.toContain('NaN')
     expect(text).not.toContain('undefined')
@@ -117,6 +157,52 @@ describe('TodayView', () => {
       root.unmount()
     })
     container.remove()
+  })
+
+  it('puts META.US in the losers column when it is outside the absolute movers list', async () => {
+    // Five gainers have larger |change| than META.US (-0.5%), so the shared
+    // movers list drops it. Gainers/losers must still be chosen from all quotes.
+    const changes: Record<string, number> = {
+      'AAPL.US': 1.2, 'MSFT.US': 1.8, 'NVDA.US': 4.2, 'AMZN.US': 0.8, 'V.US': 0.6, 'META.US': -0.5,
+    }
+    const store = createStore()
+    store.set(watchlistAtom, Object.keys(changes))
+    const base = clientWithPortfolio()
+    const client: FinagentClient = {
+      ...base,
+      market: {
+        ...base.market,
+        getQuote: async (symbol: string) => ({ ok: true, data: makeQuote(symbol, changes[symbol] ?? 0) }),
+      },
+    }
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    try {
+      await act(async () => {
+        root.render(
+          <I18nextProvider i18n={makeTestI18n('en-US')}>
+            <Provider store={store}>
+              <FinagentClientProvider client={client}>
+                <TodayView />
+              </FinagentClientProvider>
+            </Provider>
+          </I18nextProvider>
+        )
+      })
+      await flushAsync()
+
+      const columns = container.querySelector('.trail-today-mover-columns')
+      const gainers = columns?.children[0]?.textContent ?? ''
+      const losers = columns?.querySelector('.border-l')?.textContent ?? ''
+      expect(losers).toContain('META.US')
+      expect(losers).not.toContain('NVDA.US')
+      expect(gainers).toContain('NVDA.US')
+      expect(gainers).not.toContain('META.US')
+    } finally {
+      await act(async () => root.unmount())
+      container.remove()
+    }
   })
 
   it('renders translated Simplified Chinese copy in zh-CN', async () => {

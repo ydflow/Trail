@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client'
 import { fallbackClient, FinagentClientProvider, type FinagentClient } from '../../client'
 import type { ConnectionEntry, HealthCheckReport } from '../../client/connections'
 import { installHappyDom } from '../../test/setupHappyDom'
+import { createStore, Provider } from 'jotai'
+import { navSectionAtom, settingsProviderAtom, settingsTabAtom } from '../../atoms'
 import { withI18n } from '../../test/i18n'
 import { ProfileSecurityView } from './ProfileSecurityView'
 
@@ -47,6 +49,7 @@ async function flushAsync(rounds = 4): Promise<void> {
 }
 
 async function render(client: FinagentClient, locale: 'en-US' | 'zh-CN' = 'en-US') {
+  const store = createStore()
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
@@ -56,9 +59,14 @@ async function render(client: FinagentClient, locale: 'en-US' | 'zh-CN' = 'en-US
         <ProfileSecurityView />
       </FinagentClientProvider>,
       locale,
+      <Provider store={store}>
+        <FinagentClientProvider client={client}>
+          <ProfileSecurityView />
+        </FinagentClientProvider>
+      </Provider>, locale,
     ))
   })
-  return { container, root }
+  return { container, root, store }
 }
 
 describe('ProfileSecurityView', () => {
@@ -81,6 +89,43 @@ describe('ProfileSecurityView', () => {
 
     await act(async () => root.unmount())
     container.remove()
+  })
+
+  it('keeps the last known state on refresh failure and routes to the relevant settings', async () => {
+    let offline = false
+    const { container, root, store } = await render({
+      ...fallbackClient,
+      connections: { ...fallbackClient.connections!, list: async () => {
+        if (offline) throw new Error('private diagnostic')
+        return { ok: true, data: [{ ...CONNECTION, accountLabel: ' null ' }] }
+      } },
+      health: { check: async () => ({ ok: true, data: HEALTH }) },
+      about: { get: async () => ({ ok: true, data: { version: '1.2.3', channel: 'test', build: 'dev' } }) },
+    }, 'zh-CN')
+    const button = (id: string) => container.querySelector<HTMLButtonElement>('[data-testid="' + id + '"]')!
+    try {
+      await flushAsync()
+      expect(container.querySelector('details')?.open).toBe(false)
+      expect(button('profile-service-longbridge').textContent).toContain('券商账户')
+      expect(button('profile-service-longbridge').textContent).toContain('已连接')
+      expect(container.textContent).not.toContain('null')
+      offline = true
+      await act(async () => button('profile-refresh').click())
+      await flushAsync()
+      expect(container.textContent).toContain('部分连接状态未更新')
+      expect(container.textContent).not.toContain('private diagnostic')
+      expect(button('profile-service-longbridge').textContent).toContain('Longbridge')
+      await act(async () => button('profile-service-longbridge').click())
+      expect(store.get(navSectionAtom)).toBe('settings')
+      expect(store.get(settingsTabAtom)).toBe('connections')
+      expect(store.get(settingsProviderAtom)).toBe('longbridge')
+      await act(async () => button('profile-health-ai').click())
+      expect(store.get(settingsTabAtom)).toBe('llm')
+      expect(store.get(settingsProviderAtom)).toBeNull()
+    } finally {
+      await act(async () => root.unmount())
+      container.remove()
+    }
   })
 
   it('shows unavailable states without fabricating identity data', async () => {

@@ -18,6 +18,7 @@ import type { SupportedLocale } from './locales.ts';
 
 const EN_US: SupportedLocale = 'en-US';
 const DEFAULT_LOCALE: SupportedLocale = EN_US;
+const MAX_DATE_TIMESTAMP = 8_640_000_000_000_000;
 
 let currentLocale: SupportedLocale = DEFAULT_LOCALE;
 
@@ -33,6 +34,10 @@ export function i18nCurrentLocale(): SupportedLocale {
 
 function localeOf(locale?: SupportedLocale): SupportedLocale {
   return locale ?? currentLocale;
+}
+
+function isValidDateTimestamp(ts: number | undefined): ts is number {
+  return typeof ts === 'number' && ts > 0 && ts <= MAX_DATE_TIMESTAMP;
 }
 
 /** Grouped number; undefined/NaN → em dash. */
@@ -113,7 +118,7 @@ export function formatPercentRatio(ratio: number | undefined, locale?: Supported
 
 /** Date only. en: `Aug 18, 2026` · zh: `2026年8月18日`. */
 export function formatDate(ts: number | undefined, locale?: SupportedLocale): string {
-  if (ts === undefined || !Number.isFinite(ts) || ts <= 0) return '—';
+  if (!isValidDateTimestamp(ts)) return '—';
   return new Intl.DateTimeFormat(localeOf(locale), {
     year: 'numeric',
     month: localeOf(locale) === 'zh-CN' ? 'long' : 'short',
@@ -123,7 +128,7 @@ export function formatDate(ts: number | undefined, locale?: SupportedLocale): st
 
 /** Date + time. */
 export function formatDateTime(ts: number | undefined, locale?: SupportedLocale): string {
-  if (ts === undefined || !Number.isFinite(ts) || ts <= 0) return '—';
+  if (!isValidDateTimestamp(ts)) return '—';
   return new Intl.DateTimeFormat(localeOf(locale), {
     year: 'numeric',
     month: 'short',
@@ -135,7 +140,7 @@ export function formatDateTime(ts: number | undefined, locale?: SupportedLocale)
 
 /** Clock time only (market-data freshness lines). */
 export function formatMarketTime(ts: number | undefined, locale?: SupportedLocale): string {
-  if (ts === undefined || !Number.isFinite(ts) || ts <= 0) return '—';
+  if (!isValidDateTimestamp(ts)) return '—';
   return new Intl.DateTimeFormat(localeOf(locale), {
     hour: '2-digit',
     minute: '2-digit',

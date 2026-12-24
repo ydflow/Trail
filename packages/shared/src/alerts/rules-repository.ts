@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { AlertRule, AlertRuleType } from '@finagent/core';
 import { ALERT_RULE_TYPES } from '@finagent/core';
 import type { JsonFileStore } from '../storage/json-file-store.ts';
+import { withWriteLock } from '../storage/write-lock.ts';
 
 /**
  * Alert rules persistence + v1→v2 migration.
@@ -218,12 +219,14 @@ export class AlertRuleRepository {
 
   /** List rules; migrates a V1 file in place on first read. */
   async list(): Promise<AlertRule[]> {
-    const raw = await this.readRaw();
-    const { rules, migrated } = migrateAlerts(raw, this.now);
-    if (migrated && Array.isArray(raw)) {
-      await this.store.write(RULES_FILE, rules);
-    }
-    return rules;
+    return withWriteLock(this.store.resolve(RULES_FILE), async () => {
+      const raw = await this.readRaw();
+      const { rules, migrated } = migrateAlerts(raw, this.now);
+      if (migrated && Array.isArray(raw)) {
+        await this.store.write(RULES_FILE, rules);
+      }
+      return rules;
+    });
   }
 
   async get(id: string): Promise<AlertRule | null> {
@@ -233,34 +236,40 @@ export class AlertRuleRepository {
 
   /** Insert or replace a rule. */
   async save(rule: AlertRule): Promise<AlertRule> {
-    const rules = await this.readRules();
-    const index = rules.findIndex((existing) => existing.id === rule.id);
-    if (index >= 0) {
-      rules[index] = rule;
-    } else {
-      rules.push(rule);
-    }
-    await this.store.write(RULES_FILE, rules);
-    return rule;
+    return withWriteLock(this.store.resolve(RULES_FILE), async () => {
+      const rules = await this.readRules();
+      const index = rules.findIndex((existing) => existing.id === rule.id);
+      if (index >= 0) {
+        rules[index] = rule;
+      } else {
+        rules.push(rule);
+      }
+      await this.store.write(RULES_FILE, rules);
+      return rule;
+    });
   }
 
   async remove(id: string): Promise<void> {
-    const rules = await this.readRules();
-    await this.store.write(
-      RULES_FILE,
-      rules.filter((rule) => rule.id !== id)
-    );
+    await withWriteLock(this.store.resolve(RULES_FILE), async () => {
+      const rules = await this.readRules();
+      await this.store.write(
+        RULES_FILE,
+        rules.filter((rule) => rule.id !== id)
+      );
+    });
   }
 
   /** Patch evaluation cursors without rewriting the rule's own shape. */
   async patchRule(id: string, patch: AlertRulePatch): Promise<AlertRule | null> {
-    const rules = await this.readRules();
-    const index = rules.findIndex((rule) => rule.id === id);
-    if (index < 0) return null;
-    const updated = { ...rules[index], ...patch } as AlertRule;
-    rules[index] = updated;
-    await this.store.write(RULES_FILE, rules);
-    return updated;
+    return withWriteLock(this.store.resolve(RULES_FILE), async () => {
+      const rules = await this.readRules();
+      const index = rules.findIndex((rule) => rule.id === id);
+      if (index < 0) return null;
+      const updated = { ...rules[index], ...patch } as AlertRule;
+      rules[index] = updated;
+      await this.store.write(RULES_FILE, rules);
+      return updated;
+    });
   }
 
   private async readSnapshots(): Promise<Record<string, AlertRuleSnapshot>> {
@@ -277,11 +286,13 @@ export class AlertRuleRepository {
   }
 
   async patchRuleSnapshot(ruleId: string, patch: Partial<AlertRuleSnapshot>): Promise<AlertRuleSnapshot> {
-    const snapshots = await this.readSnapshots();
-    const next = { ...(snapshots[ruleId] ?? {}), ...patch };
-    snapshots[ruleId] = next;
-    await this.store.write(SNAPSHOTS_FILE, snapshots);
-    return next;
+    return withWriteLock(this.store.resolve(SNAPSHOTS_FILE), async () => {
+      const snapshots = await this.readSnapshots();
+      const next = { ...(snapshots[ruleId] ?? {}), ...patch };
+      snapshots[ruleId] = next;
+      await this.store.write(SNAPSHOTS_FILE, snapshots);
+      return next;
+    });
   }
 }
 

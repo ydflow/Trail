@@ -3,6 +3,7 @@ import type { alerts as enAlerts } from '../en-US/alerts.ts';
 
 /** Alerts slice (spec §33, §48) — Simplified Chinese (glossary-aligned). */
 export const alerts = {
+  saveFailed: '提醒修改未保存，请重试。',
   count: '提醒（{{count}}）',
   new: '+ 新建',
   loading: '加载提醒中…',
@@ -52,7 +53,7 @@ export const alerts = {
     drawdownThreshold: '回撤阈值（%）',
     create: '创建提醒',
     symbolRequired: '请输入代码',
-    symbolInvalid: '格式无效。请使用：AAPL.US、0700.HK',
+    symbolInvalid: '格式无效。请输入带市场后缀的代码，例如 600519.SH 或 300750.SZ。',
     targetPricePositive: '请输入正的目标价',
     horizonDaysPositive: '请输入正的天数',
     weightMinMax: '请输入最小或最大权重',

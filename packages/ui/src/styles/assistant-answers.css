@@ -1,0 +1,134 @@
+/* Full-screen transcript. Keep the same measure and rhythm during streaming
+   and after the message (including its financial evidence) has been saved. */
+.trail-assistant-focus .trail-agent-body-content { padding: 26px 38px 10px; gap: 12px; }
+.trail-assistant-focus .trail-message-list { padding: 0; }
+.trail-assistant-focus .trail-message-list > div { gap: 22px; }
+.trail-assistant-focus .trail-chat-turn { margin: 0; }
+.trail-assistant-focus .trail-chat-turn--user .mac-message-user, .focus-pending p {
+  max-width: 82%; padding: 10px 16px; border-radius: 19px; border: 0;
+  background: color-mix(in srgb, var(--foreground) 5.5%, var(--surface)); color: var(--foreground);
+  box-shadow: none; overflow-wrap: anywhere; text-align: left;
+}
+.trail-assistant-focus .trail-chat-turn--user .mac-message-user > div, .focus-pending p { font-size: 15px; line-height: 1.6; white-space: pre-wrap; }
+.focus-pending { color: var(--foreground-muted); font-size: 12px; text-align: right; }
+.focus-pending p { width: fit-content; margin: 0 0 6px auto; }
+.trail-assistant-focus .mac-message-assistant { background: transparent; box-shadow: none; border: 0; }
+.trail-assistant-focus .trail-answer-body { padding: 0; }
+.trail-assistant-focus .trail-answer-body .markdown-content {
+  font: 400 16px/1.68 var(--font-display-stack);
+  color: var(--foreground); font-variant-numeric: normal;
+  overflow-wrap: anywhere; line-break: strict; text-align: start;
+}
+.trail-assistant-focus .trail-answer-body .markdown-content :is(h1,h2,h3,h4,h5,h6) {
+  font-family: inherit; font-weight: 600; line-height: 1.45; letter-spacing: 0; color: inherit;
+  padding: 0; margin: 1.35em 0 .55em; text-wrap: pretty;
+}
+.trail-assistant-focus .trail-answer-body .markdown-content :is(h1,h2,h3)::before { content: none; }
+.trail-assistant-focus .trail-answer-body .markdown-content h1 { font-size: 21px; }
+.trail-assistant-focus .trail-answer-body .markdown-content h2 { font-size: 19px; }
+.trail-assistant-focus .trail-answer-body .markdown-content h3 { font-size: 17px; }
+.trail-assistant-focus .trail-answer-body .markdown-content :is(p,ul,ol,blockquote,pre,.markdown-table) { margin: 0 0 .85em; }
+.trail-assistant-focus .trail-answer-body .markdown-content p { text-wrap: pretty; }
+.trail-assistant-focus .markdown-content :is(strong,b) { font-weight: 600; color: inherit; }
+.trail-assistant-focus .markdown-content :is(ul,ol) { padding-inline-start: 1.45em; }
+.trail-assistant-focus .markdown-content li { padding-left: .16em; margin: 0; }
+.trail-assistant-focus .markdown-content li + li { margin-top: .35em; }
+.trail-assistant-focus .markdown-content li::marker { color: inherit; }
+.trail-assistant-focus .trail-answer-body .markdown-content li > :is(ul,ol) { margin: .35em 0 0; }
+.trail-assistant-focus .trail-answer-body .markdown-content li > p { margin: .35em 0; }
+.trail-assistant-focus .markdown-content blockquote { border-left: 3px solid var(--border-strong); padding-left: 14px; color: var(--foreground-muted); font-style: normal; }
+.trail-assistant-focus .markdown-content hr { border-color: var(--border); margin-block: 22px; }
+.trail-assistant-focus .markdown-content code { font-size: .88em; color: inherit; border-radius: 5px; }
+.trail-assistant-focus .markdown-content pre { padding: 14px 16px; border-radius: 12px; background: var(--background); line-height: 1.55; }
+.trail-assistant-focus .markdown-content a { color: inherit; text-decoration-color: var(--foreground-subtle); text-underline-offset: 3px; }
+.trail-assistant-focus .markdown-content a:hover { color: var(--accent); text-decoration-color: currentColor; }
+.trail-assistant-focus .trail-answer-body .markdown-content > :first-child { margin-top: 0; }
+.trail-assistant-focus .trail-answer-body .markdown-content > :last-child,
+.trail-assistant-focus .trail-answer-body .markdown-content :is(li,blockquote) > :last-child { margin-bottom: 0; }
+
+/* Keep table layout native. Only the wrapper scrolls, never the whole reply. */
+.trail-assistant-focus .markdown-table { scrollbar-width: thin; overscroll-behavior-x: contain; }
+.trail-assistant-focus .markdown-content table { width: 100%; font: inherit; font-size: 15px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.trail-assistant-focus .markdown-content table :is(th,td) {
+  color: inherit; padding: 9px 14px; border-bottom: 1px solid var(--border);
+  vertical-align: top; overflow-wrap: break-word; text-wrap: pretty;
+}
+.trail-assistant-focus .markdown-content thead th { font-weight: 600; border-color: var(--border-strong); white-space: nowrap; }
+.trail-assistant-focus .markdown-content tr > :first-child { padding-left: 0; }
+.trail-assistant-focus .markdown-content tr > :last-child { padding-right: 0; }
+.trail-assistant-focus .markdown-content table tbody tr:hover { background: color-mix(in srgb, var(--foreground) 3%, transparent); }
+.trail-assistant-focus .markdown-table td[data-numeric] { white-space: nowrap; }
+.trail-assistant-focus .markdown-content table :is(th,td) :is(code,strong) { color: inherit; }
+.trail-assistant-focus .markdown-content figure[data-block-type] { background: transparent; margin-block: 16px; }
+.trail-assistant-focus .markdown-content figure figcaption { font-size: 13px; color: var(--foreground-muted); letter-spacing: normal; text-transform: none; }
+.trail-assistant-focus .markdown-content .focus-copy {
+  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+  margin: -2px 0 -2px 6px; border-radius: 6px; vertical-align: middle;
+  color: var(--foreground-muted); opacity: 0; transition: opacity var(--motion-fast);
+}
+.trail-assistant-focus :is(.markdown-table,.focus-code):is(:hover,:focus-within) .focus-copy { opacity: 1; }
+.trail-assistant-focus .markdown-content .focus-copy:hover { color: var(--foreground); background: var(--surface-hover); }
+.trail-assistant-focus .focus-code { position: relative; margin: 0 0 .85em; }
+.trail-assistant-focus .focus-code .focus-copy { position: absolute; right: 10px; top: 11px; background: var(--background); }
+.trail-assistant-focus .trail-answer-body .focus-code pre { margin: 0; overflow-x: auto; padding-right: 42px; border: 1px solid var(--border); }
+.trail-assistant-focus .markdown-content .focus-copy-error { display: block; white-space: normal; font-weight: 400; }
+@media (hover: none) { .trail-assistant-focus .markdown-content .focus-copy { opacity: 1; } }
+
+/* Source links remain inline and don't change the text's line box. */
+.trail-assistant-focus .markdown-content [data-citation-id] {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 16px; height: 16px; margin-inline: 3px 1px; padding-inline: 4px;
+  border-radius: 6px; background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  color: var(--foreground-muted); font: 500 11px/1 var(--font-display-stack);
+  vertical-align: .22em; top: auto; font-variant-numeric: tabular-nums;
+}
+.trail-assistant-focus .markdown-content button[data-citation-id]:hover { background: var(--td-active); color: var(--td-ink); }
+
+/* One lightweight activity disclosure above the answer. */
+.focus-progress { display: flex; align-items: center; gap: 8px; color: var(--foreground-muted); font-size: 14px; }
+.focus-progress:empty { display: none; }
+.focus-progress > div { width: 100%; }
+.trail-assistant-focus .trail-message-list:has(.trail-chat-turn--user:last-child) + :is(.focus-progress,.trail-streaming-answer) { margin-top: 10px; }
+.focus-working { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.trail-answer-body > .focus-activity { margin-bottom: 12px; }
+.focus-activity > button {
+  gap: 4px; padding: 0; border: 0; min-height: 24px;
+  color: var(--foreground-muted); font-size: 13px;
+}
+.focus-activity > button::after { content: ''; flex: 1; margin-left: 8px; height: 1px; background: var(--border); }
+.focus-activity > button:hover { color: var(--foreground); }
+.focus-activity > div { border-top: 0; border-left: 1px solid var(--border-strong); margin: 8px 0 6px 5px; padding: 0 12px; }
+.focus-activity > div > div { font-size: 13px; }
+.focus-activity > div > div .font-mono { font-size: 12px; }
+
+/* Reply actions are a small, quiet toolbar, with no second status card. */
+.trail-assistant-focus .trail-answer-sources:has(button) {
+  gap: 2px; min-height: 30px; margin: 10px -6px 0; padding: 0; border: 0;
+}
+.trail-assistant-focus .trail-answer-body .trail-answer-sources button {
+  display: inline-flex; gap: 5px; align-items: center; justify-content: center; min-width: 30px; min-height: 30px;
+  margin: 0; padding: 5px 7px; border-radius: 7px; font-size: 12.5px; font-weight: 400; color: var(--foreground-muted);
+}
+.trail-assistant-focus .trail-answer-body .trail-answer-sources button:hover { color: var(--foreground); background: var(--surface-muted); }
+.trail-assistant-focus .trail-answer-sources button svg { width: 16px; height: 16px; margin: 0; color: inherit; stroke-width: 1.7; }
+.trail-assistant-focus .trail-answer-toggle-row { display: flex; margin: 0; }
+.trail-assistant-focus .trail-answer-sources time { font-size: 12px; color: var(--foreground-subtle); margin: 0 6px 0 auto; opacity: 0; }
+.trail-assistant-focus .trail-chat-turn:is(:hover,:focus-within) time { opacity: 1; }
+.focus-trace { display: inline-flex; }
+.focus-copy-error { color: var(--td-blocked); font-size: 13px; }
+
+@container (max-width: 560px) {
+  .trail-assistant-focus .trail-agent-body-content { padding: 20px 18px 8px; }
+  .trail-assistant-focus .trail-answer-body .markdown-content { font-size: 15px; }
+  .trail-assistant-focus .trail-answer-body .markdown-content :is(h1,h2,h3) { text-wrap: balance; }
+  .trail-assistant-focus .trail-chat-turn--user .mac-message-user, .focus-pending p { max-width: 92%; }
+  .trail-assistant-focus .markdown-content table { font-size: 13px; }
+  .trail-assistant-focus .markdown-content table :is(th,td) { padding: 8px 6px; }
+  .trail-assistant-focus .markdown-table thead th { min-width: 5.1em; white-space: normal; text-wrap: balance; vertical-align: bottom; }
+  .trail-assistant-focus .markdown-table tr > :last-child { padding-right: 0; }
+  .trail-assistant-focus .markdown-table tr > :first-child {
+    position: sticky; left: 0; z-index: 1; background: var(--surface); padding-left: 0;
+    min-width: 7em; max-width: 38cqi; white-space: normal;
+  }
+  .trail-assistant-focus .trail-answer-sources time { display: none; }
+}

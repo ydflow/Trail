@@ -21,3 +21,8 @@ export {
   type SanitizePolicy,
   type SanitizeResult,
 } from './sanitize.ts';
+
+export { MethodLibrary } from './methods.ts';
+export { ReviewService } from './review.ts';
+
+export { TrackingService } from './tracking.ts';

@@ -37,7 +37,7 @@ export function buildI18nOptions(opts: I18nOptions): InitOptions {
     nsSeparator: '.',
     keySeparator: '.',
     returnEmptyString: false,
-    initImmediate: false,
+    initAsync: false,
     missingKeyHandler: isDevelopment()
       ? (lngs, ns, key) => {
           // eslint-disable-next-line no-console

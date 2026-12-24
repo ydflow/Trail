@@ -20,6 +20,12 @@ const TAB_KEYS: Array<{ id: TraceTab; labelKey: string }> = [
   { id: 'details', labelKey: 'trace.tabs.details' },
 ];
 
+const TRACE_STATUS_KEY: Record<Exclude<TrailTrace['status'], 'running'>, 'success' | 'error' | 'cancelled'> = {
+  completed: 'success',
+  failed: 'error',
+  cancelled: 'cancelled',
+};
+
 const SOURCE_BADGE: Record<string, string> = {
   event: 'bg-accent/10 text-accent',
   message: 'bg-foreground/6 text-foreground/60',
@@ -82,7 +88,8 @@ export const TraceInspector: React.FC<{
     );
   }
 
-  const hasTraceUrl = Boolean(trace.traceRef?.url);
+  const externalBackend = trace.traceRef?.backend;
+  const hasTraceUrl = Boolean(trace.traceRef?.url) && (externalBackend === 'langsmith' || externalBackend === 'langfuse');
   const durationSec = trace.latencyMs != null ? Math.max(0, Math.round(trace.latencyMs / 100) / 10) : undefined;
 
   return (
@@ -113,7 +120,7 @@ export const TraceInspector: React.FC<{
               className="flex items-center gap-1.5 rounded-[8px] border border-border px-2.5 py-1.5 text-[11.5px] font-medium text-foreground/70 transition-smooth hover:border-border-strong hover:text-foreground"
             >
               <ExternalLink className="h-3 w-3" />
-              {t('trace.actions.openLangSmith')}
+              {t(externalBackend === 'langfuse' ? 'trace.actions.openLangfuse' : 'trace.actions.openLangSmith')}
             </button>
           )}
         </div>
@@ -123,7 +130,7 @@ export const TraceInspector: React.FC<{
           <span className="font-medium text-foreground">
             {trace.status === 'running'
               ? t('agent.tool.statusRunning')
-              : t(`trace.status.${trace.status === 'failed' ? 'error' : 'success'}`)}
+              : t(`trace.status.${TRACE_STATUS_KEY[trace.status]}`)}
           </span>
           <span className="text-foreground/30">·</span>
           <span className="rounded-full border border-border bg-surface-muted px-2 py-0.5 font-medium text-foreground/60">

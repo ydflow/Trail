@@ -1,8 +1,9 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowUp, ChevronRight, Maximize2, Minimize2, MessageSquare, PanelRightClose, Square } from 'lucide-react';
+import { DocumentSearch } from '../filings/DocumentSearch';
+import { ArrowUp, BookOpenText, ChevronRight, Maximize2, PanelRightClose, Sparkle, Square, SquarePen } from 'lucide-react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
-import type { ApiError, TrailTrace, PortfolioSnapshot, Quote, ToolCall } from '@finagent/core';
+import type { ApiError, TrailTrace, PortfolioSnapshot, Quote, ToolCall, ToolCallRecord } from '@finagent/core';
 import {
   activeMessagesAtom,
   activeSessionAtom,
@@ -14,23 +15,29 @@ import {
   activeSessionIdAtom,
   agentPanelVisibleAtom,
   cancelRunAtom,
-  createSessionAtom,
+  createSessionAtom, openAssistantAtom,
   lastRunSummaryAtom,
+  pendingRunContextAtom,
   loadMessagesAtom,
   navSectionAtom,
   runViewAtom,
   settingsTabAtom,
-  workspaceContextAtom,
+  failedHistoryAtom, loadedSessionIdsAtom, researchDetailAtom, followUpsAtomFamily,
   type LastRunSummary,
   type NavSection,
 } from '../../atoms';
 import { useFinagentClient } from '../../client';
-import { commandPaletteOpenAtom } from '../../atoms/commandPaletteAtoms';
+import { openStockSearchAtom } from '../../atoms/commandPaletteAtoms';
 import { MessageList } from '../chat/MessageList';
 import { AnswerContent } from '../chat/AnswerContent';
+import { collectCitationSources } from '../../lib/citations';
 import { ModelSelector } from './ModelSelector';
 import { ThinkingSelector } from './ThinkingSelector';
 import { ToolActivity } from './ToolActivity';
+import { assistantContextAtom, sameContext } from '../../atoms/assistantAtoms';
+import { sendFailureAtom, sendQuestionAtom } from '../../atoms/assistantSend';
+import { FocusHeader } from './FocusHeader';
+import { FocusComposer } from './FocusComposer';
 import { ContextChip } from './ContextChip';
 import { ResearchMemoryPanel } from './ResearchMemoryPanel';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
@@ -95,33 +102,54 @@ function extractPortfolio(toolCalls: ToolCall[]): PortfolioSnapshot | null {
 // AgentPanel — the right-hand copilot.
 // ---------------------------------------------------------------------------
 
-export const AgentPanel: React.FC = () => {
+export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode; evidence?: React.ReactNode }> = ({ desktopIntro, evidence }) => {
+  const desktop = !!desktopIntro;
+  const section = useAtomValue(navSectionAtom);
+  const settings = desktop && section === 'settings';
+  const [lookup, setLookup] = useState(false);
   const { t } = useTranslation();
   const client = useFinagentClient();
   const [messages] = useAtom(activeMessagesAtom);
   const [activeSessionId] = useAtom(activeSessionIdAtom);
-  const [runView] = useAtom(runViewAtom);
+  const send = useSetAtom(sendQuestionAtom);
+  const view = useAtomValue(runViewAtom);
+  const runView = view?.sessionId === activeSessionId ? view : null;
   const setAgentPanelVisible = useSetAtom(agentPanelVisibleAtom);
   const createSession = useSetAtom(createSessionAtom);
+  const openAssistant = useSetAtom(openAssistantAtom);
   const cancelRun = useSetAtom(cancelRunAtom);
-  const [lastRun, setLastRun] = useAtom(lastRunSummaryAtom);
-  const workspaceContext = useAtomValue(workspaceContextAtom);
-  const setCommandPaletteOpen = useSetAtom(commandPaletteOpenAtom);
+  const lastRun = useAtomValue(lastRunSummaryAtom);
+  const pending = useAtomValue(pendingRunContextAtom);
+  const failure = useAtomValue(sendFailureAtom);
+  const workspaceContext = useAtomValue(assistantContextAtom);
+  const setQueue = useSetAtom(followUpsAtomFamily(activeSessionId ?? ''));
+  const loaded = useAtomValue(loadedSessionIdsAtom);
+  const failed = useAtomValue(failedHistoryAtom);
+  const detail = useAtomValue(researchDetailAtom);
+  const [answered, setAnswered] = useState<typeof detail>(null);
+  const setCommandPaletteOpen = useSetAtom(openStockSearchAtom);
 
-  const [sessionLocked, setSessionLocked] = useAtom(sessionInteractionLockedAtom);
+  const sessionLocked = useAtomValue(sessionInteractionLockedAtom);
   const [expanded, setExpanded] = useAtom(agentPanelExpandedAtom);
   const setDrawer = useSetAtom(agentSessionsDrawerAtom);
   const activeSession = useAtomValue(activeSessionAtom);
   const [input, setInput] = useAtom(sessionDraftAtomFamily(activeSessionId ?? ''));
   const [reading, setReading] = useAtom(sessionScrollAtomFamily(activeSessionId ?? ''));
-  const [sendError, setSendError] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const sendError = createError || (failure?.sessionId === activeSessionId ? failure?.message : null);
+  const waiting = !!activeSessionId && expanded && !!activeSession?.messageCount && !messages.length && !loaded.has(activeSessionId);
+  const sending = !!pending && pending.sessionId === activeSessionId;
+  const [stopState, setStopState] = useState<{ runId: string; status: 'pending' | 'failed' } | null>(null);
   const [traceDialog, setTraceDialog] = useState<{ runId: string; trace: TrailTrace | null } | null>(null);
   const [traceLoading, setTraceLoading] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const bodyEndRef = useRef<HTMLDivElement>(null);
+  const bodyContentRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
 
   const isRunning = runView !== null && runView.infraError === undefined;
+  const settingsTab = useAtomValue(settingsTabAtom);
+  const guideTab = settings && !expanded && !isRunning && messages.length === 0 ? settingsTab : undefined;
+  const showEvidence = !!evidence && !isRunning && answered !== detail;
 
   // The run_completed event payload does not carry financial evidence (the
   // envelopes are built when the run settles). Once a run finishes, refresh the
@@ -148,16 +176,26 @@ export const AgentPanel: React.FC = () => {
   useLayoutEffect(() => {
     const body = bodyRef.current;
     if (!body) return;
+    // Local settings help is read from the top. Never persist its scroll
+    // offset or follow newly expanded answers like a streamed conversation.
+    if (guideTab) {
+      body.scrollTop = 0;
+      return;
+    }
     shouldAutoScrollRef.current = reading.follow;
     body.scrollTop = reading.follow ? body.scrollHeight : reading.top;
-  }, [activeSessionId]);
-
-  useEffect(() => {
-    if (!shouldAutoScrollRef.current) return;
-    bodyEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, runView?.answer, runView?.toolCalls]);
+    const content = bodyContentRef.current;
+    if (!content || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (shouldAutoScrollRef.current) body.scrollTop = body.scrollHeight;
+    });
+    observer.observe(content);
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, [activeSessionId, guideTab, waiting]);
 
   const handleBodyScroll = () => {
+    if (guideTab) return;
     const body = bodyRef.current;
     if (!body) return;
     const distanceFromBottom = body.scrollHeight - body.scrollTop - body.clientHeight;
@@ -165,34 +203,22 @@ export const AgentPanel: React.FC = () => {
     setReading({ top: body.scrollTop, follow: shouldAutoScrollRef.current });
   };
 
+  const startRun = (sessionId: string, text: string) =>
+    send({ client, sessionId, text, context: workspaceContext });
+
   const handleSend = async () => {
     const text = input.trim();
     if (!text || !activeSessionId || isRunning || sessionLocked) return;
 
+    if (showEvidence) setAnswered(detail);
+    const original = input;
     setInput('');
-    setSendError(null);
     shouldAutoScrollRef.current = true;
-    // V9.1 §2: capture the ACTUAL context this live run starts with so the
-    // run footer's trace can show it as 'Live' — never guessed later.
-    setLastRun((previous) => ({
-      runId: previous?.runId ?? '',
-      sessionId: activeSessionId,
-      status: 'running',
-      startedAt: previous?.startedAt ?? Date.now(),
-      toolCount: 0,
-      workspaceContext,
-    }));
-    setSessionLocked(true);
-    const result = await client.kernel.startRun(activeSessionId, text, workspaceContext).catch((error: unknown) => ({ ok: false as const, error: { code: 'SEND_FAILED', message: error instanceof Error ? error.message : String(error) } }));
-    if (!result.ok) {
-      setSessionLocked(false);
-      setSendError(result.error.message);
-      setInput(text);
-    }
+    if (!await startRun(activeSessionId, text)) setInput(current => current || original);
   };
 
   /** V9.1 §8/§12: open the Trace Inspector for the last finished run. */
-  const handleOpenTrace = async () => {
+  const handleOpenTrace = React.useCallback(async () => {
     if (!lastRun || !activeSessionId) return;
     setTraceDialog({ runId: lastRun.runId, trace: null });
     setTraceLoading(true);
@@ -215,32 +241,43 @@ export const AgentPanel: React.FC = () => {
     } finally {
       setTraceLoading(false);
     }
-  };
+  }, [lastRun, activeSessionId, client, runView]);
+
+  // Successful runs share the answer's action row. Failures and stops still
+  // have a visible status even if the run produced no assistant message.
+  const showInlineTrace = expanded && !sending && lastRun?.sessionId === activeSessionId
+    && lastRun?.status === 'completed' && messages.at(-1)?.role === 'assistant';
+  const inlineTrace = React.useMemo(() => showInlineTrace ? (
+    <RunFooter inline lastRun={lastRun} activeSessionId={activeSessionId} onOpenTrace={handleOpenTrace} />
+  ) : undefined, [showInlineTrace, lastRun, activeSessionId, handleOpenTrace]);
 
   const handleOpenLangSmith = (url: string): void => {
     void client.openExternal?.(url);
   };
 
-  /** V8.1 §38: retry the last user message after an infra failure. */
-  const handleRetry = async () => {
-    const lastUser = [...messages].reverse().find((message) => message.role === 'user');
-    if (!lastUser || !activeSessionId || sessionLocked) return;
-    setSendError(null);
-    setSessionLocked(true);
-    const result = await client.kernel.startRun(activeSessionId, lastUser.content, workspaceContext).catch((error: unknown) => ({ ok: false as const, error: { code: 'SEND_FAILED', message: error instanceof Error ? error.message : String(error) } }));
-    if (!result.ok) {
-      setSessionLocked(false);
-      setSendError(result.error.message);
-    }
-  };
+  // A transcript refresh can reorder messages. Retry only the failed turn and
+  // never restore a detached research reference or substitute another version.
+  const retryMessage = lastRun?.status === 'failed' && lastRun.sessionId === activeSessionId && !sending &&
+    (!runView || runView.runId === lastRun.runId) &&
+    lastRun.workspaceContext && sameContext(lastRun.workspaceContext, workspaceContext)
+    ? messages.find(message => message.role === 'user' && message.id === (lastRun.userMessageId ?? runView?.userMessageId))
+    : undefined;
 
   const handleStop = async () => {
-    await cancelRun(client);
+    if (!runView) return;
+    const runId = runView.runId;
+    setQueue(queue => ({ ...queue, after: null }));
+    setStopState({ runId, status: 'pending' });
+    const result = await cancelRun(client).catch(() => null);
+    if (!result?.ok) {
+      setStopState((current) => current?.runId === runId ? { runId, status: 'failed' } : current);
+    }
   };
+  const stopping = isRunning && stopState?.status === 'pending' && stopState.runId === runView?.runId;
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !isRunning) {
       e.preventDefault();
       void handleSend();
     }
@@ -249,34 +286,59 @@ export const AgentPanel: React.FC = () => {
   const toolCalls = runView?.toolCalls ?? [];
   const quote = extractQuote(toolCalls);
   const portfolio = extractPortfolio(toolCalls);
-  const newConversation = expanded && messages.length === 0 && !isRunning && !runView?.infraError;
-  const sessionTitle = activeSession?.title === 'New Session' ? t('navigation.untitledSession') : activeSession?.title ?? t('navigation.untitledSession');
-
+  const newConversation = expanded && !waiting && !sending && messages.length === 0 && !isRunning && !runView?.infraError;
+  const preview = messages.find(message => message.role === 'user')?.content || pending?.text;
+  const sessionTitle = activeSession && activeSession.title !== 'New Session' ? activeSession.title
+    : preview?.replace(/\s+/g, ' ').slice(0, 60) || t('navigation.untitledSession');
   const memoryPanel = client.memory && (
     workspaceContext.activeSymbol
       ? <ResearchMemoryPanel key={workspaceContext.activeSymbol} memory={client.memory} symbol={workspaceContext.activeSymbol} />
-      : <button type="button" className="rounded px-2 py-1 text-[11px] text-foreground/65 hover:text-accent" onClick={() => setCommandPaletteOpen(true)}>{t('agent.memory.selectSecurity')}</button>
+      : <button type="button" className="rounded px-2 py-1 text-[11px] text-foreground/65 hover:text-accent" onClick={() => setCommandPaletteOpen()}>{t('agent.memory.selectSecurity')}</button>
   );
+
+  const [creating, setCreating] = useState(false);
+  async function newSession() {
+    setCreating(true);
+    setCreateError(null);
+    try {
+      if (!await createSession(client)) setCreateError(t('navigation.createSessionFailed'));
+    } catch {
+      setCreateError(t('navigation.createSessionFailed'));
+    } finally {
+      setCreating(false);
+    }
+  }
 
   const composer = (
     <div className="trail-agent-composer border-t mac-section-divider bg-surface px-3 py-3">
         <div className="relative trail-assistant-composer-box">
+          {desktop && <ContextChip />}
           <textarea
             data-testid="agent-input"
             value={input}
             onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={isRunning ? t('agent.panel.inputRunningPlaceholder') : expanded ? t(newConversation ? 'navigation.assistantStarterPlaceholder' : 'navigation.assistantContinuePlaceholder') : t('agent.panel.inputPlaceholder')}
-            disabled={isRunning || !activeSessionId}
+            placeholder={isRunning ? t('agent.panel.inputRunningPlaceholder') : t('agent.panel.inputPlaceholder')}
+            disabled={!activeSessionId || (sessionLocked && !isRunning)}
             rows={2}
             className="mac-input trail-agent-textarea w-full resize-none px-3 py-2.5 pr-11 text-[13px] leading-relaxed text-foreground placeholder:text-foreground/38 focus:border-[rgba(var(--accent-rgb),0.34)] focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:opacity-50"
           />
-          {expanded && <div className="trail-assistant-composer-options"><ModelSelector disabled={isRunning || sessionLocked} /><ThinkingSelector disabled={isRunning || sessionLocked} /></div>}
-          {!isRunning && (
+          {desktop && <details className="td-agent-options">
+            <summary>{t('navigation.agentOptions')}</summary>
+            <div><ModelSelector disabled={isRunning || sessionLocked} />
+              <ThinkingSelector disabled={isRunning || sessionLocked} />{memoryPanel}</div>
+          </details>}
+          {isRunning ? (
+            <button type="button" onClick={() => void handleStop()} disabled={stopping}
+              className="mac-primary-button trail-agent-send absolute bottom-2 right-2 flex items-center justify-center rounded-full transition-smooth disabled:opacity-45"
+              aria-label={t('agent.panel.stop')} title={t('agent.panel.stop')}>
+              <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+            </button>
+          ) : (
             <button
               type="button"
               onClick={() => void handleSend()}
-              disabled={!input.trim() || !activeSessionId}
+              disabled={!input.trim() || !activeSessionId || sessionLocked}
               className="mac-primary-button trail-agent-send absolute bottom-2 right-2 flex h-7 w-7 items-center justify-center rounded-full transition-smooth active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-45"
               aria-label={t('agent.panel.sendMessage')}
             >
@@ -284,24 +346,15 @@ export const AgentPanel: React.FC = () => {
             </button>
           )}
         </div>
-        {expanded && <div className="trail-assistant-composer-context flex flex-wrap items-center gap-2"><ContextChip />{memoryPanel}</div>}
-        {newConversation && <div className="trail-assistant-starter-prompts" data-testid="assistant-starter-prompts">{['assistantPromptFinancials', 'assistantPromptIndustry', 'assistantPromptPortfolio'].map((key) => <button key={key} type="button" onClick={() => { setInput(t('navigation.' + key)); document.querySelector<HTMLTextAreaElement>('[data-testid="agent-input"]')?.focus(); }}>{t('navigation.' + key)}</button>)}</div>}
-        <div className="trail-agent-input-hint">{t('agent.panel.inputHint')}</div>
+        <div className="trail-agent-input-hint">{t(stopping ? 'agent.panel.stopping' : isRunning ? 'agent.panel.draftHint' : 'agent.panel.inputHint')}</div>
         {sendError && <div className="mt-1.5 text-[11px] text-destructive">{sendError}</div>}
-        {isRunning && (
-          <div className="mt-2 flex justify-end">
-            <button
-              type="button"
-              onClick={() => void handleStop()}
-              className="flex items-center gap-1.5 rounded-full border border-destructive/30 px-3 py-1.5 text-[12px] font-semibold text-destructive transition-smooth hover:bg-destructive/10"
-            >
-              <Square className="h-3 w-3 fill-current" />
-              {t('agent.panel.stop')}
-            </button>
-          </div>
-        )}
+        {isRunning && stopState?.status === 'failed' && stopState.runId === runView?.runId &&
+          <div role="alert" className="mt-1.5 text-[11px] text-destructive">{t('agent.panel.stopFailed')}</div>}
       </div>
   );
+
+  if (desktop && lookup && client.filings?.search) return <DocumentSearch
+    key={workspaceContext.activeSymbol} symbol={workspaceContext.activeSymbol ?? ''} close={() => setLookup(false)} />;
 
   return (
     <aside
@@ -309,20 +362,27 @@ export const AgentPanel: React.FC = () => {
       className={`trail-agent-panel mac-sidebar flex h-full w-full flex-col border-l mac-section-divider${newConversation ? ' trail-assistant-new' : ''}`}
     >
       {/* Header: model + thinking selectors and collapse affordance */}
-      <div className="trail-agent-header">
+      {expanded ? <FocusHeader title={sessionTitle} /> : <div className="trail-agent-header">
         <div className="trail-agent-brand">
-          {expanded ? <button className="trail-assistant-drawer-trigger trail-assistant-layout-button" aria-label={t('navigation.showSessions')} onClick={() => setDrawer(true)}><MessageSquare size={16} /></button> : <TrailLogo />}
+          {desktop ? <Sparkle className="td-gem" size={22} /> : <TrailLogo />}
           <div className="min-w-0 flex-1">
-            <div className="trail-agent-title">{expanded ? sessionTitle : t('agent.panel.title')}</div>
-            {!expanded && <div className="trail-agent-wordmark">TRAIL</div>}
+            <div className="trail-agent-title">{t(desktop ? 'navigation.agentPanel' : 'agent.panel.title')}</div>
+            {!desktop && <div className="trail-agent-wordmark">TRAIL</div>}
           </div>
           <div className="trail-assistant-layout-actions">
+            {desktop && client.filings?.search && <button type="button" className="trail-assistant-layout-button"
+              data-testid="agent-lookup" title={t('lookup.title')} aria-label={t('lookup.title')}
+              onClick={() => setLookup(true)}><BookOpenText size={16} /></button>}
+            {desktop && <button type="button" className="trail-assistant-layout-button" disabled={creating || sessionLocked}
+              title={t('navigation.newSession')} aria-label={t('navigation.newSession')} onClick={() => void newSession()}>
+              <SquarePen size={16} />
+            </button>}
             <Tooltip><TooltipTrigger asChild>
               <button type="button" className="trail-assistant-layout-button" data-testid="assistant-expand" aria-pressed={expanded}
-                onClick={() => { setExpanded(!expanded); setDrawer(false); }} aria-label={t(expanded ? 'navigation.restoreAssistant' : 'navigation.expandAssistant')}>
-                {expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}<span>{t(expanded ? 'navigation.restoreAssistant' : 'navigation.expandAssistant')}</span>
+                onClick={() => void openAssistant(client).catch(() => setCreateError(t('navigation.createSessionFailed')))} aria-label={t('navigation.expandAssistant')}>
+                <Maximize2 size={16} /><span>{t('navigation.expandAssistant')}</span>
               </button>
-            </TooltipTrigger><TooltipContent>{t(expanded ? 'navigation.restoreAssistantHint' : 'navigation.expandAssistantHint')}</TooltipContent></Tooltip>
+            </TooltipTrigger><TooltipContent>{t('navigation.expandAssistantHint')}</TooltipContent></Tooltip>
             <Tooltip><TooltipTrigger asChild>
               <button type="button" className="trail-assistant-layout-button" data-testid="assistant-collapse" onClick={() => { setExpanded(false); setDrawer(false); setAgentPanelVisible(false); }} aria-label={t('navigation.collapseAssistant')}>
                 <PanelRightClose size={16} /><span>{t('navigation.collapseAssistant')}</span>
@@ -331,21 +391,21 @@ export const AgentPanel: React.FC = () => {
           </div>
         </div>
 
-        {!expanded && <div className="trail-agent-controls">
+        {!desktop && <div className="trail-agent-controls">
           <ModelSelector disabled={isRunning} />
           <ThinkingSelector disabled={isRunning} />
         </div>}
-      </div>
+      </div>}
 
       {/* Workspace context chip */}
-      {!expanded && <div className="trail-agent-context flex flex-wrap items-center gap-2 border-b mac-section-divider px-3 py-2">
+      {!expanded && !desktop && <div className="trail-agent-context flex flex-wrap items-center gap-2 border-b mac-section-divider px-3 py-2">
         <ContextChip />
         {memoryPanel}
       </div>}
 
 
-      {/* Scrollable body: tool activity, structured results, messages, live answer */}
-      <div
+      {showEvidence && evidence}
+      <div style={showEvidence ? { display: 'none' } : undefined}
         ref={bodyRef}
         onScroll={handleBodyScroll}
         onClickCapture={(event) => {
@@ -355,14 +415,28 @@ export const AgentPanel: React.FC = () => {
         }}
         className="trail-agent-body min-h-0 flex-1 overflow-y-auto scrollbar-hover"
       >
-        <div className="trail-agent-body-content flex min-h-full flex-col gap-3 p-3">
-          {runView?.infraError && (
+        <div ref={bodyContentRef} className="trail-agent-body-content flex min-h-full flex-col gap-3 p-3">
+          {waiting && activeSessionId && <div className="focus-loading" role="status">
+            {failed.has(activeSessionId) ? <>{t('navigation.focus.loadFailed')}
+              <button type="button" onClick={() => void loadMessages(client, activeSessionId)}>{t('common.retry')}</button>
+            </> : t('navigation.focus.loading')}
+          </div>}
+          {expanded && <MessageList focused messages={messages} isLoading={isRunning} sessionId={activeSessionId ?? ''} lastAnswerAction={inlineTrace} />}
+          {expanded && sending && <div className="focus-pending" role="status"><p>{pending.text}</p>{t('navigation.focus.pending')}</div>}
+          {runView?.infraError && !sending && (
             <RuntimeInfraBanner
               error={runView.infraError}
-              onRetry={() => void handleRetry()}
+              onRetry={retryMessage ? () => void startRun(runView.sessionId, retryMessage.content) : undefined}
+              busy={sessionLocked}
             />
           )}
-          {isRunning ? (
+          {expanded && isRunning ? (
+            <div className="focus-progress" role="status" data-testid="agent-activity-surface">
+              {toolCalls.length > 0 ? <ToolActivity compact toolCalls={toolCalls} /> : !runView.answer && <>
+                <span className="focus-working" aria-hidden="true" />{t('agent.panel.thinking')}
+              </>}
+            </div>
+          ) : isRunning ? (
             <div className="trail-agent-activity-surface rounded-[10px] border border-border bg-surface-muted px-3 py-2" data-testid="agent-activity-surface">
               <AgentAmbientField state={agentMotionState} />
               <div className="relative flex items-center gap-2 text-[11px] text-foreground/64">
@@ -380,36 +454,49 @@ export const AgentPanel: React.FC = () => {
           {portfolio && <PortfolioRiskCard portfolio={portfolio} />}
           {!expanded && messages.length === 0 && !isRunning && (
             <div className="trail-chat-welcome">
-              <TrailLogo />
-              <span className="trail-brand-rule" aria-hidden="true" />
-              <h2>{t('agent.empty.heading')}</h2>
-              <p>{t('agent.empty.subtitle')}</p>
+              {desktopIntro ?? <>
+                <TrailLogo />
+                <span className="trail-brand-rule" aria-hidden="true" />
+                <h2>{t('agent.empty.heading')}</h2>
+                <p>{t('agent.empty.subtitle')}</p>
+              </>}
               {activeSessionId ? (
-                <SuggestionChips onPick={setInput} />
+                !settings && <SuggestionChips onPick={setInput} />
               ) : (
-                <button type="button" className="mac-primary-button trail-chat-create" onClick={() => void createSession(client)}>
+                <button type="button" className={desktop ? "td-outline trail-chat-create" : "mac-primary-button trail-chat-create"} disabled={creating || sessionLocked} onClick={() => void newSession()}>
                   {t('agent.empty.createSession')}
                 </button>
               )}
             </div>
           )}
-          <MessageList messages={messages} isLoading={isRunning} sessionId={activeSessionId ?? ''} />
-          {isRunning && <StreamingBlock answer={runView?.answer ?? ''} />}
-          <RunFooter
-            lastRun={lastRun}
+          {!expanded && <MessageList messages={messages} isLoading={isRunning} sessionId={activeSessionId ?? ''} />}
+          {isRunning && (!expanded || !!runView?.answer) && <StreamingBlock focused={expanded} toolCalls={toolCalls} answer={runView?.answer ?? ''} />}
+          {expanded && retryMessage && !runView?.infraError && activeSessionId && <button className="focus-retry"
+            type="button" disabled={sessionLocked} onClick={() => void startRun(activeSessionId, retryMessage.content)}>{t('agent.runtime.retry')}</button>}
+          {!showInlineTrace && <RunFooter
+            lastRun={sending ? null : lastRun}
             activeSessionId={activeSessionId}
-            onOpenTrace={() => void handleOpenTrace()}
-          />
-          <div ref={bodyEndRef} />
+            onOpenTrace={handleOpenTrace}
+          />}
         </div>
       </div>
 
       {/* Input / send / stop — send lives inline in the composer (Stitch design) */}
-      {newConversation ? <div className="trail-assistant-start" data-testid="assistant-start">
-        <h2>{t('navigation.assistantStarterHeading')}</h2>
-        <p>{t('navigation.assistantStarterSubtitle')}</p>
-        {composer}
-      </div> : composer}
+      {isRunning && !reading.follow && <button type="button" className="trail-jump-latest" onClick={() => {
+        const body = bodyRef.current;
+        if (!body) return;
+        shouldAutoScrollRef.current = true;
+        body.scrollTop = body.scrollHeight;
+        setReading({ top: body.scrollTop, follow: true });
+      }}>{t('agent.panel.jumpLatest')}</button>}
+      {!expanded ? composer : !activeSessionId ? <div className="focus-no-session">
+        <Sparkle className="td-gem" size={32} />
+        <p>{t('navigation.focus.noSession')}</p>
+        <button type="button" disabled={creating} onClick={() => void newSession()}>{t('navigation.focus.create')}</button>
+        {createError && <p role="alert">{createError}</p>}
+      </div> : !waiting && <FocusComposer key={activeSessionId} sessionId={activeSessionId} start={newConversation}
+        running={isRunning} stopping={stopping} stopFailed={isRunning && stopState?.status === 'failed' && stopState.runId === runView?.runId}
+        onStop={() => void handleStop()} onSend={() => void handleSend()} />}
       {/* Trace Inspector (progressive disclosure — only from the footer) */}
       {traceDialog && (
         <TraceInspector
@@ -427,10 +514,11 @@ export const AgentPanel: React.FC = () => {
  * The semantic activity above remains the primary experience.
  */
 const RunFooter: React.FC<{
+  inline?: boolean;
   lastRun: LastRunSummary | null;
   activeSessionId: string | null;
   onOpenTrace: () => void;
-}> = ({ lastRun, activeSessionId, onOpenTrace }) => {
+}> = ({ lastRun, activeSessionId, onOpenTrace, inline }) => {
   const { t } = useTranslation();
   if (!lastRun || lastRun.status === 'running' || lastRun.sessionId !== activeSessionId) return null;
   const durationSec =
@@ -438,9 +526,16 @@ const RunFooter: React.FC<{
       ? Math.max(0, Math.round((lastRun.completedAt - lastRun.startedAt) / 100) / 10)
       : undefined;
   const failed = lastRun.status === 'failed';
-  const summary = failed
+  const summary = lastRun.status === 'cancelled' ? t('navigation.focus.stopped') : failed
     ? t('trace.footer.failed', { tools: lastRun.toolCount })
     : t('trace.footer.completed', { seconds: durationSec ?? 0, steps: lastRun.toolCount });
+  if (inline) return <span data-testid="run-footer" className="focus-trace">
+    <button type="button" data-testid="run-footer-trace" onClick={onOpenTrace}
+      title={summary + ' · ' + t('trace.footer.trace')}>
+      {durationSec === undefined ? t('trace.footer.trace') : t('agent.chat.duration', { seconds: durationSec })}
+      <ChevronRight aria-hidden="true" />
+    </button>
+  </span>;
   return (
     <div
       data-testid="run-footer"
@@ -500,14 +595,17 @@ const SuggestionChips: React.FC<{ onPick: (text: string) => void }> = ({ onPick 
 };
 
 /** Live streaming answer block while a run is executing. */
-const StreamingBlock: React.FC<{ answer: string }> = ({ answer }) => {
+const StreamingBlock: React.FC<{ answer: string; focused: boolean; toolCalls: ToolCall[] }> = ({ answer, focused, toolCalls }) => {
   const { t } = useTranslation();
+  const sourceIndex = React.useMemo(() => collectCitationSources({
+    toolCalls: toolCalls.filter((call): call is ToolCallRecord => call.status === 'success'),
+  }), [toolCalls]);
   return (
     <div data-testid="run-panel" className="trail-streaming-answer min-w-0">
-      <AssistantIdentity streaming />
+      {focused ? <span role="status" className="sr-only">{t('navigation.focus.generating')}</span> : <AssistantIdentity streaming />}
       <div className="trail-answer-body">
       {answer.length > 0 ? (
-        <AnswerContent content={answer} streaming />
+        <AnswerContent content={answer} sourceIndex={sourceIndex} focused={focused} streaming />
       ) : (
         <div className="text-[13px] italic text-foreground/40">{t('agent.panel.thinking')}</div>
       )}
@@ -521,6 +619,8 @@ function runtimeReasonKey(code: string | undefined): string {
   switch (code) {
     case 'PI_LLM_ENV_MISSING':
       return 'agent.runtime.reasonEnvMissing';
+    case 'PI_UNKNOWN_PROVIDER':
+      return 'agent.runtime.reasonUnknownProvider';
     case 'PI_RUNTIME_NOT_FOUND':
       return 'agent.runtime.reasonCommand';
     default:
@@ -534,16 +634,20 @@ function runtimeReasonKey(code: string | undefined): string {
  * reason, Retry, and a Diagnostics shortcut. A successful retry clears it via
  * the run_started event (runAtoms clears infraError).
  */
-const RuntimeInfraBanner: React.FC<{ error: ApiError; onRetry: () => void }> = ({
+const RuntimeInfraBanner: React.FC<{ error: ApiError; onRetry?: () => void; busy: boolean }> = ({
   error,
   onRetry,
+  busy,
 }) => {
   const { t } = useTranslation();
   const setNavSection = useSetAtom(navSectionAtom);
+  const expand = useSetAtom(agentPanelExpandedAtom);
   const setSettingsTab = useSetAtom(settingsTabAtom);
-  const openDiagnostics = (): void => {
-    setSettingsTab('diagnostics');
+  const setup = error.code === 'PI_UNKNOWN_PROVIDER' || error.code === 'PI_LLM_ENV_MISSING';
+  const openSettings = (): void => {
+    setSettingsTab(setup ? 'llm' : 'diagnostics');
     setNavSection('settings');
+    expand(false);
   };
 
   return (
@@ -556,28 +660,30 @@ const RuntimeInfraBanner: React.FC<{ error: ApiError; onRetry: () => void }> = (
         <span className="h-1.5 w-1.5 rounded-full bg-destructive" />
         <span className="font-semibold text-foreground">{t('agent.runtime.unavailable')}</span>
       </div>
-      <p className="text-foreground/76">{t('agent.runtime.failedToStart')}</p>
+      {!setup && <p className="text-foreground/76">{t('agent.runtime.failedToStart')}</p>}
       <p className="mt-1 text-foreground/56">{t(runtimeReasonKey(error.code))}</p>
       {error.action && (
         <p className="mt-1 text-[12px] text-foreground/46">{error.action}</p>
       )}
-      <p className="mt-2 text-[11px] select-text break-words text-foreground/38">
-        {t('agent.runtime.detailsLabel')}: {error.message}
-      </p>
+      <details className="mt-2 text-xs select-text break-words text-foreground/70">
+        <summary>{t('navigation.focus.viewDetails')}</summary>{error.message}
+      </details>
+      {!onRetry && <p className="mt-2 text-foreground/76">{t('agent.runtime.retryContextChanged')}</p>}
       <div className="mt-2.5 flex items-center gap-2">
         <button
           type="button"
           onClick={onRetry}
-          className="mac-primary-button h-8 rounded-[9px] px-3 text-[12px] font-semibold transition-smooth active:scale-[0.985]"
+          disabled={!onRetry || busy}
+          className="mac-primary-button h-8 rounded-[9px] px-3 text-[12px] font-semibold transition-smooth active:scale-[0.985] disabled:opacity-50"
         >
           {t('agent.runtime.retry')}
         </button>
         <button
           type="button"
-          onClick={openDiagnostics}
+          onClick={openSettings}
           className="h-8 rounded-[9px] border mac-section-divider px-3 text-[12px] font-medium text-foreground/72 transition-smooth hover:bg-foreground/6"
         >
-          {t('agent.runtime.openDiagnostics')}
+          {t(setup ? 'agent.runtime.openModels' : 'agent.runtime.openDiagnostics')}
         </button>
       </div>
     </div>

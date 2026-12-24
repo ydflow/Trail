@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCitations } from './citationsContext';
+import { semanticToolLabelKey } from '../../lib/agentPresentation';
 
 /**
  * One inline citation superscript (`[n]`). A marker is rendered as a
@@ -8,18 +9,22 @@ import { useCitations } from './citationsContext';
  * evidence records; fabricated ids — or evidence still streaming — render as
  * a muted `?` that is never clickable. Provenance is never invented.
  */
-export const CitationChip: React.FC<{ sourceId: string }> = ({ sourceId }) => {
+export const CitationChip: React.FC<{ sourceId: string; label?: string }> = ({ sourceId, label }) => {
   const { t } = useTranslation();
-  const { numbers, sourceIds, onOpenSource } = useCitations();
+  const { numbers, sourceIds, sourceById, onOpenSource } = useCitations();
   const resolved = sourceIds !== null && sourceIds.has(sourceId);
   const number = resolved ? numbers.get(sourceId) : undefined;
+  const source = sourceById?.get(sourceId);
+  const title = label ?? (source && number
+    ? [number, source.provider, t(semanticToolLabelKey(source.toolName))].filter(Boolean).join(' · ')
+    : t('agent.citation.unresolved'));
 
   if (number === undefined || !onOpenSource) {
     return (
       <sup
         data-citation-id={sourceId}
         data-citation-resolved={resolved ? 'true' : undefined}
-        title={t('agent.citation.unresolved')}
+        title={title}
         className="mx-0.5 select-none rounded-[3px] bg-foreground/[0.07] px-0.5 font-mono text-[10px] leading-none text-foreground/34"
       >
         {number !== undefined ? number : '?'}
@@ -32,9 +37,9 @@ export const CitationChip: React.FC<{ sourceId: string }> = ({ sourceId }) => {
       type="button"
       data-citation-id={sourceId}
       data-citation-resolved="true"
-      aria-label={t('agent.citation.openSource', { id: sourceId })}
+      aria-label={label ?? t('agent.citation.openSource', { id: sourceId })}
       aria-haspopup="dialog"
-      title={t('agent.citation.open')}
+      title={title}
       onClick={(event) => {
         event.stopPropagation();
         onOpenSource(sourceId);

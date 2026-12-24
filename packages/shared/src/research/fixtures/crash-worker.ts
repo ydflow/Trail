@@ -23,7 +23,12 @@ if (mode === 'start') {
 } else {
   const run = await svc.getRun(oldId);
   await writeFile(join(dir, 'reconciled.json'), JSON.stringify(run));
-  await svc.resume(oldId);
+  const waiting = await svc.resume(oldId);
+  if (waiting.status !== 'waiting_approval' || waiting.approval?.kind !== 'uncertain') {
+    throw new Error('Unknown dispatch was not held for approval.');
+  }
+  await writeFile(join(dir, 'waiting.json'), JSON.stringify(waiting));
+  await svc.control(oldId, { action: 'approve' });
   for (;;) {
     const done = await svc.getRun(oldId);
     if (done && ['completed', 'partial', 'failed', 'cancelled', 'interrupted'].includes(done.status)) {

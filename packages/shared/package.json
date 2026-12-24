@@ -14,6 +14,7 @@
     "./portfolio-risk": "./src/portfolio-risk/index.ts",
     "./portfolio-import": "./src/portfolio-import/index.ts",
     "./diagnostics": "./src/diagnostics/index.ts",
+    "./filings": "./src/filings/index.ts",
     "./providers/longbridge": "./src/providers/longbridge/index.ts",
     "./providers/massive": "./src/providers/massive/index.ts"
   },
@@ -22,7 +23,9 @@
     "@finagent/i18n": "workspace:*",
     "@finagent/longbridge-tools": "workspace:*",
     "@sinclair/typebox": "^0.34.0",
-    "zod": "^3.23.0",
+    "decimal.js": "^10.6.0",
+    "pdfjs-dist": "6.5.438",
+    "zod": "^4.6.7",
     "@finagent/skill-hub": "workspace:*"
   },
   "scripts": {
