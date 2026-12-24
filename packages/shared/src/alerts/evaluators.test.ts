@@ -382,6 +382,28 @@ describe('rating_change', () => {
     expect(await evaluateRule(r, registry, { now, ...snapshots })).toBeNull();
   });
 
+  it('ignores formatting across feeds and alerts once per real change', async () => {
+    const r = rule({}, { symbol: 'NVDA.US', type: 'rating_change' });
+    const ctx = { now, ...makeSnapshotContext() };
+    const observe = (data: Record<string, unknown>) =>
+      evaluateRule(r, makeRegistry({ 'company.ratings': data }), ctx);
+
+    expect(await observe({ recommend: 'buy', target: 300 })).toBeNull();
+    expect(await observe({ rating: ' BUY ', targetPrice: 300 })).toBeNull();
+    expect(await observe({ recommend: 'buy', target: 300 })).toBeNull();
+    expect(await observe({ recommend: 'hold', target: 300 })).not.toBeNull();
+    expect(await observe({ recommend: 'hold', target: 300 })).toBeNull();
+    expect(await observe({ rating: 'hold', targetPrice: 310 })).not.toBeNull();
+    expect(await observe({ rating: 'hold', targetPrice: 310 })).toBeNull();
+  });
+
+  it('ignores formatting in a previously saved snapshot', async () => {
+    const r = rule({}, { symbol: 'NVDA.US', type: 'rating_change' });
+    const snapshots = makeSnapshotContext({ [r.id]: { ratingSummary: ' BUY @300' } });
+    const registry = makeRegistry({ 'company.ratings': { recommend: 'buy', target: 300 } });
+    expect(await evaluateRule(r, registry, { now, ...snapshots })).toBeNull();
+  });
+
   it('returns null when the ratings capability is missing', async () => {
     const registry = makeRegistry({});
     const r = rule({}, { symbol: 'NVDA.US', type: 'rating_change' });
