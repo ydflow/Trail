@@ -237,6 +237,16 @@ function ratingSummary(data: unknown): string | null {
     .join('@');
 }
 
+// Snapshots can contain the provider's original casing and whitespace.
+function ratingComparisonKey(summary: string): string {
+  const separator = summary.lastIndexOf('@');
+  const target = summary.slice(separator + 1);
+  if (separator >= 0 && String(Number(target)) === target) {
+    return summary.slice(0, separator).trim().toLowerCase() + '@' + target;
+  }
+  return summary.trim().toLowerCase();
+}
+
 // ── Evaluators ──────────────────────────────────────────────────────────────
 
 async function evaluatePrice(
@@ -351,7 +361,7 @@ async function evaluateRatingChange(
     await ctx.patchRuleSnapshot(rule.id, { ratingSummary: summary });
     return null;
   }
-  if (previous === summary) return null;
+  if (ratingComparisonKey(previous) === ratingComparisonKey(summary)) return null;
   await ctx.patchRuleSnapshot(rule.id, { ratingSummary: summary });
   return makeEvent(rule, ctx.now(), {
     title: `${rule.symbol} rating change`,
