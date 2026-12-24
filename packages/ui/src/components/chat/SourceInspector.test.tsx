@@ -129,6 +129,49 @@ describe('AnswerContent citations', () => {
     expect(container.querySelectorAll('[data-testid="copy-code"]')).toHaveLength(1);
   });
 
+  it('does not number or rewrite citation examples inside code, links, or fences when copying', async () => {
+    const message: Message = {
+      ...MESSAGE,
+      toolCalls: [
+        ...MESSAGE.toolCalls!,
+        { id: 'get_news-2', toolName: 'get_news', args: { symbol: 'aapl.us' }, startedAt: 1, completedAt: 2, status: 'success' },
+      ],
+    };
+    const content = [
+      '`⟦cite:get_quote-1⟧`', '', '新闻出处 ⟦cite:get_news-2⟧', '',
+      '[⟦cite:get_quote-1⟧](https://example.org)', '', '```md', '⟦cite:get_quote-1⟧', '```',
+    ].join('\n');
+    const container = await renderElement(
+      <AnswerContent content={content} message={message} focused onOpenSource={() => {}} />
+    );
+    const chips = Array.from(container.querySelectorAll('[data-citation-id]'));
+    expect(chips.map(chip => chip.textContent)).toEqual(['1']);
+    expect(chips[0].getAttribute('data-citation-id')).toBe('get_news-2');
+    const copy = answerForClipboard(content, container, collectCitationSources(message));
+    expect(copy.split('\n')[0]).toBe('`⟦cite:get_quote-1⟧`');
+    expect(copy).toContain('新闻出处 [1]');
+    expect(copy).not.toContain('[?]');
+    expect(copy.match(/^\[\d+\] /gm)).toHaveLength(1);
+  });
+
+  it('does not pair a stray backtick across paragraphs with a later one', async () => {
+    const message: Message = {
+      ...MESSAGE,
+      toolCalls: [
+        ...MESSAGE.toolCalls!,
+        { id: 'get_news-2', toolName: 'get_news', args: { symbol: 'aapl.us' }, startedAt: 1, completedAt: 2, status: 'success' },
+      ],
+    };
+    const content = ['单个反引号 ` 起始', '', '新闻出处 ⟦cite:get_news-2⟧', '', '收尾 `代码`'].join('\n');
+    const container = await renderElement(
+      <AnswerContent content={content} message={message} focused onOpenSource={() => {}} />
+    );
+    const chips = Array.from(container.querySelectorAll('[data-citation-id]'));
+    expect(chips.map(chip => chip.textContent)).toEqual(['1']);
+    const copy = answerForClipboard(content, container, collectCitationSources(message));
+    expect(copy).toContain('新闻出处 [1]');
+  });
+
   it('keeps partial streamed tool IDs out of the reply and numbers a completed citation before it is clickable', async () => {
     const view = (content: string) => <AnswerContent content={content} sourceIndex={collectCitationSources(MESSAGE)} streaming />;
     const pending = await renderElement(view('变化⟦cite:get_quo'));

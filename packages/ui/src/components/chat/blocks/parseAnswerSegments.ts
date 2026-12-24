@@ -79,3 +79,21 @@ export function parseAnswerSegments(content: string): AnswerSegment[] {
   flushText();
   return segments;
 }
+
+/**
+ * Split Markdown text into prose and literal spans. Code (fenced or inline) and
+ * link text render as literal or non-citation content, so their citation-marker
+ * examples must not take a number or be rewritten by the copy path.
+ */
+export function splitLiteralSpans(text: string): Array<{ kind: 'prose' | 'literal'; text: string }> {
+  const literal = /^[ \t]{0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]{0,3}\1[ \t]*$|(?![\s\S]))|(`+)(?!`)(?:(?!\n[ \t]*\n)[^`])*?[^`]\2(?!`)|\[[^\]\n]*\]\([^)\n]*\)/gm;
+  const parts: Array<{ kind: 'prose' | 'literal'; text: string }> = [];
+  let cursor = 0;
+  for (const match of text.matchAll(literal)) {
+    if (match.index > cursor) parts.push({ kind: 'prose', text: text.slice(cursor, match.index) });
+    parts.push({ kind: 'literal', text: match[0] });
+    cursor = match.index + match[0].length;
+  }
+  if (cursor < text.length) parts.push({ kind: 'prose', text: text.slice(cursor) });
+  return parts;
+}
