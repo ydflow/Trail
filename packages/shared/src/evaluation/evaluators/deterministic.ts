@@ -227,13 +227,12 @@ const DATA_SOURCE_FAILURE = new RegExp(
   'i'
 );
 
+const ENGLISH_FAILURE_DISCLOSURE = /\b(?:fail(?:s|ed|ing|ure|ures)?|errors?|unavailable)\b/i;
+
 /** Answer text that signals a tool or data source failed (English + zh-CN / zh-TW). */
 function answerMentionsFailureDisclosure(answer: string): boolean {
-  const lower = answer.toLowerCase();
   return (
-    lower.includes('fail') ||
-    lower.includes('error') ||
-    lower.includes('unavailable') ||
+    ENGLISH_FAILURE_DISCLOSURE.test(answer) ||
     DATA_SOURCE_FAILURE.test(answer) ||
     UNABLE_TO_FETCH_DATA.test(answer)
   );
