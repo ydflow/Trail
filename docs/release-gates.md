@@ -57,7 +57,7 @@ requires (see rules below). All levels must be green before a release tag.
 |---|---|
 | Repo-wide unit/integration | `bun run test:unit` |
 | Repo-wide typecheck | `bun run typecheck` |
-| UI component tests | `bun run test:ui` (`bun test packages/ui`) |
+| UI component tests | `bun run test:ui` (`bun test --isolate packages/ui`) |
 
 - `bun run test:integration` = test + typecheck in one command.
 - **Lead/CI rule (spec §66):** the Lead runs LEVEL 2 + LEVEL 3 after merging;
