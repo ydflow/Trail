@@ -3,6 +3,7 @@ import type {
   CalendarEvent,
   FinancialReport,
   Kline,
+  NewsItem,
   Quote,
   ScreeningStrategy,
 } from '@finagent/core'
@@ -427,6 +428,50 @@ describe('events rules', () => {
     const result = rule.compute(makeContext({ news: [items[2], items[0], items[1]] }))
 
     expect(result?.metrics.newestTimestamp).toBe(NOW_SECONDS)
+  })
+
+  describe('news-surge window', () => {
+    const rule = getScreeningStrategy('news-surge')!
+    const cutoff = NOW_SECONDS - 7 * 86_400
+    const news = (id: string, timestamp: number, extra: Partial<NewsItem> = {}): NewsItem => ({
+      id,
+      title: `headline ${id}`,
+      summary: '',
+      url: '',
+      timestamp,
+      symbols: ['AAPL.US'],
+      ...extra,
+    })
+    const recent = [news('a', NOW_SECONDS - 1), news('b', NOW_SECONDS - 2)]
+
+    it('does not let a future headline reach the minimum', () => {
+      expect(rule.compute(makeContext({ news: [...recent, news('c', NOW_SECONDS + 1)] }))).toBeNull()
+    })
+
+    it('does not let an unverified timestamp reach the minimum', () => {
+      const unverified = news('c', NOW_SECONDS, { timestampUnverified: true })
+      expect(rule.compute(makeContext({ news: [...recent, unverified] }))).toBeNull()
+    })
+
+    it('uses the same valid headlines for the score, reason and metrics', () => {
+      const result = rule.compute(
+        makeContext({
+          news: [
+            news('future', NOW_SECONDS + 86_400),
+            news('oldest', cutoff),
+            news('nan', Number.NaN),
+            news('newest', NOW_SECONDS),
+            news('infinite', Number.POSITIVE_INFINITY),
+            news('unverified', NOW_SECONDS - 5, { timestampUnverified: true }),
+            news('middle', NOW_SECONDS - 86_400),
+            news('expired', cutoff - 1),
+          ],
+        })
+      )
+      expect(result?.score).toBeCloseTo(0.3)
+      expect(result?.reasons).toEqual(['3 headlines in 7d'])
+      expect(result?.metrics).toEqual({ headlineCount: 3, newestTimestamp: NOW_SECONDS })
+    })
   })
 
   it('dividend-events surfaces ex-dates inside the window', () => {
