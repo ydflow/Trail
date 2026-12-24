@@ -1,5 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, mock } from 'bun:test';
 import React, { act } from 'react';
+import { I18nextProvider } from 'react-i18next';
+import { createSyncI18n } from '@finagent/i18n';
 import { createRoot, type Root } from 'react-dom/client';
 import { Simulate } from 'react-dom/test-utils';
 import { createStore, Provider } from 'jotai';
@@ -13,7 +15,7 @@ import { installHappyDom } from '../../test/setupHappyDom';
 import { TestI18n } from '../../test/testI18n';
 import { TooltipProvider } from '../ui/tooltip';
 import { focusContextAtom } from '../../atoms/assistantAtoms';
-import { FollowUpDispatch } from './FollowUps';
+import { FollowUpDispatch, FollowUps } from './FollowUps';
 import { AgentPanel } from './AgentPanel';
 
 const run: RunView = { sessionId: 'session', runId: 'run', answer: 'First line', toolCalls: [] };
@@ -360,3 +362,70 @@ it('preserves a pending question once, restores its raw draft on rejection and e
   expect(store.get(activeSymbolAtom)).toBe('300750.SZ');
   expect(container.querySelector('[role="alert"]')?.textContent).toContain('Offline');
 });
+
+//regression test
+for (const locale of ['en-US', 'zh-CN'] as const) {
+  it(`associates follow-up actions with their prompts in ${locale}`, async () => {
+    const i18n = createSyncI18n({ locale });
+    const context = store.get(focusContextAtom);
+
+    store.set(queue, {
+      items: [
+        { id: 'first', text: 'Check revenue', context },
+        { id: 'second', text: 'Verify the source', context },
+      ],
+      after: null,
+    });
+
+    await act(async () => root.render(
+      <Provider store={store}>
+        <I18nextProvider i18n={i18n}>
+          <FinagentClientProvider client={fallbackClient}>
+            <FollowUps sessionId={run.sessionId} running={true} />
+          </FinagentClientProvider>
+        </I18nextProvider>
+      </Provider>
+    ));
+
+    const actions = (label: string) =>
+      Array.from(container.querySelectorAll<HTMLButtonElement>(
+        'button[aria-label]'
+      )).filter(button => button.getAttribute('aria-label') === label);
+
+    const description = (button: HTMLButtonElement) => {
+      const id = button.getAttribute('aria-describedby');
+      expect(id).toBeTruthy();
+      return container.querySelector(`[id="${id}"]`)?.textContent;
+    };
+
+    const editButtons = () => actions(i18n.t('navigation.focus.edit'));
+    const removeButtons = () => actions(i18n.t('navigation.focus.withdraw'));
+
+    const assertPrompts = (prompts: string[]) => {
+      expect(editButtons().map(description)).toEqual(prompts);
+      expect(removeButtons().map(description)).toEqual(prompts);
+    };
+
+    assertPrompts(['Check revenue', 'Verify the source']);
+
+    expect(editButtons()[0].getAttribute('aria-describedby'))
+      .not.toBe(editButtons()[1].getAttribute('aria-describedby'));
+
+    await act(async () => removeButtons()[1].click());
+
+    assertPrompts(['Check revenue']);
+    expect(store.get(queue).items.map(item => item.text))
+      .toEqual(['Check revenue']);
+
+    const undo = Array.from(container.querySelectorAll('button'))
+      .find(button => button.textContent === i18n.t('navigation.focus.undo'));
+
+    expect(undo).toBeDefined();
+
+    await act(async () => undo!.click());
+
+    assertPrompts(['Check revenue', 'Verify the source']);
+    expect(store.get(queue).items.map(item => item.text))
+      .toEqual(['Check revenue', 'Verify the source']);
+  });
+}
