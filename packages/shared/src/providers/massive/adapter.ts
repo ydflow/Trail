@@ -162,6 +162,13 @@ export class MassiveFinancialDataProvider implements FinancialDataProvider {
       }
     }
 
+    if (capabilityId === 'market.kline' && isRecord(bound.input)) {
+      const period = bound.input.period
+      if (period === '1m' || period === '5m' || period === '15m' || period === '1h') {
+        return { ok: false, error: UNSUPPORTED }
+      }
+    }
+
     const apiKey = (await this.getApiKey())?.trim()
     if (!apiKey) return { ok: false, error: CONFIG_MISSING }
 

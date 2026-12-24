@@ -72,7 +72,7 @@ export interface PulseSnapshotContext {
   watchlist: WatchlistQuote[]
   /** Broker portfolio snapshot when TodayView has loaded one. */
   portfolioSummary?: PortfolioSnapshot
-  /** Market code scoping the temperature read; defaults to `US`. */
+  /** Market code scoping the temperature read; defaults to `CN`. */
   market?: string
 }
 
@@ -97,9 +97,10 @@ export interface IndexDescriptor {
 
 /** Default index line-up; symbols are lookups into `market.quote` (real data only). */
 export const DEFAULT_INDICES: IndexDescriptor[] = [
-  { symbol: 'SPX.US', name: 'S&P 500' },
-  { symbol: 'NDX.US', name: 'Nasdaq 100' },
-  { symbol: 'HSI.HK', name: 'Hang Seng' },
+  { symbol: '000001.SH', name: '上证指数' },
+  { symbol: '000300.SH', name: '沪深300' },
+  { symbol: '399006.SZ', name: '创业板指' },
+  { symbol: '399001.SZ', name: '深证成指' },
 ]
 
 export interface PulseServiceOptions {
@@ -132,15 +133,18 @@ export class PulseService {
   /** Build one market-pulse snapshot; never throws, sections degrade + record failures. */
   async snapshot(ctx: PulseSnapshotContext): Promise<MarketPulseSnapshot> {
     const failures: string[] = []
+    const market = ctx.market ?? 'CN'
     const [indices, marketStatus, temperature, movers] = await Promise.all([
       this.loadIndices(failures),
       this.loadMarketStatus(failures),
-      this.loadTemperature(ctx.market ?? 'US', failures),
+      this.loadTemperature(market, failures),
       this.loadMovers(failures),
     ])
     return {
       indices,
-      marketStatus,
+      marketStatus: market === 'CN' && marketStatus
+        ? marketStatus.filter(({ market }) => ['CN', 'SH', 'SZ'].includes(market.toUpperCase()))
+        : marketStatus,
       temperature,
       movers,
       personalImpact: computePersonalImpact(movers, ctx.watchlist, ctx.portfolioSummary),
@@ -168,7 +172,7 @@ export class PulseService {
       const outcome = outcomes[i]
       if (!descriptor || !outcome) continue
       const quote = readIndexQuote(outcome)
-      if (!quote) continue
+      if (!quote || normalizeSymbol(quote.symbol) !== normalizeSymbol(descriptor.symbol)) continue
       indices.push({
         symbol: quote.symbol,
         name: descriptor.name,

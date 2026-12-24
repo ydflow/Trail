@@ -6,6 +6,7 @@
 // agent (spec §87), so backend methods return statuses/lists instead of
 // throwing into agent execution paths.
 import type { TraceReference } from '@finagent/core';
+import { stripTrailingSlashes } from './endpoint.ts';
 
 export type EvaluationBackendKind = 'langsmith' | 'langfuse' | 'local' | 'none';
 
@@ -124,6 +125,12 @@ interface LangSmithRunResource {
   metadata?: Record<string, unknown>;
 }
 
+function normalizeLangSmithEndpoint(raw?: string): string {
+  const trimmed = raw?.trim() || DEFAULT_LANGSMITH_API;
+  const withScheme = /^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(trimmed) ? trimmed : `https://${trimmed}`;
+  return stripTrailingSlashes(withScheme);
+}
+
 export class LangSmithEvaluationBackend implements EvaluationBackend {
   readonly kind: EvaluationBackendKind = 'langsmith';
   private readonly apiKey: string;
@@ -138,17 +145,19 @@ export class LangSmithEvaluationBackend implements EvaluationBackend {
   constructor(options: LangSmithBackendOptions) {
     this.apiKey = options.apiKey;
     this.project = options.project;
-    const endpoint = options.endpoint?.trim() || DEFAULT_LANGSMITH_API;
-    this.apiBase = endpoint.replace(/\/+$/, '');
+    this.apiBase = normalizeLangSmithEndpoint(options.endpoint);
     this.uiBase = this.deriveUiBase(this.apiBase);
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.now = options.now ?? Date.now;
   }
 
   private deriveUiBase(apiBase: string): string {
-    if (apiBase.includes('api.smith.langchain.com')) return DEFAULT_LANGSMITH_UI;
-    const origin = new URL(apiBase).origin;
-    return origin;
+    try {
+      const url = new URL(apiBase);
+      return url.hostname === 'api.smith.langchain.com' ? DEFAULT_LANGSMITH_UI : url.origin;
+    } catch {
+      return '';
+    }
   }
 
   async status(): Promise<BackendStatus> {
@@ -214,7 +223,7 @@ export class LangSmithEvaluationBackend implements EvaluationBackend {
   }
 
   traceUrl(traceId: string): string | undefined {
-    if (!this.orgId) return undefined;
+    if (!this.orgId || !this.uiBase) return undefined;
     return `${this.uiBase}/o/${this.orgId}/projects/p/${encodeURIComponent(this.project)}/r/${traceId}?peek=1`;
   }
 
@@ -226,6 +235,7 @@ export class LangSmithEvaluationBackend implements EvaluationBackend {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10_000);
     try {
+      new URL(this.apiBase);
       const hasBody = body !== undefined && Object.keys(body).length > 0;
       const response = await this.fetchImpl(`${this.apiBase}${path}`, {
         method: hasBody ? 'POST' : 'GET',
@@ -253,9 +263,13 @@ export function resolveBackend(
   apiKey: string | undefined,
 ): EvaluationBackend {
   if (!settings.tracingEnabled || !apiKey) return new NoopEvaluationBackend();
-  return new LangSmithEvaluationBackend({
-    apiKey,
-    project: settings.langsmithProject,
-    endpoint: settings.langsmithEndpoint,
-  });
+  try {
+    return new LangSmithEvaluationBackend({
+      apiKey,
+      project: settings.langsmithProject,
+      endpoint: settings.langsmithEndpoint,
+    });
+  } catch {
+    return new NoopEvaluationBackend();
+  }
 }

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
 import { initReactI18next } from 'react-i18next'
 import { createInstance } from 'i18next'
 import { buildI18nOptions } from '@finagent/i18n'
@@ -18,6 +18,20 @@ import { PerformanceView } from './PerformanceView'
 
 let restoreDom: (() => void) | undefined
 
+// Views share the module-level atoms, so a view left mounted by one test would
+// start its own refreshes during the next. Unmount every root after each test.
+const mountedRoots: Array<ReturnType<typeof createRoot>> = []
+function track(root: ReturnType<typeof createRoot>): ReturnType<typeof createRoot> {
+  mountedRoots.push(root)
+  return root
+}
+
+afterEach(() => {
+  act(() => {
+    for (const root of mountedRoots.splice(0)) root.unmount()
+  })
+})
+
 beforeAll(() => {
   restoreDom = installHappyDom().restore
   // Initialize the renderer i18next instance so `useTranslation` resolves the
@@ -33,7 +47,7 @@ afterAll(() => {
 function renderText(element: React.ReactElement): string {
   const container = document.createElement('div')
   document.body.appendChild(container)
-  const root = createRoot(container)
+  const root = track(createRoot(container))
   act(() => {
     root.render(element)
   })
@@ -143,7 +157,7 @@ describe('PerformanceView', () => {
   it('renders both cards, horizon tabs and empty states without a wired channel', async () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
-    const root = createRoot(container)
+    const root = track(createRoot(container))
     await act(async () => {
       root.render(<PerformanceView />)
     })
@@ -185,7 +199,7 @@ describe('PerformanceView', () => {
     )
     const container = document.createElement('div')
     document.body.appendChild(container)
-    const root = createRoot(container)
+    const root = track(createRoot(container))
     await act(async () => {
       root.render(<PerformanceView />)
     })
@@ -200,6 +214,200 @@ describe('PerformanceView', () => {
     expect(text).not.toContain('0.00%')
     expect(text).toContain('—')
     expect(text).toContain('+1.5%')
+  })
+
+  it('keeps the latest 1m refresh when the earliest 1m response resolves last', async () => {
+    type Pending = { horizon: PerformanceHorizon; resolve: (value: unknown) => void }
+    const pendingSkill: Pending[] = []
+    const pendingStrategy: Pending[] = []
+    ;(window as { electronAPI?: unknown }).electronAPI = {
+      performance: {
+        skill: ({ horizon }: { horizon: PerformanceHorizon }) =>
+          new Promise((resolve) => pendingSkill.push({ horizon, resolve })),
+        strategy: ({ horizon }: { horizon: PerformanceHorizon }) =>
+          new Promise((resolve) => pendingStrategy.push({ horizon, resolve })),
+        calibration: async () => ({ ok: true, data: [] }),
+        strategyCalibration: async () => ({ ok: true, data: [] }),
+      },
+    }
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = track(createRoot(container))
+    await act(async () => {
+      root.render(<PerformanceView />)
+    })
+    await flushAsync()
+
+    // Request A: the default 1m refresh, which will resolve last.
+    const earliestSkill = pendingSkill.shift()
+    const earliestStrategy = pendingStrategy.shift()
+    expect(earliestSkill?.horizon).toBe('1m')
+    const findTab = (label: string) =>
+      Array.from(container.querySelectorAll('button')).find((b) =>
+        (b.textContent ?? '').includes(label)
+      )
+    await act(async () => {
+      findTab('1 Week')?.click()
+    })
+    await flushAsync()
+
+    // Request B: 1w, which the user leaves before it resolves.
+    const weekSkill = pendingSkill.shift()
+    const weekStrategy = pendingStrategy.shift()
+    expect(weekSkill?.horizon).toBe('1w')
+    await act(async () => {
+      findTab('1 Month')?.click()
+    })
+    await flushAsync()
+
+    // Request C: 1m again, the latest refresh, with the same horizon as A.
+    const latestSkill = pendingSkill.shift()
+    const latestStrategy = pendingStrategy.shift()
+    expect(latestSkill?.horizon).toBe('1m')
+    expect(container.textContent ?? '').toContain('Loading…')
+
+    // B resolves while C is pending: it is stale, so it must not end loading or show data.
+    await act(async () => {
+      weekSkill?.resolve({ ok: true, data: [] })
+      weekStrategy?.resolve({ ok: true, data: [] })
+    })
+    await flushAsync()
+    expect(container.textContent ?? '').toContain('Loading…')
+    expect(container.textContent ?? '').not.toContain('Weekly Result')
+
+    // C resolves first and is the only result shown.
+    await act(async () => {
+      latestSkill?.resolve({
+        ok: true,
+        data: [
+          {
+            skillId: 'monthly-latest',
+            horizon: '1m',
+            samples: 40,
+            directionHitRate: 0.5,
+            avgReturn: 1,
+            unableRate: 0,
+            insufficientData: false,
+          },
+        ],
+      })
+      latestStrategy?.resolve({ ok: true, data: [] })
+    })
+    await flushAsync()
+    expect(container.textContent ?? '').toContain('Monthly Latest')
+    expect(container.textContent ?? '').not.toContain('Loading…')
+
+    // A is the earliest 1m response and arrives last. It must not overwrite C.
+    await act(async () => {
+      earliestSkill?.resolve({
+        ok: true,
+        data: [
+          {
+            skillId: 'monthly-result',
+            horizon: '1m',
+            samples: 40,
+            directionHitRate: 0.5,
+            avgReturn: 1,
+            unableRate: 0,
+            insufficientData: false,
+          },
+        ],
+      })
+      earliestStrategy?.resolve({ ok: true, data: [] })
+    })
+    await flushAsync()
+
+    const text = container.textContent ?? ''
+    expect(text).toContain('Monthly Latest')
+    expect(text).not.toContain('Monthly Result')
+    expect(text).not.toContain('Loading…')
+    expect(findTab('1 Month')?.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('keeps the latest horizon when an earlier 1m response resolves after 1w', async () => {
+    type Pending = { horizon: PerformanceHorizon; resolve: (value: unknown) => void }
+    const pendingSkill: Pending[] = []
+    const pendingStrategy: Pending[] = []
+    ;(window as { electronAPI?: unknown }).electronAPI = {
+      performance: {
+        skill: ({ horizon }: { horizon: PerformanceHorizon }) =>
+          new Promise((resolve) => pendingSkill.push({ horizon, resolve })),
+        strategy: ({ horizon }: { horizon: PerformanceHorizon }) =>
+          new Promise((resolve) => pendingStrategy.push({ horizon, resolve })),
+        calibration: async () => ({ ok: true, data: [] }),
+        strategyCalibration: async () => ({ ok: true, data: [] }),
+      },
+    }
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = track(createRoot(container))
+    await act(async () => {
+      root.render(<PerformanceView />)
+    })
+    await flushAsync()
+
+    // Default 1m request is still pending when the user switches to 1w.
+    const staleSkill = pendingSkill.shift()
+    const staleStrategy = pendingStrategy.shift()
+    expect(staleSkill?.horizon).toBe('1m')
+    const oneWeek = Array.from(container.querySelectorAll('button')).find((b) =>
+      (b.textContent ?? '').includes('1 Week')
+    )
+    await act(async () => {
+      oneWeek?.click()
+    })
+    await flushAsync()
+
+    const freshSkill = pendingSkill.shift()
+    const freshStrategy = pendingStrategy.shift()
+    expect(freshSkill?.horizon).toBe('1w')
+    expect(container.textContent ?? '').toContain('Loading…')
+    await act(async () => {
+      freshSkill?.resolve({
+        ok: true,
+        data: [
+          {
+            skillId: 'weekly-result',
+            horizon: '1w',
+            samples: 40,
+            directionHitRate: 0.5,
+            avgReturn: 1,
+            unableRate: 0,
+            insufficientData: false,
+          },
+        ],
+      })
+      freshStrategy?.resolve({ ok: true, data: [] })
+    })
+    await flushAsync()
+    expect(container.textContent ?? '').toContain('Weekly Result')
+    expect(container.textContent ?? '').not.toContain('Loading…')
+
+    // The stale 1m response arrives last and must not overwrite the 1w view.
+    await act(async () => {
+      staleSkill?.resolve({
+        ok: true,
+        data: [
+          {
+            skillId: 'monthly-result',
+            horizon: '1m',
+            samples: 40,
+            directionHitRate: 0.5,
+            avgReturn: 1,
+            unableRate: 0,
+            insufficientData: false,
+          },
+        ],
+      })
+      staleStrategy?.resolve({ ok: true, data: [] })
+    })
+    await flushAsync()
+
+    const text = container.textContent ?? ''
+    expect(text).toContain('Weekly Result')
+    expect(text).not.toContain('Monthly Result')
+    expect(text).not.toContain('Loading…')
+    expect(oneWeek?.getAttribute('aria-pressed')).toBe('true')
   })
 })
 
@@ -291,7 +499,7 @@ describe('CalibrationView wiring', () => {
     )
     const container = document.createElement('div')
     document.body.appendChild(container)
-    const root = createRoot(container)
+    const root = track(createRoot(container))
     await act(async () => {
       root.render(<PerformanceView />)
     })
@@ -321,7 +529,7 @@ describe('CalibrationView wiring', () => {
     delete (window as { electronAPI?: unknown }).electronAPI
     const container = document.createElement('div')
     document.body.appendChild(container)
-    const root = createRoot(container)
+    const root = track(createRoot(container))
     await act(async () => {
       root.render(<PerformanceView />)
     })

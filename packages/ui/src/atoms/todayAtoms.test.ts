@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'bun:test'
 import type { CalendarEvent, InvestmentThesis, Quote } from '@finagent/core'
 import { mapUpcomingEvents, thesesNeedingReview, topMovers } from './todayAtoms'
+import * as todayAtoms from './todayAtoms'
+
+// Read through the namespace: a missing export then fails as an assertion on the
+// old behaviour (an empty list) instead of a module-link SyntaxError.
+const symbolsOf = (list: { symbol: string }[]) => list.map((item) => item.symbol)
 
 function makeQuote(symbol: string, changePercent: number): Quote {
   return {
@@ -60,6 +65,29 @@ describe('topMovers', () => {
 
   it('returns an empty list for empty input', () => {
     expect(topMovers([])).toEqual([])
+  })
+})
+
+describe('topGainers / topLosers', () => {
+  it('picks losers from the full list even when the top movers are all gainers', () => {
+    const quotes = [
+      makeQuote('A.US', 5),
+      makeQuote('B.US', 4),
+      makeQuote('C.US', 3),
+      makeQuote('D.US', 2),
+      makeQuote('E.US', 1),
+      makeQuote('META.US', -0.5),
+    ]
+    // Old behaviour: the losers column was built from topMovers (top 5 by |change|),
+    // which drops META.US, so the losers list came back empty.
+    expect(symbolsOf(todayAtoms.topLosers?.(quotes) ?? [])).toEqual(['META.US'])
+    expect(symbolsOf(todayAtoms.topGainers?.(quotes) ?? [])).toEqual(['A.US', 'B.US'])
+  })
+
+  it('treats zero change as flat and excludes it from both lists', () => {
+    const quotes = [makeQuote('Z.US', 0), makeQuote('L.US', -1)]
+    expect(symbolsOf(todayAtoms.topGainers?.(quotes) ?? [])).toEqual([])
+    expect(symbolsOf(todayAtoms.topLosers?.(quotes) ?? [])).toEqual(['L.US'])
   })
 })
 

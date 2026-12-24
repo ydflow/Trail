@@ -74,10 +74,99 @@ describe('validateAnswerBlock', () => {
     }
   });
 
+  it('rejects a comparison table whose columns share an id', () => {
+    const duplicated = {
+      ...comparisonTable,
+      columns: [
+        { id: 'AAPL.US', label: 'Apple' },
+        { id: 'AAPL.US', label: 'Microsoft' },
+      ],
+    };
+    const result = validateAnswerBlock(duplicated);
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe('invalid_schema');
+  });
+
+  it('accepts the same comparison table once the second column id is unique', () => {
+    const fixed = {
+      ...comparisonTable,
+      columns: [
+        { id: 'AAPL.US', label: 'Apple' },
+        { id: 'MSFT.US', label: 'Microsoft' },
+      ],
+    };
+    expect(validateAnswerBlock(fixed).ok).toBe(true);
+  });
+
+  it('allows two columns with the same display name when their ids differ', () => {
+    const sameLabel = {
+      ...comparisonTable,
+      columns: [
+        { id: 'AAPL.US', label: 'Last' },
+        { id: 'MSFT.US', label: 'Last' },
+      ],
+    };
+    expect(validateAnswerBlock(sameLabel).ok).toBe(true);
+  });
+
   it('rejects a wrong schema version without throwing', () => {
     const result = validateAnswerBlock({ ...metricGrid, version: 2 });
     expect(result.ok).toBe(false);
     expect(result.reason).toBe('unsupported_version');
+  });
+
+  it('rejects chart points that would roll into the next month', () => {
+    for (const t of ['2025-02-29', '2026-04-31T00:00:00Z', '2100-02-29T00:30:00+02:00']) {
+      const points = [{ t, v: 1 }, { t: '2100-03-02', v: 2 }];
+      expect(validateAnswerBlock({ ...timeSeries, points })).toEqual({ ok: false, reason: 'invalid_schema' });
+    }
+  });
+
+  it('rejects impossible asOf dates on both metrics and charts', () => {
+    for (const asOf of ['2026-04-31T00:00:00Z', '2025-02-29T00:30:00+02:00']) {
+      const metrics = [{ ...metricGrid.metrics[0], asOf }];
+      for (const block of [{ ...metricGrid, metrics }, { ...timeSeries, asOf }]) {
+        expect(parseAnswerBlock(JSON.stringify(block))).toEqual({ ok: false, reason: 'invalid_schema' });
+      }
+    }
+  });
+
+  it('checks the written leap day even when the UTC date is different', () => {
+    const asOf = '2024-02-29T23:30:00-02:00';
+    const metrics = [{ ...metricGrid.metrics[0], asOf }];
+    expect(validateAnswerBlock({ ...metricGrid, metrics }).ok).toBe(true);
+    const points = [
+      { t: '2000-02-29', v: 1 },
+      { t: '2024-02-29T00:30:00.000001+02:00', v: 2 },
+      { t: '2024-02-28T22:30:00.000002Z', v: 3 },
+    ];
+    expect(validateAnswerBlock({ ...timeSeries, points, asOf }).ok).toBe(true);
+  });
+
+  it('orders time series points by instant across timezone offsets', () => {
+    const chart = (first: string, second: string) =>
+      validateAnswerBlock({ ...timeSeries, points: [{ t: first, v: 1 }, { t: second, v: 2 }] });
+
+    // 01:00Z then 02:00Z, although the strings sort the other way round.
+    expect(chart('2026-03-02T09:00:00+08:00', '2026-03-02T02:00:00Z').ok).toBe(true);
+    expect(chart('2026-03-02T02:00:00Z', '2026-03-02T09:00:00+08:00').reason).toBe('invalid_schema');
+    // The same instant written two ways is a duplicate, in either order.
+    expect(chart('2026-03-02T01:00:00Z', '2026-03-02T09:00:00+08:00').reason).toBe('invalid_schema');
+    expect(chart('2026-03-02T09:00:00+08:00', '2026-03-02T01:00:00Z').reason).toBe('invalid_schema');
+    // Date-only and single-offset series keep working.
+    expect(chart('2026-03-02', '2026-03-03').ok).toBe(true);
+    expect(chart('2026-03-02T09:00:00+08:00', '2026-03-02T10:00:00+08:00').ok).toBe(true);
+  });
+
+  it('keeps sub-millisecond precision when ordering time series points', () => {
+    const chart = (first: string, second: string) =>
+      validateAnswerBlock({ ...timeSeries, points: [{ t: first, v: 1 }, { t: second, v: 2 }] });
+
+    // 1 µs apart: Date.parse alone puts both in the same millisecond.
+    expect(chart('2026-03-02T01:00:00.000001Z', '2026-03-02T01:00:00.000002Z').ok).toBe(true);
+    expect(chart('2026-03-02T01:00:00.000002Z', '2026-03-02T01:00:00.000001Z').reason).toBe('invalid_schema');
+    // Same sub-millisecond instant, written with another offset and trailing zeros.
+    expect(chart('2026-03-02T01:00:00.000001Z', '2026-03-02T09:00:00.000001000+08:00').reason).toBe('invalid_schema');
   });
 
   it('rejects unknown block types', () => {

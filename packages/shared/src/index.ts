@@ -6,7 +6,7 @@ import { z } from 'zod';
 const SYMBOL_REGEX = /^[A-Z0-9]{1,6}\.(US|HK|SG|SH|SZ|HAS)$/;
 
 export const symbolSchema = z.string().regex(SYMBOL_REGEX, {
-  message: 'Invalid symbol format. Expected: AAPL.US, 0700.HK, 600519.SH',
+  message: 'Invalid symbol format. Include the market suffix, e.g. 600519.SH or 300750.SZ.',
 });
 
 export const quoteSchema = z.object({
@@ -43,17 +43,17 @@ export const appConfigSchema = z.object({
       quoteTTL: z.number().default(30000), // 30s
       klineTTL: z.number().default(300000), // 5min
       portfolioTTL: z.number().default(120000), // 2min
-    }).default({}),
-  }).default({}),
+    }).prefault({}),
+  }).prefault({}),
   ui: z.object({
     theme: z.enum(['light', 'dark', 'system']).default('system'),
     fontSize: z.number().default(14),
-  }).default({}),
+  }).prefault({}),
   storage: z.object({
     sessionsPath: z.string().default('~/.finagent/sessions'),
     alertsPath: z.string().default('~/.finagent/alerts.json'),
     watchlistPath: z.string().default('~/.finagent/watchlist.json'),
-  }).default({}),
+  }).prefault({}),
 });
 
 export type AppConfig = z.infer<typeof appConfigSchema>;
@@ -138,6 +138,7 @@ export { createCodeError, isRuntimeInfraCode, toApiError } from './agent/errors.
 // ── Trail V3 modules ───────────────────────────────────────────────────────
 export * from './capabilities/index.ts';
 export * from './research/index.ts';
+export { localDecision, decisionScores, type Decide } from './retrieval/decisions.ts';
 export * from './thesis/index.ts';
 export * from './compare/index.ts';
 export * from './alerts/index.ts';

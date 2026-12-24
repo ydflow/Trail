@@ -260,6 +260,37 @@ describe('MassiveFinancialDataProvider', () => {
     expect(calls).toHaveLength(0)
   })
 
+  it('rejects intraday kline periods without network calls and keeps daily/weekly paths', async () => {
+    const calls = installFetch(() =>
+      jsonResponse({
+        status: 'OK',
+        ticker: 'AAPL',
+        results: [{ c: 74.3575, h: 75.145, l: 74.125, o: 74.2875, t: 1578027600000, v: 146535512 }],
+      })
+    )
+    const provider = makeProvider('key')
+
+    for (const period of ['1m', '5m', '15m', '1h'] as const) {
+      const result = await provider.execute<Kline[]>('market.kline', { symbol: 'AAPL.US', period, limit: 2 })
+      expect(result.ok).toBe(false)
+      if (result.ok) continue
+      expect(result.error.code).toBe('UNSUPPORTED_CAPABILITY')
+    }
+    expect(calls).toHaveLength(0)
+
+    const daily = await provider.execute<Kline[]>('market.kline', { symbol: 'AAPL.US', period: '1d', limit: 2 })
+    expect(daily.ok).toBe(true)
+    expect(new URL(calls[0].url).pathname).toContain('/range/1/day/')
+
+    const omitted = await provider.execute<Kline[]>('market.kline', { symbol: 'AAPL.US', limit: 2 })
+    expect(omitted.ok).toBe(true)
+    expect(new URL(calls[1].url).pathname).toContain('/range/1/day/')
+
+    const weekly = await provider.execute<Kline[]>('market.kline', { symbol: 'AAPL.US', period: '1w', limit: 2 })
+    expect(weekly.ok).toBe(true)
+    expect(new URL(calls[2].url).pathname).toContain('/range/1/week/')
+  })
+
   it('falls back to Bearer auth when the query-param form 401s', async () => {
     const calls: Array<{ url: string; init?: RequestInit }> = []
     globalThis.fetch = (async (input: unknown, init?: RequestInit) => {

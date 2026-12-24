@@ -1,0 +1,427 @@
+{
+  "date": "2026-12-01",
+  "workload": "120 synthetic messages, 10 open/close cycles in each configuration, 96 pointer moves for wide split resize",
+  "before": {
+    "mode": "60Hz offscreen",
+    "baseline": true,
+    "runtime": {
+      "electron": "39.8.9",
+      "chromium": "142.0.7444.265",
+      "platform": "win32",
+      "gpuCompositing": "enabled"
+    },
+    "output": [
+      {
+        "width": 1440,
+        "height": 900,
+        "horizontalOverflow": 0,
+        "colorScheme": "light",
+        "reducedMotion": "no-preference",
+        "turns": 120,
+        "frames": 173,
+        "p50ms": 16.7,
+        "p95ms": 16.8,
+        "maxMs": 16.8,
+        "over25ms": 0,
+        "over50ms": 0,
+        "longTasksOver50ms": 0,
+        "longestTaskMs": 0,
+        "paints": 136,
+        "readingDrift": 0,
+        "focusReturns": 0,
+        "dialogDuration": "0s",
+        "openerDuration": "0.16s, 0.16s, 0.16s, 0.16s, 0.16s, 0.16s",
+        "transitioningFrames": {
+          "open": 0,
+          "closed": 0
+        },
+        "drag": {
+          "durationMs": 2488,
+          "frames": 147,
+          "p50ms": 16.7,
+          "p95ms": 16.7,
+          "maxMs": 33.4,
+          "over25ms": 1,
+          "over50ms": 0,
+          "longTasksOver50ms": 0,
+          "longestTaskMs": 0,
+          "paints": 106,
+          "pointerMoves": 96,
+          "distinctWidths": 49,
+          "oldWidth": 390,
+          "widest": 490,
+          "releasedWidth": 390,
+          "settledWidth": 390,
+          "focusBefore": "agent-input",
+          "focusDuringDrag": "BODY",
+          "focusAfterRelease": "BODY",
+          "selectionBefore": [
+            11,
+            19
+          ],
+          "selectionAfter": [
+            11,
+            19
+          ]
+        }
+      },
+      {
+        "width": 900,
+        "height": 600,
+        "horizontalOverflow": 0,
+        "colorScheme": "dark",
+        "reducedMotion": "no-preference",
+        "turns": 120,
+        "frames": 132,
+        "p50ms": 16.7,
+        "p95ms": 16.7,
+        "maxMs": 16.8,
+        "over25ms": 0,
+        "over50ms": 0,
+        "longTasksOver50ms": 0,
+        "longestTaskMs": 0,
+        "paints": 113,
+        "readingDrift": 0,
+        "focusReturns": 0,
+        "dialogDuration": "0s",
+        "openerDuration": "0.16s, 0.16s, 0.16s, 0.16s, 0.16s, 0.16s",
+        "transitioningFrames": {
+          "open": 0,
+          "closed": 0
+        }
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "horizontalOverflow": 0,
+        "colorScheme": "dark",
+        "reducedMotion": "reduce",
+        "turns": 120,
+        "frames": 147,
+        "p50ms": 16.7,
+        "p95ms": 16.8,
+        "maxMs": 16.8,
+        "over25ms": 0,
+        "over50ms": 0,
+        "longTasksOver50ms": 0,
+        "longestTaskMs": 0,
+        "paints": 127,
+        "readingDrift": 0,
+        "focusReturns": 0,
+        "dialogDuration": "0s",
+        "openerDuration": "0.16s, 0.16s, 0.16s, 0.16s, 0.16s, 0.16s",
+        "transitioningFrames": {
+          "open": 0,
+          "closed": 0
+        }
+      },
+      {
+        "width": 900,
+        "height": 600,
+        "horizontalOverflow": 0,
+        "colorScheme": "light",
+        "reducedMotion": "reduce",
+        "turns": 120,
+        "frames": 132,
+        "p50ms": 16.7,
+        "p95ms": 16.7,
+        "maxMs": 16.8,
+        "over25ms": 0,
+        "over50ms": 0,
+        "longTasksOver50ms": 0,
+        "longestTaskMs": 0,
+        "paints": 113,
+        "readingDrift": 0,
+        "focusReturns": 0,
+        "dialogDuration": "0s",
+        "openerDuration": "0.16s, 0.16s, 0.16s, 0.16s, 0.16s, 0.16s",
+        "transitioningFrames": {
+          "open": 0,
+          "closed": 0
+        }
+      }
+    ]
+  },
+  "beforeLongConversationOptimization": {
+    "mode": "60Hz offscreen",
+    "baseline": false,
+    "runtime": {
+      "electron": "39.8.9",
+      "chromium": "142.0.7444.265",
+      "platform": "win32",
+      "gpuCompositing": "enabled"
+    },
+    "output": [
+      {
+        "width": 1440,
+        "height": 900,
+        "horizontalOverflow": 0,
+        "colorScheme": "light",
+        "reducedMotion": "no-preference",
+        "turns": 120,
+        "frames": 300,
+        "p50ms": 16.7,
+        "p95ms": 16.7,
+        "maxMs": 33.4,
+        "over25ms": 3,
+        "over50ms": 0,
+        "longTasksOver50ms": 0,
+        "longestTaskMs": 0,
+        "paints": 237,
+        "readingDrift": 0,
+        "focusReturns": 10,
+        "dialogDuration": "0.16s",
+        "openerDuration": "0.12s",
+        "transitioningFrames": {
+          "open": 46,
+          "closed": 59
+        },
+        "drag": {
+          "durationMs": 3022,
+          "frames": 171,
+          "p50ms": 16.7,
+          "p95ms": 16.8,
+          "maxMs": 83.4,
+          "over25ms": 4,
+          "over50ms": 1,
+          "longTasksOver50ms": 3,
+          "longestTaskMs": 76,
+          "paints": 104,
+          "pointerMoves": 96,
+          "distinctWidths": 49,
+          "oldWidth": 390,
+          "widest": 490,
+          "releasedWidth": 390,
+          "settledWidth": 390,
+          "focusBefore": "agent-input",
+          "focusDuringDrag": "agent-input",
+          "focusAfterRelease": "agent-input",
+          "selectionBefore": [
+            11,
+            19
+          ],
+          "selectionAfter": [
+            11,
+            19
+          ]
+        }
+      },
+      {
+        "width": 900,
+        "height": 600,
+        "horizontalOverflow": 0,
+        "colorScheme": "dark",
+        "reducedMotion": "no-preference",
+        "turns": 120,
+        "frames": 266,
+        "p50ms": 16.7,
+        "p95ms": 16.8,
+        "maxMs": 16.8,
+        "over25ms": 0,
+        "over50ms": 0,
+        "longTasksOver50ms": 0,
+        "longestTaskMs": 0,
+        "paints": 232,
+        "readingDrift": 0,
+        "focusReturns": 10,
+        "dialogDuration": "0.16s",
+        "openerDuration": "0.12s",
+        "transitioningFrames": {
+          "open": 43,
+          "closed": 56
+        }
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "horizontalOverflow": 0,
+        "colorScheme": "dark",
+        "reducedMotion": "reduce",
+        "turns": 120,
+        "frames": 169,
+        "p50ms": 16.7,
+        "p95ms": 33.3,
+        "maxMs": 50.1,
+        "over25ms": 11,
+        "over50ms": 1,
+        "longTasksOver50ms": 0,
+        "longestTaskMs": 0,
+        "paints": 42,
+        "readingDrift": 0,
+        "focusReturns": 10,
+        "dialogDuration": "0s",
+        "openerDuration": "0s",
+        "transitioningFrames": {
+          "open": 0,
+          "closed": 0
+        }
+      },
+      {
+        "width": 900,
+        "height": 600,
+        "horizontalOverflow": 0,
+        "colorScheme": "light",
+        "reducedMotion": "reduce",
+        "turns": 120,
+        "frames": 165,
+        "p50ms": 16.7,
+        "p95ms": 33.4,
+        "maxMs": 66.8,
+        "over25ms": 16,
+        "over50ms": 5,
+        "longTasksOver50ms": 0,
+        "longestTaskMs": 0,
+        "paints": 45,
+        "readingDrift": 0,
+        "focusReturns": 10,
+        "dialogDuration": "0s",
+        "openerDuration": "0s",
+        "transitioningFrames": {
+          "open": 0,
+          "closed": 0
+        }
+      }
+    ]
+  },
+  "final": {
+    "mode": "60Hz offscreen",
+    "baseline": false,
+    "runtime": {
+      "electron": "39.8.9",
+      "chromium": "142.0.7444.265",
+      "platform": "win32",
+      "gpuCompositing": "enabled"
+    },
+    "output": [
+      {
+        "width": 1440,
+        "height": 900,
+        "horizontalOverflow": 0,
+        "colorScheme": "light",
+        "reducedMotion": "no-preference",
+        "turns": 120,
+        "frames": 257,
+        "p50ms": 16.7,
+        "p95ms": 16.7,
+        "maxMs": 16.8,
+        "over25ms": 0,
+        "over50ms": 0,
+        "longTasksOver50ms": 0,
+        "longestTaskMs": 0,
+        "paints": 225,
+        "readingDrift": 0,
+        "focusReturns": 10,
+        "dialogDuration": "0.16s",
+        "openerDuration": "0.12s",
+        "transitioningFrames": {
+          "open": 43,
+          "closed": 56
+        },
+        "drag": {
+          "durationMs": 1935,
+          "frames": 114,
+          "p50ms": 16.7,
+          "p95ms": 16.7,
+          "maxMs": 33.4,
+          "over25ms": 1,
+          "over50ms": 0,
+          "longTasksOver50ms": 0,
+          "longestTaskMs": 0,
+          "paints": 99,
+          "pointerMoves": 96,
+          "distinctWidths": 49,
+          "oldWidth": 390,
+          "widest": 490,
+          "releasedWidth": 390,
+          "settledWidth": 390,
+          "focusBefore": "agent-input",
+          "focusDuringDrag": "agent-input",
+          "focusAfterRelease": "agent-input",
+          "selectionBefore": [
+            11,
+            19
+          ],
+          "selectionAfter": [
+            11,
+            19
+          ]
+        }
+      },
+      {
+        "width": 900,
+        "height": 600,
+        "horizontalOverflow": 0,
+        "colorScheme": "dark",
+        "reducedMotion": "no-preference",
+        "turns": 120,
+        "frames": 246,
+        "p50ms": 16.7,
+        "p95ms": 16.7,
+        "maxMs": 16.8,
+        "over25ms": 0,
+        "over50ms": 0,
+        "longTasksOver50ms": 0,
+        "longestTaskMs": 0,
+        "paints": 217,
+        "readingDrift": 0,
+        "focusReturns": 10,
+        "dialogDuration": "0.16s",
+        "openerDuration": "0.12s",
+        "transitioningFrames": {
+          "open": 40,
+          "closed": 50
+        }
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "horizontalOverflow": 0,
+        "colorScheme": "dark",
+        "reducedMotion": "reduce",
+        "turns": 120,
+        "frames": 133,
+        "p50ms": 16.7,
+        "p95ms": 16.7,
+        "maxMs": 16.8,
+        "over25ms": 0,
+        "over50ms": 0,
+        "longTasksOver50ms": 0,
+        "longestTaskMs": 0,
+        "paints": 41,
+        "readingDrift": 0,
+        "focusReturns": 10,
+        "dialogDuration": "0s",
+        "openerDuration": "0s",
+        "transitioningFrames": {
+          "open": 0,
+          "closed": 0
+        }
+      },
+      {
+        "width": 900,
+        "height": 600,
+        "horizontalOverflow": 0,
+        "colorScheme": "light",
+        "reducedMotion": "reduce",
+        "turns": 120,
+        "frames": 135,
+        "p50ms": 16.7,
+        "p95ms": 16.8,
+        "maxMs": 16.8,
+        "over25ms": 0,
+        "over50ms": 0,
+        "longTasksOver50ms": 0,
+        "longestTaskMs": 0,
+        "paints": 42,
+        "readingDrift": 0,
+        "focusReturns": 10,
+        "dialogDuration": "0s",
+        "openerDuration": "0s",
+        "transitioningFrames": {
+          "open": 0,
+          "closed": 0
+        }
+      }
+    ]
+  }
+}

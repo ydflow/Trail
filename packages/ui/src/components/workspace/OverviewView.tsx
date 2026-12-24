@@ -1,21 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
-import type {
-  Quote,
-  Kline,
-  CalcIndex,
-  StaticInfo,
-  Holding,
-  PortfolioSnapshot,
+import {
+  isMainlandStockSymbol,
+  type Holding,
+  type PortfolioSnapshot,
 } from '@finagent/core';
-import { activeSymbolAtom, workspaceRefreshAtom } from '../../atoms';
+import { activeSymbolAtom, quoteCacheAtomFamily, workspaceRefreshAtom } from '../../atoms';
 import { formatMoney, formatPercent, formatQuantity, formatSignedMoney } from '../../lib/money';
 import { useFinagentClient } from '../../client';
+import { mainlandChangeColor, profileRows, TushareClose, TushareError, ValuationDate, valuationRows } from './TushareData';
+import { useSecurityFundamentals } from './useSecurityFundamentals';
 
 const DASH = '\u2014';
 
-const fmtPrice = (value: number): string => `$${value.toFixed(2)}`;
 const fmtNumber = (value: number): string => value.toLocaleString();
 const fmtPercent = (value: number): string => `${value.toFixed(2)}%`;
 const fmtSigned = (value: number): string =>
@@ -30,7 +28,7 @@ interface BlockProps {
 }
 
 const Block: React.FC<BlockProps> = ({ title, children }) => (
-  <section className="rounded-[14px] border border-[var(--mac-border)] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.035)]">
+  <section className="min-w-0 rounded-[14px] border border-border bg-surface p-4 shadow-sm">
     <h3 className="mb-3 text-[10px] font-semibold uppercase tracking-[0.11em] text-foreground/48">
       {title}
     </h3>
@@ -63,54 +61,48 @@ export const OverviewView: React.FC = () => {
   const symbol = useAtomValue(activeSymbolAtom);
   const refreshRevision = useAtomValue(workspaceRefreshAtom);
 
-  const [quote, setQuote] = useState<Quote | null>(null);
-  const [calcIndex, setCalcIndex] = useState<CalcIndex | null>(null);
-  const [staticInfo, setStaticInfo] = useState<StaticInfo | null>(null);
+  // The header already requests this quote and refreshes the same atom.
+  const cache = useAtomValue(quoteCacheAtomFamily(symbol ?? ''));
+  const quote = cache.isDemo ? null : cache.data;
+  const tushare = quote?.source === 'tushare';
+  const priceUnit = isMainlandStockSymbol(symbol) || tushare ? '¥' : '$';
+  const fmtPrice = (value: number) => priceUnit + value.toFixed(2);
+  const { calcIndex, staticInfo, valuationError, profileError } = useSecurityFundamentals(symbol);
   const [portfolio, setPortfolio] = useState<PortfolioSnapshot | null>(null);
-  const [yearHigh, setYearHigh] = useState<number | null>(null);
-  const [yearLow, setYearLow] = useState<number | null>(null);
+  const [range, setRange] = useState<{ low: number; high: number; currency: string } | null>(null);
   const [rangeLoading, setRangeLoading] = useState(false);
 
   useEffect(() => {
-    if (!symbol) {
-      setQuote(null);
-      setCalcIndex(null);
-      setStaticInfo(null);
-      setPortfolio(null);
-      setYearHigh(null);
-      setYearLow(null);
-      return;
-    }
+    setPortfolio(null);
+    setRange(null);
+    if (!symbol) return;
 
     let cancelled = false;
 
-    client.market.getQuote(symbol).then((res) => {
-      if (!cancelled) setQuote(res.ok ? res.data : null);
-    });
-    client.market.getCalcIndex(symbol).then((res) => {
-      if (!cancelled) setCalcIndex(res.ok ? res.data : null);
-    });
-    client.market.getStaticInfo(symbol).then((res) => {
-      if (!cancelled) setStaticInfo(res.ok ? res.data : null);
-    });
     client.market.getPortfolio().then((res) => {
       if (!cancelled) setPortfolio(res.ok ? res.data : null);
-    });
+    }).catch(() => undefined);
 
     setRangeLoading(true);
     client.market
-      .getKline({ symbol, period: '1d', limit: 260 })
+      .getKline({ symbol, period: '1d', limit: isMainlandStockSymbol(symbol) ? 300 : 260 })
       .then((res) => {
-        if (cancelled) return;
-        if (!res.ok || res.data.length === 0) {
-          setYearHigh(null);
-          setYearLow(null);
+        if (cancelled || !res.ok || !res.data.length) return;
+        if (res.data[0]?.source === 'tushare') {
+          // Share the chart's daily query, then bound the range to 52 calendar weeks.
+          const end = Math.max(...res.data.map(bar => bar.timestamp));
+          const recent = res.data.filter(bar => bar.timestamp > end - 52 * 7 * 86_400);
+          setRange({
+            low: Math.min(...recent.map(bar => bar.low)),
+            high: Math.max(...recent.map(bar => bar.high)),
+            currency: '¥',
+          });
           return;
         }
-        const closes = res.data.map((k: Kline) => k.close);
-        setYearHigh(Math.max(...closes));
-        setYearLow(Math.min(...closes));
+        const closes = res.data.slice(-260).map(bar => bar.close);
+        setRange({ low: Math.min(...closes), high: Math.max(...closes), currency: isMainlandStockSymbol(symbol) ? '¥' : '$' });
       })
+      .catch(() => undefined)
       .finally(() => {
         if (!cancelled) setRangeLoading(false);
       });
@@ -133,22 +125,23 @@ export const OverviewView: React.FC = () => {
       : null;
 
   return (
-    <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-2 xl:grid-cols-3">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,264px),1fr))] items-start gap-3 p-4">
       {/* Quote */}
       <Block title={t('security.overview.quote')}>
         {quote ? (
           <>
             <Metric
-              label={t('security.overview.last')}
+              label={t(tushare ? 'security.tushare.closePrice' : 'security.overview.last')}
               value={fmtPrice(quote.lastPrice)}
-              color={signColor(quote.change)}
+              color={tushare ? mainlandChangeColor(quote.change) : signColor(quote.change)}
             />
             <Metric
               label={t('security.overview.change')}
               value={`${fmtSigned(quote.change)} (${quote.change >= 0 ? '+' : ''}${fmtPercent(quote.changePercent)})`}
-              color={signColor(quote.change)}
+              color={tushare ? mainlandChangeColor(quote.change) : signColor(quote.change)}
             />
-            <Metric label={t('security.header.volume')} value={fmtNumber(quote.volume)} />
+            <Metric label={t(tushare ? 'security.tushare.shares' : 'security.header.volume')} value={fmtNumber(quote.volume)} />
+            {tushare && <TushareClose timestamp={quote.timestamp} />}
           </>
         ) : (
           <Metric label={t('security.overview.quote')} value={DASH} />
@@ -160,7 +153,7 @@ export const OverviewView: React.FC = () => {
         {quote ? (
           <>
             <Metric label={t('security.overview.dayRange')} value={`${fmtPrice(quote.low)} – ${fmtPrice(quote.high)}`} />
-            <Metric label={t('security.header.open')} value={fmtPrice(quote.open)} />
+            <Metric label={t(tushare ? 'security.tushare.openPrice' : 'security.header.open')} value={fmtPrice(quote.open)} />
             <Metric label={t('security.header.prevClose')} value={fmtPrice(quote.prevClose)} />
           </>
         ) : (
@@ -168,8 +161,9 @@ export const OverviewView: React.FC = () => {
         )}
         {rangeLoading ? (
           <Metric label={t('security.overview.week52Range')} value={t('common.loading')} />
-        ) : yearHigh !== null && yearLow !== null ? (
-          <Metric label={t('security.overview.week52Range')} value={`${fmtPrice(yearLow)} – ${fmtPrice(yearHigh)}`} />
+        ) : range ? (
+          <Metric label={t('security.overview.week52Range')}
+            value={`${range.currency}${range.low.toFixed(2)} – ${range.currency}${range.high.toFixed(2)}`} />
         ) : (
           <Metric label={t('security.overview.week52Range')} value={DASH} />
         )}
@@ -177,7 +171,11 @@ export const OverviewView: React.FC = () => {
 
       {/* Valuation */}
       <Block title={t('security.overview.valuation')}>
-        {calcIndex ? (
+        {calcIndex?.source === 'tushare' ? <>
+          <ValuationDate timestamp={calcIndex.timestamp} />
+          {valuationRows(calcIndex, t).map(row => <Metric key={row.label} {...row} />)}
+        </> : tushare && valuationError ? <TushareError code={valuationError} testId="tushare-metric-error" />
+        : calcIndex ? (
           <>
             <Metric label={t('security.overview.pe')} value={calcIndex.pe != null ? calcIndex.pe.toFixed(2) : DASH} />
             <Metric label={t('security.overview.pb')} value={calcIndex.pb != null ? calcIndex.pb.toFixed(2) : DASH} />
@@ -205,7 +203,10 @@ export const OverviewView: React.FC = () => {
 
       {/* Basic Fundamentals */}
       <Block title={t('security.overview.basicFundamentals')}>
-        {staticInfo ? (
+        {staticInfo?.source === 'tushare'
+          ? profileRows(staticInfo, t).map(row => <Metric key={row.label} {...row} mono={false} />)
+          : tushare && profileError ? <TushareError code={profileError} testId="tushare-metric-error" />
+          : staticInfo ? (
           <>
             <Metric label={t('security.overview.eps')} value={staticInfo.eps != null ? staticInfo.eps.toFixed(2) : DASH} />
             <Metric

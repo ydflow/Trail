@@ -142,7 +142,7 @@ export function inferRegion(account: Record<string, unknown> | undefined): strin
   const quoteLevel = stringField(account, 'quote_level');
   if (!quoteLevel) return undefined;
   // Mainland (CN) market entitlements are only present on CN-region accounts.
-  if (/SH[A-Z0-9]*:[^;]*Mainland|SZ[A-Z0-9]*:[^;]*Mainland/.test(quoteLevel)) {
+  if (quoteLevel.split(';').some(entry => /^(?:SH|SZ)[A-Z0-9]*:.*Mainland/.test(entry.trim()))) {
     return 'CN';
   }
   return undefined;

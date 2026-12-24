@@ -27,14 +27,29 @@ export const HoldingRow: React.FC<HoldingRowProps> = ({ holding, onClick, onRese
       onClick={onClick}
     >
       <div className="flex-1">
-        <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            onClick?.();
+          }}
+          onKeyDown={(event) => {
+            // Handle Enter here and cancel the native click it would synthesize,
+            // so a keyboard activation opens the detail exactly once.
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
+            event.stopPropagation();
+            onClick?.();
+          }}
+          className="flex min-w-0 items-center gap-2 rounded-[4px] text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--mac-blue)]"
+        >
           <span className="font-semibold text-[13px] text-foreground">
             {holding.symbol}
           </span>
           <span className="truncate text-[11px] text-foreground/48">
             {holding.name}
           </span>
-        </div>
+        </button>
         <div className="mt-1 text-[11px] tabular-nums text-foreground/48">
           {formatNumber(holding.quantity, undefined, { maximumSignificantDigits: 21 })} @{' '}
           {formatCurrency(holding.costPrice, holding.currency)}

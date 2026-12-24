@@ -346,13 +346,14 @@ function buildUpcomingEarningsSignal(
 }
 
 function buildNewsExposureSignal(newsOutcomes: RunOutcome[], nowMs: number): RiskSignal | null {
+  const windowStartMs = nowMs - NEWS_RECENT_MS;
   let recent = 0;
   for (const outcome of newsOutcomes) {
     if (!outcome?.result) continue;
     const items = outcome.result.data;
     if (!isNewsItemArray(items)) continue;
     for (const item of items) {
-      if (item.timestamp * 1000 >= nowMs - NEWS_RECENT_MS) recent += 1;
+      if (isRecentVerifiedNews(item, windowStartMs, nowMs)) recent += 1;
     }
   }
 
@@ -365,6 +366,20 @@ function buildNewsExposureSignal(newsOutcomes: RunOutcome[], nowMs: number): Ris
     title: 'News exposure',
     detail: `${recent} recent news item${plural} across top positions in the last 7 days.`,
   };
+}
+
+/**
+ * A news item counts only when its publish time is trustworthy (`timestamp`
+ * is finite and not flagged `timestampUnverified`) and falls inside the
+ * inclusive `[windowStartMs, nowMs]` window. `NewsItem.timestamp` is epoch
+ * seconds; the window bounds are epoch ms (same `* 1000` conversion as the
+ * manifest's `marketTime`).
+ */
+function isRecentVerifiedNews(item: NewsItem, windowStartMs: number, nowMs: number): boolean {
+  if (item.timestampUnverified === true) return false;
+  if (!Number.isFinite(item.timestamp)) return false;
+  const publishedAtMs = item.timestamp * 1000;
+  return publishedAtMs >= windowStartMs && publishedAtMs <= nowMs;
 }
 
 function buildDrawdownSignals(

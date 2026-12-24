@@ -16,6 +16,7 @@ export const trace = {
   status: {
     success: 'Success',
     error: 'Failed',
+    cancelled: 'Cancelled',
   },
   completeness: {
     complete: 'Complete',
@@ -39,6 +40,7 @@ export const trace = {
     run: 'Run record',
     evaluation: 'Evaluation record',
     langsmith: 'LangSmith',
+    langfuse: 'Langfuse',
   },
   overview: {
     title: 'Trace',
@@ -84,6 +86,7 @@ export const trace = {
   },
   actions: {
     openLangSmith: 'Open in LangSmith',
+    openLangfuse: 'Open in Langfuse',
     close: 'Close',
   },
   footer: {

@@ -14,11 +14,11 @@ export function strictPayload(id: string, data: any): boolean {
   if (id === 'company.valuation') return !!data && nonempty(data.symbol) && ['pe', 'pb', 'totalMarketValue'].some(k => finite(data[k]));
   if (id === 'company.financials') return !!data && nonempty(data.symbol) && ['IS', 'BS', 'CF'].every(k =>
     Array.isArray(data.statements?.[k]?.indicators) && data.statements[k].indicators.some((i: any) =>
-      Array.isArray(i.accounts) && i.accounts.some((a: any) => nonempty(a.field) && Array.isArray(a.values) && a.values.some((v: any) => finite(v.value)))));
+      Array.isArray(i?.accounts) && i.accounts.some((a: any) => nonempty(a?.field) && Array.isArray(a.values) && a.values.some((v: any) => finite(v?.value)))));
   if (id === 'company.ratings') return nonempty(data?.symbol) && (nonempty(data.recommend) || finite(data.target));
-  if (id === 'company.earnings') return Array.isArray(data) && data.length > 0 && data.every(x => finite(x.epsMean));
-  if (id === 'market.kline') return Array.isArray(data) && data.length >= 2 && data.every(x => finite(x.close) && finite(x.timestamp));
-  if (id === 'research.news') return Array.isArray(data) && data.length > 0 && data.every(x => nonempty(x.title) && finite(x.timestamp));
+  if (id === 'company.earnings') return Array.isArray(data) && data.length > 0 && data.every(x => finite(x?.epsMean));
+  if (id === 'market.kline') return Array.isArray(data) && data.length >= 2 && data.every(x => finite(x?.close) && finite(x.timestamp));
+  if (id === 'research.news') return Array.isArray(data) && data.length > 0 && data.every(x => nonempty(x?.title) && finite(x.timestamp));
   if (id === 'company.dividends') return Array.isArray(data); // empty is explicitly allowed
   return false; // unknown data never silently passes an audit
 }
@@ -76,6 +76,7 @@ export function audit(dir: string) {
   const eligible=pairs.filter(p=>p.eligible); const serial=stat(eligible.map(p=>p.serialMs)); const parallel=stat(eligible.map(p=>p.parallelMs));
   const reductionPct=serial.medianMs&&parallel.medianMs?(1-parallel.medianMs/serial.medianMs)*100:null;
   if (eligible.length!==reported.eligiblePairs || serial.medianMs!==reported.serial.medianMs || parallel.medianMs!==reported.parallel.medianMs) errors.push('summary does not match raw JSONL');
+  if (reductionPct!==reported.reductionOfMediansPct) errors.push('summary does not match raw JSONL: reductionOfMediansPct');
   // Deterministic paired bootstrap, stratified by case (10 observations per case).
   let seed=20261019; const random=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;};
   const boot:number[]=[];

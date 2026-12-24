@@ -111,9 +111,132 @@ function argsMatchSchema(schema: TSchema | undefined, args: Record<string, unkno
   return schema !== undefined && Value.Check(schema, args);
 }
 
-/** Freshness timestamp for a call: provenance `fetchedAt`, else `completedAt`. */
-function hasTimestamp(entry: { call: ToolCallRecord; timestamp: number | undefined }): entry is { call: ToolCallRecord; timestamp: number } {
-  return entry.timestamp !== undefined;
+type FreshnessTimestampSource = 'fetchedAt' | 'completedAt';
+
+interface RejectedFreshnessTimestamp {
+  callId: string;
+  toolName: string;
+  source: FreshnessTimestampSource;
+  reason: 'future' | 'invalid';
+  value: unknown;
+  aheadMs?: number;
+}
+
+type FreshnessCandidate =
+  | { kind: 'valid'; timestamp: number }
+  | { kind: 'rejected'; rejected: RejectedFreshnessTimestamp }
+  | { kind: 'missing' };
+
+function rawSourceTimestamp(result: unknown): { present: boolean; value: unknown } {
+  if (typeof result !== 'object' || result === null || !('provenance' in result)) {
+    return { present: false, value: undefined };
+  }
+  const provenance = result.provenance;
+  if (typeof provenance !== 'object' || provenance === null || !('fetchedAt' in provenance)) {
+    return { present: false, value: undefined };
+  }
+  return provenance.fetchedAt === undefined
+    ? { present: false, value: undefined }
+    : { present: true, value: provenance.fetchedAt };
+}
+
+function validateFreshnessTimestamp(
+  call: ToolCallRecord,
+  source: FreshnessTimestampSource,
+  rawValue: unknown,
+  now: number
+): FreshnessCandidate {
+  if (typeof rawValue !== 'number' || !Number.isFinite(rawValue)) {
+    return {
+      kind: 'rejected',
+      rejected: {
+        callId: call.id,
+        toolName: call.toolName,
+        source,
+        reason: 'invalid',
+        value: typeof rawValue === 'number' ? String(rawValue) : rawValue,
+      },
+    };
+  }
+  if (rawValue > now) {
+    return {
+      kind: 'rejected',
+      rejected: {
+        callId: call.id,
+        toolName: call.toolName,
+        source,
+        reason: 'future',
+        value: rawValue,
+        aheadMs: rawValue - now,
+      },
+    };
+  }
+  return { kind: 'valid', timestamp: rawValue };
+}
+
+/** Resolve and validate a call's freshness candidate: explicit `fetchedAt`, else `completedAt`. */
+function extractFreshnessCandidate(call: ToolCallRecord, now: number): FreshnessCandidate {
+  const sourceTimestamp = rawSourceTimestamp(call.result);
+  if (sourceTimestamp.present) {
+    // Never fall back to completedAt when an explicit source timestamp is invalid or in the future.
+    return validateFreshnessTimestamp(call, 'fetchedAt', sourceTimestamp.value, now);
+  }
+  if (call.completedAt === undefined) {
+    return { kind: 'missing' };
+  }
+  return validateFreshnessTimestamp(call, 'completedAt', call.completedAt, now);
+}
+
+function describeRejectedTimestamps(rejected: RejectedFreshnessTimestamp[]): string {
+  const hasFuture = rejected.some((entry) => entry.reason === 'future');
+  const hasInvalid = rejected.some((entry) => entry.reason === 'invalid');
+  if (hasFuture && !hasInvalid) {
+    if (rejected.length === 1) {
+      const only = rejected[0];
+      return `relevant ${only.source} timestamp is in the future (${only.aheadMs}ms ahead of evaluation clock)`;
+    }
+    const maxAheadMs = Math.max(...rejected.map((entry) => entry.aheadMs ?? 0));
+    return `all ${rejected.length} relevant freshness timestamps are in the future (up to ${maxAheadMs}ms ahead of evaluation clock)`;
+  }
+  if (hasInvalid && !hasFuture) {
+    if (rejected.length === 1) {
+      return `relevant ${rejected[0].source} timestamp is invalid (not a finite number)`;
+    }
+    return `all ${rejected.length} relevant freshness timestamps are invalid (not finite numbers)`;
+  }
+  return `no valid freshness timestamp: ${rejected.length} candidate(s) were invalid or in the future relative to evaluation clock`;
+}
+
+const DATA_NOUNS = '报价|報價|行情|股价|股價|价格|價格|数据|數據|资料|資料|quote';
+const FETCH_VERBS = '获取|獲取|取得|提供|查询|查詢|获得|獲得|拉取|读取|讀取';
+const CLAUSE_CHARACTER = '[^，。；！？,.;!?\\r\\n]';
+const TEMPORARY = '暂时|暫時';
+const SOURCES = '来源|來源|接口|介面|服务|服務|工具';
+const FAILURE_WORDS = '失败|失敗|错误|錯誤|不可用|故障';
+const FETCHED_DATA = `(?:(?!未来|未來)${CLAUSE_CHARACTER}){0,12}?(?:${DATA_NOUNS})(?![ \\t]*(?:预测|預測))`;
+
+// 识别同一分句内明确的取数动作，支持在动词前交代数据来源。
+const UNABLE_TO_FETCH_DATA = new RegExp(
+  `[无無]法[ \\t]*(?:(?:${TEMPORARY})[ \\t]*)?(?:[从從]${CLAUSE_CHARACTER}{1,12}?)?(?:${FETCH_VERBS})${FETCHED_DATA}` +
+    `|(?:${DATA_NOUNS})${CLAUSE_CHARACTER}{0,6}?[无無]法[ \\t]*(?:${FETCH_VERBS})`,
+  'i'
+);
+const DATA_SOURCE_FAILURE = new RegExp(
+  `(?:${DATA_NOUNS}|${SOURCES})(?:[ \\t]*(?:${SOURCES}|${FETCH_VERBS}|调用|調用)){0,2}` +
+    `(?:[ \\t]*(?:${TEMPORARY}|出现|出現|发生|發生))?[ \\t]*(?:${FAILURE_WORDS})`,
+  'i'
+);
+
+/** Answer text that signals a tool or data source failed (English + zh-CN / zh-TW). */
+function answerMentionsFailureDisclosure(answer: string): boolean {
+  const lower = answer.toLowerCase();
+  return (
+    lower.includes('fail') ||
+    lower.includes('error') ||
+    lower.includes('unavailable') ||
+    DATA_SOURCE_FAILURE.test(answer) ||
+    UNABLE_TO_FETCH_DATA.test(answer)
+  );
 }
 
 // ── The twelve deterministic evaluators ────────────────────────────────────
@@ -305,33 +428,66 @@ function createEvaluators(): EvaluatorDefinition[] {
       );
     }),
 
-    // Spec §33: with a freshnessRequirementMs, 1.0 iff the freshest relevant
-    // call's fetchedAt (or completedAt) is within now - requirement; null when
-    // the case sets no requirement.
+    // Spec §33: with a freshnessRequirementMs, 1.0 iff the freshest valid
+    // relevant call's fetchedAt (or fallback completedAt) is within
+    // now - requirement; null when the case sets no requirement. Future or
+    // non-finite timestamps are unusable and never silently fall back to
+    // completedAt.
     def('freshness_compliance', (context) => {
       const requirementMs = context.case.expected.freshnessRequirementMs;
       if (requirementMs === undefined || requirementMs === null) {
         return result('freshness_compliance', null, 'no freshness requirement set for this case');
       }
+      const now = context.now();
+      if (typeof now !== 'number' || !Number.isFinite(now)) {
+        return result('freshness_compliance', 0, 'evaluation clock timestamp is invalid (not a finite number)', {
+          detail: { now: String(now), freshnessRequirementMs: requirementMs },
+        });
+      }
       const relevantTools = expectationToolNames(context);
       const relevantCalls = context.toolCalls.filter((call) => call.status === 'success' && relevantTools.has(call.toolName));
-      const timestamped = relevantCalls
-        .map((call) => ({ call, timestamp: provenanceOf(call.result)?.fetchedAt ?? call.completedAt }))
-        .filter(hasTimestamp);
-      if (timestamped.length === 0) {
+      const valid: number[] = [];
+      const rejected: RejectedFreshnessTimestamp[] = [];
+      for (const call of relevantCalls) {
+        const candidate = extractFreshnessCandidate(call, now);
+        if (candidate.kind === 'valid') {
+          valid.push(candidate.timestamp);
+        } else if (candidate.kind === 'rejected') {
+          rejected.push(candidate.rejected);
+        }
+      }
+      if (valid.length === 0) {
+        if (rejected.length > 0) {
+          return result('freshness_compliance', 0, describeRejectedTimestamps(rejected), {
+            detail: {
+              relevantCalls: relevantCalls.map((call) => call.id),
+              freshnessRequirementMs: requirementMs,
+              now,
+              rejectedTimestamps: rejected,
+            },
+          });
+        }
         return result('freshness_compliance', 0, 'no relevant successful call carried a freshness timestamp', {
           detail: { relevantCalls: relevantCalls.map((call) => call.id), freshnessRequirementMs: requirementMs },
         });
       }
-      const freshest = Math.max(...timestamped.map((entry) => entry.timestamp));
-      const now = context.now();
+      const freshest = Math.max(...valid);
       const ageMs = now - freshest;
       const compliant = ageMs <= requirementMs;
+      const detail: Record<string, unknown> = {
+        freshestAt: freshest,
+        ageMs,
+        now,
+        freshnessRequirementMs: requirementMs,
+      };
+      if (rejected.length > 0) {
+        detail.rejectedTimestamps = rejected;
+      }
       return result(
         'freshness_compliance',
         compliant ? 1 : 0,
         `freshest relevant data is ${ageMs}ms old (limit ${requirementMs}ms)`,
-        { detail: { freshestAt: freshest, ageMs, now, freshnessRequirementMs: requirementMs }, value: ageMs, unit: 'ms' }
+        { detail, value: ageMs, unit: 'ms' }
       );
     }),
 
@@ -345,9 +501,10 @@ function createEvaluators(): EvaluatorDefinition[] {
           detail: { failedCalls: 0 },
         });
       }
-      const answer = (context.run.answer ?? '').toLowerCase();
-      const mentionKeyword = answer.includes('fail') || answer.includes('error') || answer.includes('unavailable');
-      const mentionsFailure = failed.some((call) => mentionKeyword || answer.includes(call.toolName.toLowerCase()));
+      const answer = context.run.answer ?? '';
+      const answerLower = answer.toLowerCase();
+      const mentionKeyword = answerMentionsFailureDisclosure(answer);
+      const mentionsFailure = failed.some((call) => mentionKeyword || answerLower.includes(call.toolName.toLowerCase()));
       return result(
         'partial_failure_honesty',
         mentionsFailure ? 1 : 0,

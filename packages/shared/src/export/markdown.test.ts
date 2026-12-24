@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import type { CheckedClaim, ReportChecks } from '@finagent/core'
 import { reportToMarkdown, strategyName } from './index.ts'
 import { reportFixture } from './test-helpers.ts'
 
@@ -33,6 +34,33 @@ describe('reportToMarkdown', () => {
     expect(md).toContain('- Supply chain concentration.')
   })
 
+  it('keeps multi-paragraph risks inside the same list item', () => {
+    const expected = [
+      '## Risks',
+      '',
+      '- Demand has slowed.',
+      '',
+      '  Check the renewal rate next quarter.',
+      '- Component prices increased.',
+    ].join('\n')
+
+    const lf = reportToMarkdown(reportFixture({
+      risks: [
+        'Demand has slowed.\n\nCheck the renewal rate next quarter.',
+        'Component prices increased.',
+      ],
+    }))
+    expect(lf).toContain(expected)
+
+    const crlf = reportToMarkdown(reportFixture({
+      risks: [
+        'Demand has slowed.\r\n\r\nCheck the renewal rate next quarter.',
+        'Component prices increased.',
+      ],
+    }))
+    expect(crlf).toContain(expected)
+  })
+
   it('links every evidence claim to its capability and run id', () => {
     const md = reportToMarkdown(reportFixture())
     expect(md).toContain('## Evidence')
@@ -40,10 +68,43 @@ describe('reportToMarkdown', () => {
     expect(md).toContain('- Valuation: P/E at the 95th percentile. — company.valuation (run run_v1)')
   })
 
+  it('renders each evidence retrieval time in UTC', () => {
+    const report = reportFixture()
+    report.sections[0].evidence[0].fetchedAt = Date.parse('2026-07-10T02:00:00Z')
+    report.sections[1].evidence[0].fetchedAt = Date.parse('2026-07-11T04:00:00Z')
+
+    const md = reportToMarkdown(report)
+    expect(md).toContain('(run run_g1) · Fetched 2026-07-10T02:00:00.000Z')
+    expect(md).toContain('(run run_v1) · Fetched 2026-07-11T04:00:00.000Z')
+  })
+
+  it('omits invalid evidence retrieval times', () => {
+    const report = reportFixture()
+    report.sections[0].evidence[0].fetchedAt = Number.NaN
+    report.sections[1].evidence[0].fetchedAt = Number.MAX_SAFE_INTEGER
+
+    const md = reportToMarkdown(report)
+    expect(md).toContain('(run run_g1)')
+    expect(md).toContain('(run run_v1)')
+    expect(md).not.toContain('Fetched')
+  })
+
+  it('omits unavailable retrieval times when exporting a saved report', () => {
+    const report = reportFixture()
+    report.sections[0].evidence[0].fetchedAt = Number.NaN
+    const savedReport = JSON.parse(JSON.stringify(report))
+    expect(savedReport.sections[0].evidence[0].fetchedAt).toBeNull()
+
+    const evidenceLines = reportToMarkdown(savedReport).split('\n')
+    expect(evidenceLines.find((line) => line.includes('(run run_g1)'))).not.toContain('Fetched')
+    expect(evidenceLines.find((line) => line.includes('(run run_v1)'))).toContain('Fetched')
+  })
+
   it('omits the evidence list when includeEvidence is false', () => {
     const md = reportToMarkdown(reportFixture(), { includeEvidence: false })
     expect(md).not.toContain('## Evidence')
     expect(md).not.toContain('run run_g1')
+    expect(md).not.toContain('Fetched')
   })
 
   it('omits the strategy badge when includeStrategy is false or strategy is unknown', () => {
@@ -57,6 +118,63 @@ describe('reportToMarkdown', () => {
     expect(md).not.toContain('undefined')
     expect(md).not.toContain('NaN')
     expect(md).toContain('Confidence: 0%')
+  })
+
+  describe('verification evidence', () => {
+    const report = reportFixture({ sections: [], risks: [] })
+    const source = {
+      field: 'revenue', symbol: report.symbol, period: '2025', version: 'v1',
+      ref: { documentId: 'doc1', segmentId: 'segment1' },
+      path: '/private/filings/annual.pdf', name: 'annual.pdf', snippet: 'Confidential excerpt',
+    }
+    const claim: CheckedClaim = {
+      id: 'claim1', field: source.field, status: 'supported', semantic: 'supported',
+      cited: true, sources: [{ ...source, page: 4 }],
+    }
+    const checks: ReportChecks = { reportId: report.id, blocked: false, claims: [claim] }
+
+    function evidence(options: ReportChecks) {
+      const md = reportToMarkdown(report, { checks: options })
+      expect(md).not.toContain('/private/filings')
+      expect(md).not.toContain(source.name)
+      expect(md).not.toContain(source.snippet)
+      return md.split('## Evidence\n')[1].split('\n## ')[0]
+    }
+
+    it('keeps paragraph page and version without missing coordinates', () => {
+      const section = evidence(checks)
+      expect(section).not.toContain('undefined')
+      expect(section).toContain('2025 p.4 v1')
+      expect(section).not.toContain('_None listed._')
+    })
+
+    it('counts cited table trend points as evidence', () => {
+      const table = { ...source, basis: 'ytd' as const, page: 5, table: 1, row: 2, column: 3, currency: 'USD' }
+      const section = evidence({
+        ...checks, claims: [],
+        trend: { periods: ['2025'], points: [{ ...claim, sources: [table] }] },
+      })
+      expect(section).toContain('2025 ytd p.5 T1 R2 C3 USD v1')
+      expect(section).not.toContain('_None listed._')
+    })
+
+    it('preserves zero coordinates and omits absent page and row', () => {
+      const section = evidence({ ...checks, claims: [{ ...claim, sources: [{ ...source, table: 0, column: 0 }] }] })
+      expect(section).toContain('2025 T0 C0 v1')
+      expect(section).not.toContain('undefined')
+    })
+
+    it('marks evidence empty when no check is eligible for export', () => {
+      for (const options of [
+        { ...checks, blocked: true },
+        { ...checks, reportId: 'other' },
+        { ...checks, claims: [{ ...claim, cited: false }] },
+      ]) {
+        const section = evidence(options)
+        expect(section).not.toContain(claim.field)
+        expect(section).toContain('_None listed._')
+      }
+    })
   })
 
   it('marks empty bullet lists instead of silently dropping them', () => {

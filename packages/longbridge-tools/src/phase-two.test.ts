@@ -102,6 +102,18 @@ describe('phase-2 parser normalization', () => {
     const first = report.statements.BS!.indicators[0];
     expect(first.accounts.length).toBeGreaterThan(0);
     expect(typeof first.accounts[0].values[0].value).toBe('number');
+
+    const investments = report.statements.BS!.indicators
+      .flatMap((indicator) => indicator.accounts)
+      .find((account) => account.field === 'LTInvest')!;
+    const debt = report.statements.CF!.indicators
+      .flatMap((indicator) => indicator.accounts)
+      .find((account) => account.field === 'TotalDebtIssued')!;
+    const undisclosed = investments.values.find((entry) => entry.period === 'Q2 2021');
+    expect(undisclosed?.fpEnd).toBe(1595736000);
+    expect(undisclosed?.value).toBeUndefined();
+    expect(debt.values.find((entry) => entry.period === 'Q4 2022')?.value).toBe(0);
+    expect(investments.values.find((entry) => entry.period === 'Q4 2022')?.value).toBe(266000000);
   });
 
   it('parses institution-rating fixture', () => {
@@ -195,6 +207,13 @@ describe('phase-2 argv construction', () => {
       ['financial-report', 'NVDA.US', '--kind', 'IS', '--report', 'af', '--format', 'json'],
       expect.any(Object)
     );
+  });
+
+  it('defaults to mainland sentiment and keeps the requested market when the CLI omits the label', async () => {
+    execaHandler = async () => ({ stdout: JSON.stringify([{ field: 'Temperature', value: '55' }]) });
+    expect((await getMarketTemperature()).market).toBe('CN');
+    expect(execaMock).toHaveBeenCalledWith('longbridge', ['market-temp', 'CN', '--format', 'json'], expect.any(Object));
+    expect((await getMarketTemperature('HK')).market).toBe('HK');
   });
 
   it('getMarketTemperature takes a market, not a symbol', async () => {

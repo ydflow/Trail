@@ -1,6 +1,5 @@
 import { atom } from 'jotai';
-import { atomFamily } from 'jotai/utils';
-import type { InvestmentThesis, ResearchReport, ThesisImpact } from '@finagent/core';
+import type { InvestmentThesis, ThesisImpact } from '@finagent/core';
 
 /**
  * Thesis workspace state. The actual reads/writes go through the main process
@@ -13,11 +12,6 @@ export const thesesAtom = atom<InvestmentThesis[]>([]);
 
 /** Impact history keyed by symbol. */
 export const thesisImpactsAtom = atom<Record<string, ThesisImpact[]>>({});
-
-/** Latest research report per symbol — its presence gates "Save as Thesis". */
-export const researchReportAtomFamily = atomFamily((symbol: string) =>
-  atom<ResearchReport | null>(null)
-);
 
 export interface ThesisLoadState {
   loading: boolean;

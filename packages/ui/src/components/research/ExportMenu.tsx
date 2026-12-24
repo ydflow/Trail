@@ -1,3 +1,4 @@
+import { downloadFile } from './downloadFile';
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ResearchReport } from '@finagent/core';
@@ -27,19 +28,6 @@ const MENU_ITEMS: ReadonlyArray<{ id: MenuAction; labelKey: string; testId: stri
 
 function safeFileName(report: ResearchReport): string {
   return report.symbol.replace(/[^A-Z0-9.-]/gi, '_');
-}
-
-function downloadFile(name: string, content: string, type: string): boolean {
-  if (typeof URL.createObjectURL !== 'function') return false;
-  const url = URL.createObjectURL(new Blob([content], { type }));
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = name;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
-  return true;
 }
 
 async function copyText(text: string): Promise<boolean> {
@@ -113,6 +101,7 @@ export const ExportMenu: React.FC<ExportMenuProps> = ({ report }) => {
     <div className="relative" ref={menuRef} data-testid="export-menu">
       <button
         type="button"
+        disabled={report.verification?.blocked}
         onClick={() => setOpen((value) => !value)}
         aria-haspopup="menu"
         aria-expanded={open}

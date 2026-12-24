@@ -65,7 +65,10 @@ describe('EventsView', () => {
     // Sample-data fallback: badge is rendered and demo events populate the list.
     expect(container.querySelector('[data-testid="demo-badge"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="events-list"]')).not.toBeNull()
-    expect(container.querySelector('[data-testid="events-list"]')?.textContent).toContain('AAPL.US')
+    const events = container.querySelector('[data-testid="events-list"]')?.textContent
+    expect(events).toContain('600519.SH')
+    expect(events).toContain('China CPI')
+    expect(events).toContain('LPR')
 
     await act(async () => root.unmount())
     container.remove()

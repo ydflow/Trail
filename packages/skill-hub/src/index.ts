@@ -336,9 +336,13 @@ export const skillHub = new SkillHub();
 // ---------------------------------------------------------------------------
 
 export function parseSkillMarkdown(contents: string): ParsedSkillMarkdown {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(contents);
+  // Some editors save UTF-8 with a byte order mark. It is an encoding
+  // signature, not content, so drop a single leading one before parsing;
+  // a BOM anywhere else in the file stays as-is.
+  const text = contents.startsWith('\uFEFF') ? contents.slice(1) : contents;
+  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
   if (!match) {
-    return { frontmatter: {}, body: contents.trim() };
+    return { frontmatter: {}, body: text.trim() };
   }
   const frontmatter = parseFrontmatter(match[1]);
   return { frontmatter, body: match[2]?.trim() ?? '' };

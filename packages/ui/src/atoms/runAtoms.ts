@@ -2,12 +2,13 @@ import { atom } from 'jotai';
 import type { AgentEvent, ApiError, Message, ToolCall, WorkspaceContext } from '@finagent/core';
 import { isRuntimeInfraCode } from '@finagent/core';
 import type { FinagentClient } from '../client';
-import { sessionInteractionLockedAtom, activeSessionIdAtom, answerExpansionAtomFamily, messagesAtomFamily, sessionsAtom } from './sessionAtoms';
+import { followUpsAtomFamily, sessionInteractionLockedAtom, activeSessionIdAtom, answerExpansionAtomFamily, messagesAtomFamily, sessionsAtom } from './sessionAtoms';
 
 /** Live view of the currently executing run, streamed from kernel events. */
 export interface RunView {
   runId: string;
   sessionId: string;
+  userMessageId?: string;
   answer: string;
   toolCalls: ToolCall[];
   error?: ApiError;
@@ -31,9 +32,13 @@ export interface LastRunSummary {
   completedAt?: number;
   toolCount: number;
   workspaceContext?: WorkspaceContext;
+  userMessageId?: string;
 }
 
 export const lastRunSummaryAtom = atom<LastRunSummary | null>(null);
+
+/** Held only until run_started. Rejected sends must not replace the previous turn's context. */
+export const pendingRunContextAtom = atom<{ sessionId: string; context: WorkspaceContext; text?: string; queuedId?: string } | null>(null);
 
 export const runViewAtom = atom<RunView | null>(null);
 
@@ -103,15 +108,24 @@ export const applyAgentEventAtom = atom(
     const messages = messagesAtomFamily(sessionId);
 
     if (event.type === 'run_started') {
+      const pending = get(pendingRunContextAtom);
+      set(pendingRunContextAtom, null);
+      // Only dequeue after the kernel acknowledges this exact send.
+      const queue = followUpsAtomFamily(sessionId);
+      const { items, after } = get(queue);
+      if (pending?.sessionId === sessionId && pending.queuedId && items[0]?.id === pending.queuedId) {
+        set(queue, { items: items.slice(1), after: items.length > 1 ? event.runId : null });
+      } else if (after) set(queue, { items, after: null });
       set(sessionInteractionLockedAtom, true);
       // Kernel persists the user message; surface it in the UI here.
       set(messages, appendMessageIfMissing(get(messages), event.payload.userMessage));
       set(sessionsAtom, (sessions) => sessions.map((session) =>
-        session.id === sessionId ? { ...session, status: 'running' as const, messageCount: session.messageCount + 1 } : session
+        session.id === sessionId ? { ...session, updatedAt: event.timestamp, lastMessageAt: event.timestamp, status: 'running' as const, messageCount: session.messageCount + 1 } : session
       ));
       set(runViewAtom, {
         runId: event.runId,
         sessionId,
+        userMessageId: event.payload.userMessage.id,
         answer: '',
         toolCalls: [],
         infraError: undefined,
@@ -123,7 +137,7 @@ export const applyAgentEventAtom = atom(
         startedAt: event.payload.run.startedAt,
         toolCount: 0,
         // Preserve the live context captured by the AgentPanel at startRun.
-        workspaceContext: get(lastRunSummaryAtom)?.workspaceContext,
+        workspaceContext: pending?.sessionId === sessionId ? pending.context : undefined,
       });
       return;
     }
@@ -203,6 +217,8 @@ export const applyAgentEventAtom = atom(
     if (event.type === 'run_failed') {
       set(sessionInteractionLockedAtom, false);
       const cancelled = event.payload.error.code === 'RUN_CANCELLED';
+      const queue = followUpsAtomFamily(sessionId);
+      if (get(queue).after) set(queue, state => ({ ...state, after: null }));
       set(sessionsAtom, (sessions) => sessions.map((session) =>
         session.id === sessionId ? { ...session, status: 'idle' as const } : session
       ));
@@ -258,6 +274,7 @@ export const applyAgentEventAtom = atom(
         runId: event.runId,
         sessionId,
         status: cancelled ? 'cancelled' : 'failed',
+        userMessageId: run.userMessageId,
         startedAt: previous?.startedAt ?? event.timestamp,
         completedAt: event.timestamp,
         toolCount: run.toolCalls.length,
@@ -275,6 +292,6 @@ export const cancelRunAtom = atom(
     const run = _get(runViewAtom);
     const sessionId = _get(activeSessionIdAtom);
     if (!run || !sessionId) return;
-    await client.kernel.cancelRun(sessionId, run.runId);
+    return client.kernel.cancelRun(sessionId, run.runId);
   }
 );

@@ -40,7 +40,7 @@ export function initI18nForSettingsTests(): void {
     nsSeparator: '.',
     keySeparator: '.',
     returnEmptyString: false,
-    initImmediate: false,
+    initAsync: false,
   });
   initialized = true;
 }

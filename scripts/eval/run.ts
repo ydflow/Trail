@@ -43,6 +43,7 @@ import { validateGoldCaseDataset } from '../../packages/core/src/evaluation.ts';
 import {
   createBaselineFromExperiment,
   ExperimentService,
+  MAX_EVALUATION_TIMEOUT_MS,
   type GateEvaluation,
 } from '../../packages/shared/src/evaluation/experiment-service.ts';
 import { isInfrastructureRun, isQualityRun } from '../../packages/shared/src/evaluation/aggregate.ts';
@@ -70,6 +71,7 @@ const EXIT_CANCELLED = 3;
 // ── CLI flags ──────────────────────────────────────────────────────────────
 
 interface CliOptions {
+  researchReplay?: boolean;
   smoke: boolean;
   dataset: string;
   mode: 'fixture' | 'live';
@@ -96,6 +98,7 @@ interface CliOptions {
 const USAGE = `Usage:
   bun run eval:smoke [flags]   # regression+golden subset (~15 cases)
   bun run eval:full  [flags]   # entire benchmark dataset
+  bun scripts/eval/run.ts --research-replay [--out <path>]  # offline value vs growth
 
 Flags:
   --dataset <id>          Embedded dataset id (default: trail-agent-v1)
@@ -104,7 +107,7 @@ Flags:
                           a provider prefix is split off and applied via setModel)
   --provider <id>         Agent provider override
   --thinking <level>      Thinking level to apply to the runtime (live mode)
-  --strategy <id>         Strategy/skill id to load into the runtime
+  --strategy <id>         Requested strategy (unapplied in ordinary assistant mode)
   --judge-provider <id>   Judge provider (anthropic | openai-compatible)
   --judge-model <id>      Judge model (separate from the agent under test)
   --judge-api-key <key>   Judge API key (or FINAGENT_JUDGE_API_KEY)
@@ -132,6 +135,14 @@ TRACE_TO_LANGSMITH + LANGSMITH_PI_API_KEY (live LangSmith tracing),
 LANGFUSE_TRACING + LANGFUSE_PUBLIC_KEY + LANGFUSE_SECRET_KEY (+ optional LANGFUSE_HOST),
 ANTHROPIC_API_KEY or FINAGENT_PROVIDER_OVERRIDES (live agent), FINAGENT_PI_VERSION.`;
 
+function parseTimeoutMs(raw: string): number {
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > MAX_EVALUATION_TIMEOUT_MS) {
+    throw new Error(`Invalid --timeout-ms ${raw}; expected an integer between 1 and ${MAX_EVALUATION_TIMEOUT_MS}.`);
+  }
+  return parsed;
+}
+
 export function parseFlags(argv: string[]): CliOptions {
   const options: CliOptions = {
     smoke: false,
@@ -150,10 +161,24 @@ export function parseFlags(argv: string[]): CliOptions {
   };
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index];
-    const [name, inlineValue] = flag.startsWith('--') ? flag.split('=', 2) : [flag, undefined];
+    const equalsAt = flag.startsWith('--') ? flag.indexOf('=') : -1;
+    const name = equalsAt < 0 ? flag : flag.slice(0, equalsAt);
+    if (argv.includes('--research-replay') && !['--research-replay', '--out', '--help'].includes(name)) {
+      throw new Error('--research-replay freezes both strategies and all inputs. Only --out is supported.');
+    }
+    const inlineValue = equalsAt < 0 ? undefined : flag.slice(equalsAt + 1);
+    if (inlineValue !== undefined && ['--research-replay', '--help', '--smoke', '--preflight-only'].includes(name)) {
+      throw new Error(`${name} does not accept a value.`);
+    }
     const value = (positional: string, next: number): string | undefined =>
       inlineValue ?? (positional === name ? take(name, next) : undefined);
+    const advance = () => {
+      if (inlineValue === undefined) index += 1;
+    };
     switch (name) {
+      case '--research-replay':
+        options.researchReplay = true;
+        break;
       case '--help':
         options.help = true;
         break;
@@ -167,7 +192,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.dataset = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -176,7 +201,7 @@ export function parseFlags(argv: string[]): CliOptions {
         if (next !== undefined) {
           if (next !== 'fixture' && next !== 'live') throw new Error(`Invalid --mode ${next}; expected fixture|live.`);
           options.mode = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -184,7 +209,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.model = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -192,7 +217,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.provider = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -200,7 +225,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.thinking = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -208,7 +233,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.strategy = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -216,7 +241,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.judgeProvider = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -224,7 +249,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.judgeModel = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -232,7 +257,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.judgeApiKey = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -240,7 +265,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.judgeBaseUrl = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -251,7 +276,7 @@ export function parseFlags(argv: string[]): CliOptions {
           if (!Number.isInteger(options.maxCases) || options.maxCases <= 0) {
             throw new Error(`Invalid --max-cases ${next}; expected a positive integer.`);
           }
-          index += 1;
+          advance();
         }
         break;
       }
@@ -259,7 +284,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.caseIds = [...(options.caseIds ?? []), next];
-          index += 1;
+          advance();
         }
         break;
       }
@@ -267,18 +292,15 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.tags = [...(options.tags ?? []), next];
-          index += 1;
+          advance();
         }
         break;
       }
       case '--timeout-ms': {
         const next = value(name, index);
         if (next !== undefined) {
-          options.timeoutMs = Number(next);
-          if (!Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0) {
-            throw new Error(`Invalid --timeout-ms ${next}; expected a positive integer.`);
-          }
-          index += 1;
+          options.timeoutMs = parseTimeoutMs(next);
+          advance();
         }
         break;
       }
@@ -286,7 +308,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.baseline = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -294,7 +316,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.saveBaseline = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -302,7 +324,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.out = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -310,7 +332,7 @@ export function parseFlags(argv: string[]): CliOptions {
         const next = value(name, index);
         if (next !== undefined) {
           options.storeDir = next;
-          index += 1;
+          advance();
         }
         break;
       }
@@ -766,6 +788,18 @@ async function main(): Promise<number> {
     return 0;
   }
 
+  if (options.researchReplay) {
+    const replay = await ExperimentService.runResearchReplay();
+    await writeArtifact(options.out, replay);
+    console.log(JSON.stringify(options.out ? {
+      id: replay.id, valid: replay.valid, ranking: replay.ranking,
+      runs: replay.runs.map(({ runId, requested, effective, calls, report, reasons }) => ({
+        runId, requested, effective, calls: calls.map(call => call.capabilityId), reportId: report?.id, reasons,
+      })),
+    } : replay, null, 2));
+    return replay.valid ? EXIT_OK : EXIT_INVALID;
+  }
+
   const datasetEntry = embeddedDatasets.find((entry) => entry.id === options.dataset);
   if (!datasetEntry) {
     console.error(`Dataset not found: ${options.dataset}. Available: ${embeddedDatasets.map((entry) => entry.id).join(', ')}`);
@@ -777,6 +811,17 @@ async function main(): Promise<number> {
     if (issues.length > 0) {
       console.error(`Invalid Gold Case dataset ${dataset.id}@${dataset.version}:`);
       for (const issue of issues) console.error(`  ${issue.path}: ${issue.message}`);
+      return 1;
+    }
+  }
+  // Validate against the entire dataset before tags or limits can hide a typo.
+  if (options.caseIds?.length) {
+    const known = new Set(dataset.cases.map((item) => item.id));
+    const requested = new Set(options.caseIds.map((id) => id.trim()));
+    const invalid = [...requested].filter((id) => !id || !known.has(id));
+    if (invalid.length > 0) {
+      const ids = invalid.map((id) => id ? JSON.stringify(id) : '<empty>');
+      console.error(`Invalid --case ID(s) for ${dataset.id}: ${ids.join(', ')}.`);
       return 1;
     }
   }

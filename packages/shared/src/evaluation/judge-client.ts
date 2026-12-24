@@ -6,6 +6,7 @@
 // in the Pi runtime, and never on the agent's critical path.
 import { createCodeError } from '../agent/errors.ts';
 import type { FetchLike } from './backend.ts';
+import { stripTrailingSlashes } from './endpoint.ts';
 
 export interface JudgeMessage {
   role: 'system' | 'user';
@@ -90,9 +91,8 @@ function extractText(payload: Record<string, unknown>): string {
 
 export function createJudgeClient(options: JudgeClientOptions): JudgeClient {
   const fetchImpl = options.fetchImpl ?? fetch;
-  const baseUrl = options.provider === 'anthropic'
-    ? options.baseUrl?.replace(/\/+$/, '') ?? ANTHROPIC_DEFAULT
-    : options.baseUrl?.replace(/\/+$/, '') ?? 'https://api.openai.com/v1';
+  const defaultUrl = options.provider === 'anthropic' ? ANTHROPIC_DEFAULT : 'https://api.openai.com/v1';
+  const baseUrl = stripTrailingSlashes(options.baseUrl ?? defaultUrl);
   const url = options.provider === 'anthropic' ? baseUrl : `${baseUrl}/chat/completions`;
 
   return {

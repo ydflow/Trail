@@ -7,7 +7,7 @@ export const TrailLogo: React.FC<{ className?: string }> = ({ className = '' }) 
   <img src={trailLogoUrl} alt="" draggable={false} className={`trail-logo ${className}`} />
 );
 
-/** Shared by live and persisted answers: one identity per assistant turn. */
+/** Shared by live and persisted answers in the docked assistant. */
 export const AssistantIdentity: React.FC<{ timestamp?: number; streaming?: boolean; action?: React.ReactNode }> = ({ timestamp, streaming, action }) => {
   const { t } = useTranslation();
   return (

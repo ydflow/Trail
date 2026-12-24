@@ -1,10 +1,13 @@
-import type {
-  CapabilityRegistry,
-  Comparison,
-  ComparisonCell,
-  ComparisonRow,
+import {
+  isMainlandStockSymbol,
+  type CapabilityRegistry,
+  type Comparison,
+  type ComparisonCell,
+  type ComparisonRow,
+  type FinancialReport,
 } from '@finagent/core';
 import { CapabilityExecutor, type RunAllSpec } from '../capabilities/executor.ts';
+import { extractFinancialMetrics, type SymbolData } from '../screening/strategies.ts';
 import { isRecord, toFiniteNumber } from '../guards.ts';
 
 const DASH = '\u2014';
@@ -151,8 +154,9 @@ function buildRows(
     const return3m = periodReturn(klines, RETURN_WINDOWS['3M']);
     const return1y = periodReturn(klines, RETURN_WINDOWS['1Y']);
 
-    quoteRow.cells[symbol] = priceCell(toFiniteNumber(quote?.lastPrice));
-    marketCapRow.cells[symbol] = marketCapCell(toFiniteNumber(valuation?.totalMarketValue));
+    const currencySign = isMainlandStockSymbol(symbol.toUpperCase()) ? '¥' : '$';
+    quoteRow.cells[symbol] = priceCell(toFiniteNumber(quote?.lastPrice), currencySign);
+    marketCapRow.cells[symbol] = marketCapCell(toFiniteNumber(valuation?.totalMarketValue), currencySign);
     peRow.cells[symbol] = ratioCell(toFiniteNumber(valuation?.pe));
     pbRow.cells[symbol] = ratioCell(toFiniteNumber(valuation?.pb));
     revenueRow.cells[symbol] = percentCell(financials.revenueGrowth);
@@ -190,10 +194,20 @@ function row(metric: string): ComparisonRow {
 
 function extractFinancials(data: unknown): FinancialReportData {
   if (!isRecord(data)) return {};
-  return {
+  const flat = {
     revenueGrowth: toFiniteNumber(data.revenueGrowth),
     grossMargin: toFiniteNumber(data.grossMargin),
     roe: toFiniteNumber(data.roe),
+  };
+  // Only a value with a `statements` object is a statement report; anything else
+  // leaves the statement-derived metrics empty instead of being cast only after this check.
+  const financials = isRecord(data.statements) ? (data as unknown as FinancialReport) : undefined;
+  const input: SymbolData = { symbol: '', evidence: [], financials };
+  const reported = extractFinancialMetrics(input);
+  return {
+    revenueGrowth: flat.revenueGrowth ?? reported.revenueGrowth,
+    grossMargin: flat.grossMargin ?? reported.grossMargin,
+    roe: flat.roe ?? reported.roe,
   };
 }
 
@@ -262,9 +276,9 @@ function momentum(oneMonth: number | undefined, threeMonth: number | undefined):
   return Math.abs(oneMonth) >= 5 ? 'Strong' : 'Weak';
 }
 
-function priceCell(value: number | undefined): ComparisonCell {
+function priceCell(value: number | undefined, currencySign: string): ComparisonCell {
   if (value === undefined) return { missing: true, display: DASH };
-  return { value, missing: false, display: `$${value.toFixed(2)}` };
+  return { value, missing: false, display: currencySign + value.toFixed(2) };
 }
 
 function ratioCell(value: number | undefined): ComparisonCell {
@@ -277,9 +291,9 @@ function percentCell(value: number | undefined): ComparisonCell {
   return { value, missing: false, display: `${value.toFixed(1)}%` };
 }
 
-function marketCapCell(value: number | undefined): ComparisonCell {
+function marketCapCell(value: number | undefined, currencySign: string): ComparisonCell {
   if (value === undefined) return { missing: true, display: DASH };
-  return { value, missing: false, display: formatMarketCap(value) };
+  return { value, missing: false, display: currencySign + formatMarketCap(value) };
 }
 
 function labelCell(value: string | undefined): ComparisonCell {
@@ -294,8 +308,8 @@ function momentumCell(oneMonth: number | undefined, threeMonth: number | undefin
 
 function formatMarketCap(value: number): string {
   const abs = Math.abs(value);
-  if (abs >= 1e12) return `$${(value / 1e12).toFixed(2)}T`;
-  if (abs >= 1e9) return `$${(value / 1e9).toFixed(2)}B`;
-  if (abs >= 1e6) return `$${(value / 1e6).toFixed(2)}M`;
-  return `$${value.toFixed(2)}`;
+  if (abs >= 1e12) return `${(value / 1e12).toFixed(2)}T`;
+  if (abs >= 1e9) return `${(value / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `${(value / 1e6).toFixed(2)}M`;
+  return value.toFixed(2);
 }

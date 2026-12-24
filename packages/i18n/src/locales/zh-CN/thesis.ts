@@ -40,6 +40,8 @@ export const thesis = {
     targetPriceOptional: '目标价(选填)',
     targetPricePlaceholder: '例如 250.00',
     saving: '保存中…',
+    saveFailed: '保存失败，刚才的修改还在这里。',
+    retrySave: '重新保存',
   },
   impact: {
     noneYet: '暂无重新评估。',

@@ -161,7 +161,15 @@ export function projectTrace(input: TraceProjectionInput): TrailTrace {
   if (messages.some((m) => (m.toolCalls?.length ?? 0) > 0)) sources.add('message');
   if (recordedTraceEvents(messages).length > 0) sources.add('trace-event');
   if (liveToolCalls && liveToolCalls.length > 0) sources.add('event');
-  if (traceRef) sources.add('langsmith');
+  const traceRefForOutput =
+    traceRef ??
+    (evaluationRun?.traceRef && evaluationRun.traceRef.backend !== 'none'
+      ? evaluationRun.traceRef
+      : undefined);
+  // Only a reference held by a trace service names a provider; `local` and `none` do not.
+  if (traceRefForOutput?.backend === 'langsmith' || traceRefForOutput?.backend === 'langfuse') {
+    sources.add(traceRefForOutput.backend);
+  }
 
   // ── Tools: live events > recorded message calls > evaluation run record ──
   let tools: TraceToolExecution[] = [];
@@ -174,11 +182,6 @@ export function projectTrace(input: TraceProjectionInput): TrailTrace {
   }
 
   const traceEvents = recordedTraceEvents(messages);
-  const traceRefForOutput =
-    traceRef ??
-    (evaluationRun?.traceRef && evaluationRun.traceRef.backend !== 'none'
-      ? evaluationRun.traceRef
-      : undefined);
 
   // ── Timeline (facts only — judgment goes to `evaluation`) ──────────────
   const steps: TraceStep[] = [];
@@ -291,7 +294,7 @@ export function projectTrace(input: TraceProjectionInput): TrailTrace {
     startedAt,
     completedAt,
     latencyMs,
-    input: run?.input ?? evaluationRun?.answer ?? '',
+    input: run?.input ?? evaluationCase?.input.prompt ?? '',
     answer,
     error: run?.error?.message ?? evaluationRun?.error?.message,
     completeness: deriveCompleteness(Boolean(run || evaluationRun), tools, traceEvents, traceRefForOutput),

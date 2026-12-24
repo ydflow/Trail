@@ -104,6 +104,8 @@ export function createAgentSynthesizer(
   const fallback = new LocalResearchSynthesizer();
   return {
     async synthesize(input, signal) {
+      // Plan grants cover only the scoped role projection, never this generic agent.
+      if (input.plan) return fallback.synthesize(input, signal);
       try {
         return await run(input, signal);
       } catch (error) {
@@ -120,13 +122,27 @@ export function createAgentSynthesizer(
 function extractJson(text: string): unknown {
   const trimmed = text.trim();
 
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/);
-  if (fenced) {
-    return tryParse(fenced[1]);
-  }
-
+  // Try the whole reply first: a JSON string value may itself contain a
+  // Markdown code fence, which the fence match below would cut through.
   const direct = tryParse(trimmed);
   if (direct !== undefined) return direct;
+
+  // Fenced Markdown blocks around the JSON. The first closing fence is tried
+  // first (the common case), then the last one: the first covers a fenced
+  // block followed by a later unrelated fence, and the last covers a code
+  // fence inside a JSON string value. A reply that has both, plus trailing
+  // prose containing "}", is not handled here; the {...} fallback below may
+  // still recover it when the trailing text has no "}".
+  const opening = trimmed.indexOf('```');
+  if (opening >= 0) {
+    const start = opening + 3;
+    const first = trimmed.indexOf('```', start);
+    for (const end of new Set([first, trimmed.lastIndexOf('```')])) {
+      if (end < start) continue;
+      const parsed = tryParse(trimmed.slice(start, end).replace(/^json/, '').trimStart());
+      if (parsed !== undefined) return parsed;
+    }
+  }
 
   // Last resort: find the first balanced-looking {...} span.
   const start = trimmed.indexOf('{');

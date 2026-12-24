@@ -92,6 +92,22 @@ describe('self-hosted Mem0 explicit notes', () => {
     expect(called).toBe(false);
   });
 
+  it('truncates search queries to 1000 code points without splitting surrogate pairs', async () => {
+    const queries: string[] = [];
+    const memory = createMem0Memory({ baseUrl, profileId, fetch: async (_url, init) => {
+      queries.push(JSON.parse(String(init.body)).query);
+      return Response.json({ results: [] });
+    } });
+    const exact = 'a'.repeat(999) + '🔎';
+    await memory.search('DEMO', exact);
+    await memory.search('DEMO', `${exact}b`);
+    await memory.search('DEMO', '𠮷'.repeat(1001));
+    await memory.search('DEMO', '研'.repeat(1001));
+    expect(queries).toEqual([exact, exact, '𠮷'.repeat(1000), '研'.repeat(1000)]);
+    await expect(memory.search('DEMO', ' \n\u3000 ')).rejects.toThrow('search query is required');
+    expect(queries).toHaveLength(4);
+  });
+
   it('refuses absent/foreign owners and unconfirmed writes', async () => {
     const memory = createMem0Memory({ baseUrl, profileId, fetch: async () => Response.json({
       results: [{ id: 'note-1', memory: 'Synthetic example', user_id: 'wrong' }],

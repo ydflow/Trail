@@ -33,8 +33,16 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImp
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const pasteRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const requestSeqRef = useRef(0);
+
+  const switchSource = (next: 'pick' | 'paste') => {
+    requestSeqRef.current += 1;
+    setError(null);
+    setStep(next);
+  };
 
   const reset = () => {
+    requestSeqRef.current += 1;
     setStep('pick');
     setDraft(null);
     setError(null);
@@ -49,9 +57,10 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImp
     onClose();
   };
 
-  const runParse = async (source: ImportSource, text: string) => {
+  const runParse = async (source: ImportSource, text: string, requestId: number) => {
     setError(null);
     const parsed = await parsePortfolioImport(source, text);
+    if (requestId !== requestSeqRef.current) return;
     if (!parsed) {
       setError(t('portfolio.import.errorUnavailable'));
       return;
@@ -61,33 +70,41 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImp
   };
 
   const handlePaste = () => {
+    const requestId = ++requestSeqRef.current;
     const text = pasteRef.current?.value ?? '';
     if (text.trim() === '') {
       setError(t('portfolio.import.errorPasteEmpty'));
       return;
     }
-    void runParse('paste', text);
+    void runParse('paste', text, requestId);
   };
 
   const handleFile = (file: File) => {
+    const requestId = ++requestSeqRef.current;
     const reader = new FileReader();
     reader.onload = () => {
+      if (requestId !== requestSeqRef.current) return;
       const text = typeof reader.result === 'string' ? reader.result : '';
       if (text.trim() === '') {
         setError(t('portfolio.import.errorFileEmpty'));
         return;
       }
-      void runParse('csv', text);
+      void runParse('csv', text, requestId);
     };
-    reader.onerror = () => setError(t('portfolio.import.errorFileRead'));
+    reader.onerror = () => {
+      if (requestId !== requestSeqRef.current) return;
+      setError(t('portfolio.import.errorFileRead'));
+    };
     reader.readAsText(file);
   };
 
   const handleConfirm = async (name: string) => {
     if (!draft) return;
+    const requestId = ++requestSeqRef.current;
     setConfirming(true);
     setConfirmError(null);
     const portfolio = await confirmPortfolioImport(draft, name);
+    if (requestId !== requestSeqRef.current) return;
     setConfirming(false);
     if (!portfolio) {
       setConfirmError(t('portfolio.import.errorImportFailed'));
@@ -105,7 +122,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImp
             {t('portfolio.import.description')}
           </p>
           <div className="flex flex-col gap-2">
-            <Button variant="secondary" onClick={() => setStep('paste')}>
+            <Button variant="secondary" onClick={() => switchSource('paste')}>
               {t('portfolio.import.pasteHoldings')}
             </Button>
             <Button variant="secondary" onClick={() => fileInputRef.current?.click()}>
@@ -119,12 +136,18 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImp
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 if (file) handleFile(file);
+                event.target.value = '';
               }}
             />
             <Button variant="secondary" disabled title={t('portfolio.import.screenshotComingSoon')}>
               {t('portfolio.import.screenshotComingSoon')}
             </Button>
           </div>
+          {error && (
+            <div className="rounded-[10px] bg-[var(--mac-red)]/12 px-3 py-2 text-[12px] text-foreground/80">
+              {error}
+            </div>
+          )}
         </div>
       )}
 
@@ -134,7 +157,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImp
             {t('portfolio.import.pasteInstructions')}
           </p>
           <pre className="rounded-[10px] bg-foreground/4 px-3 py-2 text-[11px] text-foreground/60">
-            {'AAPL.US 100 180.5\nAAPL.US, 100, 180.5\nAAPL.US 180.5'}
+            {'600519.SH 100 1450\n300750.SZ, 200, 245.5\n600276.SH 45.8'}
           </pre>
           <textarea
             ref={pasteRef}
@@ -149,7 +172,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImp
             </div>
           )}
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" size="sm" onClick={() => setStep('pick')}>
+            <Button variant="secondary" size="sm" onClick={() => switchSource('pick')}>
               {t('common.back')}
             </Button>
             <Button size="sm" onClick={handlePaste}>

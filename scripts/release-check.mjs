@@ -74,10 +74,9 @@ const GATES = [
   },
 ];
 
-let failures = 0;
 const startedAt = Date.now();
 
-GATES.forEach((gate, index) => {
+for (const [index, gate] of GATES.entries()) {
   const label = `release:check ${index + 1}/${GATES.length} — ${gate.name}`;
   console.log(`\n=== ${label} ===`);
 
@@ -89,19 +88,16 @@ GATES.forEach((gate, index) => {
   });
   const elapsed = ((Date.now() - gateStartedAt) / 1000).toFixed(1);
 
-  if (result.status !== 0) {
-    failures += 1;
-    console.error(`\nFAIL  ${gate.name} (exit ${result.status}, ${elapsed}s)`);
-  } else {
-    console.log(`\nPASS  ${gate.name} (${elapsed}s)`);
+  if (result.error || result.status !== 0) {
+    const reason = result.error?.message ?? `exit ${result.status}`;
+    console.error(`\nFAIL  ${gate.name} (${reason}, ${elapsed}s)`);
+    const total = ((Date.now() - startedAt) / 1000).toFixed(1);
+    console.error(`\nrelease:check FAILED \u2014 stopped at gate ${index + 1}/${GATES.length}. NOT RELEASEABLE. (${total}s)`);
+    process.exit(1);
   }
-});
 
-const total = ((Date.now() - startedAt) / 1000).toFixed(1);
-
-if (failures > 0) {
-  console.error(`\nrelease:check FAILED — ${failures}/${GATES.length} gate(s) red. NOT RELEASEABLE. (${total}s)`);
-  process.exit(1);
+  console.log(`\nPASS  ${gate.name} (${elapsed}s)`);
 }
 
+const total = ((Date.now() - startedAt) / 1000).toFixed(1);
 console.log(`\nrelease:check PASSED — all ${GATES.length} release gates green. (${total}s)`);

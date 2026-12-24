@@ -82,6 +82,14 @@ export function occurrenceOn(rule: AutomationRule, day: number): number | null {
   return date.getTime()
 }
 
+/** Read the preceding local date's slot, which can round into the next day. */
+function previousDayOccurrence(rule: AutomationRule, day: Date): number | null {
+  const previousDay = new Date(day)
+  previousDay.setHours(12, 0, 0, 0)
+  previousDay.setDate(previousDay.getDate() - 1)
+  return occurrenceOn(rule, previousDay.getTime())
+}
+
 /**
  * The next wall-clock occurrence at or after `now`, or null for event-driven
  * rules (their run is triggered by the earnings-event hook instead).
@@ -92,6 +100,8 @@ export function nextRunAt(rule: AutomationRule, now: number = Date.now()): numbe
   // noon so a fixed-duration step cannot skip or repeat a calendar date.
   const day = new Date(now)
   day.setHours(12, 0, 0, 0)
+  const carried = previousDayOccurrence(rule, day)
+  if (carried !== null && carried >= now) return carried
   for (let i = 0; i < SCAN_DAYS; i += 1) {
     const candidate = occurrenceOn(rule, day.getTime())
     if (candidate !== null && candidate >= now) return candidate
@@ -100,13 +110,15 @@ export function nextRunAt(rule: AutomationRule, now: number = Date.now()): numbe
   return null
 }
 
-/** True when today's occurrence exists and has already arrived. */
+/** True when an occurrence on the current local date has already arrived. */
 export function isDueAt(rule: AutomationRule, now: number = Date.now()): boolean {
   if (!isScheduledType(rule.type)) return false
   const startOfDay = new Date(now)
   startOfDay.setHours(0, 0, 0, 0)
   const occurrence = occurrenceOn(rule, startOfDay.getTime())
-  return occurrence !== null && occurrence <= now
+  if (occurrence !== null && occurrence <= now) return true
+  const carried = previousDayOccurrence(rule, startOfDay)
+  return carried !== null && carried >= startOfDay.getTime() && carried <= now
 }
 
 /** Enabled rules whose scheduled occurrence has arrived (daily dedupe). */

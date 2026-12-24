@@ -66,12 +66,14 @@ export const loadBriefAtom = atom(null, async (_get, set, client: FinagentClient
   try {
     const brief = await loadDailyBrief(client)
     set(automationStateAtom, (state) => ({ ...state, brief, briefLoading: false, error: null }))
+    return brief !== null
   } catch (error) {
     set(automationStateAtom, (state) => ({
       ...state,
       briefLoading: false,
       error: error instanceof Error ? error.message : 'Failed to build brief',
     }))
+    return false
   }
 })
 

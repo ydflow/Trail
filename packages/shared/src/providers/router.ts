@@ -84,6 +84,8 @@ export interface ProviderResilienceOptions {
  * resolver, enablement gate) merged into one flat object.
  */
 export type ProviderRouterOptions = ProviderResilienceOptions & {
+  /** An explicitly configured listing-specific source must not spill into the global chain. */
+  selectExclusive?: (id: CapabilityId, input: unknown) => Promise<FinancialDataProvider | undefined>;
   /** Async override for the global primary/fallback chain. */
   resolveRouting?: () => Promise<ProviderRoutingConfig>;
   /** Async enablement gate; disabled providers are skipped during routing. */
@@ -109,6 +111,7 @@ export class ProviderRouter implements FinancialProviderRouter {
   private routing: ProviderRoutingConfig = { primary: '' };
 
   // Runtime hooks
+  private readonly selectExclusive?: ProviderRouterOptions['selectExclusive'];
   private readonly resolveRouting?: () => Promise<ProviderRoutingConfig>;
   private readonly isEnabled?: (providerId: string) => Promise<boolean>;
   private readonly recentResults = new Map<string, ProviderRuntimeResult>();
@@ -122,6 +125,7 @@ export class ProviderRouter implements FinancialProviderRouter {
   private readonly cache?: TypedProviderCache;
 
   constructor(options: ProviderRouterOptions = {}) {
+    this.selectExclusive = options.selectExclusive;
     this.resolveRouting = options.resolveRouting;
     this.isEnabled = options.isEnabled;
     this.now = options.now ?? Date.now;
@@ -193,6 +197,9 @@ export class ProviderRouter implements FinancialProviderRouter {
     if (signal?.aborted) {
       return { ok: false, error: ABORTED };
     }
+
+    const exclusive = await this.selectExclusive?.(capabilityId, input);
+    if (exclusive) return exclusive.execute<T>(capabilityId, input, signal);
 
     // Routing resolution order: per-capability override → async resolver → static.
     const capabilityOverride = this.capabilityRouting.get(capabilityId);
@@ -312,6 +319,8 @@ export class ProviderRouter implements FinancialProviderRouter {
     signal?: AbortSignal
   ): Promise<ProviderResult<T>[]> {
     if (signal?.aborted) return [{ ok: false, error: ABORTED }];
+    const exclusive = await this.selectExclusive?.(capabilityId, input);
+    if (exclusive) return [await exclusive.execute<T>(capabilityId, input, signal)];
     const capabilityOverride = this.capabilityRouting.get(capabilityId);
     const routing = capabilityOverride
       ? capabilityOverride
