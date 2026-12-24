@@ -37,7 +37,6 @@ export function ModelCatalog({ catalog, ids, defaultId, unlisted, choose, tests,
   }
   function show(next: typeof filter) {
     setFilter(next);
-    setQuery('');
     resetList();
   }
   function select(next: Set<string>) {
@@ -91,7 +90,7 @@ export function ModelCatalog({ catalog, ids, defaultId, unlisted, choose, tests,
       </button>}
     </div>
     {!matches.length && <div className="ms-empty">
-      {t('emptySearch')}<button className="ms-link" onClick={() => show('all')}>{t('resetFilter')}</button>
+      {t('emptySearch')}<button className="ms-link" onClick={() => { setQuery(''); show('all'); }}>{t('resetFilter')}</button>
     </div>}
   </>;
 }
