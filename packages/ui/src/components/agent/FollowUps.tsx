@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { ListEnd, Pencil, X } from 'lucide-react';
@@ -40,6 +40,7 @@ export function FollowUpDispatch() {
 
 export function FollowUps({ sessionId, running }: { sessionId: string; running: boolean }) {
   const { t } = useTranslation();
+  const promptIdPrefix = useId();
   const client = useFinagentClient();
   const context = useAtomValue(focusContextAtom);
   const [queue, setQueue] = useAtom(followUpsAtomFamily(sessionId));
@@ -90,9 +91,9 @@ export function FollowUps({ sessionId, running }: { sessionId: string; running: 
       <button type="submit" disabled={!editing.text.trim()}>{t(sameContext(item.context, context) ? 'common.save' : 'navigation.focus.review')}</button>
       <button type="button" onClick={() => edit(null)}>{t('common.cancel')}</button>
     </form> : <div key={item.id}>
-      <span title={item.text}>{item.text}</span>
-      <button type="button" disabled={!!pending} aria-label={t('navigation.focus.edit')} title={t('navigation.focus.edit')} onClick={() => edit(item)}><Pencil size={14} /></button>
-      <button type="button" disabled={!!pending} aria-label={t('navigation.focus.withdraw')} title={t('navigation.focus.withdraw')} onClick={() => {
+      <span id={`${promptIdPrefix}-${item.id}`} title={item.text}>{item.text}</span>
+      <button type="button" disabled={!!pending} aria-label={t('navigation.focus.edit')} aria-describedby={`${promptIdPrefix}-${item.id}`} title={t('navigation.focus.edit')} onClick={() => edit(item)}><Pencil size={14} /></button>
+      <button type="button" disabled={!!pending} aria-label={t('navigation.focus.withdraw')} aria-describedby={`${promptIdPrefix}-${item.id}`} title={t('navigation.focus.withdraw')} onClick={() => {
         setRemoved({ item, index: items.indexOf(item) });
         const remaining = items.filter(entry => entry !== item);
         setQueue({ items: remaining, after: remaining.length ? after : null });
