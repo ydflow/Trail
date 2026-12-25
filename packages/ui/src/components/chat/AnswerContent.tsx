@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import type { AnswerBlock, Message } from '@finagent/core';
 import { CITATION_MARKER_START, isCitationSourceId, parseAnswerBlock, parseCitationSegments } from '@finagent/core';
-import { parseAnswerSegments } from './blocks/parseAnswerSegments';
+import { parseAnswerSegments, splitLiteralSpans } from './blocks/parseAnswerSegments';
 import { AnswerBlockView } from './blocks/AnswerBlockView';
 import { MarkdownContent } from './MarkdownContent';
 import { CitationsContext } from './citationsContext';
@@ -56,7 +56,9 @@ export const AnswerContent: React.FC<{
     const inlineOrder: string[] = [];
     for (const segment of segments) {
       if (segment.kind !== 'text') continue;
-      for (const part of parseCitationSegments(segment.text)) {
+      // Markers inside code or link text are literal examples, not citations.
+      const prose = splitLiteralSpans(segment.text).flatMap(span => span.kind === 'prose' ? parseCitationSegments(span.text) : []);
+      for (const part of prose) {
         if (part.kind !== 'citation' || inlineOrder.includes(part.sourceId)) continue;
         // Unknown ids never enter the numbering space — they render muted.
         if (!knownIds || knownIds.has(part.sourceId)) inlineOrder.push(part.sourceId);
