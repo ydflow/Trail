@@ -296,3 +296,23 @@ describe('aggregateStrategyPerformance', () => {
     expect(result[0].samples).toBe(2)
   })
 })
+
+describe('mismatched opinion and outcome horizons', () => {
+  it('ignores an outcome whose horizon differs from its opinion', () => {
+    const opinions = [opinion('a', { skillIds: ['s1'], strategyId: 'st1' })]
+    const week = outcome('a', { id: 'week', horizon: '1w', directionCorrect: false, returnPercent: -8 })
+    const month = outcome('a', { id: 'month', horizon: '1m', directionCorrect: true })
+
+    expect(aggregateSkillPerformance(opinions, [week], '1m')).toEqual([])
+    expect(aggregateSkillPerformance(opinions, [week], '1w')).toEqual([])
+    expect(aggregateStrategyPerformance(opinions, [week], '1m')).toEqual([])
+    expect(aggregateStrategyPerformance(opinions, [week], '1w')).toEqual([])
+
+    for (const outcomes of [[week, month], [month, week]]) {
+      const [skill] = aggregateSkillPerformance(opinions, outcomes, '1m')
+      const [strategy] = aggregateStrategyPerformance(opinions, outcomes, '1m')
+      expect(skill).toMatchObject({ samples: 1, directionHitRate: 1, avgReturn: 2 })
+      expect(strategy).toMatchObject({ samples: 1, hitRate: 1 })
+    }
+  })
+})

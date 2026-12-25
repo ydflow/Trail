@@ -397,3 +397,26 @@ for (const { name, makeGroup, compute } of [
     })
   })
 }
+
+describe('mismatched opinion and outcome horizons', () => {
+  it('ignores an outcome whose horizon differs from its opinion', () => {
+    const opinions: ResearchOpinion[] = []
+    const weeks: ResearchOutcome[] = []
+    const months: ResearchOutcome[] = []
+    for (let i = 0; i < MIN_CALIBRATION_SAMPLES; i += 1) {
+      opinions.push(opinion(`g${i}`, { skillIds: ['s1'], strategyId: 'st1' }))
+      weeks.push(outcome(`g${i}`, { id: `week-${i}`, horizon: '1w', directionCorrect: false }))
+      months.push(outcome(`g${i}`, { id: `month-${i}`, horizon: '1m', directionCorrect: true }))
+    }
+
+    for (const compute of [computeSkillCalibrations, computeStrategyCalibrations]) {
+      expect(compute(opinions, weeks, '1m')).toEqual([])
+      expect(compute(opinions, weeks, '1w')).toEqual([])
+      for (const outcomes of [[...weeks, ...months], [...months, ...weeks]]) {
+        const [result] = compute(opinions, outcomes, '1m')
+        expect(result.samples).toBe(MIN_CALIBRATION_SAMPLES)
+        expect(result.historicalReliability).toBe(1)
+      }
+    }
+  })
+})
