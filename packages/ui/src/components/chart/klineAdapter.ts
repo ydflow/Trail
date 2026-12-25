@@ -63,13 +63,18 @@ export function normalizeKlines(klines: Kline[]): FinancialBar[] {
   return bars;
 }
 
+function isValidPeriod(period: number): boolean {
+  return Number.isInteger(period) && period > 0;
+}
+
 /**
  * Simple moving average of `close`, one value per bar. Positions before
- * `period` samples have accumulated are `null`.
+ * `period` samples have accumulated are `null`. A `period` that is not a
+ * positive integer yields all `null`s.
  */
 export function computeMA(bars: FinancialBar[], period: number): Array<number | null> {
   const result: Array<number | null> = new Array(bars.length).fill(null);
-  if (period <= 0 || bars.length === 0) return result;
+  if (!isValidPeriod(period) || bars.length === 0) return result;
 
   let sum = 0;
   for (let i = 0; i < bars.length; i++) {
@@ -87,10 +92,11 @@ export function computeMA(bars: FinancialBar[], period: number): Array<number | 
 /**
  * Exponential moving average of `close`, seeded with the simple moving
  * average of the first `period` values. Positions before the seed are `null`.
+ * A `period` that is not a positive integer yields all `null`s.
  */
 export function computeEMA(bars: FinancialBar[], period: number): Array<number | null> {
   const result: Array<number | null> = new Array(bars.length).fill(null);
-  if (period <= 0 || bars.length < period) return result;
+  if (!isValidPeriod(period) || bars.length < period) return result;
 
   let sum = 0;
   for (let i = 0; i < period; i++) {
