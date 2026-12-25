@@ -177,9 +177,19 @@ export const portfolioViewAtom = atom<PortfolioView | null>((get) => {
     ? null
     : snapshot.accounts.find((a) => a.id === selectedId) ?? null;
 
-  const holdings = account === null
+  const baseCurrency = account?.currency ?? snapshot.baseCurrency;
+  const accountHoldings = account === null
     ? snapshot.holdings
     : snapshot.holdings.filter((h) => holdingMarket(h.symbol) === account.market);
+  const local = accountHoldings.find((h) => h.currency === baseCurrency && h.marketValue && h.marketValueBase);
+  const rate = local?.marketValue && local.marketValueBase ? local.marketValue / local.marketValueBase : undefined;
+  const toAccountCurrency = (h: Holding) => {
+    if (h.currency === baseCurrency && h.marketValue !== undefined) return h.marketValue;
+    return rate !== undefined && h.marketValueBase !== undefined ? h.marketValueBase * rate : undefined;
+  };
+  const holdings = baseCurrency === snapshot.baseCurrency
+    ? accountHoldings
+    : accountHoldings.map((h) => ({ ...h, marketValueBase: toAccountCurrency(h) }));
 
   return {
     snapshot,
@@ -187,7 +197,7 @@ export const portfolioViewAtom = atom<PortfolioView | null>((get) => {
     accounts: snapshot.accounts,
     account,
     holdings,
-    baseCurrency: account?.currency ?? snapshot.baseCurrency,
+    baseCurrency,
     totalAssets: account ? account.netAssets : snapshot.totalAssets,
     marketValue: account ? account.marketValue : snapshot.marketValue,
     cash: account ? account.cash : snapshot.cash,

@@ -1,0 +1,72 @@
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import type { PortfolioSnapshot } from '@finagent/core';
+import { formatCurrency } from '@finagent/i18n';
+import { createStore } from 'jotai';
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { AssetPieChart } from '../components/portfolio/AssetPieChart';
+import { withI18n } from '../test/i18n';
+import { installHappyDom } from '../test/setupHappyDom';
+import { portfolioCacheAtom, portfolioViewAtom, selectedAccountIdAtom } from './portfolioAtoms';
+
+let restore: () => void;
+beforeAll(() => { restore = installHappyDom().restore; });
+afterAll(() => restore());
+
+const snapshot: PortfolioSnapshot = {
+  baseCurrency: 'USD',
+  totalAssets: 7000,
+  accounts: [
+    { id: 'HK', name: 'HK', market: 'HK', currency: 'HKD', marketValue: 39000 },
+    { id: 'US', name: 'US', market: 'US', currency: 'USD', marketValue: 2000 },
+  ],
+  holdings: [
+    { symbol: '0700.HK', name: 'Tencent', currency: 'HKD', marketValue: 31200, marketValueBase: 4000 },
+    { symbol: '9988.HK', name: 'Alibaba', currency: 'HKD', marketValue: 7800, marketValueBase: 1000 },
+    { symbol: 'AAPL.US', name: 'Apple', currency: 'USD', marketValue: 2000, marketValueBase: 2000 },
+  ],
+  fetchedAt: 1000,
+};
+
+async function chartTitles(accountId: string | null, data = snapshot) {
+  const store = createStore();
+  store.set(portfolioCacheAtom, { data, failure: null, isDemo: false, timestamp: 1000, loading: false, error: null });
+  store.set(selectedAccountIdAtom, accountId);
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  await act(async () => root.render(withI18n(<AssetPieChart view={store.get(portfolioViewAtom)!} />)));
+  const titles = Array.from(container.querySelectorAll<HTMLElement>('[title]')).map((bar) => bar.title);
+  await act(async () => root.unmount());
+  return titles;
+}
+
+describe('portfolioViewAtom account currency', () => {
+  it('shows a market account in its own currency when its total is missing', async () => {
+    expect(await chartTitles('HK')).toEqual([
+      `0700.HK: ${formatCurrency(31200, 'HKD')} (80.0%)`,
+      `9988.HK: ${formatCurrency(7800, 'HKD')} (20.0%)`,
+    ]);
+  });
+
+  it('converts a holding quoted in another currency before comparing it', async () => {
+    const holdings = [
+      { symbol: '80700.HK', name: 'Tencent-R', currency: 'CNY', marketValue: 36000, marketValueBase: 5000 },
+      ...snapshot.holdings,
+    ];
+    expect(await chartTitles('HK', { ...snapshot, holdings })).toEqual([
+      `80700.HK: ${formatCurrency(39000, 'HKD')} (50.0%)`,
+      `0700.HK: ${formatCurrency(31200, 'HKD')} (40.0%)`,
+      `9988.HK: ${formatCurrency(7800, 'HKD')} (10.0%)`,
+    ]);
+  });
+
+  it('keeps converted values for all accounts and for an account in the base currency', async () => {
+    expect((await chartTitles(null)).sort()).toEqual([
+      `0700.HK: ${formatCurrency(4000, 'USD')} (57.1%)`,
+      `9988.HK: ${formatCurrency(1000, 'USD')} (14.3%)`,
+      `AAPL.US: ${formatCurrency(2000, 'USD')} (28.6%)`,
+    ]);
+    expect(await chartTitles('US')).toEqual([`AAPL.US: ${formatCurrency(2000, 'USD')} (100.0%)`]);
+    expect(snapshot.holdings[0]!.marketValueBase).toBe(4000);
+  });
+});

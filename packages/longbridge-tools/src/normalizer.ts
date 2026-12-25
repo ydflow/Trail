@@ -218,18 +218,22 @@ function normalizeHolding(h: RawPortfolioHolding | undefined): Holding {
 
 function normalizeAccount(market: string, a: RawMarketAccount | undefined): PortfolioAccount {
   const id = toText(a?.market) ?? market;
+  const netAssets = toFiniteNumber(a?.net_assets);
+  const marketValue = toFiniteNumber(a?.market_value);
+  const hasTotals = netAssets !== 0 || !marketValue;
+  const total = (value: unknown) => (hasTotals ? toFiniteNumber(value) : undefined);
   return {
     id,
     name: id,
     market: id,
     currency: toCode(a?.currency),
-    netAssets: toFiniteNumber(a?.net_assets),
-    marketValue: toFiniteNumber(a?.market_value),
-    cash: toFiniteNumber(a?.balance),
+    netAssets: total(a?.net_assets),
+    marketValue,
+    cash: total(a?.balance),
     pnl: toFiniteNumber(a?.pl),
-    todayPnL: toFiniteNumber(a?.today_pl),
-    frozenCash: toFiniteNumber(a?.frozen_cash),
-    withdrawCash: toFiniteNumber(a?.withdraw_cash),
+    todayPnL: total(a?.today_pl),
+    frozenCash: total(a?.frozen_cash),
+    withdrawCash: total(a?.withdraw_cash),
   };
 }
 
