@@ -1,6 +1,7 @@
 import { atom } from 'jotai';
 import type { WorkspaceContext } from '@finagent/core';
 import type { FinagentClient } from '../client';
+import { clipText } from '../lib/clipText';
 import {
   activeSessionIdAtom, createSessionAtom, messagesAtomFamily, sessionDraftAtomFamily,
   sessionInteractionLockedAtom, sessionsAtom, sessionAttachmentAtomFamily,
@@ -51,8 +52,8 @@ export const focusHistoryAtom = atom(get => {
     const messages = get(messagesAtomFamily(session.id));
     const unnamed = session.title === 'New Session';
     const blank = unnamed && !draft && !session.messageCount && !messages.length && session.status === 'idle';
-    const preview = unnamed ? (messages.find(message => message.role === 'user')?.content || draft)
-      .replace(/\s+/g, ' ').trim().slice(0, 48) : session.title;
+    const preview = unnamed ? clipText((messages.find(message => message.role === 'user')?.content || draft)
+      .replace(/\s+/g, ' ').trim(), 48) : session.title;
     return { session, preview, blank, hasDraft: !!draft };
   }).sort((a, b) => Number(b.session.id === activeId && b.blank) - Number(a.session.id === activeId && a.blank)
     || b.session.updatedAt - a.session.updatedAt);

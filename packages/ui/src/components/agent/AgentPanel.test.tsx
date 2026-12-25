@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { Simulate } from 'react-dom/test-utils';
 import { createStore, Provider } from 'jotai';
 import type { ApiResult } from '@finagent/core';
-import { activeSessionIdAtom, followUpsAtomFamily, messagesAtomFamily, sessionDraftAtomFamily, sessionInteractionLockedAtom } from '../../atoms/sessionAtoms';
+import { activeSessionIdAtom, followUpsAtomFamily, messagesAtomFamily, sessionDraftAtomFamily, sessionInteractionLockedAtom, sessionsAtom } from '../../atoms/sessionAtoms';
 import { applyAgentEventAtom, lastRunSummaryAtom, runViewAtom, type RunView } from '../../atoms/runAtoms';
 import { agentPanelExpandedAtom, desktopEnabledAtom, activeSymbolAtom, detachResearchAtom, navSectionAtom, researchDetailAtom, selectDesktopSymbolAtom, settingsTabAtom } from '../../atoms/workspaceAtoms';
 import { researchReportAtom } from '../../atoms/researchAtoms';
@@ -222,6 +222,21 @@ it('retries the failed question only in its original session, report and evidenc
     activeSymbol: symbol, research: { reportId: 'B', evidenceIndex: 0, evidenceRunId: 'cap' },
   }]);
   expect(store.get(sessionDraftAtomFamily(sessionId))).toBe('New question');
+});
+
+it('titles an unnamed full-screen session without splitting an emoji at the 60 character cap', async () => {
+  const content = '甲'.repeat(59) + '📊分析';
+  store.set(desktopEnabledAtom, true);
+  store.set(agentPanelExpandedAtom, true);
+  store.set(sessionsAtom, [{ id: run.sessionId, title: 'New Session', status: 'idle', createdAt: 1, updatedAt: 1, messageCount: 1 }]);
+  store.set(messagesAtomFamily(run.sessionId), [{ id: 'first', role: 'user', content, timestamp: 1 }]);
+  await render();
+  const title = () => container.querySelector('.trail-agent-title')!;
+  expect(title().textContent).toBe('甲'.repeat(59));
+  expect(title().getAttribute('title')).toBe('甲'.repeat(59));
+  await act(async () => store.set(messagesAtomFamily(run.sessionId), [{ id: 'first', role: 'user', content: 'Ask\n\n' + 'x'.repeat(80), timestamp: 1 }]));
+  expect(title().textContent).toBe('Ask ' + 'x'.repeat(56));
+  expect(store.get(messagesAtomFamily(run.sessionId))[0]!.content).toBe('Ask\n\n' + 'x'.repeat(80));
 });
 
 it('keeps a newer stop request pending when an older cancellation fails late', async () => {
