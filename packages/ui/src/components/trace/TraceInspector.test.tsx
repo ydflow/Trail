@@ -100,3 +100,86 @@ describe('TraceInspector provider labels', () => {
     await cleanup();
   });
 });
+
+describe('TraceInspector tabs', () => {
+  const names = ['Overview', 'Timeline', 'Context', 'Details'];
+  const trace: TrailTrace = {
+    ...traceWith('completed'),
+    steps: [{ id: 'step-1', kind: 'user', label: 'hello', timestamp: 1_700_000_000_000, source: 'event' }],
+  };
+
+  async function render() {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <TestI18n>
+          <TraceInspector trace={trace} onClose={() => {}} />
+        </TestI18n>
+      );
+    });
+    const tabs = () => Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    const selected = () => tabs().filter((tab) => tab.getAttribute('aria-selected') === 'true');
+    return {
+      tabs,
+      expectActive: (name: string) => {
+        const [tab, ...others] = selected();
+        expect(others).toEqual([]);
+        expect(tab.textContent).toBe(name);
+        const panels = document.body.querySelectorAll('[role="tabpanel"]');
+        expect(panels).toHaveLength(1);
+        expect(tab.getAttribute('aria-controls')).toBe(panels[0].id);
+        expect(panels[0].getAttribute('aria-labelledby')).toBe(tab.id);
+        return panels[0];
+      },
+      press: async (key: string, shiftKey = false) => {
+        await act(async () => {
+          document.activeElement!.dispatchEvent(new window.KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }));
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        });
+      },
+      cleanup: async () => { await act(async () => root.unmount()); container.remove(); },
+    };
+  }
+
+  it('names the tab list and starts on the overview', async () => {
+    const view = await render();
+    expect(document.body.querySelector('[role="tablist"]')?.getAttribute('aria-label')).toBe('Trace');
+    expect(view.tabs().map((tab) => tab.textContent)).toEqual(names);
+    expect(view.expectActive('Overview').querySelector('[data-testid="trace-overview"]')).not.toBeNull();
+    await view.cleanup();
+  });
+
+  it('moves focus and switches the view with the arrow keys, Home and End', async () => {
+    const view = await render();
+    await act(async () => view.tabs()[0].focus());
+    for (const [key, name] of [
+      ['ArrowRight', 'Timeline'], ['ArrowRight', 'Context'], ['ArrowLeft', 'Timeline'], ['End', 'Details'], ['Home', 'Overview'],
+    ]) {
+      await view.press(key);
+      expect(document.activeElement?.textContent).toBe(name);
+      expect(view.expectActive(name).querySelector(`[data-testid="trace-${name.toLowerCase()}"]`)).not.toBeNull();
+      expect(view.tabs().filter((tab) => tab.tabIndex === 0).map((tab) => tab.textContent)).toEqual([name]);
+    }
+    await view.cleanup();
+  });
+
+  it('leaves the tab list backwards with Shift+Tab', async () => {
+    const view = await render();
+    await act(async () => view.tabs()[0].focus());
+    await view.press('Tab', true);
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Close dialog');
+    await view.cleanup();
+  });
+
+  it('switches the view with the mouse', async () => {
+    const view = await render();
+    await act(async () => {
+      view.tabs()[3].dispatchEvent(new window.MouseEvent('mousedown', { button: 0, bubbles: true, cancelable: true }));
+    });
+    expect(view.expectActive('Details').querySelector('[data-testid="trace-details"]')).not.toBeNull();
+    expect(document.body.querySelector('[data-testid="trace-overview"]')).toBeNull();
+    await view.cleanup();
+  });
+});

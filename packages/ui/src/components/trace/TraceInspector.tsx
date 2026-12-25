@@ -10,6 +10,7 @@ import {
   semanticToolLabelKey,
 } from '../../lib/agentPresentation';
 import { Dialog } from '../primitives/Dialog';
+import { TabPanel, Tabs, TabsList, TabsTrigger, tabTriggerProps } from '../ui/tabs';
 
 type TraceTab = 'overview' | 'timeline' | 'context' | 'details';
 
@@ -94,24 +95,34 @@ export const TraceInspector: React.FC<{
 
   return (
     <Dialog open onClose={onClose} title={t('trace.overview.title')} className="max-w-2xl">
-      <div className="flex flex-col gap-3" data-testid="trace-inspector">
+      <Tabs
+        value={tab}
+        onValueChange={(value) => setTab(value as TraceTab)}
+        className="flex flex-col gap-3"
+        data-testid="trace-inspector"
+      >
         {/* Tab bar */}
         <div className="flex items-center justify-between gap-3">
-          <div className="flex gap-1">
+          <TabsList
+            aria-label={t('trace.overview.title')}
+            className="max-w-none gap-1 overflow-visible border-b-0"
+            onKeyDown={(event) => {
+              if (event.key === 'Tab' && event.shiftKey) event.currentTarget.tabIndex = -1;
+            }}
+          >
             {TAB_KEYS.map((tabDef) => (
-              <button
+              <TabsTrigger
                 key={tabDef.id}
-                type="button"
-                onClick={() => setTab(tabDef.id)}
-                aria-pressed={tab === tabDef.id}
-                className={`rounded-[8px] px-3 py-1.5 text-[12px] font-medium transition-smooth ${
+                value={tabDef.id}
+                {...tabTriggerProps('trace', tabDef.id)}
+                className={`rounded-[8px] border-b-0 py-1.5 transition-smooth ${
                   tab === tabDef.id ? 'bg-accent/10 text-foreground' : 'text-foreground/52 hover:bg-foreground/6 hover:text-foreground'
                 }`}
               >
                 {t(tabDef.labelKey)}
-              </button>
+              </TabsTrigger>
             ))}
-          </div>
+          </TabsList>
           {hasTraceUrl && onOpenLangSmith && (
             <button
               type="button"
@@ -156,11 +167,13 @@ export const TraceInspector: React.FC<{
         {/* Completeness hint */}
         <p className="text-[11.5px] text-foreground/52">{t(`trace.completeness.${trace.completeness}Hint`)}</p>
 
-        {tab === 'overview' && <OverviewTab trace={trace} />}
-        {tab === 'timeline' && <TimelineTab trace={trace} />}
-        {tab === 'context' && <ContextTab trace={trace} />}
-        {tab === 'details' && <DetailsTab trace={trace} />}
-      </div>
+        <TabPanel idPrefix="trace" value={tab}>
+          {tab === 'overview' && <OverviewTab trace={trace} />}
+          {tab === 'timeline' && <TimelineTab trace={trace} />}
+          {tab === 'context' && <ContextTab trace={trace} />}
+          {tab === 'details' && <DetailsTab trace={trace} />}
+        </TabPanel>
+      </Tabs>
     </Dialog>
   );
 };
