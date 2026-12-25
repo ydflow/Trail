@@ -96,12 +96,13 @@ export function DesktopRail({ collapsed, onToggle, watchlist, names, series, ind
         </button>}
         {routes.map(([id, Icon, key]) => <div className="td-nav-row" key={id}>
           <button className="td-route" data-testid={'desktop-nav-' + id} title={t('navigation.' + key)}
+            data-group-active={id === 'evaluation' && section === 'lab' ? 'true' : undefined}
             aria-label={t('navigation.' + key)} onClick={() => {
               if (sample) navigate(id);
               else if (id === 'graph' && !active && index.reports?.[0]) select(index.reports[0].symbol, 'graph');
               else if (id === 'thesis' && !active && watchlist[0]) select(watchlist[0], 'thesis');
               else navigate(id);
-            }} aria-current={current(id === 'evaluation' && page === 'lab' ? 'lab' : id)}>
+            }} aria-current={current(id)}>
             <Icon size={18} />
             {!collapsed && <span>{t('navigation.' + key)}</span>}
             {!collapsed && id === 'thesis' && (sample || !!index.reviews) && <small>{demo ? pendingReviews(session) : sample ? 3 : index.reviews}</small>}
