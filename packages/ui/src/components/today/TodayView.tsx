@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next';
 import { useAtomValue, useSetAtom } from 'jotai'
 import type { AlertTriggerEvent, ApiResult, CalendarEvent, InvestmentThesis, ResearchReport } from '@finagent/core'
+import { formatDate } from '@finagent/i18n'
 import {
   activeSymbolAtom, selectedReportAtom,
   alertStateAtom,
@@ -261,7 +262,7 @@ export const TodayView: React.FC = () => {
                 <div className="truncate text-[12px] text-foreground/54">{event.content}</div>
               )}
             </div>
-            <span className="tnum shrink-0 text-[11px] text-foreground/38">{event.localDate ?? DASH}</span>
+            <span className="tnum shrink-0 text-[11px] text-foreground/38">{event.localDate?.trim() || formatDate(event.date * 1000)}</span>
           </li>
         ))}
       </ul>
