@@ -132,6 +132,35 @@ function tradeRows(rows: Row[]) {
   return [...dates].sort(([a], [b]) => a - b);
 }
 
+const barFields = ['open', 'high', 'low', 'close', 'vol'];
+const quoteFields = [...barFields, 'pre_close', 'change', 'pct_chg'];
+
+function dailyRows(rows: Row[]) {
+  if (!rows.length) throw empty();
+  const dates = new Map<number, Row[]>();
+  for (const row of rows) {
+    const timestamp = dateSeconds(row.trade_date) + 7 * 3600;
+    const same = dates.get(timestamp);
+    if (same) same.push(row);
+    else dates.set(timestamp, [row]);
+  }
+  return [...dates].sort(([a], [b]) => a - b);
+}
+
+// Nothing in daily tells which of two rows for one day is right, so differing values are refused
+// instead of letting the response order choose. A blank is not a value and never replaces one.
+function mergeDaily(rows: Row[], fields: string[]): Row {
+  const merged = { ...rows[0] };
+  for (const row of rows.slice(1)) for (const field of fields) {
+    const value = numberOf(row[field]);
+    if (value === undefined) continue;
+    const known = numberOf(merged[field]);
+    if (known !== undefined && known !== value) throw invalid();
+    merged[field] = value;
+  }
+  return merged;
+}
+
 function stock(row: Row): TushareStock {
   const name = text(row.name);
   if (!isMainlandStockSymbol(row.ts_code) || !name) throw invalid();
@@ -153,7 +182,8 @@ function dailyBar(symbol: string, timestamp: number, row: Row): Kline {
 }
 
 function quote(symbol: string, rows: Row[]): Quote {
-  const [timestamp, row] = tradeRows(rows).at(-1)!;
+  const [timestamp, sameDay] = dailyRows(rows).at(-1)!;
+  const row = mergeDaily(sameDay, quoteFields);
   const { close: lastPrice, ...bar } = dailyBar(symbol, timestamp, row);
   const prevClose = required(row.pre_close);
   if (prevClose <= 0) throw invalid();
@@ -205,11 +235,11 @@ async function klines(query: Query, symbol: string, input: Row): Promise<Kline[]
     if (end && previous >= end) throw invalid();
     end = previous;
   }
-  const dates = tradeRows(rows);
-  if (period === '1d') return dates.slice(-count).map(([ts, row]) => dailyBar(symbol, ts, row));
+  const dates = dailyRows(rows);
+  if (period === '1d') return dates.slice(-count).map(([ts, row]) => dailyBar(symbol, ts, mergeDaily(row, barFields)));
   const bars = new Map<number, Kline>();
   for (const [ts, row] of dates) {
-    const bar = dailyBar(symbol, ts, row);
+    const bar = dailyBar(symbol, ts, mergeDaily(row, barFields));
     const date = new Date(ts * 1000);
     const bucket = period === '1w'
       ? ts - ((date.getUTCDay() + 6) % 7) * 86_400 // Monday, even across calendar years
