@@ -166,12 +166,12 @@ async function main() {
       await page.locator('[data-testid="trace-inspector"]').waitFor({ timeout: 10_000 });
     });
     await check('trace shows Not recorded context for session run', async () => {
-      await page.getByRole('button', { name: 'Context' }).click();
+      await page.locator('[data-testid="trace-inspector"]').getByRole('tab', { name: 'Context' }).click();
       const text = await page.locator('[data-testid="trace-context"]').textContent();
       if (!/Not recorded/i.test(text)) throw new Error('context: ' + text);
     });
     await check('trace timeline uses semantic tool labels', async () => {
-      await page.getByRole('button', { name: 'Timeline' }).click();
+      await page.locator('[data-testid="trace-inspector"]').getByRole('tab', { name: 'Timeline' }).click();
       const text = await page.locator('[data-testid="trace-timeline"]').textContent();
       if (/get_quote|market\.quote/.test(text) && !/Quote|financials/i.test(text)) {
         throw new Error('timeline leaked raw ids');
