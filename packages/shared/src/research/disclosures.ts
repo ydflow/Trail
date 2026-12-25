@@ -10,6 +10,30 @@ const UP = /上调|增加|上升|增长|延长|(?<![a-z])(?:ris(?:e|es|en|ing)|r
 // "Set up", "sign me up", "follow up", "heads-up" and "up to date" say nothing about direction.
 const PHRASES = /\b(?:set(?:s|ting)?|sign(?:s|ed|ing)?|follow(?:s|ed|ing)?|heads)(?:\s+me)?[\s-]+up\b|\bup[\s-]+to[\s-]+date\b/gi;
 
+const QUANTITY = /(?<![\d.])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)[\s-]*([%％]|个百分点|percent(?:age points?)?|points?|天|days?)/gi;
+// A day count next to these words is how long to watch, not how much the value changes.
+const WINDOW_BEFORE = /(?:未来|接下来|今后|往后|(?:观察|跟踪)期?|(?<![a-z])(?:within|for|next|coming|following)(?:\s+the)?(?:\s+(?:next|coming|following))?)\s*$/i;
+const WINDOW_AFTER = /^\s*(?:的?观察|的?跟踪|之内|以内|内|from now)/i;
+const RANGE = /\d\s*(?:[%％天]\s*)?[-–~～到至]\s*$/;
+
+/** Splits the numbers of a condition into its threshold and its watch window; undefined when a number fits neither. */
+function quantities(query: string, field: TrackingSpec['field']): Pick<TrackingSpec, 'threshold'> & { days?: number } | undefined {
+  const thresholds = new Set<number>(), windows = new Set<number>();
+  for (const found of query.matchAll(QUANTITY)) {
+    const value = Number(found[1]!.replaceAll(',', ''));
+    const before = query.slice(0, found.index), after = query.slice(found.index + found[0].length);
+    if (RANGE.test(before)) return;
+    const inDays = /天|day/i.test(found[2]!);
+    if (inDays && (WINDOW_BEFORE.test(before) || WINDOW_AFTER.test(after))) windows.add(value);
+    else if (field === 'method' || inDays !== (field === 'deadline')) return;
+    else thresholds.add(value);
+  }
+  if (thresholds.size > 1 || windows.size > 1) return;
+  const [threshold = 0] = thresholds, [days] = windows;
+  if (threshold > 10000 || (days !== undefined && (!Number.isInteger(days) || days < 1 || days > 365))) return;
+  return { threshold, ...(days !== undefined && { days }) };
+}
+
 export function parseCondition(query: string): Partial<TrackingSpec> | undefined {
   if (/不提醒|不要|取消|never|disable/i.test(query)) return;
   const field = /合同负债|contract liabilit/i.test(query) ? 'balance'
@@ -17,11 +41,10 @@ export function parseCondition(query: string): Partial<TrackingSpec> | undefined
     : /期限|due date|deadline|payment period/i.test(query) ? 'deadline'
     : /预付|付款条件|经销商付款|结算条款|advance|prepay/i.test(query) ? 'advance' : undefined;
   if (!field) return;
-  const threshold = Number(/(?<!\d)(\d+(?:\.\d+)?)\s*(?:[%％]|个百分点|天|days?|points?)/i.exec(query)?.[1] ?? 0);
-  if (threshold > 10000) return;
-  if (field === 'method' && threshold) return;
+  const amounts = quantities(query, field);
+  if (!amounts) return;
   const wording = query.replace(PHRASES, ' ');
-  return { field, threshold, direction: field === 'method' ? 'changed' : DOWN.test(wording) ? 'down'
+  return { field, ...amounts, direction: field === 'method' ? 'changed' : DOWN.test(wording) ? 'down'
     : UP.test(wording) ? 'up' : 'changed',
     cadence: /每周|周五|week/i.test(query) ? 'week' : /每天|每日|daily/i.test(query) ? 'day' : 'arrival' };
 }

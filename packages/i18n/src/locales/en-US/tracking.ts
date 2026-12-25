@@ -72,7 +72,7 @@ export const tracking = {
   limits: "Balance by reporting period. Dealer terms require an explicit completed change with both values.",
   describe: "Describe when to alert you…",
   parse: "Parse rule",
-  unsupported: "Specify contract liabilities, advance rate, settlement method or payment term and verify the conditions.",
+  unsupported: "Specify contract liabilities, advance rate, settlement method or payment term, give one size of change, and verify the conditions.",
   error: "Check source access, rule status and duplicate rules.",
   saved: "Saved",
   reviewed: "Reviewed",

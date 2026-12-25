@@ -186,7 +186,7 @@ function Editor({ index, route, name, aside, rows }: Props & { rows: Judgment[] 
     {rule?.unavailable && <p role="alert">{tx('unavailable')}</p>}
     <footer>{!closed && <>
       <select aria-label={tx('end')} value={spec.days} data-testid="track-days" onChange={e => patch({ days: Number(e.target.value) })}>
-        {[30,90,180,365].map(days => <option key={days} value={days}>{t('tracking.days',{days})}</option>)}</select>
+        {[...new Set([30,90,180,365,spec.days])].sort((a,b) => a-b).map(days => <option key={days} value={days}>{t('tracking.days',{days})}</option>)}</select>
       <label><input data-testid="track-desktop" type="checkbox" checked={spec.desktop}
         onChange={e => patch({ desktop: e.target.checked })}/> {tx('desktop')}</label></>}
       {status && <b data-testid="track-status" role="status">{tx(status)}</b>}
