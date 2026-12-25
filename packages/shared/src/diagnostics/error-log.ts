@@ -14,13 +14,19 @@ export interface ErrorLogOptions {
  * once capacity is exceeded. `recent(n)` returns the newest `n` entries,
  * newest first — the order the Diagnostics UI shows them in.
  */
+const DEFAULT_CAPACITY = 50;
+
 export class ErrorLog {
   private readonly capacity: number;
   private readonly now: () => number;
   private entries: ErrorLogEntry[] = [];
 
   constructor(options: ErrorLogOptions = {}) {
-    this.capacity = Math.max(1, Math.floor(options.capacity ?? 50));
+    const rawCapacity = options.capacity;
+    this.capacity =
+      rawCapacity !== undefined && Number.isFinite(rawCapacity)
+        ? Math.max(1, Math.floor(rawCapacity))
+        : DEFAULT_CAPACITY;
     this.now = options.now ?? Date.now;
   }
 
@@ -44,8 +50,10 @@ export class ErrorLog {
 
   /** Most-recent-first snapshot of up to `n` entries. */
   recent(n: number): ErrorLogEntry[] {
-    if (n <= 0) return [];
-    return this.entries.slice(-n).reverse();
+    if (!Number.isFinite(n)) return [];
+    const count = Math.floor(n);
+    if (count < 1) return [];
+    return this.entries.slice(-count).reverse();
   }
 
   clear(): void {
