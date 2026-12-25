@@ -2271,6 +2271,7 @@ export class AgentKernelHost {
     } else if (providerId === 'massive') {
       await this.credentials.removeCredential(MASSIVE_CREDENTIAL_ID);
     }
+    this.marketData.clear();
     await this.connectionStore.update({ providerId, status: 'not-connected', lastCheck: Date.now() });
     return this.entryFor(provider);
   }
@@ -2342,6 +2343,8 @@ export class AgentKernelHost {
       throw createCodeError('INVALID_ARGUMENT', 'Provider endpoint must use HTTPS.');
     }
     await this.connectionStore.setConfig(providerId, { enabled, endpoint, region });
+    let sourceChanged = apiKey !== undefined || (enabled ?? true) !== (existing?.enabled ?? true) ||
+      endpoint !== existing?.endpoint || region !== existing?.region;
     const routingRole = config.routingRole;
     if (routingRole === 'primary' || routingRole === 'fallback') {
       const current = await this.connectionStore.getRouting(DEFAULT_PROVIDER_ROUTING);
@@ -2358,7 +2361,10 @@ export class AgentKernelHost {
             };
       await this.connectionStore.setRouting(next);
       this.providerRouter.setRouting(next);
+      sourceChanged ||= next.primary !== current.primary || next.fallback !== current.fallback;
     }
+    // Cached data and requests still running belong to the previous route.
+    if (sourceChanged) this.marketData.clear();
     await this.connectionStore.update({ providerId, status: 'not-connected', lastCheck: Date.now() });
     const massive = this.providerRouter.get('massive');
     if (massive instanceof MassiveFinancialDataProvider) {
