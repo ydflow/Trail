@@ -84,14 +84,17 @@ function hasEvidenceContent(result: unknown): boolean {
   return true; // numbers and booleans carry information even when falsy
 }
 
-/** Provenance (`provider` + `fetchedAt`) wherever it lives on the result. */
+/**
+ * Provenance (`provider` + `fetchedAt`) wherever it lives on the result. A
+ * whitespace-only provider or a non-finite fetchedAt does not identify a source.
+ */
 function provenanceOf(result: unknown): { provider: string; fetchedAt: number } | null {
   if (typeof result !== 'object' || result === null || !('provenance' in result)) return null;
   const provenance = result.provenance;
   if (typeof provenance !== 'object' || provenance === null) return null;
   const provider = 'provider' in provenance ? provenance.provider : undefined;
   const fetchedAt = 'fetchedAt' in provenance ? provenance.fetchedAt : undefined;
-  if (typeof provider === 'string' && provider.length > 0 && typeof fetchedAt === 'number') {
+  if (typeof provider === 'string' && provider.trim().length > 0 && typeof fetchedAt === 'number' && Number.isFinite(fetchedAt)) {
     return { provider, fetchedAt };
   }
   return null;
