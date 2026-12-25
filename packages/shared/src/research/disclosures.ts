@@ -4,6 +4,12 @@ import { locateFact, type FilingSource } from '../filings/facts.ts';
 import { calculate, decimal, yuanFactor } from './recalculation.ts';
 import { dealerAmendment } from './probe.ts';
 
+// English direction words must stand alone: "Update" is not "up" and "surprise" is not "rise". A digit may follow ("up10%").
+const DOWN = /下调|下降|减少|缩短|下滑|(?<![a-z])(?:fall(?:s|en|ing)?|fell|decreas\w*|down(?:wards?|turn|tick|trend)?)(?![a-z])/i;
+const UP = /上调|增加|上升|增长|延长|(?<![a-z])(?:ris(?:e|es|en|ing)|rose|increas\w*|up(?:wards?|turn|tick|trend|swing)?)(?![a-z])/i;
+// "Set up", "sign me up", "follow up", "heads-up" and "up to date" say nothing about direction.
+const PHRASES = /\b(?:set(?:s|ting)?|sign(?:s|ed|ing)?|follow(?:s|ed|ing)?|heads)(?:\s+me)?[\s-]+up\b|\bup[\s-]+to[\s-]+date\b/gi;
+
 export function parseCondition(query: string): Partial<TrackingSpec> | undefined {
   if (/不提醒|不要|取消|never|disable/i.test(query)) return;
   const field = /合同负债|contract liabilit/i.test(query) ? 'balance'
@@ -14,8 +20,9 @@ export function parseCondition(query: string): Partial<TrackingSpec> | undefined
   const threshold = Number(/(?<!\d)(\d+(?:\.\d+)?)\s*(?:[%％]|个百分点|天|days?|points?)/i.exec(query)?.[1] ?? 0);
   if (threshold > 10000) return;
   if (field === 'method' && threshold) return;
-  return { field, threshold, direction: field === 'method' ? 'changed' : /下调|下降|减少|缩短|下滑|fall|decreas|down/i.test(query) ? 'down'
-    : /上调|增加|上升|增长|延长|rise|increas|up/i.test(query) ? 'up' : 'changed',
+  const wording = query.replace(PHRASES, ' ');
+  return { field, threshold, direction: field === 'method' ? 'changed' : DOWN.test(wording) ? 'down'
+    : UP.test(wording) ? 'up' : 'changed',
     cadence: /每周|周五|week/i.test(query) ? 'week' : /每天|每日|daily/i.test(query) ? 'day' : 'arrival' };
 }
 

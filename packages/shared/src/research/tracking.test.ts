@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { FilingSegment, JudgmentGraph, TrackingSpec } from '@finagent/core';
 import { JsonFileStore } from '../storage/json-file-store.ts';
 import type { FilingSource } from '../filings/facts.ts';
+import { matches } from './disclosures.ts';
 import { TrackingService, trial, parseCondition } from './tracking.ts';
 
 const symbol = '600519.SH';
@@ -53,6 +54,30 @@ test('condition editing and isolated trial use a change, a duplicate and an unre
   await expect(readFile(join(path,'tracking.json'))).rejects.toThrow();
   await expect(call({ action: 'activate', spec: { ...spec, key: 'unknown' } })).rejects.toThrow();
   await expect(call({ action: 'activate', spec: { ...spec, path: 'file' } })).rejects.toThrow();
+});
+
+test('an English condition takes a direction only from a whole direction word', () => {
+  const direction = (query: string) => parseCondition(query)?.direction;
+  for (const query of ['Update me when contract liabilities change by 10%', 'Alert me when contract liabilities change by 10%',
+    'Set up an alert when contract liabilities change by 10%', 'Keep me up to date when contract liabilities change by 10%',
+    'Surprise me: download the report when contract liabilities change by 10%',
+    ...['Setting up an alert', 'Sign me up', 'Signed up: tell me', 'Follow up', 'Follow-up', 'Give me a heads-up', 'Keep me up-to-date']
+      .map(words => `${words} when contract liabilities change by 10%`)]) {
+    const parsed = parseCondition(query)!;
+    expect(parsed).toMatchObject({ field: 'balance', direction: 'changed', threshold: 10 });
+    expect(trial({ ...spec, ...parsed })[0]?.result).toBe('hit');
+    expect(matches({ ...spec, ...parsed }, 3000000000n, 3300000000n)).toBe(true);
+  }
+  for (const words of ['go up', 'are up', 'move upward', 'rise', 'rises', 'rising', 'rose', 'increase', 'increases', 'have increased',
+    'have risen', 'uptick', 'upturn', 'uptrend', 'upswing'])
+    expect([words, direction(`Update me when contract liabilities ${words} by 10%`)]).toEqual([words, 'up']);
+  for (const words of ['go down', 'are down', 'move downwards', 'fall', 'falls', 'fell', 'have fallen', 'falling', 'decrease', 'decreases',
+    'downtick', 'downturn', 'downtrend'])
+    expect([words, direction(`Update me when contract liabilities ${words} by 10%`)]).toEqual([words, 'down']);
+  for (const word of ['up', 'UP', 'rise', 'rises', 'increase']) expect([word, direction(`合同负债${word}10%`)]).toEqual([word, 'up']);
+  for (const word of ['down', 'fall', 'falls', 'decrease']) expect([word, direction(`合同负债${word}10%`)]).toEqual([word, 'down']);
+  expect(direction('合同负债上升超过10%')).toBe('up');
+  expect(direction('合同负债下降超过10%')).toBe('down');
 });
 
 test('one durable event after concurrent scans, restart, reprint and an unavailable desktop channel', async () => {
