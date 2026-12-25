@@ -6,6 +6,9 @@ import {
   orderedMetricRenders,
 } from './screeningMetrics'
 
+/** Provider rows that came back without a value: empty, spaces, tabs / newlines. */
+const BLANK_METRICS = { lastPrice: '  ', changePercent: '  ', pe: '', pb: '\t', dividendYield: ' \n ' }
+
 describe('normalizeMetricKey', () => {
   it('collapses casing / separator variants to one product key', () => {
     expect(normalizeMetricKey('changePercent')).toBe('changePercent')
@@ -54,6 +57,18 @@ describe('formatScreeningMetric', () => {
     expect(formatScreeningMetric('marketCapDollars', 12345, 'en-US')).toBeNull()
   })
 
+  it('hides blank strings but keeps real zeros and padded numbers in both locales', () => {
+    for (const locale of ['en-US', 'zh-CN'] as const) {
+      for (const [key, value] of Object.entries(BLANK_METRICS)) {
+        expect(formatScreeningMetric(key, value, locale)).toBeNull()
+      }
+      expect(formatScreeningMetric('lastPrice', 0, locale)?.text).toBe('0.00')
+      expect(formatScreeningMetric('changePercent', '0', locale)?.text).toBe('0%')
+      expect(formatScreeningMetric('pe', ' 12.5 ', locale)?.text).toBe('12.5×')
+      expect(formatScreeningMetric('lastPrice', '\t1234.5\n', locale)?.text).toBe('1,234.50')
+    }
+  })
+
   it('canonicalises an arbitrary casing variant for an unknown-free result', () => {
     const render = formatScreeningMetric('CHANGE_PERCENT', 3.6824877250409163, 'en-US')
     expect(render?.key).toBe('changePercent')
@@ -79,6 +94,13 @@ describe('orderedMetricRenders', () => {
     expect(texts.join(' ')).not.toContain('marketCapDollars')
     expect(texts.join(' ')).not.toContain('undefined')
     expect(texts.join(' ')).not.toContain('3.6824877250409163')
+  })
+
+  it('skips blank metrics while keeping real zero values in both locales', () => {
+    for (const locale of ['en-US', 'zh-CN'] as const) {
+      const renders = orderedMetricRenders({ ...BLANK_METRICS, volume: 0, roe: '0' }, locale)
+      expect(renders.map((r) => `${r.key}:${r.text}`).sort()).toEqual(['roe:0%', 'volume:0'])
+    }
   })
 })
 
