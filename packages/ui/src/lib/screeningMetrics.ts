@@ -66,16 +66,21 @@ export function normalizeMetricKey(raw: string): ScreeningMetricKey | undefined 
   return KEY_ALIASES[raw.trim().toLowerCase()]
 }
 
-/** Coerce a metric value to a finite number, else undefined (no NaN/Infinity). */
+/**
+ * Coerce a metric value to a finite number, else undefined (no NaN/Infinity).
+ * Blank strings are missing values, not zero, even though `Number('  ')` is 0.
+ */
 function toFinite(value: string | number | undefined): number | undefined {
   if (value === undefined || value === null) return undefined
+  if (typeof value === 'string' && value.trim() === '') return undefined
   const num = typeof value === 'number' ? value : Number(value)
   return Number.isFinite(num) ? num : undefined
 }
 
 /**
- * Format one raw metric for display. Returns `null` for unknown keys and
- * non-finite (undefined / NaN / Infinity) values so the caller can hide them.
+ * Format one raw metric for display. Returns `null` for unknown keys, blank
+ * strings and non-finite (undefined / NaN / Infinity) values so the caller
+ * can hide them.
  */
 export function formatScreeningMetric(
   key: string,
