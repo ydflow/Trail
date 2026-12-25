@@ -74,7 +74,15 @@ await marketSession(profile,async ctx=>{
   await stock(symbol);await id('interval-filing').click();
   await id('workspace-theme-toggle').click();await resize(900,700);await shot('13-narrow-dark');
   await id('interval-start').click();
-  assert.match(await id('entry-question').inputValue(),/600519.SH.*2026-10-30T16:00/);
+  // A fresh desktop profile shows the welcome screen before the research form.
+  const welcome = id('desktop-welcome');
+  const question = id('entry-question');
+  await welcome.or(question).waitFor();
+  if (await welcome.isVisible()) {
+    await welcome.getByTestId('disclaimer-accept').click();
+    await question.waitFor();
+  }
+  assert.match(await question.inputValue(),/600519.SH.*2026-10-30T16:00/);
   await shot('02-interval');
 });
 await marketSession(profile,async({nav,page,id,shot})=>{

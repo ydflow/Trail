@@ -43,6 +43,7 @@ import { ResearchMemoryPanel } from './ResearchMemoryPanel';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { TraceInspector } from '../trace/TraceInspector';
 import { loadSessionTraceSources, projectSessionTrace } from '../../lib/traceData';
+import { clipText } from '../../lib/clipText';
 import { QuoteCard } from './structured/QuoteCard';
 import { PortfolioRiskCard } from './structured/PortfolioRiskCard';
 import { AgentAmbientField, type AgentMotionState } from '../motion/AgentAmbientField';
@@ -289,7 +290,7 @@ export const AgentPanel: React.FC<{ desktopIntro?: React.ReactNode; evidence?: R
   const newConversation = expanded && !waiting && !sending && messages.length === 0 && !isRunning && !runView?.infraError;
   const preview = messages.find(message => message.role === 'user')?.content || pending?.text;
   const sessionTitle = activeSession && activeSession.title !== 'New Session' ? activeSession.title
-    : preview?.replace(/\s+/g, ' ').slice(0, 60) || t('navigation.untitledSession');
+    : clipText(preview?.replace(/\s+/g, ' ') ?? '', 60) || t('navigation.untitledSession');
   const memoryPanel = client.memory && (
     workspaceContext.activeSymbol
       ? <ResearchMemoryPanel key={workspaceContext.activeSymbol} memory={client.memory} symbol={workspaceContext.activeSymbol} />
