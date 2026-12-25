@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { makeTestI18n } from '../../test/i18nTest'
 import { parseSearch, searchDirectory, searchGroups, type Scope } from './searchResults'
+import { normalizeListing } from './stockCommands'
 
 const locale = makeTestI18n('zh-CN')
 const context = {
@@ -34,5 +35,23 @@ describe('desktop search', () => {
     expect(search('>模型')[0].settings).toBe('llm')
     expect(search('@模型')).toHaveLength(0)
     expect(search('不存在的标的')).toHaveLength(0)
+  })
+
+  it('reads full-width codes from a Chinese IME like their half-width form', () => {
+    const ids = (query: string, filter: Scope = 'all') => search(query, filter).map(row => row.id)
+    for (const [wide, narrow, id] of [
+      ['＠６００５１９', '@600519', 'symbol:600519.SH'],
+      ['@６００５１９．ＳＨ', '@600519.SH', 'symbol:600519.SH'],
+      ['＞分析３００７５０', '>分析300750', 'research:300750.SZ'],
+      ['６００５１９．ｓｈ', '600519.sh', 'symbol:600519.SH'],
+    ]) {
+      expect(ids(wide)).toEqual([id])
+      expect(ids(wide)).toEqual(ids(narrow))
+    }
+    expect(ids('＠６００５')).toEqual(ids('@6005'))
+    expect(ids('６００５１９', 'navigation')).toEqual(ids('600519', 'navigation'))
+    expect(ids('＠６００５１９９')).toEqual([])
+    expect(ids('研究台')).toEqual(['page:desk'])
+    expect(normalizeListing('ＸＤ贵州茅')).toBe('ＸＤ贵州茅')
   })
 })
