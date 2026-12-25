@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAtomValue, useSetAtom, useStore } from 'jotai';
-import { isMainlandStockSymbol, type ResearchReport, type ResearchReportVersion, type ResearchRunSummary } from '@finagent/core';
+import { isMainlandStockSymbol, type Kline, type ResearchReport, type ResearchReportVersion, type ResearchRunSummary } from '@finagent/core';
 import {
   desktopPageAtom, selectedReportAtom, fetchQuoteAtom, isQuoteStaleAtom, quoteCacheAtomFamily,
   deskPreview, mainlandSourceRevisionAtom,
@@ -116,6 +116,16 @@ export function useResearchIndex(): ResearchIndex {
 
 export type DesktopIndex = ReturnType<typeof useResearchIndex>;
 
+// The sparkline has no dates or labels, so drop any bar that cannot be placed on this symbol's timeline.
+function sparklineCloses(symbol: string, bars: Kline[]): number[] {
+  return bars
+    .filter(bar => bar.symbol === symbol && !bar.timestampUnverified
+      && Number.isFinite(bar.timestamp) && bar.timestamp > 0
+      && Number.isFinite(bar.close) && bar.close > 0)
+    .sort((a, b) => a.timestamp - b.timestamp)
+    .map(bar => bar.close);
+}
+
 const noSymbols: string[] = [];
 export function useWatchlist(paused = false) {
   const client = useFinagentClient();
@@ -154,8 +164,7 @@ export function useWatchlist(paused = false) {
     for (const symbol of watchlist.slice(0, 5)) {
       if (!daily.current.has(symbol)) {
         daily.current.set(symbol, client.market.getKline({ symbol, period: '1d', limit: 30 })
-          .then(result => result.ok ? result.data.slice().sort((a, b) => a.timestamp - b.timestamp)
-            .map(bar => bar.close).filter(Number.isFinite) : [])
+          .then(result => result.ok ? sparklineCloses(symbol, result.data) : [])
           .catch(() => []));
       }
       void daily.current.get(symbol)?.then(closes => {
