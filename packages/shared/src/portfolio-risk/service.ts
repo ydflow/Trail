@@ -31,7 +31,7 @@ type CapabilityRunEntry = PortfolioRiskReport['capabilityRuns'][number];
 export interface PortfolioRiskSynthesisInput {
   allocation: AllocationItem[];
   concentration: PortfolioRiskReport['concentration'];
-  /** Held symbols with no value in the base currency, left out of every weight. */
+  /** Held symbols with no comparable value, left out of every weight. */
   unvalued: string[];
   signals: RiskSignal[];
   capabilityRuns: PortfolioRiskReport['capabilityRuns'];
@@ -230,14 +230,12 @@ function buildAllocation(
   summary: PortfolioSnapshot | undefined
 ): { allocation: AllocationItem[]; unvalued: string[] } {
   const reportedBase = currencyCode(summary?.baseCurrency);
-  // Without a reported base currency, holdings that all share one currency can
-  // still be weighed against each other, but not against the summary's total.
-  const base = reportedBase ?? sharedCurrency(rawPositions);
+  const values = resolveValues(rawPositions, reportedBase, quoteOutcomes);
 
   const resolved: Array<{ symbol: string; marketValue: number }> = [];
   const unvalued: string[] = [];
   rawPositions.forEach((position, index) => {
-    const marketValue = resolveBaseValue(position, base, quoteOutcomes[index]);
+    const marketValue = values[index];
     if (marketValue === undefined) unvalued.push(position.symbol);
     else if (marketValue > 0) resolved.push({ symbol: position.symbol, marketValue });
   });
@@ -254,31 +252,54 @@ function buildAllocation(
 }
 
 /**
- * The position's value in the base currency: the reported `marketValueBase`, or
- * for a position held in that currency its own `marketValue`, else quantity ×
- * last price. Returns 0 for a position worth nothing, and undefined when it has
- * a value that cannot be expressed in the base currency.
+ * One value per position, all in the same currency; undefined where a position
+ * has none. 0 only means a position known to be worth nothing.
  */
-function resolveBaseValue(
-  position: Holding,
-  base: string | undefined,
-  quoteOutcome: RunOutcome | undefined
-): number | undefined {
-  const { marketValue, marketValueBase, quantity } = position;
-  if (isFiniteNumber(marketValueBase) && marketValueBase > 0) return marketValueBase;
-  if (base && currencyCode(position.currency) === base) {
-    if (isFiniteNumber(marketValue) && marketValue > 0) return marketValue;
-    const quote = quoteOutcome?.result?.data;
-    const lastPrice = isQuote(quote) ? quote.lastPrice : undefined;
-    return isFiniteNumber(lastPrice) && isFiniteNumber(quantity) ? quantity * lastPrice : 0;
+function resolveValues(
+  positions: Holding[],
+  reportedBase: string | undefined,
+  quoteOutcomes: RunOutcome[]
+): Array<number | undefined> {
+  if (reportedBase) {
+    return positions.map((position, index) =>
+      convertedValue(position) ??
+      (currencyCode(position.currency) === reportedBase
+        ? ownValue(position, quoteOutcomes[index])
+        : knownZero(position))
+    );
   }
-  // A converted 0 beside a non-zero value in the holding's own currency is a failed conversion.
-  return quantity === 0 || (marketValueBase === 0 && !marketValue) ? 0 : undefined;
+  // Without a reported base currency nobody knows what `marketValueBase` is in,
+  // so it is never compared with a holding's own value: holdings that share one
+  // currency are weighed by their own values, otherwise only by converted ones.
+  const converted = positions.map((position) => convertedValue(position) ?? knownZero(position));
+  if (!sharedCurrency(positions)) return converted;
+  const own = positions.map((position, index) => ownValue(position, quoteOutcomes[index]));
+  return own.includes(undefined) && !converted.includes(undefined) ? converted : own;
+}
+
+/** A converted 0 is not used as such: vendors also send it when the conversion failed. */
+function convertedValue({ marketValueBase }: Holding): number | undefined {
+  return isFiniteNumber(marketValueBase) && marketValueBase > 0 ? marketValueBase : undefined;
+}
+
+/** The value in the holding's own currency: `marketValue`, else quantity × last price. */
+function ownValue(position: Holding, quoteOutcome: RunOutcome | undefined): number | undefined {
+  const { marketValue, quantity } = position;
+  if (isFiniteNumber(marketValue) && marketValue > 0) return marketValue;
+  const quote = quoteOutcome?.result?.data;
+  const lastPrice = isQuote(quote) ? quote.lastPrice : undefined;
+  if (isFiniteNumber(lastPrice) && lastPrice > 0 && isFiniteNumber(quantity)) return quantity * lastPrice;
+  return knownZero(position);
+}
+
+/** Worth nothing in any currency: no quantity, or a reported market value of 0. */
+function knownZero({ marketValue, quantity }: Holding): 0 | undefined {
+  return quantity === 0 || marketValue === 0 ? 0 : undefined;
 }
 
 function coverageGap(unvalued: string[]): string {
   return (
-    `No weight for ${unvalued.join(', ')}: no value in the portfolio's base currency is available, ` +
+    `No weight for ${unvalued.join(', ')}: no value in the same currency as the other positions is available, ` +
     'so concentration does not cover the whole portfolio.'
   );
 }
