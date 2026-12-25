@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ArrowRight, Folder, Search, Sparkle } from 'lucide-react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { reportBookmarksAtom } from '../../research/reportBookmarks';
@@ -22,7 +22,9 @@ export function Archive({ index, names, aside, company }: Pick<DeskProps, 'index
   const [tab, filter] = useState('all');
   const [group, groupBy] = useState('');
   const [sort, order] = useState('newest');
-  const [edit, change] = useState<string>();
+  const [edit, change] = useState<{ symbol: string; group: string }>();
+  const current = useRef(edit);
+  current.current = edit;
   const [target, focus] = useState<string>();
   const [failed, fail] = useState(false);
   const bookmarks = useAtomValue(reportBookmarksAtom);
@@ -47,12 +49,13 @@ export function Archive({ index, names, aside, company }: Pick<DeskProps, 'index
     series.findIndex(v => v.id === h.reportId) <= series.findIndex(v => v.id === item?.id)).sort((a,b) => b.at-a.at)[0];
   const list = new Set(versions.map(v => v.id));
   async function apply() {
-    if (!item || edit == null) return;
-    const result = await research?.review?.({ action: 'group', symbol: item.symbol, group: edit }).catch(() => null);
-    fail(!result?.ok);
+    if (!edit) return;
+    // The shown company can change while editing, so the edit keeps the one it was opened for.
+    const result = await research?.review?.({ action: 'group', ...edit }).catch(() => null);
+    if (current.current?.symbol === edit.symbol) fail(!result?.ok);
     if (!result?.ok) return;
     groupBy('');
-    change(undefined);
+    change(open => open === edit ? undefined : open);
     refresh(n => n+1);
   }
   if (!index.versions?.length && !archive.length) return <div data-testid="archive-view">
@@ -72,10 +75,14 @@ export function Archive({ index, names, aside, company }: Pick<DeskProps, 'index
       <select aria-label={tr('group')} value={group} data-testid="archive-filter" onChange={e => { groupBy(e.target.value); change(undefined); }}>
         <option value="">{tr('allGroups')}</option>{groups.map(g => <option key={g}>{g}</option>)}
       </select>
-      <button className="td-outline" data-testid="archive-group" disabled={!item} onClick={() => change(edit === undefined ? item?.group : undefined)}>
+      <button className="td-outline" data-testid="archive-group" disabled={!item} onClick={() => {
+        fail(false);
+        change(edit || !item ? undefined : { symbol: item.symbol, group: item.group });
+      }}>
         + {tr('newGroup')}</button></header>
-    {edit !== undefined && <form className="rv-actions" onSubmit={e => { e.preventDefault(); apply(); }}>
-      {item?.symbol}<input data-testid="archive-name" placeholder={tr('groupHint')} value={edit} maxLength={40} onChange={e => change(e.target.value)}/>
+    {edit && <form className="rv-actions" onSubmit={e => { e.preventDefault(); apply(); }}>
+      {edit.symbol}<input data-testid="archive-name" placeholder={tr('groupHint')} value={edit.group} maxLength={40}
+        onChange={e => change({ ...edit, group: e.target.value })}/>
       <button className="td-primary" data-testid="archive-apply">{tr('apply')}</button>
       {failed && <span role="alert">{tr('unavailable')}</span>}</form>}
     <nav>{['all','pending','tracked','bookmarked'].map(k => <button key={k} aria-pressed={tab === k} data-testid={'archive-'+k}
