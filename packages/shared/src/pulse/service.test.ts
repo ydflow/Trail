@@ -11,6 +11,7 @@ import type {
   Quote,
   ScreeningCandidate,
 } from '@finagent/core'
+import { normalizePortfolioSnapshot } from '@finagent/longbridge-tools'
 import { defineCapability } from '../capabilities/define.ts'
 import { createCapabilityRegistry } from '../capabilities/registry.ts'
 import { JsonFileStore } from '../storage/json-file-store.ts'
@@ -312,6 +313,38 @@ describe('portfolioExposurePercent', () => {
     expect(portfolioExposurePercent('700.HK', { ...portfolio, holdings: [base, hkd] })).toBeUndefined()
     expect(portfolioExposurePercent('700.HK', { ...portfolio, holdings: [{ ...hkd, currency: undefined }] })).toBeUndefined()
     expect(portfolioExposurePercent('700.HK', { ...portfolio, holdings: [{ ...hkd, currency: ' usd ', marketValue: 500 }] })).toBe(5)
+  })
+
+  describe('a converted value of 0', () => {
+    const exposure = (second: object) => {
+      const rows = [{ market_value: '11700', market_value_usd: '1500' }, second]
+        .map((row) => ({ symbol: '0700.HK', currency: 'HKD', ...row }))
+      const results = [rows, [...rows].reverse()].map((holdings) =>
+        portfolioExposurePercent('0700.HK', normalizePortfolioSnapshot({ overview: { currency: 'USD', total_asset: '10000' }, holdings })))
+      expect(results[0]).toBe(results[1])
+      return results[0]
+    }
+
+    it('makes the share unknown beside a real value, or when the own value is missing', () => {
+      expect(exposure({ market_value: '780', market_value_usd: '0' })).toBeUndefined()
+      expect(exposure({ quantity: '10', market_value_usd: '0' })).toBeUndefined()
+      expect(exposure({ market_value: '780' })).toBeUndefined()
+      expect(exposure({ market_value: '780', market_value_usd: '100' })).toBe(16)
+    })
+
+    it('counts as 0 for a row that is worth nothing', () => {
+      expect(exposure({ market_value: '0', market_value_usd: '0' })).toBe(15)
+      expect(exposure({ quantity: '0', market_value_usd: '0' })).toBe(15)
+    })
+
+    it('falls back to the own value of a row held in the base currency', () => {
+      expect(exposure({ currency: 'USD', market_value: '500', market_value_usd: '0' })).toBe(20)
+    })
+
+    it('gives 0 when the only row is worth nothing', () => {
+      const holdings = [{ symbol: '0700.HK', name: 'Tencent', currency: 'HKD', marketValue: 0, marketValueBase: 0 }]
+      expect(portfolioExposurePercent('0700.HK', { ...PORTFOLIO, baseCurrency: 'USD', holdings })).toBe(0)
+    })
   })
 
   describe('without a base currency', () => {

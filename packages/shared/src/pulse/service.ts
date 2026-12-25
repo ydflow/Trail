@@ -329,10 +329,16 @@ export function portfolioExposurePercent(
   let value: number | undefined
   for (const holding of portfolio.holdings) {
     if (normalizeSymbol(holding.symbol) !== target) continue
-    const rowValue = holding.marketValueBase ??
+    // A converted 0 is only real for a row known to be worth nothing; otherwise the conversion failed.
+    if (holding.marketValueBase === 0 && (holding.marketValue === 0 || holding.quantity === 0)) {
+      value ??= 0
+      continue
+    }
+    const convertedValue = holding.marketValueBase === 0 ? undefined : holding.marketValueBase
+    const rowValue = convertedValue ??
       (localComparable(currencyCode(holding.currency)) ? holding.marketValue : undefined)
     if (rowValue === undefined || !Number.isFinite(rowValue)) return undefined
-    if (holding.marketValueBase === undefined) local = true
+    if (convertedValue === undefined) local = true
     else converted = true
     value = (value ?? 0) + rowValue
   }
