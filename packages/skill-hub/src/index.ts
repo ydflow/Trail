@@ -191,7 +191,8 @@ export class SkillHub {
    * relevance (keyword hits in name > description > trigger keywords).
    */
   matchSkills(query: string, limit = 5): SkillMetadata[] {
-    const tokens = query.toLowerCase().split(/\s+/).filter((token) => token.length > 0);
+    // ASCII periods are not separators: they are part of symbols such as BRK.B.US.
+    const tokens = query.toLowerCase().split(/[\s,，、?？!！;；。]+/).filter((token) => token.length > 0);
     if (tokens.length === 0) return [];
 
     const scored = this.listSkillMetadata().map((metadata) => {
