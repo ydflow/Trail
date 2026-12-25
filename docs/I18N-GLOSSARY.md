@@ -85,6 +85,13 @@ Lead 审校过的方向;feature 迁移必须遵循,避免「研究/分析/调查
 | Market Pulse | 市场脉搏 | |
 | Needs Attention | 需要关注 | |
 | Quick Actions | 快捷操作 | |
+| Contract liabilities | 合同负债 | 研究问题（`entry.exampleQuestion`） |
+| Cash received from sales | 销售收现 | 研究问题（`entry.exampleQuestion`） |
+| Year-over-year | 同比 | 研究问题（`entry.exampleQuestion`），对比口径与算式 |
+| Period end | 报告期末 | 财报日期（`filings.period`）：报表覆盖期间的截止日，区别于实际披露日期 |
+| Disclosure date | 实际披露日期 | 财报日期（`filings.date`）：公告对外披露日期，区别于报告期末 |
+| Period end | 期末余额 | 计量口径（`checks.balance`）：特定时点的余额，区别于年初累计和报告期末日期 |
+| Year to date | 年初累计 | 计量口径（`checks.ytd`）：年初至本期止的累计金额，区别于期末余额 |
 
 ## 禁止翻译的领域标识(§11)
 Ticker(Symbol)、货币代码(USD/HKD/CNY)、Provider 名(Longbridge/Massive)、
