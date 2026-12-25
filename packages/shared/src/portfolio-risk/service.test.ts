@@ -215,6 +215,161 @@ describe('PortfolioRiskService allocation + concentration', () => {
   });
 });
 
+describe('PortfolioRiskService mixed currencies', () => {
+  const mixed = (b: Partial<Holding>, overrides: Partial<PortfolioSnapshot> = {}) => {
+    const data: PortfolioSnapshot = {
+      ...portfolio(
+        [
+          holding('600519.SH', { currency: 'CNY', marketValue: 200 }),
+          holding('00700.HK', { currency: 'HKD', quantity: 20, marketValue: 8000, ...b }),
+        ],
+        1000
+      ),
+      baseCurrency: 'CNY',
+      ...overrides,
+    };
+    return makeService([summaryCap(data), positionsCap(data.holdings), quoteCap(400)]).analyze();
+  };
+
+  it('weighs a converted position in the base currency', async () => {
+    const report = await mixed({ marketValueBase: 800 });
+    expect(report.allocation).toEqual([
+      { symbol: '00700.HK', marketValue: 800, weight: 0.8 },
+      { symbol: '600519.SH', marketValue: 200, weight: 0.2 },
+    ]);
+    expect(report.unvalued).toBeUndefined();
+    expect(report.summary).not.toContain('No weight for');
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['zero beside a real HKD value', 0],
+    ['negative', -800],
+    ['not a number', Number.NaN],
+  ])('reports a gap instead of mixing currencies when the conversion is %s', async (_, marketValueBase) => {
+    const report = await mixed({ marketValueBase });
+    expect(report.allocation).toEqual([{ symbol: '600519.SH', marketValue: 200, weight: 0.2 }]);
+    expect(report.concentration.top1Weight).toBeCloseTo(0.2, 5);
+    expect(report.signals.map((s) => [s.kind, s.symbol])).toEqual([['large_position', '600519.SH']]);
+    expect(report.unvalued).toEqual(['00700.HK']);
+    expect(report.summary).toContain('No weight for 00700.HK');
+  });
+
+  it('does not derive a weight from a quote in another currency', async () => {
+    const report = await mixed({ marketValue: undefined });
+    expect(report.allocation.map((a) => a.symbol)).toEqual(['600519.SH']);
+    expect(report.unvalued).toEqual(['00700.HK']);
+  });
+
+  it('states the gap after an agent-written summary too', async () => {
+    const data = portfolio([holding('00700.HK', { currency: 'HKD', marketValue: 8000 })], 1000);
+    const report = await makeService([summaryCap(data)], async () => 'All good.').analyze();
+    expect(report.summary).toStartWith('All good. No weight for 00700.HK');
+  });
+
+  it('treats a position without a currency as unknown', async () => {
+    expect((await mixed({ currency: undefined })).unvalued).toEqual(['00700.HK']);
+  });
+
+  it('keeps a position that is really worth nothing out of the gap', async () => {
+    for (const worthless of [{ quantity: 0 }, { marketValue: 0, marketValueBase: 0 }]) {
+      const report = await mixed(worthless);
+      expect(report.allocation.map((a) => a.symbol)).toEqual(['600519.SH']);
+      expect(report.unvalued).toBeUndefined();
+    }
+  });
+
+  it('compares holdings with each other when only their shared currency is known', async () => {
+    const report = await mixed(
+      { currency: 'cny', marketValue: 600 },
+      { baseCurrency: undefined, marketValue: 123456 }
+    );
+    expect(report.allocation.map((a) => a.weight)).toEqual([0.75, 0.25]);
+  });
+
+  describe('without a reported base currency', () => {
+    const analyze = (holdings: Holding[], capabilities: FinanceCapability[] = []) =>
+      makeService([summaryCap({ ...portfolio(holdings, 5000), baseCurrency: undefined }), ...capabilities]).analyze();
+    const hk = (symbol: string, overrides: Partial<Holding>) => holding(symbol, { currency: 'HKD', quantity: 10, ...overrides });
+
+    it('weighs holdings in one currency by their own values when only one is converted', async () => {
+      const report = await analyze([
+        hk('A.HK', { marketValue: 780, marketValueBase: 100 }),
+        hk('B.HK', { marketValue: 780 }),
+      ]);
+      expect(report.allocation).toEqual([
+        { symbol: 'A.HK', marketValue: 780, weight: 0.5 },
+        { symbol: 'B.HK', marketValue: 780, weight: 0.5 },
+      ]);
+      expect(report.unvalued).toBeUndefined();
+      expect(report.summary).not.toContain('No weight for');
+    });
+
+    it('uses the converted values when every holding has one but not its own', async () => {
+      const report = await analyze([
+        hk('A.HK', { marketValue: 2340, marketValueBase: 300 }),
+        hk('B.HK', { marketValue: undefined, marketValueBase: 100 }),
+      ]);
+      expect(report.allocation.map((a) => [a.marketValue, a.weight])).toEqual([[300, 0.75], [100, 0.25]]);
+    });
+
+    it('reports a gap when neither kind of value covers every holding', async () => {
+      const report = await analyze([
+        hk('A.HK', { marketValue: 780 }),
+        hk('B.HK', { marketValue: undefined, marketValueBase: 100 }),
+      ]);
+      expect(report.allocation).toEqual([{ symbol: 'A.HK', marketValue: 780, weight: 1 }]);
+      expect(report.unvalued).toEqual(['B.HK']);
+      expect(report.summary).toContain('No weight for B.HK');
+    });
+
+    it('weighs holdings in different currencies only by converted values', async () => {
+      const report = await analyze([
+        hk('A.HK', { marketValue: 780, marketValueBase: 100 }),
+        holding('B.US', { marketValue: 300, marketValueBase: 300 }),
+        holding('C.US', { marketValue: 500 }),
+      ]);
+      expect(report.allocation.map((a) => [a.symbol, a.marketValue, a.weight])).toEqual([['B.US', 300, 0.75], ['A.HK', 100, 0.25]]);
+      expect(report.unvalued).toEqual(['C.US']);
+    });
+  });
+
+  it.each([
+    ['another currency', 'HKD', undefined],
+    ['the base currency', 'USD', undefined],
+    ['the base currency, with a quote of 0', 'USD', 0],
+  ])('reports a held position with a converted 0 and no own value as unknown (%s)', async (_, currency, price) => {
+    const data = portfolio([
+      holding('A.US', { marketValue: 500 }),
+      holding('B', { currency, quantity: 10, marketValue: undefined, marketValueBase: 0 }),
+    ], 500);
+    const report = await makeService([summaryCap(data), ...(price === undefined ? [] : [quoteCap(price)])]).analyze();
+    expect(report.allocation).toEqual([{ symbol: 'A.US', marketValue: 500, weight: 1 }]);
+    expect(report.unvalued).toEqual(['B']);
+    expect(report.summary).toContain('No weight for B:');
+  });
+
+  it('says why no weights are available when nothing can be valued', async () => {
+    const data = {
+      ...portfolio([holding('00700.HK', { currency: 'HKD', marketValue: 8000 })], 1000),
+      baseCurrency: 'CNY',
+    };
+    const report = await makeService([summaryCap(data)]).analyze();
+    expect(report.allocation).toEqual([]);
+    expect(report.summary).toContain('Portfolio weights could not be computed. No weight for 00700.HK');
+  });
+
+  it('still watches earnings and drawdowns of a position without a weight', async () => {
+    const data = { ...portfolio([holding('00700.HK', { currency: 'HKD', marketValue: 8000 })], 1000), baseCurrency: 'CNY' };
+    const report = await makeService([
+      summaryCap(data),
+      makeCap('market.kline', 'get_kline', klineSchema, (input) => flatKlines(readSymbol(input), 100, 60)),
+      calendarCap([{ symbol: '00700.HK', type: 'financial', date: (FIXED_NOW + DAY_MS) / 1000 }]),
+    ]).analyze();
+    expect(report.signals.map((s) => s.kind)).toEqual(['upcoming_earnings', 'drawdown']);
+  });
+});
+
 describe('PortfolioRiskService partial data', () => {
   it('excludes a position whose quote is missing and records the failure', async () => {
     const service = makeService([

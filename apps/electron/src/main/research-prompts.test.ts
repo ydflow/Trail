@@ -53,6 +53,7 @@ describe('research prompt builders guard rails', () => {
     const prompt = buildRiskSummaryPrompt({
       allocation: [],
       concentration: { top1Weight: 0.4, top5Weight: 0.8, herfindahl: 0.2 },
+      unvalued: [],
       signals: [],
       capabilityRuns: [],
     });

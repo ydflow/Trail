@@ -31,6 +31,8 @@ type CapabilityRunEntry = PortfolioRiskReport['capabilityRuns'][number];
 export interface PortfolioRiskSynthesisInput {
   allocation: AllocationItem[];
   concentration: PortfolioRiskReport['concentration'];
+  /** Held symbols with no comparable value, left out of every weight. */
+  unvalued: string[];
   signals: RiskSignal[];
   capabilityRuns: PortfolioRiskReport['capabilityRuns'];
 }
@@ -108,17 +110,19 @@ export class PortfolioRiskService {
     if (!quoteCap && hasPositions) runs.push(missingRun('market.quote'));
     for (const outcome of quoteOutcomes) runs.push(toRunEntry(outcome.record));
 
-    const allocation = buildAllocation(rawPositions, quoteOutcomes, summaryPortfolio);
+    const { allocation, unvalued } = buildAllocation(rawPositions, quoteOutcomes, summaryPortfolio);
+    // Price moves and earnings need no weight, so they still cover unvalued positions.
+    const watched = [...allocation.map((item) => item.symbol), ...unvalued];
     const concentration = computeConcentration(allocation);
 
     // ── 3. Market + research + company fetches (evidence + signals) ───────
     const klineCap = this.registry.get('market.kline');
     const klineOutcomes =
-      klineCap && allocation.length > 0
+      klineCap && watched.length > 0
         ? await this.executor.runAll(
-            allocation.map((item) => ({
+            watched.map((symbol) => ({
               cap: klineCap,
-              input: { symbol: item.symbol, period: '1d', limit: KLINE_LIMIT },
+              input: { symbol, period: '1d', limit: KLINE_LIMIT },
             })),
             { concurrency: SIDE_CONCURRENCY, signal }
           )
@@ -140,10 +144,9 @@ export class PortfolioRiskService {
     const eventsCap = this.registry.get('research.events');
     let eventsData: unknown;
     if (eventsCap && hasPositions) {
-      const symbols = allocation.map((item) => item.symbol);
       const batches: string[][] = [];
-      for (let i = 0; i < symbols.length; i += CALENDAR_BATCH) {
-        batches.push(symbols.slice(i, i + CALENDAR_BATCH));
+      for (let i = 0; i < watched.length; i += CALENDAR_BATCH) {
+        batches.push(watched.slice(i, i + CALENDAR_BATCH));
       }
       const eventsOutcomes = await this.executor.runAll(
         batches.map((batch) => ({
@@ -176,22 +179,24 @@ export class PortfolioRiskService {
     if (concentrationSignal) signals.push(concentrationSignal);
     signals.push(...buildLargePositionSignals(allocation));
 
-    const earningsSignal = buildUpcomingEarningsSignal(allocation, eventsData, nowMs);
+    const earningsSignal = buildUpcomingEarningsSignal(watched, eventsData, nowMs);
     if (earningsSignal) signals.push(earningsSignal);
 
     const newsSignal = buildNewsExposureSignal(newsOutcomes, nowMs);
     if (newsSignal) signals.push(newsSignal);
 
-    signals.push(...buildDrawdownSignals(allocation, klineOutcomes));
+    signals.push(...buildDrawdownSignals(watched, klineOutcomes));
 
     const sectorSignal = buildSectorExposureSignal(allocation, profileOutcomes);
     if (sectorSignal) signals.push(sectorSignal);
 
     // ── 5. Summary + report ───────────────────────────────────────────────
-    const summary = await this.synthesizer(
-      { allocation, concentration, signals, capabilityRuns: runs },
+    const prose = await this.synthesizer(
+      { allocation, concentration, unvalued, signals, capabilityRuns: runs },
       signal
     );
+    // Stated here, not by the synthesizer, so an agent-written summary cannot leave it out.
+    const summary = unvalued.length > 0 ? `${prose} ${coverageGap(unvalued)}` : prose;
 
     return {
       id: `risk-${nowMs}`,
@@ -199,6 +204,7 @@ export class PortfolioRiskService {
       summary,
       allocation,
       concentration,
+      ...(unvalued.length > 0 ? { unvalued } : {}),
       signals,
       capabilityRuns: runs,
     };
@@ -222,42 +228,93 @@ function buildAllocation(
   rawPositions: Holding[],
   quoteOutcomes: RunOutcome[],
   summary: PortfolioSnapshot | undefined
-): AllocationItem[] {
+): { allocation: AllocationItem[]; unvalued: string[] } {
+  const reportedBase = currencyCode(summary?.baseCurrency);
+  const values = resolveValues(rawPositions, reportedBase, quoteOutcomes);
+
   const resolved: Array<{ symbol: string; marketValue: number }> = [];
+  const unvalued: string[] = [];
   rawPositions.forEach((position, index) => {
-    const marketValue = resolveMarketValue(position, quoteOutcomes[index]);
-    if (marketValue > 0) resolved.push({ symbol: position.symbol, marketValue });
+    const marketValue = values[index];
+    if (marketValue === undefined) unvalued.push(position.symbol);
+    else if (marketValue > 0) resolved.push({ symbol: position.symbol, marketValue });
   });
 
   const total =
-    summary && typeof summary.marketValue === 'number' && summary.marketValue > 0
+    reportedBase && typeof summary?.marketValue === 'number' && summary.marketValue > 0
       ? summary.marketValue
       : resolved.reduce((sum, item) => sum + item.marketValue, 0);
 
-  return resolved
+  const allocation = resolved
     .map((item) => ({ ...item, weight: total > 0 ? item.marketValue / total : 0 }))
     .sort(byWeightDesc);
+  return { allocation, unvalued: [...new Set(unvalued)] };
 }
 
 /**
- * Prefer the position's own market value (base-currency `marketValueBase` first,
- * then `marketValue`); when both are absent, derive it from the quote
- * (quantity × last price). Returns 0 when nothing is available so the caller
- * excludes the position.
+ * One value per position, all in the same currency; undefined where a position
+ * has none. 0 only means a position known to be worth nothing.
  */
-function resolveMarketValue(position: Holding, quoteOutcome: RunOutcome | undefined): number {
-  if (typeof position.marketValueBase === 'number' && position.marketValueBase > 0) {
-    return position.marketValueBase;
+function resolveValues(
+  positions: Holding[],
+  reportedBase: string | undefined,
+  quoteOutcomes: RunOutcome[]
+): Array<number | undefined> {
+  if (reportedBase) {
+    return positions.map((position, index) =>
+      convertedValue(position) ??
+      (currencyCode(position.currency) === reportedBase
+        ? ownValue(position, quoteOutcomes[index])
+        : knownZero(position))
+    );
   }
-  if (typeof position.marketValue === 'number' && position.marketValue > 0) {
-    return position.marketValue;
-  }
+  // Without a reported base currency nobody knows what `marketValueBase` is in,
+  // so it is never compared with a holding's own value: holdings that share one
+  // currency are weighed by their own values, otherwise only by converted ones.
+  const converted = positions.map((position) => convertedValue(position) ?? knownZero(position));
+  if (!sharedCurrency(positions)) return converted;
+  const own = positions.map((position, index) => ownValue(position, quoteOutcomes[index]));
+  return own.includes(undefined) && !converted.includes(undefined) ? converted : own;
+}
+
+/** A converted 0 is not used as such: vendors also send it when the conversion failed. */
+function convertedValue({ marketValueBase }: Holding): number | undefined {
+  return isFiniteNumber(marketValueBase) && marketValueBase > 0 ? marketValueBase : undefined;
+}
+
+/** The value in the holding's own currency: `marketValue`, else quantity × last price. */
+function ownValue(position: Holding, quoteOutcome: RunOutcome | undefined): number | undefined {
+  const { marketValue, quantity } = position;
+  if (isFiniteNumber(marketValue) && marketValue > 0) return marketValue;
   const quote = quoteOutcome?.result?.data;
   const lastPrice = isQuote(quote) ? quote.lastPrice : undefined;
-  if (typeof lastPrice === 'number' && typeof position.quantity === 'number') {
-    return position.quantity * lastPrice;
-  }
-  return 0;
+  if (isFiniteNumber(lastPrice) && lastPrice > 0 && isFiniteNumber(quantity)) return quantity * lastPrice;
+  return knownZero(position);
+}
+
+/** Worth nothing in any currency: no quantity, or a reported market value of 0. */
+function knownZero({ marketValue, quantity }: Holding): 0 | undefined {
+  return quantity === 0 || marketValue === 0 ? 0 : undefined;
+}
+
+function coverageGap(unvalued: string[]): string {
+  return (
+    `No weight for ${unvalued.join(', ')}: no value in the same currency as the other positions is available, ` +
+    'so concentration does not cover the whole portfolio.'
+  );
+}
+
+function sharedCurrency(positions: Holding[]): string | undefined {
+  const [first, ...others] = new Set(positions.map((p) => currencyCode(p.currency)));
+  return others.length === 0 ? first : undefined;
+}
+
+function currencyCode(currency: string | undefined): string | undefined {
+  return currency?.trim().toUpperCase() || undefined;
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
 }
 
 function computeConcentration(allocation: AllocationItem[]): PortfolioRiskReport['concentration'] {
@@ -315,14 +372,14 @@ function buildLargePositionSignals(allocation: AllocationItem[]): RiskSignal[] {
 }
 
 function buildUpcomingEarningsSignal(
-  allocation: AllocationItem[],
+  heldSymbols: string[],
   eventsData: unknown,
   nowMs: number
 ): RiskSignal | null {
   const events = extractEvents(eventsData);
   if (events.length === 0) return null;
 
-  const symbols = new Set(allocation.map((a) => a.symbol.toUpperCase()));
+  const symbols = new Set(heldSymbols.map((symbol) => symbol.toUpperCase()));
   const horizonEnd = nowMs + EARNINGS_HORIZON_MS;
   const matched = new Set<string>();
 
@@ -383,11 +440,11 @@ function isRecentVerifiedNews(item: NewsItem, windowStartMs: number, nowMs: numb
 }
 
 function buildDrawdownSignals(
-  allocation: AllocationItem[],
+  symbols: string[],
   klineOutcomes: RunOutcome[]
 ): RiskSignal[] {
   const signals: RiskSignal[] = [];
-  allocation.forEach((item, index) => {
+  symbols.forEach((symbol, index) => {
     const outcome = klineOutcomes[index];
     if (!outcome?.result) return;
     const klines = outcome.result.data;
@@ -406,17 +463,17 @@ function buildDrawdownSignals(
       signals.push({
         kind: 'drawdown',
         severity: 'high',
-        symbol: item.symbol,
-        title: `Sharp drawdown: ${item.symbol}`,
-        detail: `${item.symbol} is ${pct(drawdown)} below its ${DRAWDOWN_WINDOW_BARS}-day high.`,
+        symbol,
+        title: `Sharp drawdown: ${symbol}`,
+        detail: `${symbol} is ${pct(drawdown)} below its ${DRAWDOWN_WINDOW_BARS}-day high.`,
       });
     } else if (drawdown > 0.2) {
       signals.push({
         kind: 'drawdown',
         severity: 'medium',
-        symbol: item.symbol,
-        title: `Drawdown: ${item.symbol}`,
-        detail: `${item.symbol} is ${pct(drawdown)} below its ${DRAWDOWN_WINDOW_BARS}-day high.`,
+        symbol,
+        title: `Drawdown: ${symbol}`,
+        detail: `${symbol} is ${pct(drawdown)} below its ${DRAWDOWN_WINDOW_BARS}-day high.`,
       });
     }
   });
@@ -472,9 +529,11 @@ function buildSectorExposureSignal(
 // ── Deterministic local synthesizer ────────────────────────────────────────
 
 export const defaultPortfolioRiskSynthesizer: PortfolioRiskSynthesizer = async (input) => {
-  const { allocation, concentration, signals, capabilityRuns } = input;
+  const { allocation, concentration, unvalued, signals, capabilityRuns } = input;
   if (allocation.length === 0) {
-    return 'Portfolio risk analysis could not be completed: no position data was available.';
+    return unvalued.length > 0
+      ? 'Portfolio weights could not be computed.'
+      : 'Portfolio risk analysis could not be completed: no position data was available.';
   }
 
   const parts: string[] = [
