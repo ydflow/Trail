@@ -43,6 +43,8 @@ export interface PortfolioRiskReport {
     /** Herfindahl–Hirschman index over position weights, 0..1. */
     herfindahl: number;
   };
+  /** Held symbols with no comparable value, left out of every weight. */
+  unvalued?: string[];
   signals: RiskSignal[];
   /** Capability runs backing this report (evidence trail). */
   capabilityRuns: Array<{

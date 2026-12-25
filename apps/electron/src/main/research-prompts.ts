@@ -81,6 +81,7 @@ export function buildRiskSummaryPrompt(input: PortfolioRiskSynthesisInput): stri
     '',
     'Allocation: ' + JSON.stringify(input.allocation),
     'Concentration: ' + JSON.stringify(input.concentration),
+    'Positions without a comparable value, left out of every weight: ' + JSON.stringify(input.unvalued),
     'Signals: ' + JSON.stringify(input.signals),
     '',
     'Mention only what the data supports; if there are no signals, say the portfolio looks',

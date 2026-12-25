@@ -126,6 +126,7 @@ The [October 2026 capture record](docs/screenshots/README.md#classic-interface) 
 ### 1. A workspace centered on securities
 
 - Watchlists and security search connect quotes, charts, overview, financials and news.
+- Press Ctrl+K, or ⌘K on a Mac, to search stocks, pages and actions. See the [search shortcuts](docs/command-palette.md#english).
 - Multiple chart periods, OHLCV readouts and moving averages; persistent refresh, light/dark theme and copilot controls.
 - The research workspace brings chart, evidence table, stance, confidence, risks and next actions together. Unestablished targets and horizons remain `—`.
 - Compare 2–4 securities across valuation, growth, profitability, dividends, ratings and momentum, subject to provider coverage.

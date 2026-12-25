@@ -307,7 +307,11 @@ export function computePersonalImpact(
   return { scope: 'watchlist', items }
 }
 
-/** Holding market value as a share of portfolio total assets (%), when computable. */
+/**
+ * Combined market value of every holding row for `symbol` as a share of
+ * portfolio total assets (%). One row whose value cannot be compared with
+ * the total makes the share unknown: a partial sum would read as the full one.
+ */
 export function portfolioExposurePercent(
   symbol: string,
   portfolio?: PortfolioSnapshot
@@ -316,13 +320,35 @@ export function portfolioExposurePercent(
   const total = portfolio.totalAssets
   if (total === undefined || !Number.isFinite(total) || total <= 0) return undefined
   const target = normalizeSymbol(symbol)
+  const baseCurrency = currencyCode(portfolio.baseCurrency)
+  const [first, ...others] = new Set(portfolio.holdings.map((h) => currencyCode(h.currency)))
+  // Without a reported base currency, own values only count while no holding is in another currency.
+  const localComparable = (currency?: string) => baseCurrency ? currency === baseCurrency : others.length === 0
+  let converted = false
+  let local = false
+  let value: number | undefined
   for (const holding of portfolio.holdings) {
     if (normalizeSymbol(holding.symbol) !== target) continue
-    const weight = holding.marketValueBase ?? holding.marketValue
-    if (weight === undefined || !Number.isFinite(weight)) return undefined
-    return round2((weight / total) * 100)
+    // A converted 0 is only real for a row known to be worth nothing; otherwise the conversion failed.
+    if (holding.marketValueBase === 0 && (holding.marketValue === 0 || holding.quantity === 0)) {
+      value ??= 0
+      continue
+    }
+    const convertedValue = holding.marketValueBase === 0 ? undefined : holding.marketValueBase
+    const rowValue = convertedValue ??
+      (localComparable(currencyCode(holding.currency)) ? holding.marketValue : undefined)
+    if (rowValue === undefined || !Number.isFinite(rowValue)) return undefined
+    if (convertedValue === undefined) local = true
+    else converted = true
+    value = (value ?? 0) + rowValue
   }
-  return undefined
+  // Nor is a converted value known to be in the holdings' own currency.
+  if (!baseCurrency && first && converted && local) return undefined
+  return value === undefined ? undefined : round2((value / total) * 100)
+}
+
+function currencyCode(currency: string | undefined): string | undefined {
+  return currency?.trim().toUpperCase() || undefined
 }
 
 // ── Boundary guards (typed at source, `unknown` after the executor erases) ──

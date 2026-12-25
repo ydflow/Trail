@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Check, Copy } from 'lucide-react';
 import { parseCitationSegments } from '@finagent/core';
 import type { CitationIndex } from '../../lib/citations';
-import { parseAnswerSegments } from './blocks/parseAnswerSegments';
+import { parseAnswerSegments, splitLiteralSpans } from './blocks/parseAnswerSegments';
 
 /** Copy the whole answer even if the reading preview is folded. Preserve
  * Markdown tables and export visible financial blocks instead of raw JSON. */
@@ -21,11 +21,12 @@ export function answerForClipboard(markdown: string, root: HTMLElement, sources:
       const block = blocks[index++];
       return block?.innerText ?? block?.textContent ?? '';
     }
-    return parseCitationSegments(segment.text).map(part => {
-      if (part.kind === 'text') return part.text;
-      const number = notes.get(part.sourceId);
-      return number ? '[' + number + ']' : '[?]';
-    }).join('');
+    return splitLiteralSpans(segment.text).map(span => span.kind === 'literal' ? span.text
+      : parseCitationSegments(span.text).map(part => {
+        if (part.kind === 'text') return part.text;
+        const number = notes.get(part.sourceId);
+        return number ? '[' + number + ']' : '[?]';
+      }).join('')).join('');
   }).join('\n').trim();
   const references = Array.from(notes, ([id, number]) => {
     const source = sources.byId.get(id)!;

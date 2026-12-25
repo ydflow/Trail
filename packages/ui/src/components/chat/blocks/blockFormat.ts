@@ -42,17 +42,31 @@ export function formatBlockChange(value: number, unit: AnswerBlockUnit, currency
   return `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatted}`;
 }
 
+/**
+ * Epoch used to display an ISO 8601 string in local time; invalid → NaN.
+ *
+ * `Date.parse` reads a bare `YYYY-MM-DD` as UTC midnight, which is still the
+ * previous day west of UTC. Such a value names a calendar day, so move it to
+ * local midnight of that day. Strings with a time are instants and stay as is.
+ */
+function parseIsoForDisplay(iso: string): number {
+  const epoch = Date.parse(iso);
+  if (!Number.isFinite(epoch) || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return epoch;
+  const utc = new Date(epoch);
+  return new Date(utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate()).getTime();
+}
+
 /** Format an ISO 8601 string through the locale date layer; invalid → em dash. */
 export function formatIsoDate(iso: string | undefined): string {
   if (!iso) return '—';
-  const epoch = Date.parse(iso);
+  const epoch = parseIsoForDisplay(iso);
   if (!Number.isFinite(epoch)) return '—';
   return formatDate(epoch);
 }
 
 /** Compact axis label (e.g. "09-01" style) for chart x positions. */
 export function formatIsoAxisTick(iso: string): string {
-  const epoch = Date.parse(iso);
+  const epoch = parseIsoForDisplay(iso);
   if (!Number.isFinite(epoch)) return iso.slice(0, 10);
   const date = new Date(epoch);
   const month = String(date.getMonth() + 1).padStart(2, '0');

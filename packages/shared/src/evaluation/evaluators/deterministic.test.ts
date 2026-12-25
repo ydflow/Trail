@@ -428,6 +428,57 @@ describe('provenance_presence (spec §33)', () => {
     });
     expect((await scoreOf(ctx, 'provenance_presence')).score).toBeNull();
   });
+
+  it('does not count a blank provider or a non-finite fetchedAt as provenance', async () => {
+    const withProvenance = (provider: string, fetchedAt: number) => ({ data: { lastPrice: 1 }, provenance: { provider, fetchedAt } });
+    const ctx = makeContext({}, {
+      toolCalls: [
+        toolCall('get_quote', { id: 'a', result: withProvenance('demo', NOW) }),
+        toolCall('get_kline', { id: 'b', result: withProvenance('   ', NOW) }),
+        toolCall('get_fundamentals', { id: 'c', result: withProvenance('demo', NaN) }),
+      ],
+    });
+    const s = await scoreOf(ctx, 'provenance_presence');
+    expect(s.score).toBe(1 / 3);
+    expect(s.detail).toEqual({
+      missingProvenance: [
+        { id: 'b', toolName: 'get_kline' },
+        { id: 'c', toolName: 'get_fundamentals' },
+      ],
+    });
+  });
+
+  it('does not count an infinite fetchedAt, but accepts a provider with surrounding whitespace', async () => {
+    const withProvenance = (provider: string, fetchedAt: number) => ({ data: { lastPrice: 1 }, provenance: { provider, fetchedAt } });
+    const ctx = makeContext({}, {
+      toolCalls: [
+        toolCall('get_quote', { id: 'a', result: withProvenance(' demo ', NOW) }),
+        toolCall('get_quote', { id: 'b', result: withProvenance('demo', Infinity) }),
+        toolCall('get_quote', { id: 'c', result: withProvenance('demo', -Infinity) }),
+      ],
+    });
+    const s = await scoreOf(ctx, 'provenance_presence');
+    expect(s.score).toBe(1 / 3);
+    expect(s.detail).toEqual({
+      missingProvenance: [
+        { id: 'b', toolName: 'get_quote' },
+        { id: 'c', toolName: 'get_quote' },
+      ],
+    });
+  });
+
+  it('stays null when only failed calls carry invalid provenance', async () => {
+    const ctx = makeContext({}, {
+      toolCalls: [
+        toolCall('get_quote', {
+          status: 'error',
+          error: { code: 'X', message: 'x' },
+          result: { data: { lastPrice: 1 }, provenance: { provider: '   ', fetchedAt: NaN } },
+        }),
+      ],
+    });
+    expect((await scoreOf(ctx, 'provenance_presence')).score).toBeNull();
+  });
 });
 
 describe('freshness_compliance (spec §33)', () => {

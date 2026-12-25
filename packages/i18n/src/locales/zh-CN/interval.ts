@@ -32,6 +32,7 @@ export const interval = {
   pending: "尚无后续收盘价",
   partial: "存在缺失或异常记录，仅列可核对的交易日。",
   reference: "同期沪深 300",
+  difference: "相差",
   indexHint: "仅查询指数日收盘，按区间端点对齐。",
   unmatched: "缺少同日指数收盘价",
   referenceFailed: "指数取数失败",

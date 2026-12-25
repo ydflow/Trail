@@ -32,6 +32,7 @@ export const interval = {
   pending: "No subsequent close",
   partial: "Partial history. Only verified sessions shown.",
   reference: "CSI 300 over this range",
+  difference: "Difference",
   indexHint: "Compare exact daily endpoints only.",
   unmatched: "No matching index close",
   referenceFailed: "Could not load the index",

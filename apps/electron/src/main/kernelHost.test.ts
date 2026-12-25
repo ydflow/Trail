@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { AgentEvent, AutomationRule, WorkspaceContext } from '@finagent/core';
 import type { AnyProvider, ConnectionState } from '@finagent/shared';
 import { buildDiff } from '@finagent/shared/research-diff';
+import { MarketDataService as RealMarketDataService } from '../../../../packages/shared/src/agent/market-data-service.ts';
 import type { LoginOutcome, StartLoginOptions } from '../../../../packages/shared/src/providers/longbridge/auth.ts';
 
 let lastKernelOptions: Record<string, unknown> | null = null;
@@ -23,8 +24,12 @@ let savedThesisSources: TestReport[] = [];
 let cachedDiff: ReturnType<typeof buildDiff> | undefined;
 const routerFetchers = { getQuote: async () => ({ symbol: 'AAPL.US' }) };
 
+let onMarketClear: () => void = () => undefined;
+let storedConfigs: Record<string, Record<string, unknown>> = {};
+let storedRouting: { primary: string; fallback?: string } | undefined;
+
 class FakeMarketDataService {
-  clear() {}
+  clear() { onMarketClear(); }
   quoteSymbols: string[] = [];
   constructor(readonly options?: { fetchers?: unknown }) {}
 
@@ -224,7 +229,7 @@ mock.module('@finagent/shared', () => ({
   ProviderRouter: class {
     register = () => undefined;
     setRouting = () => undefined;
-    get = () => undefined;
+    get = (id: string) => listedProviders.find(p => p.id === id);
     list = () => listedProviders;
     coverage = () => [];
     lastResultFor = () => undefined;
@@ -232,10 +237,11 @@ mock.module('@finagent/shared', () => ({
   ConnectionStore: class {
     list = async () => [];
     get = async (providerId: string) => storedConnection?.providerId === providerId ? storedConnection : undefined;
-    getConfig = async () => undefined;
-    getRouting = async (fallback: unknown) => fallback;
+    getConfig = async (id: string) => storedConfigs[id];
+    getRouting = async (fallback: unknown) => storedRouting ?? fallback;
+    setRouting = async (routing: typeof storedRouting) => { storedRouting = routing; };
     update = async (state: Record<string, unknown>) => { connectionUpdates.push(state); };
-    setConfig = async () => undefined;
+    setConfig = async (id: string, config: Record<string, unknown>) => { storedConfigs[id] = config; };
     subscribe = () => () => undefined;
   },
   OutcomeRepository: class {
@@ -414,6 +420,9 @@ beforeEach(() => {
   connectionUpdates = [];
   listedProviders = [];
   storedConnection = undefined;
+  onMarketClear = () => undefined;
+  storedConfigs = {};
+  storedRouting = undefined;
   loginHandler = async () => ({ status: 'cancelled' });
 });
 
@@ -749,6 +758,81 @@ describe('AgentKernelHost', () => {
     });
     expect(lastMarketData?.quoteSymbols).toEqual(['AAPL.US']);
     host.dispose();
+  });
+
+  describe('market data after a provider change', () => {
+    const provider = (id: string) => ({
+      id, displayName: id, kind: 'financial-data', capabilities: () => [], health: async () => null,
+    } as unknown as AnyProvider);
+
+    /** The real cache behind the host, reading 101 through Longbridge and 202 through Massive. */
+    function setup() {
+      listedProviders = [provider('longbridge'), provider('massive')];
+      storedRouting = { primary: 'longbridge', fallback: 'massive' };
+      const answers: Array<() => void> = [];
+      const calls: string[] = [];
+      let hold = false;
+      const service = new RealMarketDataService({ fetchers: { getQuote: async symbol => {
+        const route = storedRouting!.primary;
+        calls.push(route);
+        if (hold) await new Promise<void>(resolve => answers.push(resolve));
+        return { symbol, lastPrice: route === 'longbridge' ? 101 : 202 } as never;
+      } } });
+      onMarketClear = () => service.clear();
+      return {
+        host: new AgentKernelHost(), calls, answers, hold: (on: boolean) => { hold = on; },
+        price: async () => (await service.getQuote('AAPL.US')).lastPrice,
+      };
+    }
+    const configure = (host: InstanceType<typeof AgentKernelHost>, providerId: string, config: object) =>
+      host.setProviderConfig({ providerId, config });
+
+    it('reads the new primary at once and keeps its cache while nothing changes', async () => {
+      const { host, calls, price } = setup();
+      expect(await price()).toBe(101);
+      await configure(host, 'massive', { routingRole: 'primary' });
+      expect(storedRouting).toEqual({ primary: 'massive', fallback: 'longbridge' });
+      expect(await price()).toBe(202);
+      await configure(host, 'massive', { routingRole: 'primary' });
+      await configure(host, 'massive', { enabled: true });
+      expect(await price()).toBe(202);
+      expect(calls).toEqual(['longbridge', 'massive']);
+      host.dispose();
+    });
+
+    it('does not let a late answer of the old route replace the new one', async () => {
+      const { host, answers, hold, price } = setup();
+      hold(true);
+      const late = price();
+      hold(false);
+      await configure(host, 'massive', { routingRole: 'primary' });
+      expect(await price()).toBe(202);
+      answers[0]();
+      expect(await late).toBe(101);
+      expect(await price()).toBe(202);
+      host.dispose();
+    });
+
+    it.each([{ enabled: false }, { endpoint: 'https://quotes.example' }, { region: 'eu' }])(
+      'asks again after the provider settings change (%j)', async config => {
+        const { host, calls, price } = setup();
+        await price();
+        await configure(host, 'massive', config);
+        await price();
+        expect(calls).toHaveLength(2);
+        host.dispose();
+      });
+
+    it('asks again after a provider is disconnected', async () => {
+      const { host, calls, price } = setup();
+      // An empty credential store, so that the test touches no file.
+      Object.assign(host, { credentials: { getCredential: async () => undefined, removeCredential: async () => undefined } });
+      await price();
+      await host.disconnectProvider({ providerId: 'massive' });
+      await price();
+      expect(calls).toHaveLength(2);
+      host.dispose();
+    });
   });
 
   it('uses the provider-router fetchers for renderer market data', () => {

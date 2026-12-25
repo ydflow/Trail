@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AlertRuleType } from '@finagent/core';
 import { ALERT_RULE_TYPES } from '@finagent/core';
@@ -21,6 +21,7 @@ export const AlertForm: React.FC<AlertFormProps> = ({
   onCancel,
 }) => {
   const { t } = useTranslation();
+  const alertTypeLabelId = useId();
   const [symbol, setSymbol] = useState(initialSymbol.toUpperCase());
   const [type, setType] = useState<AlertRuleType>('price_above');
   const [targetPrice, setTargetPrice] = useState('');
@@ -133,14 +134,15 @@ export const AlertForm: React.FC<AlertFormProps> = ({
       )}
 
       <div className="space-y-2">
-        <label className="text-[12px] font-medium text-foreground/70">
+        <span id={alertTypeLabelId} className="text-[12px] font-medium text-foreground/70">
           {t('alerts.form.alertType')}
-        </label>
-        <div className="grid grid-cols-2 gap-2.5">
+        </span>
+        <div role="group" aria-labelledby={alertTypeLabelId} className="grid grid-cols-2 gap-2.5">
           {ALERT_RULE_TYPES.map((tType) => (
             <button
               key={tType}
               type="button"
+              aria-pressed={type === tType}
               onClick={() => setType(tType)}
               className={`flex min-h-10 items-center gap-2 rounded-[8px] border px-2.5 py-2 text-left text-[12px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 type === tType

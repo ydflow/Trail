@@ -1,9 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, setSystemTime } from 'bun:test'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Provider, createStore } from 'jotai'
-import type { PortfolioSnapshot, Quote } from '@finagent/core'
-import { formatCurrency, formatDateTime } from '@finagent/i18n'
+import type { ApiResult, CalendarEvent, PortfolioSnapshot, Quote } from '@finagent/core'
+import { formatCurrency, formatDateTime, i18nCurrentLocale, i18nSetCurrentLocale } from '@finagent/i18n'
 import { fallbackClient, FinagentClientProvider, type FinagentClient } from '../../client'
 import { installHappyDom } from '../../test/setupHappyDom'
 import { makeTestI18n, I18nextProvider } from '../../test/i18nTest'
@@ -234,5 +234,59 @@ describe('TodayView', () => {
       root.unmount()
     })
     container.remove()
+  })
+})
+
+describe('TodayView upcoming event dates', () => {
+  const originalTimeZone = process.env.TZ
+  const originalLocale = i18nCurrentLocale()
+  beforeEach(() => { setSystemTime(new Date('2030-07-19T00:00:00Z')) })
+  afterEach(() => {
+    setSystemTime()
+    i18nSetCurrentLocale(originalLocale)
+    if (originalTimeZone === undefined) delete process.env.TZ
+    else process.env.TZ = originalTimeZone
+  })
+
+  const late = Date.UTC(2030, 6, 19, 20) / 1000
+  const events: CalendarEvent[] = [
+    { id: 'invalid', symbol: '', type: 'report', name: 'Invalid', date: 1e15 },
+    { id: 'dated', symbol: '', type: 'report', name: 'Dated', date: late + 3, localDate: '2030-07-19' },
+    { id: 'blank', symbol: '', type: 'report', name: 'Blank', date: late + 2, localDate: '  ' },
+    { id: 'empty', symbol: '', type: 'report', name: 'Empty', date: late + 1, localDate: '' },
+    { id: 'missing', symbol: '', type: 'report', name: 'Missing', date: late },
+  ]
+
+  async function eventRows(locale: 'en-US' | 'zh-CN') {
+    const base = clientWithPortfolio()
+    const market = { ...base.market, getCalendarEvents: async (): Promise<ApiResult<CalendarEvent[]>> => ({ ok: true, data: events }) }
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    try {
+      await act(async () => root.render(
+        <I18nextProvider i18n={makeTestI18n(locale)}>
+          <Provider store={createStore()}>
+            <FinagentClientProvider client={{ ...base, market }}><TodayView /></FinagentClientProvider>
+          </Provider>
+        </I18nextProvider>
+      ))
+      await flushAsync()
+      return Array.from(container.querySelectorAll('li'))
+        .map((row) => [row.querySelector('.truncate')?.textContent, row.querySelector('span.tnum')?.textContent])
+        .filter(([name]) => events.some((event) => event.name === name))
+    } finally { await act(async () => root.unmount()) }
+  }
+
+  it.each([
+    ['America/New_York', 'en-US', 'Jul 19, 2030'],
+    ['America/New_York', 'zh-CN', '2030年7月19日'],
+    ['Asia/Shanghai', 'en-US', 'Jul 20, 2030'],
+    ['Asia/Shanghai', 'zh-CN', '2030年7月20日'],
+  ] as const)('falls back to the local day in %s for %s and keeps source dates', async (timeZone, locale, day) => {
+    process.env.TZ = timeZone
+    i18nSetCurrentLocale(locale)
+    expect(await eventRows(locale)).toEqual([
+      ['Missing', day], ['Empty', day], ['Blank', day], ['Dated', '2030-07-19'], ['Invalid', '—'],
+    ])
   })
 })
