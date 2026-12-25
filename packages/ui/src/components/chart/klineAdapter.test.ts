@@ -137,6 +137,33 @@ describe('computeEMA', () => {
   });
 });
 
+describe.each([
+  ['computeMA', computeMA],
+  ['computeEMA', computeEMA],
+] as const)('%s period validation', (_name, compute) => {
+  const bars = [1, 2, 3, 4].map(bar);
+
+  it.each([
+    1.5,
+    0,
+    -2,
+    -0.5,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+  ])('returns one null per bar for period %p', (period) => {
+    const result = compute(bars, period);
+    expect(result).toEqual([null, null, null, null]);
+    expect(Object.keys(result)).toEqual(['0', '1', '2', '3']);
+  });
+
+  it('keeps valid results for period 2', () => {
+    const result = compute(bars, 2);
+    expect(result).toEqual([null, 1.5, 2.5, 3.5]);
+    expect(Object.keys(result)).toEqual(['0', '1', '2', '3']);
+  });
+});
+
 describe('no-NaN invariant', () => {
   it('never produces NaN across MA and EMA for arbitrary inputs', () => {
     const bars = [5, 7, 6, 9, 8, 10, 11, 9, 12, 14].map(bar);
