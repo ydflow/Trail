@@ -62,4 +62,42 @@ describe('TimeSeriesChartBlockView', () => {
       host.remove();
     }
   });
+
+  test.each(['Asia/Shanghai', 'America/Los_Angeles'])('shows the calendar days of the points in %s', async (zone) => {
+    const originalZone = process.env.TZ;
+    process.env.TZ = zone;
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const block: TimeSeriesChartBlock = {
+      type: 'time_series_chart',
+      title: 'Fixture series',
+      version: 1,
+      unit: 'count',
+      points: [
+        { t: '2026-01-02', v: 3 },
+        { t: '2026-01-03', v: 4 },
+        { t: '2026-01-04', v: 5 },
+        { t: '2026-01-05', v: 6 },
+      ],
+    };
+
+    try {
+      await act(() => root.render(withI18n(<TimeSeriesChartBlockView block={block} />)));
+      const svg = host.querySelector('svg') as SVGSVGElement;
+      svg.getBoundingClientRect = () => new dom.window.DOMRect(0, 0, 320, 110);
+      await act(() => {
+        svg.dispatchEvent(new MouseEvent('mousemove', { clientX: 320, bubbles: true }));
+      });
+
+      expect(host.textContent).toContain('Jan 2, 2026 – Jan 5, 2026');
+      expect(Array.from(svg.querySelectorAll('text'), (label) => label.textContent).slice(-2)).toEqual(['01-05', '01-02']);
+      expect(svg.nextElementSibling?.textContent).toContain('01-05');
+    } finally {
+      await act(() => root.unmount());
+      host.remove();
+      if (originalZone === undefined) delete process.env.TZ;
+      else process.env.TZ = originalZone;
+    }
+  });
 });
