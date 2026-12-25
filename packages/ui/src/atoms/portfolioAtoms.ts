@@ -127,7 +127,7 @@ export interface PortfolioView {
   showingLastSnapshot?: boolean;
   accounts: PortfolioAccount[];
   account: PortfolioAccount | null;
-  holdings: Holding[];
+  holdings: (Holding & { snapshotMarketValueBase?: number })[];
   baseCurrency?: string;
   totalAssets?: number;
   marketValue?: number;
@@ -189,7 +189,7 @@ export const portfolioViewAtom = atom<PortfolioView | null>((get) => {
   };
   const holdings = baseCurrency === snapshot.baseCurrency
     ? accountHoldings
-    : accountHoldings.map((h) => ({ ...h, marketValueBase: toAccountCurrency(h) }));
+    : accountHoldings.map((h) => ({ ...h, marketValueBase: toAccountCurrency(h), snapshotMarketValueBase: h.marketValueBase }));
 
   return {
     snapshot,

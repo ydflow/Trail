@@ -88,6 +88,54 @@ describe('portfolioViewAtom account currency', () => {
     });
   });
 
+  it('keeps the snapshot amount when a holding has no local value and cannot be converted', async () => {
+    for (const currency of ['CNY', 'HKD']) {
+      const holdings = [
+        { symbol: '80700.HK', name: 'Tencent-R', currency, quantity: 10, marketValueBase: 5000 },
+        { symbol: '0700.HK', name: 'Tencent', currency: 'HKD', marketValue: 31200 },
+      ];
+      expect(await renderChart('HK', { ...snapshot, holdings })).toEqual({
+        titles: [],
+        legend: [`80700.HK:${formatCurrency(5000, 'USD')}`, `0700.HK:${formatCurrency(31200, 'HKD')}`],
+      });
+    }
+  });
+
+  it('hides shares when a holding has no value and the account total is missing', async () => {
+    const holdings = [{ symbol: '80700.HK', name: 'Tencent-R', currency: 'CNY', quantity: 10 }, snapshot.holdings[0]!];
+    expect(await renderChart('HK', { ...snapshot, holdings })).toEqual({
+      titles: [],
+      legend: [`0700.HK:${formatCurrency(31200, 'HKD')}`],
+    });
+    const accounts = [{ ...snapshot.accounts[0]!, netAssets: 62400 }];
+    expect(await chartTitles('HK', { ...snapshot, accounts, holdings })).toEqual([
+      `0700.HK: ${formatCurrency(31200, 'HKD')} (50.0%)`,
+    ]);
+  });
+
+  it.each([
+    { quantity: 0 },
+    { quantity: 10, marketValue: 0, marketValueBase: 0 },
+    { quantity: 10, marketValueBase: 1000 },
+    { quantity: -10, marketValueBase: -1000 },
+  ])('keeps shares when every holding has a value or no quantity: %p', async (values) => {
+    const holdings = [snapshot.holdings[0]!, { symbol: '80700.HK', name: 'Tencent-R', currency: 'CNY', ...values }];
+    expect((await chartTitles('HK', { ...snapshot, holdings }))[0]).toMatch(/^0700\.HK: .*%\)$/);
+  });
+
+  it('keeps shares when a holding only has a converted value', async () => {
+    const base = [snapshot.holdings[2]!, { symbol: 'MSFT.US', name: 'Microsoft', currency: 'USD', quantity: 10, marketValueBase: 2000 }];
+    expect(await chartTitles('US', { ...snapshot, holdings: base })).toEqual([
+      `AAPL.US: ${formatCurrency(2000, 'USD')} (50.0%)`,
+      `MSFT.US: ${formatCurrency(2000, 'USD')} (50.0%)`,
+    ]);
+    const short = [
+      { symbol: '0700.HK', name: 'Tencent', currency: 'HKD', marketValue: 31200 },
+      { symbol: '80700.HK', name: 'Tencent-R', currency: 'CNY', quantity: -10, marketValueBase: -1000 },
+    ];
+    expect(await chartTitles('HK', { ...snapshot, holdings: short })).toEqual([`0700.HK: ${formatCurrency(31200, 'HKD')} (100.0%)`]);
+  });
+
   it('leaves a negative cash balance out of the shares when the account total is missing', async () => {
     const accounts = [{ ...snapshot.accounts[0]!, cash: -39000 }];
     expect(await chartTitles('HK', { ...snapshot, accounts })).toEqual([

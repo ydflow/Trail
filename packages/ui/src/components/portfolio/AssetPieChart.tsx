@@ -34,14 +34,22 @@ export const AssetPieChart: React.FC<AssetPieChartProps> = ({ view }) => {
   const total = view.totalAssets ?? (holdingsValue + Math.max(cash, 0));
 
   const holdings = view.holdings
-    .map((h) => ({
-      name: h.symbol,
-      value: h.marketValueBase || h.marketValue || 0,
-      currency: h.marketValueBase ? view.baseCurrency : h.currency,
-      comparable: !!h.marketValueBase || (h.currency != null && h.currency === view.baseCurrency),
-    }))
+    .map((h) => {
+      const value = h.marketValueBase || h.marketValue || 0;
+      if (!value && h.snapshotMarketValueBase) {
+        return { name: h.symbol, value: h.snapshotMarketValueBase, currency: view.snapshot.baseCurrency, comparable: false };
+      }
+      return {
+        name: h.symbol,
+        value,
+        currency: h.marketValueBase ? view.baseCurrency : h.currency,
+        comparable: !!h.marketValueBase || (h.currency != null && h.currency === view.baseCurrency),
+      };
+    })
     .filter((h) => h.value > 0);
-  const comparable = holdings.every((h) => h.comparable);
+  const incomplete = view.totalAssets === undefined && view.holdings.some((h) =>
+    h.quantity && h.marketValue === undefined && !h.marketValueBase && !h.snapshotMarketValueBase);
+  const comparable = !incomplete && holdings.every((h) => h.comparable);
   if (comparable) {
     holdings.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
   }
