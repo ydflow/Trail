@@ -309,8 +309,8 @@ export function computePersonalImpact(
 
 /**
  * Combined market value of every holding row for `symbol` as a share of
- * portfolio total assets (%). One row without a usable value in the base
- * currency makes the share unknown: a partial sum would read as the full one.
+ * portfolio total assets (%). One row whose value cannot be compared with
+ * the total makes the share unknown: a partial sum would read as the full one.
  */
 export function portfolioExposurePercent(
   symbol: string,
@@ -320,17 +320,29 @@ export function portfolioExposurePercent(
   const total = portfolio.totalAssets
   if (total === undefined || !Number.isFinite(total) || total <= 0) return undefined
   const target = normalizeSymbol(symbol)
-  const baseCurrency = portfolio.baseCurrency?.trim().toUpperCase()
+  const baseCurrency = currencyCode(portfolio.baseCurrency)
+  const [first, ...others] = new Set(portfolio.holdings.map((h) => currencyCode(h.currency)))
+  // Without a reported base currency, own values only count while no holding is in another currency.
+  const localComparable = (currency?: string) => baseCurrency ? currency === baseCurrency : others.length === 0
+  let converted = false
+  let local = false
   let value: number | undefined
   for (const holding of portfolio.holdings) {
     if (normalizeSymbol(holding.symbol) !== target) continue
-    const currency = holding.currency?.trim().toUpperCase()
-    const sameCurrency = !currency || !baseCurrency || currency === baseCurrency
-    const rowValue = holding.marketValueBase ?? (sameCurrency ? holding.marketValue : undefined)
+    const rowValue = holding.marketValueBase ??
+      (localComparable(currencyCode(holding.currency)) ? holding.marketValue : undefined)
     if (rowValue === undefined || !Number.isFinite(rowValue)) return undefined
+    if (holding.marketValueBase === undefined) local = true
+    else converted = true
     value = (value ?? 0) + rowValue
   }
+  // Nor is a converted value known to be in the holdings' own currency.
+  if (!baseCurrency && first && converted && local) return undefined
   return value === undefined ? undefined : round2((value / total) * 100)
+}
+
+function currencyCode(currency: string | undefined): string | undefined {
+  return currency?.trim().toUpperCase() || undefined
 }
 
 // ── Boundary guards (typed at source, `unknown` after the executor erases) ──

@@ -310,6 +310,39 @@ describe('portfolioExposurePercent', () => {
     const base = { ...hkd, marketValueBase: 1_000 }
     expect(portfolioExposurePercent('700.HK', { ...portfolio, holdings: [base, base] })).toBe(20)
     expect(portfolioExposurePercent('700.HK', { ...portfolio, holdings: [base, hkd] })).toBeUndefined()
+    expect(portfolioExposurePercent('700.HK', { ...portfolio, holdings: [{ ...hkd, currency: undefined }] })).toBeUndefined()
+    expect(portfolioExposurePercent('700.HK', { ...portfolio, holdings: [{ ...hkd, currency: ' usd ', marketValue: 500 }] })).toBe(5)
+  })
+
+  describe('without a base currency', () => {
+    const row = (currency: string | undefined, values: object) => ({ symbol: 'AAPL.US', name: 'Apple', currency, ...values })
+    const exposure = (...holdings: PortfolioSnapshot['holdings']) => {
+      const results = [holdings, [...holdings].reverse()].map((rows) =>
+        portfolioExposurePercent('AAPL.US', { ...PORTFOLIO, holdings: rows }))
+      expect(results[0]).toBe(results[1])
+      return results[0]
+    }
+
+    it('stays unknown when the rows are in different currencies', () => {
+      expect(exposure(row('USD', { marketValue: 1_500 }), row('HKD', { marketValue: 500 }))).toBeUndefined()
+      expect(exposure(row('USD', { marketValue: 1_500 }), row(undefined, { marketValue: 500 }))).toBeUndefined()
+      expect(exposure(row('USD', { marketValue: 1_500 }), row('HKD', { marketValueBase: 500 }))).toBeUndefined()
+    })
+
+    it('stays unknown when another holding shows that the portfolio mixes currencies', () => {
+      const other = { symbol: '700.HK', name: 'Tencent', currency: 'HKD', marketValue: 7_800 }
+      expect(exposure(row('USD', { marketValue: 1_500 }), other)).toBeUndefined()
+      expect(exposure(row('USD', { marketValueBase: 1_500 }), other)).toBe(15)
+    })
+
+    it('does not add a converted value to one in the shared currency', () => {
+      expect(exposure(row('HKD', { marketValueBase: 100 }), row('HKD', { marketValue: 780 }))).toBeUndefined()
+    })
+
+    it('adds up rows in one currency, and converted rows', () => {
+      expect(exposure(row('USD', { marketValue: 1_500 }), row(' usd ', { marketValue: 500 }))).toBe(20)
+      expect(exposure(row('USD', { marketValueBase: 1_500 }), row('HKD', { marketValueBase: 500 }))).toBe(20)
+    })
   })
 })
 
