@@ -86,7 +86,10 @@ export function parseAnswerSegments(content: string): AnswerSegment[] {
  * examples must not take a number or be rewritten by the copy path.
  */
 export function splitLiteralSpans(text: string): Array<{ kind: 'prose' | 'literal'; text: string }> {
-  const literal = /^[ \t]{0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]{0,3}\1[ \t]*$|(?![\s\S]))|(`+)(?!`)(?:(?!\n[ \t]*\n)[^`])*?[^`]\2(?!`)|\[[^\]\n]*\]\([^)\n]*\)/gm;
+  // Inline code follows CommonMark: a backtick run closes only at a run of the
+  // exact same length, so shorter runs inside (e.g. ``a ` b``) stay literal.
+  // A blank line ends the span, so a stray backtick cannot pair across paragraphs.
+  const literal = /^[ \t]{0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]{0,3}\1[ \t]*$|(?![\s\S]))|(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\2(?!`)|\[[^\]\n]*\]\([^)\n]*\)/gm;
   const parts: Array<{ kind: 'prose' | 'literal'; text: string }> = [];
   let cursor = 0;
   for (const match of text.matchAll(literal)) {
