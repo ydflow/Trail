@@ -71,7 +71,7 @@ describe('AssetPieChart largest holdings', () => {
       text: row.textContent, color: row.querySelector<HTMLElement>('div')!.style.backgroundColor,
     }));
     await act(async () => root.unmount());
-    expect(legend.map((row) => row.color)).toEqual(bars.map((bar) => bar.color));
+    if (bars.length > 0) expect(legend.map((row) => row.color)).toEqual(bars.map((bar) => bar.color));
     expect(new Set(bars.map((bar) => bar.color)).size).toBe(bars.length);
     return { bars, legend: legend.map((row) => row.text) };
   }
@@ -98,11 +98,12 @@ describe('AssetPieChart largest holdings', () => {
     expect(legend).toEqual(['BIG.US:70.0%', '0700.HK:20.0%', 'AA.US:10.0%']);
   });
 
-  it('keeps the input order when a holding cannot be compared in the base currency', async () => {
-    const { legend } = await chart([
-      { symbol: '0700.HK', name: 'Tencent', currency: 'HKD', marketValue: 10 }, holding('BIG.US', 70), holding('CC.US', 20),
+  it('keeps the input order and shows amounts when a holding cannot be compared in the base currency', async () => {
+    const { bars, legend } = await chart([
+      { symbol: '0700.HK', name: 'Tencent', currency: 'HKD', marketValue: 10 }, ...nine,
     ]);
-    expect(legend).toEqual(['0700.HK:10.0%', 'BIG.US:70.0%', 'CC.US:20.0%']);
+    expect(bars).toEqual([]);
+    expect(legend).toEqual([`0700.HK:${formatCurrency(10, 'HKD')}`, ...nine.map((h) => `${h.symbol}:${formatCurrency(h.marketValueBase, 'USD')}`)]);
   });
 
   it('compares base-currency holdings that have no separate converted value', async () => {

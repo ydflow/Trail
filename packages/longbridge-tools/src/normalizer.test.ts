@@ -139,6 +139,32 @@ describe('normalizePortfolioSnapshot fixture matrix (spec §59)', () => {
     assertSnapshotInvariants(snapshot);
   });
 
+  it('leaves the account totals the CLI does not fill in undefined instead of zero', () => {
+    const totals = { net_assets: '0', balance: '0', today_pl: '0', frozen_cash: '0', withdraw_cash: '0' };
+    const { accounts } = normalizePortfolioSnapshot({
+      market_accounts: {
+        HK: { market: 'HK', currency: 'HKD', market_value: '39000', pl: '100', ...totals },
+        SG: { market: 'SG', currency: 'SGD', market_value: '0', pl: '0', ...totals },
+        US: { market: 'US', currency: 'USD', market_value: '900', pl: '0', ...totals, net_assets: '900' },
+      },
+    }, 1000);
+    const missing = { netAssets: undefined, cash: undefined, todayPnL: undefined, frozenCash: undefined, withdrawCash: undefined };
+    expect(accounts[0]).toMatchObject({ id: 'HK', marketValue: 39000, pnl: 100, ...missing });
+    expect(accounts[1]).toMatchObject({ id: 'SG', marketValue: 0, netAssets: 0, cash: 0, todayPnL: 0 });
+    expect(accounts[2]).toMatchObject({ id: 'US', marketValue: 900, netAssets: 900, cash: 0, todayPnL: 0 });
+  });
+
+  it('keeps account values that are not zero when the net assets are zero', () => {
+    const { accounts } = normalizePortfolioSnapshot({
+      market_accounts: {
+        HK: { market: 'HK', currency: 'HKD', net_assets: '0', market_value: '39000', balance: '-39000', pl: '100', today_pl: '125', frozen_cash: '0', withdraw_cash: '0' },
+      },
+    }, 1000);
+    expect(accounts[0]).toMatchObject({
+      marketValue: 39000, pnl: 100, cash: -39000, todayPnL: 125, netAssets: undefined, frozenCash: undefined, withdrawCash: undefined,
+    });
+  });
+
   it('returns an empty-but-valid snapshot for an empty portfolio', () => {
     const snapshot = normalizePortfolioSnapshot({
       overview: { total_asset: '0', market_cap: '0', total_cash: '0', currency: 'USD' },
