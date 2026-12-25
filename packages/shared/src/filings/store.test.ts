@@ -25,11 +25,11 @@ async function setup() {
   let parses = 0;
   const store = new FilingStore(root, async () => { parses++; return fixture(); });
   const path = join(dir, '季报.pdf');
-  async function ingest(content: string) {
+  async function ingest(content: string, published = meta.published) {
     await writeFile(path, content);
     const [choice] = await store.authorize([path]);
     expect(JSON.stringify(choice)).not.toContain(dir);
-    const input = { action: 'import', ...meta, ticket: choice.ticket };
+    const input = { action: 'import', ...meta, published, ticket: choice.ticket };
     const { job } = await store.command(input);
     await expect(store.command(input)).rejects.toMatchObject({ code: 'FILING_EXPIRED' });
     await store.idle();
@@ -136,3 +136,33 @@ test('read-only search is bound to one profile and checks every read, including 
   await alice.store.command({ action: 'delete', symbol, documentId });
   expect((await alice.store.search(request)).hits).toHaveLength(0);
 });
+
+for (const { published, firstVisible } of [
+  { published: '2026-04-25', firstVisible: '2026-04-25T23:59:59.999+08:00' },
+  { published: '2026-04-25T13:45:08', firstVisible: '2026-04-25T13:45:08+08:00' },
+]) {
+  test(`visibility switches at the exact disclosure cutoff for ${published}`, async () => {
+    const { store, ingest } = await setup();
+    const { documentId } = await ingest(`filing-${published}`, published);
+    const boundaryMs = Date.parse(firstVisible);
+    const open = { action: 'open', symbol, documentId };
+    const assertRef = (cutoffMs: number) =>
+      store.assertReferences({
+        request: { symbol, allowedSources: ['company'], filingRefs: [{ documentId, segmentId: 'p1' }] },
+        cutoffMs,
+      } as Parameters<typeof store.assertReferences>[0]);
+
+    const before = boundaryMs - 1;
+    expect((await store.command({ action: 'list', symbol, cutoffMs: before })).documents).toEqual([]);
+    await expect(store.command({ ...open, cutoffMs: before })).rejects.toMatchObject({ code: 'FILING_NOT_FOUND' });
+    await expect(assertRef(before)).rejects.toThrow();
+
+    for (const cutoffMs of [boundaryMs, boundaryMs + 1]) {
+      const listed = await store.command({ action: 'list', symbol, cutoffMs });
+      expect(listed.documents!.map(doc => doc.id)).toEqual([documentId!]);
+      const opened = await store.command({ ...open, cutoffMs });
+      expect(opened.page).toBe(1);
+      await assertRef(cutoffMs);
+    }
+  });
+}
