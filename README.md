@@ -202,6 +202,7 @@ Windows 上使用当前主线的 2.0 构建时，双击 `start-trail.cmd`，选�
 | 只查一个数字，还是核对多种解释？ | 选择快查、标准研究或争议深研，再按[研究策略](packages/shared/src/strategies/presets.ts)检查资料来源和预算。有分歧时可启用[多跳检索与一次补查](docs/evidence/local-filing-decisions.md)。 |
 | 下次发生什么变化才需要重看？ | 为合同负债、预付比例或付款期限设置[跟踪条件](packages/shared/src/research/tracking.ts)。新资料触发复核时，对照[判断版本](packages/core/src/judgments.ts)和修改理由。 |
 | 一只股票会给组合带来多大影响？ | 读取已授权账户，或导入 [CSV / TSV 持仓](packages/shared/src/portfolio-import/holdings-book.ts)。可隐藏金额，分别模拟[单股和多股价格变化](packages/ui/src/components/markets/HoldingStress.tsx)。 |
+| 怎样不用鼠标找到股票、页面或操作？ | 按 Ctrl + K（Mac 按 ⌘K）打开搜索，用前缀缩小范围。见[搜索快捷键](docs/command-palette.md#中文)。 |
 | 怎样把结果交给同事复核？ | 从报告[导出 Markdown 或 SVG 分享卡片](packages/ui/src/components/research/ExportMenu.tsx)。分享前核对引用、数据授权和敏感信息。 |
 
 例如，某只股票占组合 **26%**，假设它下跌 **10%** 且其他持仓不变，它对组合收益的贡献就是 **−2.6 个百分点**。可以在组合里改变假设，观察风险集中在哪几只证券。情景计算不会提交交易。
