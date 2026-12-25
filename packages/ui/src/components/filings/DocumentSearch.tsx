@@ -218,7 +218,7 @@ export function DocumentSearch({ symbol: initial, report, claims, close, inspect
             (c.reason === 'keep' || c.reason === 'keyword') && identity(c.hit) === identity(hit)))));
           select(identity(hit));
         }}>
-        <span>{String(result.hits.indexOf(hit) + 1).padStart(2, '0')}</span>
+        <span>{String(result.hits.findIndex(item => identity(item) === identity(hit)) + 1).padStart(2, '0')}</span>
         <strong>{hit.period ?? hit.published}</strong>
         <small>{['p.' + hit.page, hit.row && t('lookup.row', { table: hit.table, row: hit.row,
           column: hit.column }), hit.heading, hit.unit].filter(Boolean).join(' · ')}</small>
