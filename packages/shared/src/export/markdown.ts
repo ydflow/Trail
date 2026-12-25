@@ -59,15 +59,18 @@ export function reportToMarkdown(report: ResearchReport, options: MarkdownOption
   lines.push(`# ${report.symbol} — Research Report`)
   lines.push('')
 
-  const meta: string[] = [`Generated ${new Date(report.generatedAt).toISOString()}`]
+  const meta: string[] = []
   const strategy = strategyName(report.strategyId)
-  if (includeStrategy && strategy) meta.unshift(`Strategy: ${strategy}`)
+  if (includeStrategy && strategy) meta.push(`Strategy: ${strategy}`)
+  const generatedAt = new Date(report.generatedAt)
+  if (Number.isFinite(generatedAt.getTime())) meta.push(`Generated ${generatedAt.toISOString()}`)
   if (report.plan) {
     const { cutoff, timeZone, allowedSources } = report.plan.request
-    lines.push(`**LOCAL FACTS** · ${meta.join(' · ')}`)
+    lines.push(['**LOCAL FACTS**', ...meta].join(' · '))
     lines.push('', `Sources: ${allowedSources.join(', ')} · ${cutoff ? cutoff + ' ' + timeZone : 'Current data'}`)
   } else {
-    lines.push(`**${STANCE_LABEL[report.stance].toUpperCase()}** · Confidence: ${Math.round(report.confidence * 100)}% · ${meta.join(' · ')}`)
+    const stance = `**${STANCE_LABEL[report.stance].toUpperCase()}**`
+    lines.push([stance, `Confidence: ${Math.round(report.confidence * 100)}%`, ...meta].join(' · '))
   }
   lines.push('')
   lines.push(report.summary)

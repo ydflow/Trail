@@ -54,7 +54,7 @@ interface GroupStats {
   unable: number
 }
 
-/** Join outcomes to their opinions; drop orphans and off-horizon pairs. */
+/** Join outcomes to their opinions; drop orphans and pairs where either side is off-horizon. */
 function pairByOpinion(
   opinions: ResearchOpinion[],
   outcomes: ResearchOutcome[],
@@ -63,6 +63,7 @@ function pairByOpinion(
   const byId = new Map(opinions.map((opinion) => [opinion.id, opinion]))
   const pairs: Pair[] = []
   for (const outcome of outcomes) {
+    if (outcome.horizon !== horizon) continue
     const opinion = byId.get(outcome.opinionId)
     if (opinion === undefined || opinion.horizon !== horizon) continue
     pairs.push({ opinion, outcome })

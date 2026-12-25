@@ -8,43 +8,46 @@ body:
       value: |
         数据问题需要对齐标的、时间与来源。请使用可公开的最小样例，避免上传账户和私人持仓。
         尚未核实原因时，我们会先区分 provider 原始数据、适配计算、展示与模型解释。
+
+        To report a data problem we need the instrument, the time and the source. Use a small public or synthetic example, and remove account details and private positions.
+        If the cause is not yet confirmed, we first separate raw provider data, adapter calculations, display and model explanation.
   - type: input
     id: version-provider
     attributes:
-      label: "Trail 版本与数据 provider"
-      placeholder: "版本 / provider / 真实或模拟数据 / runtime（如涉及助手）"
+      label: "Trail 版本与数据 provider / Trail version and data provider"
+      placeholder: "版本 / provider / 真实或模拟数据 / runtime（如涉及助手） | Version / provider / real or mock data / runtime (if the assistant is involved)"
     validations:
       required: true
   - type: input
     id: symbol
     attributes:
-      label: "标的、市场与数据项"
-      placeholder: "例如 AAPL.US；日线收盘价、财报字段、新闻引用"
+      label: "标的、市场与数据项 / Instrument, market and data item"
+      placeholder: "例如 AAPL.US；日线收盘价、财报字段、新闻引用 | e.g. AAPL.US; daily close, a financial statement field, a news citation"
     validations:
       required: true
   - type: input
     id: time
     attributes:
-      label: "发生时间、数据时间与时区"
-      placeholder: "分别注明观察时间与行情/财报时间；不确定的时间请标记"
+      label: "发生时间、数据时间与时区 / Observation time, data time and time zone"
+      placeholder: "分别注明观察时间与行情/财报时间；不确定的时间请标记 | When you saw it, and the timestamp on the data itself, with time zone; mark unsure times"
     validations:
       required: true
   - type: textarea
     id: mismatch
     attributes:
-      label: "实际值、期望值与核对依据"
-      description: "列出单位、币种、复权/周期等口径，以及可公开来源链接；不要仅写“数据不对”。"
+      label: "实际值、期望值与核对依据 / Actual value, expected value and evidence"
+      description: "列出单位、币种、复权/周期等口径，以及可公开来源链接；不要仅写“数据不对”。\nGive the unit, currency, price adjustment, period and a public source link. Please do not just write \"the data is wrong\"."
     validations:
       required: true
   - type: textarea
     id: reproduction
     attributes:
-      label: "复现步骤与脱敏样例"
-      description: "从哪个页面或工具获得？是否刷新后仍发生？原始响应可只保留最小相关字段。"
+      label: "复现步骤与脱敏样例 / Steps to reproduce and a redacted sample"
+      description: "从哪个页面或工具获得？是否刷新后仍发生？原始响应可只保留最小相关字段。\nWhich page or tool showed it? Does it still happen after a refresh? Keep only the fields you need from the raw response; use public or synthetic data with account details and private positions removed."
     validations:
       required: true
   - type: textarea
     id: impact
     attributes:
-      label: "影响范围与证据"
-      description: "是展示、计算还是助手结论受影响？可附已脱敏截图或日志。"
+      label: "影响范围与证据 / Impact and evidence (optional)"
+      description: "是展示、计算还是助手结论受影响？可附已脱敏截图或日志。\nDoes it affect the display, a calculation or an assistant conclusion? You may attach redacted screenshots or logs."

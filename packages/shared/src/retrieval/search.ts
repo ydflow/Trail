@@ -90,6 +90,8 @@ export interface Bridge {
   note?: { documentId: string; heading: string };
 }
 
+const isNoteHeading = (text: string) => text.replace(/\s/g, '') === '附注';
+
 function* passages(file: FilingSource, cumulative: boolean, bridge?: Bridge) {
   const { segments } = file;
   const headers = new Map<number, string>();
@@ -110,19 +112,24 @@ function* passages(file: FilingSource, cumulative: boolean, bridge?: Bridge) {
       row.push(next);
       i++;
     }
-    if (first.row === 1 && row.some(s => /本报告期|期末余额|\d{4}\s*年/.test(s.text))) {
+    const header = first.row === 1 && row.some(s => isNoteHeading(s.text) ||
+      /本报告期|期末余额|本期(?:金额|发生额)|\d{4}年/.test(s.text.replace(/\s/g, '')));
+    if (header) {
       headers.clear();
       for (const cell of row) if (cell.column) headers.set(cell.column, cell.text);
     }
     const column = cumulative && row.find(s => /年初至报告期末/.test(headers.get(s.column!) ?? ''));
     // Some statements have a numbered note between the label and amount.
     // Never return the note number as the amount.
-    const pointer = row.find(s => s.column === 2 && /^\d{1,3}$/.test(s.text.trim()) && headers.get(2)?.trim() === '附注');
-    const note = pointer && pointer.text.trim() + '、' + first.text.replace(/\s/g, '');
-    const cell = column || row.find(s => s.column === (pointer ? 3 : 2) && /\d/.test(s.text)) || first;
+    const noted = !header && isNoteHeading(headers.get(2) ?? '');
+    const pointer = noted && row.find(s => s.column === 2 && /^\d{1,3}$/.test(s.text.trim()));
+    const note = pointer ? pointer.text.trim() + '、' + first.text.replace(/\s/g, '') : undefined;
+    const cell = column || row.find(s => s.column === (noted ? 3 : 2) && /\d/.test(s.text)) || first;
     const heading = cell === first ? undefined : headers.get(cell.column!);
     const excerpt = cell === first ? undefined : first.text + ' · ' + cell.text;
-    yield { cell, heading, excerpt, note, text: row.map(s => s.text).join(' · ') };
+    // A missing amount leaves only the label, never the note number or another period's amount.
+    const text = noted && cell === first ? first.text : row.map(s => s.text).join(' · ');
+    yield { cell, heading, excerpt, note, text };
   }
 }
 

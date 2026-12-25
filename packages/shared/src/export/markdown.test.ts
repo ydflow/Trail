@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import type { CheckedClaim, ReportChecks } from '@finagent/core'
+import type { CheckedClaim, ReportChecks, ResearchReport } from '@finagent/core'
 import { reportToMarkdown, strategyName } from './index.ts'
 import { reportFixture } from './test-helpers.ts'
 
@@ -182,6 +182,27 @@ describe('reportToMarkdown', () => {
     expect(md).toContain('## Bull Case')
     expect(md).toContain('_None listed._')
     expect(md).toContain('## Risks')
+  })
+
+  it('omits an invalid generated time and keeps the rest of the report', () => {
+    const valid = reportToMarkdown(reportFixture())
+    const generated = ` · Generated ${new Date(reportFixture().generatedAt).toISOString()}`
+    expect(valid).toContain(generated)
+
+    for (const generatedAt of [1e16, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(reportToMarkdown(reportFixture({ generatedAt }))).toBe(valid.replace(generated, ''))
+    }
+  })
+
+  it('leaves no trailing separator when a local facts header has no metadata', () => {
+    const plan = { request: { allowedSources: ['market'], timeZone: 'UTC' } } as ResearchReport['plan']
+    const md = reportToMarkdown(reportFixture({ generatedAt: 1e16, plan }), { includeStrategy: false })
+    expect(md).toContain('\n**LOCAL FACTS**\n')
+  })
+
+  it('keeps the Unix epoch as a valid generated time', () => {
+    const md = reportToMarkdown(reportFixture({ generatedAt: 0 }))
+    expect(md).toContain('Generated 1970-01-01T00:00:00.000Z')
   })
 
   it('is deterministic — identical reports render identical bytes', () => {

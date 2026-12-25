@@ -73,3 +73,37 @@ test('a numbered note preceding the balance is a bridge, never the displayed bal
   expect(rank(request, [doc]).hits[0]).toMatchObject({ note: '18、合同负债', column: 3,
     ref: { segmentId: 's5' }, excerpt: '合同负债 · 125,000.00' });
 });
+
+function table(...rows: string[][]) {
+  const doc = pdf('a', '');
+  doc.segments = rows.flatMap((row, i) => row.flatMap((text, j) => text
+    ? [{ ...doc.segments[0], id: `r${i + 1}c${j + 1}`, kind: 'cell', table: 1, row: i + 1, column: j + 1, text }] : []));
+  return doc;
+}
+const revenue = (...rows: string[][]) => rank({ ...request, query: '营业收入' }, [table(...rows)]).hits[0];
+
+test.each(['本期金额', '本期发生额', '本期 金额', '2024 年度', '金额（元）'])(
+  'the note column is skipped when the amount column is headed %s', heading => {
+    expect(revenue(['项目', '附注', heading], ['营业收入', '18', '125,000.00'])).toMatchObject({
+      excerpt: '营业收入 · 125,000.00', ref: { segmentId: 'r2c3' }, column: 3, heading, note: '18、营业收入' });
+  });
+
+test('a note reference that is not a plain number is no amount either', () => {
+  const hit = revenue(['项目', '附注', '本期金额'], ['营业收入', '七、61', '125,000.00']);
+  expect(hit).toMatchObject({ excerpt: '营业收入 · 125,000.00', column: 3 });
+  expect(hit.note).toBeUndefined();
+  expect(revenue(['项目', '附注', '本期金额'], ['营业收入', '', '125,000.00'])).toMatchObject({ column: 3 });
+});
+
+test('a missing amount is not filled with the note number or the previous period', () => {
+  expect(revenue(['项目', '附注', '本期金额', '上期金额'], ['营业收入', '18', '', '99,000.00'])).toMatchObject({
+    excerpt: '营业收入', ref: { segmentId: 'r2c1' }, note: '18、营业收入' });
+});
+
+test('a two-digit amount is still found without a note column, also after a table that had one', () => {
+  expect(revenue(['项目', '本期金额'], ['营业收入', '18'])).toMatchObject({ excerpt: '营业收入 · 18', column: 2 });
+  const doc = table(['项目', '附注', '本期金额'], ['存货', '7', '5.00']);
+  const next = table(['项目', '本期金额'], ['营业收入', '18']);
+  doc.segments.push(...next.segments.map(s => ({ ...s, id: 't2' + s.id, table: 2 })));
+  expect(rank({ ...request, query: '营业收入' }, [doc]).hits[0]).toMatchObject({ excerpt: '营业收入 · 18', column: 2 });
+});

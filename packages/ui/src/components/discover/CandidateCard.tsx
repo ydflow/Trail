@@ -60,7 +60,7 @@ export const CandidateCard: React.FC<CandidateCardProps> = ({ candidate, onActio
     (key) => key !== 'lastPrice' && key !== 'changePercent'
   ).map((key) => formatScreeningMetric(key, candidate.metrics[key], locale)).filter((r): r is { key: ScreeningMetricKey; text: string } => r !== null)
 
-  const changeTone = candidate.metrics.changePercent === undefined
+  const changeTone = change === null
     ? 'text-foreground/70'
     : Number(candidate.metrics.changePercent) >= 0
       ? 'text-positive'

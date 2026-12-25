@@ -83,8 +83,9 @@ async function mount(client: FinagentClient, view: React.ReactElement) {
   const flush = () => act(async () => { await new Promise<void>(resolve => setTimeout(resolve, 0)); });
   const reference = () => query('interval-reference');
   const referenceText = () => reference()?.textContent ?? '';
+  const difference = () => query('interval-difference')?.textContent;
   return {
-    render, query, control, click, flush, reference, referenceText,
+    render, query, control, click, flush, reference, referenceText, difference,
     close: async () => { await act(async () => root.unmount()); container.remove(); },
   };
 }
@@ -107,6 +108,7 @@ describe('interval benchmark requests', () => {
       expect(view.referenceText()).toContain('指数取数失败');
       expect(view.referenceText()).not.toContain('缺少同日指数收盘价');
       expect(view.query('interval-reference-retry')).not.toBeNull();
+      expect(view.difference()).toBeUndefined();
       await view.flush();
       expect(calls).toHaveLength(1);
 
@@ -139,6 +141,7 @@ describe('interval benchmark requests', () => {
       expect(view.referenceText()).toContain('缺少同日指数收盘价');
       expect(view.referenceText()).not.toContain('指数取数失败');
       expect(view.query('interval-reference-retry')).toBeNull();
+      expect(view.difference()).toBeUndefined();
       expect(view.control<HTMLSelectElement>('range-start').value).toBe('2026-11-02');
       expect(view.control<HTMLSelectElement>('range-end').value).toBe('2026-11-05');
       await view.flush();
@@ -161,6 +164,7 @@ describe('interval benchmark requests', () => {
       await view.click('interval-index');
       expect(attempt).toBe(1);
       expect(view.reference()?.getAttribute('aria-busy')).toBe('true');
+      expect(view.difference()).toBeUndefined();
       await view.click('interval-index');
       expect(view.reference()).toBeNull();
       await act(async () => {
@@ -174,8 +178,11 @@ describe('interval benchmark requests', () => {
       await view.flush();
       expect(view.referenceText()).toContain('+20.00%');
       expect(view.referenceText()).not.toContain('+10.00%');
+      expect(view.difference()).toContain('-10.00 个百分点');
       await view.flush();
       expect(attempt).toBe(2);
+      await view.click('interval-index');
+      expect(view.difference()).toBeUndefined();
     } finally { await view.close(); }
   });
 
@@ -228,5 +235,43 @@ describe('interval benchmark requests', () => {
       await view.flush();
       expect(attempt).toBe(2);
     } finally { await view.close(); }
+  });
+});
+
+describe('interval difference from the benchmark', () => {
+  async function show(locale: 'zh-CN' | 'en-US', start: number, end: number, stock = [100, 110, 121]) {
+    const range = stock.map((close, i) => ({ ...barsFor(symbol)[i]!, close }));
+    const { createRoot } = await import('react-dom/client');
+    const { IntervalSummary } = await import('./IntervalSummary');
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    await act(async () => root.render(withI18n(<IntervalSummary canSelect aside={null} context="" range={range}
+      benchmark={{ scope: symbol, attempt: 0, status: 'ready', data: { [days[0]!]: start, [days[2]!]: end } }}
+      compare={() => {}} retryBenchmark={() => {}} save={() => {}} />, locale)));
+    const text = (id: string) => container.querySelector(`[data-testid="${id}"]`)?.textContent ?? '';
+    const shown = { answer: text('interval-answer'), reference: text('interval-reference'), difference: text('interval-difference') };
+    await act(async () => root.unmount());
+    return shown;
+  }
+
+  it.each([
+    [82, '+2.50%', '+18.50'],
+    [96.8, '+21.00%', '0.00'],
+    [100, '+25.00%', '-4.00'],
+  ])('compares a +21.00% stock with an index that ends at %d', async (end, index, points) => {
+    for (const [locale, label] of [['zh-CN', `相差 ${points} 个百分点`], ['en-US', `Difference ${points} pp`]] as const) {
+      const shown = await show(locale, 80, end);
+      expect(shown.answer).toContain('+21.00%');
+      expect(shown.reference).toContain(index);
+      expect(shown.difference).toBe(label);
+    }
+  });
+
+  it('subtracts before rounding and never shows a negative zero', async () => {
+    const fractional = await show('en-US', 1000, 1024.96, [1000, 1050, 1100.04]);
+    expect(fractional.answer).toContain('+10.00%');
+    expect(fractional.reference).toContain('+2.50%');
+    expect(fractional.difference).toBe('Difference +7.51 pp');
+    expect((await show('en-US', 10_000, 12_100.4)).difference).toBe('Difference 0.00 pp');
   });
 });

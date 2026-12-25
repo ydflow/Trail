@@ -216,6 +216,33 @@ describe('DiscoverView', () => {
     expect(candidateText).not.toContain('126.3699282931')
   })
 
+  for (const [locale, peLabel] of [['en-US', 'PE'], ['zh-CN', '市盈率']] as const) {
+    it(`shows blank metrics as missing and real zeros as values (${locale})`, async () => {
+      const blankAndZeroRun: ScreeningRun = {
+        ...RUN,
+        candidates: [
+          { ...RUN.candidates[0], symbol: 'BLANK.US', metrics: { lastPrice: '  ', changePercent: '\t', pe: '' } },
+          { ...RUN.candidates[0], symbol: 'ZERO.US', metrics: { lastPrice: 0, changePercent: '0', pe: ' 12.5 ' } },
+        ],
+      }
+      const client = clientWithScreening({ run: async () => ({ ok: true, data: blankAndZeroRun }) })
+      const { container } = await renderDiscoverView(client, locale)
+
+      click(container, 'discover-run-strong-momentum')
+      await flushAsync()
+
+      const blankChange = container.querySelector('[data-testid="candidate-change-BLANK.US"]')
+      expect(container.querySelector('[data-testid="candidate-price-BLANK.US"]')?.textContent).toBe('—')
+      expect(blankChange?.textContent).toBe('—')
+      expect(blankChange?.className).toContain('text-foreground/70')
+      expect(container.querySelector('[data-testid="candidate-BLANK.US"]')?.textContent).not.toContain(peLabel)
+
+      expect(container.querySelector('[data-testid="candidate-price-ZERO.US"]')?.textContent).toBe('0.00')
+      expect(container.querySelector('[data-testid="candidate-change-ZERO.US"]')?.textContent).toBe('0%')
+      expect(container.querySelector('[data-testid="candidate-ZERO.US"]')?.textContent).toContain(`${peLabel} 12.5×`)
+    })
+  }
+
   it('shows a human-readable provider warning with a connections link, not the raw error', async () => {
     const { container } = await renderDiscoverView(clientWithScreening())
 
