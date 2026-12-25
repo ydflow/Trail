@@ -1,11 +1,14 @@
 import { isMainlandStockSymbol, type TushareStock } from '@finagent/core'
-import type { PaletteCommand } from '../../atoms/commandPaletteAtoms'
+import { normalizeSymbolInput, type PaletteCommand } from '../../atoms/commandPaletteAtoms'
 
 export type SearchStock = TushareStock & { alias?: string }
 type StockCommand = PaletteCommand & { stock?: SearchStock }
 
 export function normalizeListing(query: string) {
-  const code = query.trim().toUpperCase()
+  const typed = query.trim().toUpperCase()
+  // Chinese IMEs can type ６００５１９．ＳＨ; fold width only for codes so names are matched as typed.
+  const folded = typed.normalize('NFKC')
+  const code = /^\d{1,6}(?:\.[A-Z]{0,3})?$/.test(folded) || normalizeSymbolInput(folded) ? folded : typed
   if (!/^\d{6}$/.test(code)) return code
   return [code + '.SH', code + '.SZ'].find(isMainlandStockSymbol) ?? code
 }
