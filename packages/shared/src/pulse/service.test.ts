@@ -11,6 +11,7 @@ import type {
   Quote,
   ScreeningCandidate,
 } from '@finagent/core'
+import { normalizePortfolioSnapshot } from '@finagent/longbridge-tools'
 import { defineCapability } from '../capabilities/define.ts'
 import { createCapabilityRegistry } from '../capabilities/registry.ts'
 import { JsonFileStore } from '../storage/json-file-store.ts'
@@ -283,10 +284,117 @@ describe('portfolioExposurePercent', () => {
   it('returns undefined without a snapshot or when totalAssets is missing', () => {
     expect(portfolioExposurePercent('AAPL.US')).toBeUndefined()
     expect(portfolioExposurePercent('AAPL.US', { ...PORTFOLIO, totalAssets: undefined })).toBeUndefined()
+    expect(portfolioExposurePercent('AAPL.US', { ...PORTFOLIO, totalAssets: 0 })).toBeUndefined()
+  })
+
+  it('adds up every row of the same symbol, in any order', () => {
+    const rows = [
+      { symbol: 'AAPL.US', name: 'Apple', marketValueBase: 1_500 },
+      { symbol: ' aapl.us ', name: 'Apple', marketValue: 500 },
+    ]
+    expect(portfolioExposurePercent('AAPL.US', { ...PORTFOLIO, holdings: rows })).toBe(20)
+    expect(portfolioExposurePercent('AAPL.US', { ...PORTFOLIO, holdings: [...rows].reverse() })).toBe(20)
+  })
+
+  it('returns undefined when one matching row has no usable value, without affecting other symbols', () => {
+    for (const marketValue of [undefined, Number.NaN]) {
+      const holdings = [...PORTFOLIO.holdings, { symbol: 'AAPL.US', name: 'Apple', marketValue }]
+      expect(portfolioExposurePercent('AAPL.US', { ...PORTFOLIO, holdings })).toBeUndefined()
+      expect(portfolioExposurePercent('AAPL.US', { ...PORTFOLIO, holdings: holdings.reverse() })).toBeUndefined()
+      expect(portfolioExposurePercent('MSFT.US', { ...PORTFOLIO, holdings })).toBe(25)
+    }
+  })
+
+  it('does not mix a value in another currency into the base-currency total', () => {
+    const hkd = { symbol: '700.HK', name: 'Tencent', currency: 'HKD', marketValue: 7_800 }
+    const portfolio = { ...PORTFOLIO, baseCurrency: 'USD' }
+    const base = { ...hkd, marketValueBase: 1_000 }
+    expect(portfolioExposurePercent('700.HK', { ...portfolio, holdings: [base, base] })).toBe(20)
+    expect(portfolioExposurePercent('700.HK', { ...portfolio, holdings: [base, hkd] })).toBeUndefined()
+    expect(portfolioExposurePercent('700.HK', { ...portfolio, holdings: [{ ...hkd, currency: undefined }] })).toBeUndefined()
+    expect(portfolioExposurePercent('700.HK', { ...portfolio, holdings: [{ ...hkd, currency: ' usd ', marketValue: 500 }] })).toBe(5)
+  })
+
+  describe('a converted value of 0', () => {
+    const exposure = (second: object) => {
+      const rows = [{ market_value: '11700', market_value_usd: '1500' }, second]
+        .map((row) => ({ symbol: '0700.HK', currency: 'HKD', ...row }))
+      const results = [rows, [...rows].reverse()].map((holdings) =>
+        portfolioExposurePercent('0700.HK', normalizePortfolioSnapshot({ overview: { currency: 'USD', total_asset: '10000' }, holdings })))
+      expect(results[0]).toBe(results[1])
+      return results[0]
+    }
+
+    it('makes the share unknown beside a real value, or when the own value is missing', () => {
+      expect(exposure({ market_value: '780', market_value_usd: '0' })).toBeUndefined()
+      expect(exposure({ quantity: '10', market_value_usd: '0' })).toBeUndefined()
+      expect(exposure({ market_value: '780' })).toBeUndefined()
+      expect(exposure({ market_value: '780', market_value_usd: '100' })).toBe(16)
+    })
+
+    it('counts as 0 for a row that is worth nothing', () => {
+      expect(exposure({ market_value: '0', market_value_usd: '0' })).toBe(15)
+      expect(exposure({ quantity: '0', market_value_usd: '0' })).toBe(15)
+    })
+
+    it('falls back to the own value of a row held in the base currency', () => {
+      expect(exposure({ currency: 'USD', market_value: '500', market_value_usd: '0' })).toBe(20)
+    })
+
+    it('gives 0 when the only row is worth nothing', () => {
+      const holdings = [{ symbol: '0700.HK', name: 'Tencent', currency: 'HKD', marketValue: 0, marketValueBase: 0 }]
+      expect(portfolioExposurePercent('0700.HK', { ...PORTFOLIO, baseCurrency: 'USD', holdings })).toBe(0)
+    })
+  })
+
+  describe('without a base currency', () => {
+    const row = (currency: string | undefined, values: object) => ({ symbol: 'AAPL.US', name: 'Apple', currency, ...values })
+    const exposure = (...holdings: PortfolioSnapshot['holdings']) => {
+      const results = [holdings, [...holdings].reverse()].map((rows) =>
+        portfolioExposurePercent('AAPL.US', { ...PORTFOLIO, holdings: rows }))
+      expect(results[0]).toBe(results[1])
+      return results[0]
+    }
+
+    it('stays unknown when the rows are in different currencies', () => {
+      expect(exposure(row('USD', { marketValue: 1_500 }), row('HKD', { marketValue: 500 }))).toBeUndefined()
+      expect(exposure(row('USD', { marketValue: 1_500 }), row(undefined, { marketValue: 500 }))).toBeUndefined()
+      expect(exposure(row('USD', { marketValue: 1_500 }), row('HKD', { marketValueBase: 500 }))).toBeUndefined()
+    })
+
+    it('stays unknown when another holding shows that the portfolio mixes currencies', () => {
+      const other = { symbol: '700.HK', name: 'Tencent', currency: 'HKD', marketValue: 7_800 }
+      expect(exposure(row('USD', { marketValue: 1_500 }), other)).toBeUndefined()
+      expect(exposure(row('USD', { marketValueBase: 1_500 }), other)).toBe(15)
+    })
+
+    it('does not add a converted value to one in the shared currency', () => {
+      expect(exposure(row('HKD', { marketValueBase: 100 }), row('HKD', { marketValue: 780 }))).toBeUndefined()
+    })
+
+    it('adds up rows in one currency, and converted rows', () => {
+      expect(exposure(row('USD', { marketValue: 1_500 }), row(' usd ', { marketValue: 500 }))).toBe(20)
+      expect(exposure(row('USD', { marketValueBase: 1_500 }), row('HKD', { marketValueBase: 500 }))).toBe(20)
+    })
   })
 })
 
 describe('computePersonalImpact', () => {
+  it('reports the combined portfolio share of a symbol held in two rows', () => {
+    const rows = [
+      { symbol: 'AAPL.US', name: 'Apple', marketValueBase: 1_500 },
+      { symbol: 'AAPL.US', name: 'Apple', marketValue: 500 },
+    ]
+    for (const holdings of [rows, [...rows].reverse()]) {
+      const impact = computePersonalImpact(
+        [candidate('AAPL.US', 6.2)],
+        [{ symbol: 'AAPL.US', lastPrice: 100 }],
+        { ...PORTFOLIO, holdings }
+      )
+      expect(impact!.items[0]).toMatchObject({ watchlistExposurePercent: 100, portfolioExposurePercent: 20 })
+    }
+  })
+
   const movers = [
     candidate('AAPL.US', 6.2),
     candidate('MSFT.US', -3.4),
