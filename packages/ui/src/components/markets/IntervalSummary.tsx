@@ -8,6 +8,10 @@ import type { BenchmarkState, MarketEvent } from './useSessions';
 export function percent(n?:number) {
   return n==null?'—':(n>0?'+':'')+n.toFixed(2)+'%';
 }
+function signedPoints(n:number) {
+  const rounded=Number(n.toFixed(2));
+  return (rounded>0?'+':'')+rounded.toFixed(2);
+}
 export function money(n?:number) {
   return n && Number.isFinite(n) ? n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:3}) : '—';
 }
@@ -21,6 +25,7 @@ export function IntervalSummary({canSelect,aside,context,range,event,benchmark,c
   const first=range[0], last=range.at(-1);
   const series=benchmark?.status==='ready' ? benchmark.data : undefined;
   const index=series && benchmarkReturn(range,series);
+  const difference=split.total!=null && index!=null ? split.total-index : undefined;
   const gap=series && Object.keys(series).some(day=>first && last && day>=sessionDay(first) && day<=sessionDay(last) &&
     !range.some(b=>sessionDay(b)===day));
   function row(label:string,n?:number) {
@@ -39,6 +44,7 @@ export function IntervalSummary({canSelect,aside,context,range,event,benchmark,c
             ? <><b role="alert">{tr('referenceFailed')}</b> <button className="td-link" data-testid="interval-reference-retry" onClick={retryBenchmark}>{t('common.retry')}</button></>
             : <b>{index==null?tr('unmatched'):percent(index)}</b>}
       </div>}
+      {difference!=null && <div className="td-row" data-testid="interval-difference">{tr('difference')} <b>{signedPoints(difference)} {t('markets.points')}</b></div>}
       {gap && <small>{tr('partial')}</small>}
       {event && <section className="mk-card">
         <b>{tr('parts')}</b>
