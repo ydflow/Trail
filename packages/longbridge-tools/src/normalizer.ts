@@ -221,7 +221,10 @@ function normalizeAccount(market: string, a: RawMarketAccount | undefined): Port
   const netAssets = toFiniteNumber(a?.net_assets);
   const marketValue = toFiniteNumber(a?.market_value);
   const hasTotals = netAssets !== 0 || !marketValue;
-  const total = (value: unknown) => (hasTotals ? toFiniteNumber(value) : undefined);
+  const total = (value: unknown) => {
+    const amount = toFiniteNumber(value);
+    return hasTotals || amount !== 0 ? amount : undefined;
+  };
   return {
     id,
     name: id,

@@ -28,7 +28,7 @@ const snapshot: PortfolioSnapshot = {
   fetchedAt: 1000,
 };
 
-async function chartTitles(accountId: string | null, data = snapshot) {
+async function renderChart(accountId: string | null, data = snapshot) {
   const store = createStore();
   store.set(portfolioCacheAtom, { data, failure: null, isDemo: false, timestamp: 1000, loading: false, error: null });
   store.set(selectedAccountIdAtom, accountId);
@@ -36,8 +36,13 @@ async function chartTitles(accountId: string | null, data = snapshot) {
   const root = createRoot(container);
   await act(async () => root.render(withI18n(<AssetPieChart view={store.get(portfolioViewAtom)!} />)));
   const titles = Array.from(container.querySelectorAll<HTMLElement>('[title]')).map((bar) => bar.title);
+  const legend = Array.from(container.querySelectorAll('.grid > div')).map((row) => row.textContent);
   await act(async () => root.unmount());
-  return titles;
+  return { titles, legend };
+}
+
+async function chartTitles(accountId: string | null, data = snapshot) {
+  return (await renderChart(accountId, data)).titles;
 }
 
 describe('portfolioViewAtom account currency', () => {
@@ -57,6 +62,37 @@ describe('portfolioViewAtom account currency', () => {
       `80700.HK: ${formatCurrency(39000, 'HKD')} (50.0%)`,
       `0700.HK: ${formatCurrency(31200, 'HKD')} (40.0%)`,
       `9988.HK: ${formatCurrency(7800, 'HKD')} (10.0%)`,
+    ]);
+  });
+
+  it('shows amounts without shares when the currencies cannot be converted', async () => {
+    const holdings = [
+      { symbol: '80700.HK', name: 'Tencent-R', currency: 'CNY', marketValue: 36000, marketValueBase: 5000 },
+      { symbol: '0700.HK', name: 'Tencent', currency: 'HKD', marketValue: 31200 },
+    ];
+    expect(await renderChart('HK', { ...snapshot, holdings })).toEqual({
+      titles: [],
+      legend: [`80700.HK:${formatCurrency(36000, 'CNY')}`, `0700.HK:${formatCurrency(31200, 'HKD')}`],
+    });
+  });
+
+  it('treats a zero conversion as missing instead of hiding the holding', async () => {
+    const accounts = [{ ...snapshot.accounts[0]!, netAssets: 0 }];
+    const holdings = [
+      { symbol: '80700.HK', name: 'Tencent-R', currency: 'CNY', marketValue: 36000, marketValueBase: 0 },
+      snapshot.holdings[0]!,
+    ];
+    expect(await renderChart('HK', { ...snapshot, accounts, holdings })).toEqual({
+      titles: [],
+      legend: [`80700.HK:${formatCurrency(36000, 'CNY')}`, `0700.HK:${formatCurrency(31200, 'HKD')}`],
+    });
+  });
+
+  it('leaves a negative cash balance out of the shares when the account total is missing', async () => {
+    const accounts = [{ ...snapshot.accounts[0]!, cash: -39000 }];
+    expect(await chartTitles('HK', { ...snapshot, accounts })).toEqual([
+      `0700.HK: ${formatCurrency(31200, 'HKD')} (80.0%)`,
+      `9988.HK: ${formatCurrency(7800, 'HKD')} (20.0%)`,
     ]);
   });
 

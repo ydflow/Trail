@@ -28,20 +28,21 @@ interface Slice {
 export const AssetPieChart: React.FC<AssetPieChartProps> = ({ view }) => {
   const { t } = useTranslation();
   const holdingsValue = view.holdings
-    .map((h) => h.marketValueBase ?? h.marketValue ?? 0)
+    .map((h) => h.marketValueBase || h.marketValue || 0)
     .reduce((sum, v) => sum + (v > 0 ? v : 0), 0);
   const cash = view.cash ?? 0;
-  const total = view.totalAssets ?? (holdingsValue + cash);
+  const total = view.totalAssets ?? (holdingsValue + Math.max(cash, 0));
 
   const holdings = view.holdings
     .map((h) => ({
       name: h.symbol,
-      value: h.marketValueBase ?? h.marketValue ?? 0,
-      currency: h.marketValueBase != null ? view.baseCurrency : h.currency,
-      comparable: h.marketValueBase != null || (h.currency != null && h.currency === view.baseCurrency),
+      value: h.marketValueBase || h.marketValue || 0,
+      currency: h.marketValueBase ? view.baseCurrency : h.currency,
+      comparable: !!h.marketValueBase || (h.currency != null && h.currency === view.baseCurrency),
     }))
     .filter((h) => h.value > 0);
-  if (holdings.every((h) => h.comparable)) {
+  const comparable = holdings.every((h) => h.comparable);
+  if (comparable) {
     holdings.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
   }
 
@@ -50,11 +51,11 @@ export const AssetPieChart: React.FC<AssetPieChartProps> = ({ view }) => {
     ...holdings.map((h, i) => ({ ...h, color: COLORS[i % COLORS.length] })),
   ].filter((item) => item.value > 0);
 
-  const maxItems = 8;
+  const maxItems = comparable ? 8 : items.length;
   const displayItems = items.slice(0, maxItems);
   const otherValue = items.slice(maxItems).reduce((sum, item) => sum + item.value, 0);
 
-  if (total <= 0 || items.length === 0) {
+  if ((comparable && total <= 0) || items.length === 0) {
     return (
       <div className="p-4 bg-[oklch(var(--bg-secondary))] rounded-lg text-center text-[oklch(var(--text-secondary))]">
         {t('portfolio.noHoldingsToDisplay')}
@@ -68,23 +69,25 @@ export const AssetPieChart: React.FC<AssetPieChartProps> = ({ view }) => {
         {t('portfolio.assetAllocation')}
       </h3>
 
-      <div className="flex h-4 rounded-full overflow-hidden mb-4">
-        {displayItems.map((item, i) => (
-          <div
-            key={i}
-            className="transition-all"
-            style={{ width: `${(item.value / total) * 100}%`, backgroundColor: item.color }}
-            title={`${item.name}: ${formatCurrency(item.value, item.currency)} (${((item.value / total) * 100).toFixed(1)}%)`}
-          />
-        ))}
-        {otherValue > 0 && (
-          <div
-            className="bg-gray-500"
-            style={{ width: `${(otherValue / total) * 100}%` }}
-            title={`${t('portfolio.other')}: ${formatCurrency(otherValue, view.baseCurrency)}`}
-          />
-        )}
-      </div>
+      {comparable && (
+        <div className="flex h-4 rounded-full overflow-hidden mb-4">
+          {displayItems.map((item, i) => (
+            <div
+              key={i}
+              className="transition-all"
+              style={{ width: `${(item.value / total) * 100}%`, backgroundColor: item.color }}
+              title={`${item.name}: ${formatCurrency(item.value, item.currency)} (${((item.value / total) * 100).toFixed(1)}%)`}
+            />
+          ))}
+          {otherValue > 0 && (
+            <div
+              className="bg-gray-500"
+              style={{ width: `${(otherValue / total) * 100}%` }}
+              title={`${t('portfolio.other')}: ${formatCurrency(otherValue, view.baseCurrency)}`}
+            />
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-2">
         {displayItems.map((item, i) => (
@@ -94,7 +97,7 @@ export const AssetPieChart: React.FC<AssetPieChartProps> = ({ view }) => {
               {item.name}:
             </span>
             <span className="text-[oklch(var(--text-primary))] font-medium">
-              {((item.value / total) * 100).toFixed(1)}%
+              {comparable ? `${((item.value / total) * 100).toFixed(1)}%` : formatCurrency(item.value, item.currency)}
             </span>
           </div>
         ))}

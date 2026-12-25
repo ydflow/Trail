@@ -154,6 +154,17 @@ describe('normalizePortfolioSnapshot fixture matrix (spec §59)', () => {
     expect(accounts[2]).toMatchObject({ id: 'US', marketValue: 900, netAssets: 900, cash: 0, todayPnL: 0 });
   });
 
+  it('keeps account values that are not zero when the net assets are zero', () => {
+    const { accounts } = normalizePortfolioSnapshot({
+      market_accounts: {
+        HK: { market: 'HK', currency: 'HKD', net_assets: '0', market_value: '39000', balance: '-39000', pl: '100', today_pl: '125', frozen_cash: '0', withdraw_cash: '0' },
+      },
+    }, 1000);
+    expect(accounts[0]).toMatchObject({
+      marketValue: 39000, pnl: 100, cash: -39000, todayPnL: 125, netAssets: undefined, frozenCash: undefined, withdrawCash: undefined,
+    });
+  });
+
   it('returns an empty-but-valid snapshot for an empty portfolio', () => {
     const snapshot = normalizePortfolioSnapshot({
       overview: { total_asset: '0', market_cap: '0', total_cash: '0', currency: 'USD' },
