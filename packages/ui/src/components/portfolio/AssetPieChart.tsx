@@ -33,14 +33,21 @@ export const AssetPieChart: React.FC<AssetPieChartProps> = ({ view }) => {
   const cash = view.cash ?? 0;
   const total = view.totalAssets ?? (holdingsValue + cash);
 
-  const items: Slice[] = [
-    { name: t('portfolio.cash'), value: cash, currency: view.baseCurrency, color: 'var(--foreground-subtle)' },
-    ...view.holdings.map((h, i) => ({
+  const holdings = view.holdings
+    .map((h) => ({
       name: h.symbol,
       value: h.marketValueBase ?? h.marketValue ?? 0,
       currency: h.marketValueBase != null ? view.baseCurrency : h.currency,
-      color: COLORS[i % COLORS.length],
-    })),
+      comparable: h.marketValueBase != null || (h.currency != null && h.currency === view.baseCurrency),
+    }))
+    .filter((h) => h.value > 0);
+  if (holdings.every((h) => h.comparable)) {
+    holdings.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
+  }
+
+  const items: Slice[] = [
+    { name: t('portfolio.cash'), value: cash, currency: view.baseCurrency, color: 'var(--foreground-subtle)' },
+    ...holdings.map((h, i) => ({ ...h, color: COLORS[i % COLORS.length] })),
   ].filter((item) => item.value > 0);
 
   const maxItems = 8;
