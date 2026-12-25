@@ -152,6 +152,56 @@ describe('Tushare EOD data', () => {
     });
   });
 
+  test('refuses conflicting daily rows for one date in either order', async () => {
+    const other = { ...day, close: 12 };
+    const earlier = { ...day, trade_date: '20250102' };
+    for (const rows of [[day, other], [other, day], [earlier, day, other], [other, earlier, day]]) {
+      const { provider } = fixture(async () => rows);
+      expect(await provider.execute('market.quote', { symbol })).toMatchObject({ ok: false, error: { code: 'PARSE_FAILURE' } });
+      for (const period of ['1d', '1w', '1M']) {
+        expect(await provider.execute('market.kline', { symbol, period })).toMatchObject({ ok: false, error: { code: 'PARSE_FAILURE' } });
+      }
+    }
+  });
+
+  test('a conflict only fails the reads that use the conflicting value', async () => {
+    const latest = { ...day, trade_date: '20250106' };
+    for (const pair of [[day, { ...day, close: 12 }], [{ ...day, close: 12 }, day]]) {
+      const { provider } = fixture(async () => [...pair, latest]);
+      expect(await provider.execute<Quote>('market.quote', { symbol })).toMatchObject({ ok: true, data: { lastPrice: 11 } });
+      expect(await provider.execute<Kline[]>('market.kline', { symbol, count: 1 })).toMatchObject({ ok: true, data: [{ close: 11 }] });
+      expect(await provider.execute('market.kline', { symbol, count: 2 })).toMatchObject({ error: { code: 'PARSE_FAILURE' } });
+    }
+    for (const pair of [[day, { ...day, pre_close: 9 }], [{ ...day, pre_close: 9 }, day]]) {
+      const { provider } = fixture(async () => pair);
+      expect(await provider.execute('market.quote', { symbol })).toMatchObject({ error: { code: 'PARSE_FAILURE' } });
+      expect(await provider.execute<Kline[]>('market.kline', { symbol })).toMatchObject({ ok: true, data: [{ close: 11 }] });
+    }
+  });
+
+  test('merges numerically equal daily rows once and lets no blank replace a value', async () => {
+    const equal = { ...day, close: 11, open: '10.0', vol: 1.01 };
+    const blank = { ...day, vol: null, change: '', pct_chg: undefined };
+    const next = { ...day, trade_date: '20250106' };
+    for (const rows of [[day, equal, blank, next], [next, blank, equal, day]]) {
+      const { provider } = fixture(async () => rows);
+      for (const period of ['1d', '1w', '1M']) {
+        const result = await provider.execute<Kline[]>('market.kline', { symbol, period });
+        expect(result.ok && result.data.map(bar => [bar.close, bar.volume])).toEqual(
+          period === '1M' ? [[11, 202]] : [[11, 101], [11, 101]]);
+      }
+    }
+    for (const rows of [[day, blank], [blank, day]]) {
+      const { provider } = fixture(async () => rows);
+      expect(await provider.execute<Quote>('market.quote', { symbol })).toMatchObject({
+        ok: true, data: { lastPrice: 11, change: 1, changePercent: 10, volume: 101 },
+      });
+    }
+    // A real zero is a value, so it still conflicts with a trading volume.
+    const { provider } = fixture(async () => [day, { ...day, vol: 0 }]);
+    expect(await provider.execute('market.kline', { symbol })).toMatchObject({ error: { code: 'PARSE_FAILURE' } });
+  });
+
   test('walks back beyond the daily limit using the day before the first trading date', async () => {
     const weekdays = Array.from({ length: 6000 }, (_, i) => {
       const date = new Date(Date.UTC(2000, 0, 3 + i + 2 * Math.floor(i / 5)));
