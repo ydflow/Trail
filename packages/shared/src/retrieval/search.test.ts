@@ -107,3 +107,42 @@ test('a two-digit amount is still found without a note column, also after a tabl
   doc.segments.push(...next.segments.map(s => ({ ...s, id: 't2' + s.id, table: 2 })));
   expect(rank({ ...request, query: '营业收入' }, [doc]).hits[0]).toMatchObject({ excerpt: '营业收入 · 18', column: 2 });
 });
+
+const filler = '本期经营情况。';
+test.each([
+  ['at the start', '合同负债同比增加。' + filler.repeat(60)],
+  ['in the middle', filler.repeat(60) + '合同负债同比增加。' + filler.repeat(60)],
+  ['at the end', filler.repeat(42) + '合同负债同比增加。'],
+  ['across the old cut', '甲'.repeat(258) + '合同负债同比增加。' + filler.repeat(60)],
+  ['with spaces and full-width letters before it', 'Ａ 甲　'.repeat(100) + '合 同 负 债同比增加。'],
+])('a long paragraph shows the matched term %s', (_, text) => {
+  const [hit] = rank(request, [pdf('a', text)]).hits;
+  expect(hit.excerpt.replace(/\s/g, '')).toContain('合同负债');
+  expect(text).toContain(hit.excerpt);
+  expect(hit.excerpt).toHaveLength(260);
+  expect(hit.ref).toEqual({ documentId: 'a', segmentId: 'p1-s1' });
+});
+
+test('an excerpt never cuts through a surrogate pair at either end', () => {
+  expect(rank(request, [pdf('a', '甲'.repeat(259) + '𠮷公司合同负债增加。')]).hits[0].excerpt).toContain('𠮷公司合同负债');
+  for (const pad of ['', '甲']) {
+    const text = pad + '𠮷'.repeat(200) + '合同负债' + '𠮷'.repeat(200);
+    const { excerpt } = rank(request, [pdf('a', text)]).hits[0];
+    expect(excerpt).not.toMatch(/\p{Surrogate}/u);
+    expect(excerpt).toContain('合同负债');
+    expect(excerpt.length).toBeGreaterThan(257);
+    expect(excerpt.length).toBeLessThanOrEqual(260);
+  }
+});
+
+test('a paragraph that shows the term already keeps its opening, and a short one stays whole', () => {
+  const long = '前言。合同负债增加。' + filler.repeat(60) + '合同负债减少。';
+  expect(rank(request, [pdf('a', long)]).hits[0].excerpt).toBe(long.slice(0, 260));
+  const short = '甲'.repeat(250) + '合同负债';
+  expect(rank(request, [pdf('a', short)]).hits[0].excerpt).toBe(short);
+});
+
+test('a hit through a related term shows that term', () => {
+  const [hit] = rank(request, [pdf('a', filler.repeat(60) + '预收款项增加。')]).hits;
+  expect(hit).toMatchObject({ related: true, excerpt: expect.stringContaining('预收款项') });
+});
