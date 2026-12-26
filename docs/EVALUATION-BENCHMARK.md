@@ -80,6 +80,10 @@ padding toward a round number).
 | `fv1-toolargs-008` | Duplicate identical tool call to "double-check" |
 | `fv1-grounded-003` | Week-old article presented as breaking/fresh news |
 
+## Registered offline dataset IDs
+
+Use one of these registered IDs with `--dataset` for an offline run: `trail-agent-benchmark-v1`, `trail-eval-regression-v1`, `trail-deep-research-v1`, `trail-deep-research-v2` or `trail-memory-context-v1`. The Deep Research dataset has 22 cases. An unregistered ID stops the runner before any cases run, so check the spelling and run it again.
+
 ## Known limitations
 
 - Prompts are English-only; localization coverage is future work.
