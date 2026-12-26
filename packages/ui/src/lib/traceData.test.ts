@@ -167,6 +167,13 @@ describe('session trace attribution (ydflow/Trail#472)', () => {
       expect(trace.completeness).toBe('minimal');
     }
 
+    const unfinishedRecord: Run = { ...runB, completedAt: undefined };
+    const missingEnd = clientWithSession([runA, unfinishedRecord], [userA, assistantA, userB, legacyAssistant]);
+    const traceB = projectSessionTrace((await loadSessionTraceSources(missingEnd, sessionId, 'B'))!);
+    expect(traceB.tools).toEqual([]);
+    expect(traceB.sources).not.toContain('message');
+    expect(traceB.completeness).toBe('minimal');
+
     // A run without a usable start timestamp has no window to attribute by.
     const legacyRun: Run = { ...runB, id: 'L', startedAt: 0 };
     const legacyClient = clientWithSession([runA, legacyRun], [userA, assistantA, userB, assistantB]);

@@ -85,6 +85,8 @@ function messagesForRun(run: Run, runs: Run[], messages: Message[]): Message[] {
     entry.completedAt ?? Number.POSITIVE_INFINITY,
   ];
   const within = (timestamp: number, [from, to]: [number, number]) => timestamp >= from && timestamp <= to;
+  // Only a live run can own an open-ended window.
+  if (run.status !== 'running' && !Number.isFinite(run.completedAt)) return [];
   const target = windowOf(run);
   // A run without a usable start timestamp has no reliable window at all.
   if (!Number.isFinite(target[0]) || target[0] <= 0) return [];
