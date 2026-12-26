@@ -305,15 +305,19 @@ describe('phase-2 argv construction', () => {
     );
   });
 
-  it.skipIf(!hasAccountFixture('positions'))('getAccountPositions takes no symbol', async () => {
-    execaHandler = async () => ({ stdout: JSON.stringify(loadFixture('positions')) });
-    await getAccountPositions();
+  it('getAccountPositions takes no symbol', async () => {
+    execaHandler = async () => ({ stdout: JSON.stringify([
+      { symbol: '600519.SH', currency: 'CNY', quantity: '100', cost_price: '1400' },
+    ]) });
+    expect(await getAccountPositions()).toMatchObject([{ symbol: '600519.SH', quantity: 100, costPrice: 1400 }]);
     expect(execaMock).toHaveBeenCalledWith('longbridge', ['positions', '--format', 'json'], expect.any(Object));
   });
 
-  it.skipIf(!hasAccountFixture('assets'))('getAssets forwards optional currency', async () => {
-    execaHandler = async () => ({ stdout: JSON.stringify(loadFixture('assets')) });
-    await getAssets('HKD');
+  it('getAssets forwards optional currency', async () => {
+    execaHandler = async () => ({ stdout: JSON.stringify([
+      { currency: 'HKD', net_assets: '1230', cash_infos: [{ currency: 'HKD', available_cash: '20' }] },
+    ]) });
+    expect(await getAssets('HKD')).toMatchObject([{ netAssets: 1230, cashInfos: [{ availableCash: 20 }] }]);
     expect(execaMock).toHaveBeenCalledWith(
       'longbridge',
       ['assets', '--currency', 'HKD', '--format', 'json'],
@@ -321,9 +325,18 @@ describe('phase-2 argv construction', () => {
     );
   });
 
-  it.skipIf(!hasAccountFixture('cash-flow'))('getCashFlow forwards date range', async () => {
-    execaHandler = async () => ({ stdout: JSON.stringify(loadFixture('cash-flow')) });
-    await getCashFlow({ start: '2026-01-01', end: '2026-03-31' });
+  it('getCashFlow forwards date range and normalizes both timestamp fields without account fixtures', async () => {
+    const entry = { symbol: '600519.SH', business_type: 'settlement', flow_name: 'test',
+      currency: 'CNY', balance: '-12.34', description: 'synthetic', business_time: '2026-02-01T09:00:00+08:00' };
+    execaHandler = async () => ({ stdout: JSON.stringify([
+      entry, { ...entry, time: 1769907600 }, { ...entry, business_time: 1769907600000 },
+    ]) });
+    const flows = await getCashFlow({ start: '2026-01-01', end: '2026-03-31' });
+    expect(flows).toHaveLength(3);
+    for (const flow of flows) expect(flow).toEqual({
+      timestamp: Date.parse('2026-02-01T01:00:00Z') / 1000, currency: 'CNY', amount: -12.34,
+      symbol: '600519.SH', description: 'synthetic', flowName: 'test', businessType: 'settlement',
+    });
     expect(execaMock).toHaveBeenCalledWith(
       'longbridge',
       ['cash-flow', '--start', '2026-01-01', '--end', '2026-03-31', '--format', 'json'],

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { calendarDay } from './date.ts';
 import snapshot from './cli-syntax.json';
 
 export const root = join(import.meta.dir, '../../../skills');
@@ -18,6 +19,7 @@ export function invocationError(line: string): string | undefined {
   const flags = new Set(['format=', 'lang=', 'verbose', 'schema', 'help', ...shape.split(' ').filter(x => /^[a-z]/.test(x))]);
   const positional: string[] = [];
   const seen = new Set<string>();
+  let start: number | undefined, end: number | undefined;
   while (parts.length) {
     const part = parts.shift()!;
     if (!part.startsWith('-')) {
@@ -32,6 +34,12 @@ export function invocationError(line: string): string | undefined {
     if (flags.has(name + '=')) {
       const value = opt[2] ?? parts.shift();
       if (!value || value.startsWith('--')) return 'missing value for --' + name;
+      if (command.startsWith('profit-analysis') && ['start', 'end'].includes(name) && !value.startsWith('<')) {
+        const date = calendarDay(value);
+        if (date === undefined) return 'invalid P&L calendar date';
+        if (name === 'start') start = date;
+        else end = date;
+      }
       if (name === 'lang' && !['zh-CN', 'en'].includes(value)) return 'invalid CLI language';
       if (name === 'format' && !['json', 'table'].includes(value)) return 'invalid format';
       if (name === 'count' && !/^(?:[1-9]\d*|<[^>]+>)$/.test(value)) return 'invalid count';
@@ -41,6 +49,7 @@ export function invocationError(line: string): string | undefined {
       if (name === 'adjust' && !['forward', 'none'].includes(value)) return 'invalid adjustment ' + value;
     } else if (!flags.has(name) || opt[2]) return command + ' rejects ' + part;
   }
+  if (start !== undefined && end !== undefined && start >= end) return 'invalid P&L period';
   if (seen.has('help') || seen.has('schema')) return;
   for (const required of shape.matchAll(/--([\w-]+) <[^>]+>/g)) {
     if (!seen.has(required[1]!)) return 'missing ' + required[0];

@@ -65,4 +65,3 @@ End every response with:
 | `command not found: longbridge`  | 退回 MCP；如未配置，提示安装 longbridge-terminal  | 退回 MCP；如未設定，提示安裝 longbridge-terminal  | Fall back to MCP; if unavailable, ask user to install longbridge-terminal |
 | `not logged in` / `unauthorized` | 请运行 `longbridge auth login`（需要 Trade 权限） | 請執行 `longbridge auth login`（需要 Trade 權限） | Run `longbridge auth login` with Trade scope                              |
 | Empty result (no trade history)  | 账户暂无交易记录，无法计算盈亏                    | 賬戶暫無交易記錄，無法計算盈虧                    | No trade history found — cannot compute P&L                               |
-| Invalid date range               | 日期格式须为 YYYY-MM-DD，开始日期须早于结束日期   | 日期格式須為 YYYY-MM-DD，開始日期須早於結束日期   | Date must be YYYY-MM-DD; start must precede end                           |

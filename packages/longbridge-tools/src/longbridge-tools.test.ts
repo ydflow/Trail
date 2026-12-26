@@ -167,12 +167,47 @@ describe('LongBridge command execution', () => {
     });
   });
 
-  it('does not pass unsupported limit arguments to the kline command', async () => {
+  it('asks for the full daily history beyond the CLI default and preserves shorter provider histories', async () => {
+    execaHandler = async (_, args) => {
+      const index = args.indexOf('--count');
+      const n = Math.min(270, index === -1 ? 100 : Number(args[index + 1]));
+      return { stdout: JSON.stringify(Array.from({ length: n }, (_, i) => ({
+        timestamp: 1700000000 + i * 86400, open: 10, high: 11, low: 9, close: 10, volume: 10,
+      }))) };
+    };
+    for (const [limit, size] of [[252, 252], [253, 253], [500, 270]]) {
+      const data = await getKline({ symbol: '600519.SH', period: '1d', limit });
+      expect(data).toHaveLength(size);
+      expect(data.at(-1)?.symbol).toBe('600519.SH');
+    }
+  });
+
+  it('routes paired epoch dates through history and uses the supported weekly spelling', async () => {
+    execaHandler = async () => ({ stdout: klineJson });
+    await getKline({ symbol: '600519.SH', period: '1w', limit: 10,
+      start: Date.parse('2026-02-01T16:00Z') / 1000, end: Date.parse('2026-03-01T16:00Z') / 1000 });
+    expect(execaMock).toHaveBeenCalledWith('longbridge', ['kline', 'history', '600519.SH', '--period', 'week',
+      '--start', '2026-02-02', '--end', '2026-03-02', '--format', 'json'], { timeout: 30000, shell: false });
+    await getKline({ symbol: 'AAPL.US', start: Date.parse('2026-06-02T00:00Z'),
+      end: Date.parse('2026-06-04T00:00Z') });
+    expect(execaMock).toHaveBeenCalledWith('longbridge', ['kline', 'history', 'AAPL.US', '--period', '1d',
+      '--start', '2026-06-01', '--end', '2026-06-03', '--format', 'json'], expect.any(Object));
+  });
+
+  it('rejects partial, reversed or impossible date ranges and invalid candle counts before the CLI', async () => {
+    for (const invalid of [{ start: 1 }, { end: 1 }, { start: 5, end: 1 }, { start: NaN, end: 10 },
+      { start: 1, end: Infinity }, { limit: NaN }, { limit: 0 }, { limit: 5.2 }]) {
+      await expect(getKline({ symbol: '600519.SH', ...invalid })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    }
+    expect(execaMock).not.toHaveBeenCalled();
+  });
+
+  it('uses the supported count flag instead of an unsupported limit argument', async () => {
     execaHandler = async () => ({ stdout: klineJson });
 
     await getKline({ symbol: 'AAPL.US', period: '1d', limit: 5 });
 
-    expect(execaMock).toHaveBeenCalledWith('longbridge', ['kline', 'AAPL.US', '--period', '1d', '--format', 'json'], {
+    expect(execaMock).toHaveBeenCalledWith('longbridge', ['kline', 'AAPL.US', '--period', '1d', '--count', '5', '--format', 'json'], {
       timeout: 30000, shell: false,
     });
   });

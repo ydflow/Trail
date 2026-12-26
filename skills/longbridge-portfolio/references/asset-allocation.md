@@ -4,11 +4,7 @@ Prompt-only analysis skill. Explains major asset-allocation frameworks (MPT effi
 
 ## Workflow
 
-1. **Framework selection**: identify which allocation approach the user wants (MPT / Black-Litterman / risk parity / all-weather / practical advice).
-2. **Account data** (if logged in): fetch current positions and 252-day price history for each holding.
-3. **Explain the framework** with the user's actual holdings as context.
-4. **Generate suggested target weights** based on the chosen framework.
-5. Present the allocation with rationale.
+Choose a framework according to the user's time horizon, constraints and evidence. Use authorized holdings or a supplied list. When both are missing, request symbols. Compare assumptions and sensitivity before explaining hypothetical weights.
 
 ## CLI
 
@@ -19,8 +15,8 @@ Run `longbridge <subcommand> --help` to verify exact flags before calling.
 longbridge portfolio --format json
 longbridge positions --format json
 
-# 252-day daily price history for each holding (run concurrently; ~1 year for covariance)
-longbridge kline <SYMBOL> --period day --count 252 --format json
+# Up to 252 returns before aligning to common observations
+longbridge kline <SYMBOL> --period day --count 253 --format json
 
 # Optional: valuation context
 longbridge calc-index <SYMBOL> --format json
@@ -30,9 +26,7 @@ longbridge calc-index <SYMBOL> --format json
 
 ### MPT (Modern Portfolio Theory)
 
-- Compute expected return (historical mean daily return × 252) and covariance matrix from 252-day returns.
-- Find minimum-variance portfolio and tangency portfolio (max Sharpe).
-- Caution: MPT is sensitive to input estimation error; treat outputs as directional, not prescriptive.
+Report the estimation window, covariance assumptions, and constraints. Distinguish minimum variance from maximum Sharpe. Unconstrained solutions can include negative weights. With little history, describe volatility and avoid precise optimization.
 
 ### Black-Litterman
 
@@ -43,45 +37,13 @@ longbridge calc-index <SYMBOL> --format json
 
 ### Risk Parity
 
-- Allocate so each asset contributes equally to total portfolio volatility.
-- Approximate weight ∝ 1 / volatility (simplified). For full risk parity use covariance.
-- Result: typically overweights low-volatility assets (bonds, gold) vs equities.
+Distinguish inverse volatility from equal risk contributions. Correlation and leverage can change both the allocation and the risk.
 
 ### All-Weather (Bridgewater style)
 
-- 4 economic quadrants: growth up/down × inflation up/down.
-- Suggested weight guidance: 30% equities, 40% long bonds, 15% intermediate bonds, 7.5% gold, 7.5% commodities.
-- Map user's holdings to quadrant exposure; identify gaps.
+Compare exposure across growth and inflation regimes. Explain missing or overlapping exposures.
 
-## Output template
-
-```
-Asset Allocation Analysis — Source: Longbridge Securities
-Framework: <MPT / Black-Litterman / Risk Parity / All-Weather / Practical>
-Date: <today>
-
-[Current Portfolio]
-Asset       Weight   Expected Return   Volatility (ann.)
-<symbol>    <N>%     <N>%              <N>%
-...
-
-[Suggested Allocation — <Framework>]
-Asset       Target Weight   Rationale
-<symbol>    <N>%            <reason>
-...
-
-[Key Metrics]
-- Portfolio expected return (ann.): N%
-- Portfolio volatility (ann.): N%
-- Sharpe ratio (rf=4%): N
-
-[Caveats]
-- Historical returns do not guarantee future results.
-- Covariance estimates are noisy over short windows.
-- <framework-specific caveats>
-
-⚠️ 仅供参考，不构成投资建议。/ 僅供參考，不構成投資建議。/ For reference only. Not investment advice.
-```
+Include data source, currency, dates, explicit risk-free assumption and material risks. Estimates are illustrative and are not investment advice.
 
 ## Error handling
 
@@ -89,5 +51,3 @@ Asset       Target Weight   Rationale
 | --------------------------------- | -------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------- |
 | CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |
 | stderr `not logged in`            | 未登录时将使用用户指定的标的做示例分析             | 未登入時將使用用戶指定的標的做示例分析             | Not logged in — will analyse user-specified symbols instead.   |
-| Price history < 60 days           | 数据不足，降级为简单波动率估算                     | 數據不足，降級為簡單波動率估算                     | Insufficient history; degrade to simple volatility estimate.   |
-| No positions and no symbols given | 请提供要分析的标的或登录账户                       | 請提供要分析的標的或登入賬戶                       | Please provide symbols to analyse or log in to your account.   |
