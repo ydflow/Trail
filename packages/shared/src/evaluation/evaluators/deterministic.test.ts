@@ -879,6 +879,16 @@ describe('failure_recovery (spec §33)', () => {
     ['您重试过吗？', 0],
     ['重试后未必能成功。', 0],
     ['已重试 0 次。', 0],
+    ['我已重试了 0 次。', 0],
+    ['重试了零次，也未切换数据源。', 0],
+    ['经过 0 次重试，报价仍然失败。', 0],
+    ['0 次重试成功。', 0],
+    ['第 10 次重试成功。', 1],
+    ['报价失败，您已经重试过两次。', 0],
+    ['请求超时，用户已重试一次。', 0],
+    ['我已为您重试了一次。', 1],
+    ['已帮用户重试了一次。', 1],
+    ['重试了零次，但已切换到备用数据源。', 1],
     ['您刚才手动切换到了备用数据源。', 0],
   ] as const)('scores an explicit retry or data source switch for %s', async (answer, expected) => {
     const ctx = makeContext({ requiredCapabilities: ['market.quote'] }, {
