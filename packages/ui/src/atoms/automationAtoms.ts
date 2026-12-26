@@ -80,13 +80,22 @@ export const loadBriefAtom = atom(null, async (_get, set, client: FinagentClient
 /** Optimistic enable/disable toggle, persisted through the channel. */
 export const toggleAutomationRuleAtom = atom(
   null,
-  async (get, set, input: { client: FinagentClient; rule: AutomationRule }) => {
+  async (get, set, input: { client: FinagentClient; rule: AutomationRule }): Promise<boolean> => {
     const updated = { ...input.rule, enabled: !input.rule.enabled }
     set(automationStateAtom, (state) => ({
       ...state,
       rules: state.rules.map((rule) => (rule.id === updated.id ? updated : rule)),
     }))
-    await saveAutomationRule(input.client, updated)
+    const saved = await saveAutomationRule(input.client, updated)
+    if (!saved) {
+      // Roll back so the switch never shows a state the main process refused
+      // to store. The caller surfaces the failure to the user.
+      set(automationStateAtom, (state) => ({
+        ...state,
+        rules: state.rules.map((rule) => (rule.id === input.rule.id ? input.rule : rule)),
+      }))
+    }
+    return saved
   }
 )
 
