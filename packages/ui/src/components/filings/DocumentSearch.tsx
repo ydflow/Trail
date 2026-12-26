@@ -8,7 +8,7 @@ import { useFinagentClient } from '../../client';
 import { RunSlots } from '../research/RunProgress';
 import { DecisionMap } from './DecisionMap';
 import { FilingViewer } from './FilingViewer';
-import { sameReference, send } from './filings';
+import { issue, sameReference, send, validSymbol } from './filings';
 
 interface Props {
   symbol: string;
@@ -63,6 +63,8 @@ export function DocumentSearch({ symbol: initial, report, claims, close, inspect
   const [cited, onlyCited] = useState(false);
   const [busy, wait] = useState(false);
   const [error, fail] = useState(false);
+  const [listError, failList] = useState<string>();
+  const [attempt, retry] = useState(0);
   const seq = useRef(0);
   const max = Math.min(report?.plan?.cutoffMs ?? Infinity, report?.generatedAt ?? Date.now());
   const cutoffMs = date ? Math.min(max, Date.parse(date + 'T23:59:59.999+08:00')) : undefined;
@@ -70,7 +72,7 @@ export function DocumentSearch({ symbol: initial, report, claims, close, inspect
     seq.current++;
     setRound(0); setOne(false); show(undefined); select(undefined); narrow(''); onlyCited(false); wait(false); fail(false);
   };
-  const ready = !!query.trim() && (!!report || checked.length > 0);
+  const ready = !!query.trim() && (!!report || (!!docs && checked.length > 0));
   const submit = async () => {
     if (!ready) return;
     reset();
@@ -94,16 +96,21 @@ export function DocumentSearch({ symbol: initial, report, claims, close, inspect
     return () => { seq.current++; };
   }, [report?.id]);
   useEffect(() => {
-    if (report || !filings || !/^\d{6}\.(SH|SZ)$/.test(symbol)) return;
+    failList(undefined);
+    if (report || !filings || !validSymbol(symbol)) return;
     let active = true;
     void send(filings, { action: 'list', symbol, cutoffMs }).then(response => {
       if (!active) return;
       const docs = response.documents ?? [];
       list(docs);
       choose(current => current.filter(id => docs.some(doc => doc.id === id)));
-    }).catch(() => { if (active) fail(true); });
+    }).catch(err => {
+      if (!active) return;
+      list(undefined);
+      failList(issue(err));
+    });
     return () => { active = false; };
-  }, [report?.id, filings, symbol, date]);
+  }, [report?.id, filings, symbol, date, attempt]);
 
   const citation = (hit: FilingHit) => claims?.find(c => c.cited && c.sources.length === 1 && c.sources.some(s =>
     s.ref && s.version === hit.version && sameReference(s.ref, hit.ref)));
@@ -152,7 +159,7 @@ export function DocumentSearch({ symbol: initial, report, claims, close, inspect
         {result && <p>{t('lookup.' + result.stop)}</p>}
       </section>
     </div>, aside)}
-    <form className="tk-controls" onSubmit={event => { event.preventDefault(); void submit(); }}>
+    <form className="tk-controls" onSubmit={event => { event.preventDefault(); if (!busy) void submit(); }}>
       {!report && <label>{t('lookup.symbol')}<input aria-label={t('lookup.symbol')} value={symbol} data-testid="lookup-symbol"
         maxLength={9} placeholder="600519.SH" onChange={e => {
           reset(); list(undefined); choose([]); setSymbol(e.target.value.toUpperCase());
@@ -169,6 +176,12 @@ export function DocumentSearch({ symbol: initial, report, claims, close, inspect
             reset(); choose(e.target.checked ? [...checked, d.id] : checked.filter(id => id !== d.id));
           }} /> <span>{d.name} · {d.published}</span></label>)}
       </fieldset>}
+      {!report && listError && <p className="tf-error" role="alert" data-testid="lookup-list-error">
+        {t(listError, t('lookup.fail'))}
+        <button type="button" className="td-link" data-testid="lookup-retry" onClick={() => retry(n => n + 1)}>
+          {t('filings.retry')}
+        </button>
+      </p>}
       {!report && <>
         <label>{t('lookup.mode')}<select data-testid="lookup-mode" value={mode ?? ''} onChange={e => {
           chosen.current = true;
@@ -180,7 +193,7 @@ export function DocumentSearch({ symbol: initial, report, claims, close, inspect
         {mode && <DecisionPicker status={status} disabled={busy} route={route}
           change={value => { chosen.current = true; reset(); setRoute(value); }} />}
       </>}
-      <button className="td-primary" data-testid="lookup-submit" disabled={!ready || busy || (!report && !docs)}>
+      <button className="td-primary" data-testid="lookup-submit" disabled={!ready || busy}>
         <Search size={16} />{t(report?.retrieval?.decisions && (query !== original || date) ? 'lookup.recheck' : 'lookup.search')}</button>
     </form>
     {busy && <p role="status">{t('lookup.waiting')}</p>}
