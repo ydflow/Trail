@@ -15,8 +15,14 @@ interface CalendarCapableMarket {
   getCalendarEvents?: (input: { eventType?: string; symbols?: string[] }) => Promise<ApiResult<CalendarEvent[]>>;
 }
 
+const MAX_TIMESTAMP_SECONDS = 8.64e12;
+function isRepresentableEventDate(date: number): boolean {
+  return Number.isFinite(date) && date > 0 && date <= MAX_TIMESTAMP_SECONDS;
+}
+
 function formatEventDate(event: UpcomingEventItem): string {
   if (event.localDate) return event.localDate;
+  if (!isRepresentableEventDate(event.date)) return '';
   return new Intl.DateTimeFormat(undefined, {
     month: 'short',
     day: 'numeric',
@@ -55,7 +61,9 @@ export const EventsView: React.FC = () => {
         setEvents(mapUpcomingEvents(demoCalendarEvents(t)));
       } else {
         setIsDemo(false);
-        setEvents(mapUpcomingEvents(result.data));
+        setEvents(mapUpcomingEvents(result.data).filter((event) =>
+          Boolean(event.localDate) || isRepresentableEventDate(event.date),
+        ));
       }
     } catch {
       setIsDemo(true);
