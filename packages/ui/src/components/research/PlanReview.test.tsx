@@ -123,6 +123,56 @@ it('narrows only the current selection to Tushare data and removes roles with no
   }
 });
 
+it.each(['keyword', 'reset'])('withdraws probe authorization and its budget on %s', async action => {
+  const { createRoot } = await import('react-dom/client');
+  const { PlanReview } = await import('./PlanReview');
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  const field = (id: string) => container.querySelector<HTMLInputElement>('[data-testid="' + id + '"]')!;
+  const click = (id: string) => act(async () => field(id).click());
+  const original: EffectiveResearchPlan = { ...initial, request: { ...initial.request,
+    filingRefs: [{ documentId: '00000000-0000-4000-8000-000000000001', segmentId: 'p1-s1' }],
+    allowedSources: ['company'], options: { decision: 'multi' }, budget: { toolCalls: 3, modelCalls: 4 },
+  } };
+  const previews: ResearchRequestV1[] = [];
+  const client: FinagentClient = { ...fallbackClient, research: { ...fallbackClient.research!,
+    preview: async request => {
+      previews.push(request);
+      return { ok: true, data: { ...original, request, id: String(previews.length) } };
+    },
+  } };
+  function Review() {
+    const [plan, setPlan] = React.useState(original);
+    return <PlanReview plan={plan} suggestion="quick" busy={false} error="" onChange={setPlan}
+      onBack={() => {}} onStart={() => { throw Error('Unexpected dispatch'); }} />;
+  }
+  try {
+    await act(async () => root.render(withI18n(<Provider>
+      <FinagentClientProvider client={client}><Review /></FinagentClientProvider>
+    </Provider>, 'zh-CN')));
+    await click('plan-probe');
+    expect(previews.at(-1)?.options?.probe).toBe(true);
+    expect(previews.at(-1)?.budget.modelCalls).toBe(6);
+    if (action === 'keyword') {
+      await act(async () => {
+        const select = field('plan-decision');
+        select.value = '';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    } else {
+      await click('plan-permissions');
+      await click('permission-reset');
+    }
+    expect(previews.at(-1)?.options?.probe).toBeUndefined();
+    expect(previews.at(-1)?.options?.decision).toBeUndefined();
+    expect(previews.at(-1)?.budget.modelCalls).toBe(1);
+    expect(field('plan-probe')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
 it('leaves the ordinary local and offline sample plans unchanged', async () => {
   const { createRoot } = await import('react-dom/client');
   const { PlanReview } = await import('./PlanReview');

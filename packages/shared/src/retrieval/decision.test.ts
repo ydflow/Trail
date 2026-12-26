@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { FilingSource } from '../filings/facts.ts';
 import { decisionScores } from './decisions.ts';
+import { rank } from './search.ts';
 import { retrieve, type Ledger } from './path.ts';
 
 const scope = { symbol: '600519.SH', documentIds: ['a'], query: '合同负债是否证明需求走弱', decision: 'multi' as const };
@@ -72,4 +73,35 @@ test('no new evidence, scope limits, single pass, interruption and cancellation 
   const resumed = await retrieve(scope, [file], { ledger, decide: async () => { calls++; return []; } });
   expect(resumed.path?.stop).toBe('interrupted');
   expect(calls).toBe(0);
+});
+
+test.each(['single', 'multi'] as const)('limits %s scoring batches even with a saturated document', async decision => {
+  const many = pdf('a', Array.from({ length: 50 }, (_, n) => '合同负债实际收到经销商预付款项' + n + '万元'));
+  const batches: number[] = [];
+  const result = await retrieve({ ...scope, decision }, [many], {
+    decide: async (q, rows) => {
+      batches.push(rows.length);
+      return judge(q, rows);
+    },
+  });
+  expect(batches[0]).toBe(6);
+  expect(batches.every(size => size > 0 && size <= 6)).toBe(true);
+  expect(batches.length).toBeLessThanOrEqual(decision === 'single' ? 1 : 3);
+  expect(result.path?.calls).toBe(batches.length);
+  expect(result.hits.length).toBeLessThanOrEqual(6);
+});
+
+test('high scores cannot promote bare table labels, numbered headings or a total to a detail row', async () => {
+  const rows = ['合同负债', '1、合同负债', '合计 · 200', '合同负债 · 150'];
+  const result = await retrieve({ ...scope, decision: 'single' }, [file], {
+    decide: judge,
+    fixtureRank(request, files) {
+      const batch = rank(request, files);
+      const base = batch.hits[0];
+      return { ...batch, hits: rows.map((excerpt, i) => ({ ...base, excerpt, table: i === 1 ? undefined : 1,
+        ref: { ...base.ref, segmentId: 'row-' + i } })) };
+    },
+  });
+  expect(result.hits.map(hit => hit.excerpt)).toEqual(['合同负债 · 150']);
+  expect(result.path?.rounds[0].choices.filter(choice => choice.reason === 'below')).toHaveLength(3);
 });

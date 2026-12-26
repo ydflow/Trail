@@ -2,7 +2,34 @@ import { expect, test } from 'bun:test';
 import { createServer, type RequestListener } from 'node:http';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
-import { researchModel } from './researchAccess.ts';
+import type { EffectiveResearchPlan } from '@finagent/core';
+import { accessDialog, researchModel } from './researchAccess.ts';
+
+test('consent names the destination, original question, distinct files and the maximum paid search calls', () => {
+  const decisionRoute = { provider: 'zleap', model: 'Zev-1', origin: 'https://api.zleap.com', revision: 'rev' };
+  for (const [decision, probe, calls] of [['single', false, 1], ['multi', false, 3], ['multi', true, 5]] as const) {
+    const plan: EffectiveResearchPlan = {
+      version: 1, id: 'plan', strategyVersion: 'one', snapshotId: 'snapshot', capabilityIds: [],
+      model: { provider: 'local', model: 'local', config: 'test' },
+      request: {
+        version: 1, symbol: '600519.SH', question: '合同负债下降？', mode: 'quick', timeZone: 'Asia/Shanghai',
+        strategyId: 'value', model: 'local', allowedSources: ['company'], options: { decision, probe, decisionRoute },
+        filingRefs: ['a', 'b', 'a'].map((documentId, i) => ({ documentId, segmentId: 's' + i })),
+        permissions: { portfolio: false, personalNotes: false, externalModel: false },
+        budget: { toolCalls: 3, modelCalls: calls + 1 },
+      },
+    };
+    for (const locale of ['zh-CN', 'en-US'] as const) {
+      const options = accessDialog(plan, locale);
+      expect(options).toMatchObject({ defaultId: 0, cancelId: 0 });
+      for (const line of [decisionRoute.origin, 'Zleap · Zev-1', plan.request.symbol, plan.request.question]) {
+        expect(options.detail.split('\n')).toContain(line);
+      }
+      expect(options.detail).toContain(locale === 'zh-CN' ? '2 份原件' : '2 selected files');
+      expect(options.detail).toContain(locale === 'zh-CN' ? '最多 ' + calls + ' 次' : 'Up to ' + calls + ' calls');
+    }
+  }
+});
 
 const model = { provider: 'controlled', id: 'isolated', api: 'openai-completions' };
 const frame = (delta: object, finish_reason?: string) =>

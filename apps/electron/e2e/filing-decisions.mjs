@@ -1,13 +1,13 @@
 // Real local PDFs and isolated CPU inference. The market CLI and OS picker are fixtures.
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { closeOffline, launchOffline, researchControls, testProfile } from './offline-harness.mjs';
 import { benchmark } from './retrieval-gold.mjs';
+import { filingOutput } from './filing-output.mjs';
 
+const output = filingOutput(process.env.TRAIL_TEST_OUTPUT);
 const profile = testProfile();
-const output = resolve(process.env.TRAIL_TEST_OUTPUT);
-mkdirSync(output, { recursive: true });
 const save = (name, value) => writeFileSync(join(output, name + '.json'), JSON.stringify(value, null, 2));
 const { symbol } = benchmark;
 const question = '合同负债下降能说明需求走弱吗？经销商付款条件是否变更？';
@@ -70,9 +70,15 @@ async function session(label, decisions, run) {
   try {
     await resize(1536, 960);
     if (label === 'run') {
-      await id('enable-trail-desktop').waitFor();
-      if (await page.locator('html.dark').count()) await id('workspace-theme-toggle').click();
-      await id('enable-trail-desktop').click();
+      await id('enable-trail-desktop').or(id('desktop')).first().waitFor();
+      if (await id('enable-trail-desktop').isVisible()) {
+        if (await page.locator('html.dark').count()) await id('workspace-theme-toggle').click();
+        await id('enable-trail-desktop').click();
+      }
+      await id('desktop-nav-entry').click();
+      await id('desktop-welcome').or(id('entry-ticker')).first().waitFor();
+      if (await id('desktop-welcome').isVisible()) await id('disclaimer-accept').click();
+      await id('entry-ticker').waitFor();
     }
     await id('desktop').waitFor();
     page.on('dialog', async d => { console.log('Unexpected dialog', d.type()); await d.dismiss(); });

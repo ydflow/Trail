@@ -19,13 +19,18 @@ const api = async (method, input) => {
 const audit = () => application.evaluate(() => globalThis.decisionAudit);
 try {
   await resize(1420, 940);
-  await application.evaluate(({ net, dialog }, [root, pdf]) => {
+  await application.evaluate(({ net, dialog }, [root, pdf, expectedQuestion]) => {
     const fs = process.getBuiltinModule('fs');
     const path = process.getBuiltinModule('path');
     const calls = globalThis.decisionAudit = { downloads: 0, batches: 0, confirmations: 0, allow: false };
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [pdf] });
     dialog.showMessageBox = async (_, options) => {
-      if (options.detail?.split('\n')[1] !== 'https://api.zleap.com') return { response: 0 };
+      const lines = options.detail?.split('\n') ?? [];
+      if (!lines.includes('https://api.zleap.com')) return { response: 0 };
+      const budget = calls.confirmations < 2 ? 3 : 1;
+      if (!lines.includes(expectedQuestion) || !lines.includes('600519.SH') || !lines.includes('Zleap · Zev-1')
+        || !options.detail.includes('最多 ' + budget + ' 次') || !options.detail.includes('1 份原件')
+        || options.defaultId !== 0 || options.cancelId !== 0) throw Error('Incomplete or unsafe consent prompt');
       calls.confirmations++;
       return { response: calls.allow ? 1 : 0 };
     };
@@ -43,7 +48,7 @@ try {
       const questions = JSON.parse(init.body).questions;
       return Response.json({ answers: Object.fromEntries(Object.keys(questions).map(name => [name, { type: 'noul', noul: .85 }])) });
     };
-  }, [resolve(process.env.TRAIL_DECISION_DIR), resolve(process.env.TRAIL_ANNUAL)]);
+  }, [resolve(process.env.TRAIL_DECISION_DIR), resolve(process.env.TRAIL_ANNUAL), question]);
   if (!await id('desktop').count()) {
     await page.locator('[data-testid="desktop"],[data-testid="enable-trail-desktop"]').first().waitFor();
     if (!await id('desktop').count()) await id('enable-trail-desktop').click();

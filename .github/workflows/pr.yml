@@ -46,6 +46,13 @@ jobs:
           bun test --isolate scripts/bench packages/shared/src/research/runner.test.ts
           packages/ui/src/components/motion packages/ui/src/components/discover/DiscoverView.test.tsx
           packages/ui/src/components/research/ResearchMarketWorkspace.test.tsx
+      - name: Exercise search shortcuts, sample fallbacks and filing permissions
+        run: >-
+          bun test --isolate packages/ui/src/components/command packages/ui/src/atoms/quoteAtoms.test.ts
+          packages/ui/src/demo/demoData.test.ts packages/ui/src/components/today packages/ui/src/components/events
+          packages/ui/src/components/pulse packages/shared/src/retrieval packages/shared/src/research/probe.test.ts
+          packages/ui/src/components/research/PlanReview.test.tsx apps/electron/src/main/decisionApi.test.ts
+          apps/electron/src/main/decisionModels.test.ts apps/electron/src/main/researchAccess.test.ts
       - name: Review evidence in the PR description
         if: github.event_name == 'pull_request'
         run: bun scripts/contracts/pr-evidence.ts
