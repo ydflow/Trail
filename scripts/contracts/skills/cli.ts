@@ -35,6 +35,7 @@ export function invocationError(line: string): string | undefined {
       if (name === 'lang' && !['zh-CN', 'en'].includes(value)) return 'invalid CLI language';
       if (name === 'format' && !['json', 'table'].includes(value)) return 'invalid format';
       if (name === 'count' && !/^(?:[1-9]\d*|<[^>]+>)$/.test(value)) return 'invalid count';
+      if (command === 'trades' && name === 'count' && Number(value) > 1000) return 'trade count exceeds 1000';
       if (name === 'period' && command.startsWith('kline') &&
           !/^(?:1m|5m|15m|30m|1h|day|week|month|year|minute|hour|d|1d|w|m|1mo|y|<[^>]+>)$/.test(value)) return 'invalid period ' + value;
       if (name === 'adjust' && !['forward', 'none'].includes(value)) return 'invalid adjustment ' + value;
@@ -51,6 +52,10 @@ export function invocationError(line: string): string | undefined {
   if (!shape.includes('...') && positional.length > args.length) return 'extra argument for ' + command;
   for (const [i, value] of positional.entries()) {
     const type = args[Math.min(i, args.length - 1)] ?? '';
+    if (/MARKET/.test(type) && !value.startsWith('<')) {
+      if (['market-temp', 'trading days'].includes(command) && !/^(HK|US|CN|SH|SZ|SG)$/i.test(value)) return 'invalid market';
+      if (command === 'security-list' && !/^(HK|US|CN|SG)$/i.test(value)) return 'invalid market';
+    }
     if (/SYMBOL/.test(type) && !value.startsWith('<') && command !== 'option quote' &&
         !/^[.\w-]+\.[A-Z]{2,4}$/.test(value)) return 'invalid symbol ' + value;
   }

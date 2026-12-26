@@ -8,9 +8,7 @@ Cross-market premium / discount analysis for companies dual- or triple-listed as
 2. Fetch real-time quotes for each venue.
 3. Fetch USD/HKD and USD/CNY exchange rates.
 4. Convert all prices to a common currency (USD) using the ADR ratio where applicable.
-5. Calculate premium / discount between each pair: `(Price_A − Price_B) / Price_B × 100%`.
-6. Assess arbitrage constraints: FX repatriation rules, stamp duty, liquidity depth, settlement lag.
-7. Output a comparison table and narrative.
+5. Identify the reference listing and quote timestamp in the comparison. Explain any stale prices, settlement restrictions, liquidity or transaction costs.
 
 > If unsure of exact flag names, run `longbridge <subcommand> --help` before proceeding.
 

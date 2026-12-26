@@ -63,7 +63,7 @@ export function createMarketTradesCapability(
       'Get recent tick-by-tick trades for a symbol with price, volume, direction, and time. Use this to inspect short-term trading activity and order flow.',
     inputSchema: Type.Object({
       symbol: Type.String({ description: 'Stock symbol, e.g. 300750.SZ', examples: ['300750.SZ'] }),
-      count: Type.Optional(Type.Number({ default: 20, minimum: 1, maximum: 1000 })),
+      count: Type.Optional(Type.Integer({ default: 20, minimum: 1, maximum: 1000 })),
     }),
     async execute(input, ctx) {
       const symbol = normalizeSymbol(input.symbol);

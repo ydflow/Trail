@@ -88,3 +88,17 @@ it('resolves skill-owned Python examples relative to the skill package', () => {
     }
   }
 });
+
+it('checks trade bounds, single-symbol capital and positional market calendars against the command grammar', () => {
+  for (const line of ['trades 600519.SH --count 0', 'trades 600519.SH --count 1001',
+    'capital AAPL.US 700.HK', 'capital AAPL.US --start 2025-01-01',
+    'market-temp --market CN', 'market-temp XX', 'trading days XX', 'trading session CN', 'security-list XX']) {
+    expect(invocationError('longbridge ' + line), line).toBeTruthy();
+  }
+  for (const line of ['trades 600519.SH --count 1', 'trades 600519.SH --count 1000',
+    'market-temp HK --history --start 2026-01-01 --end 2026-04-28',
+    'trading session', 'trading days US --start 2026-04-28 --end 2026-05-31',
+    'security-list HK', 'security-list US', 'market-temp SZ', 'market-temp SG']) {
+    expect(invocationError('longbridge ' + line + ' --format json'), line).toBeUndefined();
+  }
+});

@@ -242,6 +242,11 @@ describe('impactSign', () => {
 })
 
 describe('mapTemperature', () => {
+  it('keeps both end scores valid and omits inconsistent market temperatures', () => {
+    for (const score of [0, 100]) expect(mapTemperature({ temperature: score })).toEqual({ score });
+    for (const score of [-.01, 100.01, '101']) expect(mapTemperature({ temperature: score })).toBeNull();
+  });
+
   it('maps a full MarketTemperature into the chip shape', () => {
     expect(
       mapTemperature({ market: 'US', temperature: 62, description: 'Warm', valuation: 55, sentiment: 60 })

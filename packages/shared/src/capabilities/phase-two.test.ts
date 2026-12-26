@@ -111,6 +111,18 @@ describe('phase-2 manifest input validation', () => {
     expect(result.summary).toContain('NVDA.US');
   });
 
+  it('requires integer tick counts from 1 through 1000 before calling any provider', async () => {
+    const counts: (number | undefined)[] = [];
+    const trades = createMarketTradesCapability(fetchers({ getTrades: async (_, count) => { counts.push(count); return []; } }));
+    const symbol = '600519.SH';
+    for (const count of [1.5, 0, -2, 1001, Number.NaN]) {
+      await expect(trades.execute({ symbol, count }, {})).rejects.toMatchObject({ code: 'CAPABILITY_INPUT_INVALID' });
+    }
+    await trades.execute({ symbol }, {});
+    for (const count of [1, 1000]) await trades.execute({ symbol, count }, {});
+    expect(counts).toEqual([20, 1, 1000]);
+  });
+
   it('stamps capitalFlow provenance.marketTime in epoch MS', async () => {
     const flow = createMarketCapitalFlowCapability(fetchers());
     const result = await flow.execute({ symbol: 'NVDA.US' }, { now: () => 12345 });

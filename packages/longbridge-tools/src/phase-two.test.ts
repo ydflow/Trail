@@ -189,6 +189,36 @@ describe('phase-2 argv construction', () => {
     );
   });
 
+  it('rejects noninteger or out of range trade counts before a subprocess and accepts both endpoints', async () => {
+    execaHandler = async () => ({ stdout: '[]' });
+    for (const n of [-1, 0, 1.2, 1001, Infinity, NaN]) {
+      await expect(getTrades('600519.SH', n)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    }
+    expect(execaMock).not.toHaveBeenCalled();
+    for (const n of [1, 1000]) await getTrades('600519.SH', n);
+    expect(execaMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the type and timestamp from either tick field convention including zero', () => {
+    const common = { price: '1.2', volume: '5', direction: 'Neutral' };
+    const ticks = parseTradesResponse(JSON.stringify([
+      { ...common, timestamp: 1710000000000, trade_type: 'block' },
+      { ...common, time: '2025-06-05T15:00:00+08:00', type: 'I' },
+      { ...common, timestamp: 0 },
+    ]));
+    expect(ticks.map(t => [t.timestamp, t.type])).toEqual([
+      [1710000000, 'block'], [Date.parse('2025-06-05T07:00:00Z') / 1000, 'I'], [0, ''],
+    ]);
+  });
+
+  it('requests capital for one symbol as JSON without historical parameters', async () => {
+    execaHandler = async () => ({ stdout: JSON.stringify(loadFixture('capital')) });
+    await getCapitalFlow('NVDA.US');
+    expect(execaMock).toHaveBeenCalledWith('longbridge', ['capital', 'NVDA.US', '--format', 'json'], expect.any(Object));
+    await expect(getCapitalFlow('NVDA.US AAPL.US')).rejects.toMatchObject({ code: 'INVALID_SYMBOL' });
+    expect(execaMock).toHaveBeenCalledTimes(1);
+  });
+
   it('getTrades passes --count', async () => {
     execaHandler = async () => ({ stdout: JSON.stringify(loadFixture('trades')) });
     await getTrades('NVDA.US', 50);
@@ -214,6 +244,18 @@ describe('phase-2 argv construction', () => {
     expect((await getMarketTemperature()).market).toBe('CN');
     expect(execaMock).toHaveBeenCalledWith('longbridge', ['market-temp', 'CN', '--format', 'json'], expect.any(Object));
     expect((await getMarketTemperature('HK')).market).toBe('HK');
+  });
+
+  it('distinguishes absent or out of bounds temperature from a genuine zero on the live read path', async () => {
+    for (const value of ['0', '100']) {
+      execaHandler = async () => ({ stdout: JSON.stringify([{ field: 'Temperature', value }]) });
+      expect((await getMarketTemperature('SH')).temperature).toBe(Number(value));
+    }
+    for (const value of ['-1', '100.01', '-', '', undefined]) {
+      execaHandler = async () => ({ stdout: JSON.stringify(value ? [{ field: 'Temperature', value }] : []) });
+      await expect(getMarketTemperature()).rejects.toMatchObject({ code: 'LONGBRIDGE_PARSE_FAILURE' });
+    }
+    await expect(getMarketTemperature('700.HK')).rejects.toMatchObject({ code: 'INVALID_SYMBOL' });
   });
 
   it('getMarketTemperature takes a market, not a symbol', async () => {

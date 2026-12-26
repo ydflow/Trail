@@ -24,5 +24,5 @@ function normalizeMarket(market: string): string {
 export async function getMarketTemperature(market = 'CN'): Promise<MarketTemperature> {
   const normalized = normalizeMarket(market);
   const output = await executeLongBridge(['market-temp', normalized, '--format', 'json']);
-  return parseMarketTemperatureResponse(output, normalized);
+  return parseMarketTemperatureResponse(output, normalized, { requireScore: true });
 }

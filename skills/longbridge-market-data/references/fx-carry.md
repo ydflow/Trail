@@ -18,12 +18,8 @@ FX carry-trade analysis — evaluate interest-rate differential, historical carr
 
 1. Identify the carry pair(s) from the user's prompt; default to AUD/JPY, NZD/USD, MXN/JPY if unspecified.
 2. Fetch current spot rates for all relevant currencies.
-3. Look up prevailing benchmark interest rates (use embedded knowledge or `longbridge macro` if available).
-4. Calculate annualised carry yield: `(high-yield rate − low-yield rate)`.
-5. Fetch historical FX price data (60 days) to estimate realised volatility.
-6. Compute simplified Sharpe: `carry_yield / annualised_vol`.
-7. Assess tail-risk scenarios (rapid JPY strength / EM stress / risk-off unwind).
-8. Output structured summary.
+3. Verify same-date lending and funding rates, quote currency and units. Label the spread divided by annualized volatility as a simplified proxy. Omit it if the denominator is missing or zero.
+4. Assess sensitivity to exchange-rate moves, funding costs and a sudden carry unwind.
 
 ## CLI
 
@@ -35,19 +31,7 @@ longbridge exchange-rate --format json
 longbridge kline <FX_PAIR> --period day --count 60 --format json
 ```
 
-## Output
-
-Present for each pair:
-
-```
-Pair      Carry Yield   60d Volatility   Est. Sharpe   Signal
-─────────────────────────────────────────────────────────────
-AUD/JPY      3.2%           8.4%            0.38       Moderate
-NZD/USD      2.1%           6.2%            0.34       Moderate
-MXN/JPY      8.5%          14.1%            0.60       High / Risky
-```
-
-Follow with a narrative covering: current macro environment, carry unwind risks, position sizing guidance.
+Report the pair, observation dates, rate difference, volatility window and limitations. Do not treat the interest differential as a realized return.
 
 ## Error handling
 
