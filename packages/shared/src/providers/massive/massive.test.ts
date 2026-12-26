@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it, setSystemTime } from 'bun:test'
 import type { Kline, ProviderResult, Quote, StaticInfo } from '@finagent/core'
 import { DEFAULT_INSTRUMENT_CATALOG } from '@finagent/core'
 import { MassiveFinancialDataProvider } from './adapter.ts'
@@ -8,6 +8,7 @@ const originalFetch = globalThis.fetch
 
 afterEach(() => {
   globalThis.fetch = originalFetch
+  setSystemTime()
 })
 
 type FetchResponder = (url: string, init?: RequestInit) => Response
@@ -173,6 +174,89 @@ describe('MassiveFinancialDataProvider', () => {
     // The last (most recent) bar is the market time.
     expect(result.provenance.marketTime).toBe(1578027600_000)
     expect(result.provenance.marketTime! > 1e12).toBe(true)
+  })
+
+  it('constructs fixed-date weekly and daily kline queries with sufficient lookback and base-aggregate limits', async () => {
+    setSystemTime(new Date('2026-06-30T12:00:00Z'))
+    const calls = installFetch(() => jsonResponse({ status: 'OK', ticker: 'AAPL', results: [] }))
+    const provider = makeProvider('key')
+
+    const weekly = await provider.execute<Kline[]>('market.kline', {
+      symbol: 'AAPL.US',
+      period: '1w',
+      limit: 30,
+    })
+    expect(weekly.ok).toBe(true)
+
+    const weeklyUrl = new URL(calls[0].url)
+    expect(weeklyUrl.pathname).toBe('/v2/aggs/ticker/AAPL/range/1/week/2025-11-18/2026-06-30')
+    expect(weeklyUrl.searchParams.get('adjusted')).toBe('true')
+    expect(weeklyUrl.searchParams.get('sort')).toBe('desc')
+    expect(Number(weeklyUrl.searchParams.get('limit'))).toBe(225)
+
+    const daily = await provider.execute<Kline[]>('market.kline', {
+      symbol: 'AAPL.US',
+      period: '1d',
+      limit: 30,
+    })
+    expect(daily.ok).toBe(true)
+
+    const dailyUrl = new URL(calls[1].url)
+    expect(dailyUrl.pathname).toBe('/v2/aggs/ticker/AAPL/range/1/day/2026-05-01/2026-06-30')
+    expect(dailyUrl.searchParams.get('adjusted')).toBe('true')
+    expect(dailyUrl.searchParams.get('sort')).toBe('desc')
+    expect(Number(dailyUrl.searchParams.get('limit'))).toBe(30)
+  })
+
+  it('orders weekly candles chronologically, trims to the most recent requested count, and preserves shorter histories', async () => {
+    setSystemTime(new Date('2026-06-30T12:00:00Z'))
+    const weekMs = 7 * 24 * 60 * 60 * 1000
+    const baseMs = Date.UTC(2026, 4, 25) // 2026-05-25
+    // Five weekly bars returned newest-first (sort=desc), exceeding requested limit of 3.
+    const fiveBarsDesc = [4, 3, 2, 1, 0].map((i) => ({
+      o: 100 + i,
+      h: 105 + i,
+      l: 95 + i,
+      c: 102 + i,
+      v: 1000 * (i + 1),
+      t: baseMs + i * weekMs,
+    }))
+
+    installFetch(() => jsonResponse({ status: 'OK', ticker: 'AAPL', results: fiveBarsDesc }))
+    const provider = makeProvider('key')
+    const trimmed = await provider.execute<Kline[]>('market.kline', {
+      symbol: 'AAPL.US',
+      period: '1w',
+      limit: 3,
+    })
+
+    expect(trimmed.ok).toBe(true)
+    if (!trimmed.ok) return
+    expect(trimmed.data.map((bar) => bar.timestamp)).toEqual([
+      Math.floor((baseMs + 2 * weekMs) / 1000),
+      Math.floor((baseMs + 3 * weekMs) / 1000),
+      Math.floor((baseMs + 4 * weekMs) / 1000),
+    ])
+    expect(trimmed.data.map((bar) => bar.close)).toEqual([104, 105, 106])
+    expect(trimmed.provenance.marketTime).toBe(baseMs + 4 * weekMs)
+
+    // When upstream history is shorter than requested, return all available candles chronologically.
+    const twoBarsDesc = fiveBarsDesc.slice(0, 2)
+    installFetch(() => jsonResponse({ status: 'OK', ticker: 'AAPL', results: twoBarsDesc }))
+    const shorter = await makeProvider('key').execute<Kline[]>('market.kline', {
+      symbol: 'AAPL.US',
+      period: '1w',
+      limit: 30,
+    })
+
+    expect(shorter.ok).toBe(true)
+    if (!shorter.ok) return
+    expect(shorter.data).toHaveLength(2)
+    expect(shorter.data.map((bar) => bar.timestamp)).toEqual([
+      Math.floor((baseMs + 3 * weekMs) / 1000),
+      Math.floor((baseMs + 4 * weekMs) / 1000),
+    ])
+    expect(shorter.provenance.marketTime).toBe(baseMs + 4 * weekMs)
   })
 
   it('maps ticker details to the StaticInfo subset', async () => {
