@@ -4,13 +4,7 @@ Screens for overlooked small/mid-cap high-growth stocks across US, HK, and A-sha
 
 ## Default screening criteria
 
-| Criterion               | Default threshold      | User-adjustable |
-| ----------------------- | ---------------------- | --------------- |
-| Market cap (US/HK)      | < USD 10B              | Yes             |
-| Market cap (A-share)    | < CNY 50B              | Yes             |
-| Revenue YoY growth      | > 30%                  | Yes             |
-| ROE                     | > 15%                  | Yes             |
-| Institutional ownership | Low (qualitative flag) | Note only       |
+Disclose the screening assumptions and any user overrides. The example uses caps below USD 10 billion for US or Hong Kong listings after conversion, or CNY 50 billion for mainland listings, revenue growth above 30% and ROE above 15%. Treat ownership as context.
 
 Ask the user if they want to adjust any threshold before running.
 

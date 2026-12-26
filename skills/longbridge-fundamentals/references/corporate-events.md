@@ -7,14 +7,13 @@ Event-driven analysis for a single listed company: identifies, classifies, and s
 ## Workflow
 
 1. Resolve the user's symbol to `<CODE>.<MARKET>` (e.g. `AAPL.US`, `700.HK`, `600519.SH`).
-2. Run `longbridge --help` to see available subcommands; run `longbridge <subcommand> --help` to confirm current flags for each.
-3. Fetch **latest news and announcements** using the news subcommand with `--format json`.
-4. Fetch **regulatory filings** using the filings subcommand with `--format json`.
-5. Fetch **corporate actions** (dividends, splits, rights, buyback notices) using the corporate-actions subcommand with `--format json`.
-6. Fetch **major shareholder changes** using the shareholder subcommand with `--format json`.
-7. Optionally fetch **earnings / event calendar** using the finance-calendar subcommand with `--format json` to surface upcoming catalysts.
-8. Classify each event into one of the standard types (see Output), assess sentiment (+/−/neutral), and estimate the expected price-impact window.
-9. Output the event ledger and a summary directional signal.
+2. Fetch **latest news and announcements** using the news subcommand with `--format json`.
+3. Fetch **regulatory filings** using the filing command with `--format json`.
+4. Fetch **corporate actions** (dividends, splits, rights, buyback notices) using the corporate-actions subcommand with `--format json`.
+5. Fetch **major shareholder changes** using the shareholder subcommand with `--format json`.
+6. Optionally fetch **earnings / event calendar** using the finance-calendar subcommand with `--format json` to surface upcoming catalysts.
+7. Classify each event into one of the standard types (see Output), assess sentiment (+/−/neutral), and estimate the expected price-impact window.
+8. Output the event ledger and a summary directional signal.
 
 ## CLI
 
@@ -83,5 +82,4 @@ When no significant events are found, state so explicitly — do not invent sign
 | Situation                       | 简体回复                                    | 繁體回復                                    | English reply                                         |
 | ------------------------------- | ------------------------------------------- | ------------------------------------------- | ----------------------------------------------------- |
 | CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |
-| No events found                 | 所查时段内无重大公司事件                    | 所查時段內無重大公司事件                    | No significant corporate events in the queried period |
-| Symbol mapping fails            | 请提供 `代码.市场` 格式，如 AAPL.US         | 請提供 `代碼.市場` 格式，如 AAPL.US         | Provide `<CODE>.<MARKET>`, e.g. AAPL.US               |
+| No events found | 注明查询窗口和数据缺口 | 說明查詢時段及缺漏 | State the period and source coverage. An empty feed cannot rule out a corporate event. |

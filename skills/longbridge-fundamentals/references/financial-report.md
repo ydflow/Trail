@@ -30,9 +30,9 @@ longbridge financial-report 700.HK --format json
 
    | Analysis                                      | Method                                                                                                                                      |
    | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-   | **三表勾稽 / Cross-statement reconciliation** | Verify: net income (IS) ≈ change in retained earnings (BS); net income + non-cash items ≈ operating cash flow (CF); ΔCash (CF) = ΔCash (BS) |
-   | **杜邦分解 / DuPont decomposition**           | ROE = Net Margin × Asset Turnover × Equity Multiplier                                                                                       |
-   | **盈利质量 / Earnings quality**               | Accrual ratio = (Net Income − Operating CF) / Avg Total Assets; high positive ratio → earnings less cash-backed                             |
+   | Cross-statement checks | Reconcile retained earnings after dividends and adjustments, operating cash after non-cash items and working capital, and the change in cash against the balance sheet. |
+   | DuPont | Explain whether the change in ROE comes from margin, asset turnover or leverage. |
+   | Earnings quality | Compare net income with operating cash on an average-asset basis. Investigate material accruals. |
 
 5. Output structured report; cite **Longbridge Securities**; end with disclaimer.
 

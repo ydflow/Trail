@@ -14,11 +14,9 @@ Single-symbol corporate profile: who owns the company, who runs it, what corpora
 | Corporate actions            | Stock splits, dividends, rights issues, bonus issues.                                                  |
 | Investment relations         | Parent company / subsidiaries / sister listings.                                                       |
 
-Single symbol per call. The CLI accepts `--lang zh-CN` or `--lang en` for content fetched from longbridge.com (defaults to system `LANG`).
-
 ## Workflow
 
-1. Resolve to `<CODE>.<MARKET>` (e.g. `AAPL.US`, `700.HK`).
+1. Confirm the listing before joining issuer records.
 2. Pick the matching subcommand from the prompt cue (table above).
 3. For composite questions ("give me a full picture of X as a company") — call several subcommands concurrently and merge.
 4. Render a structured summary; cite **Longbridge Securities** and the report date when applicable.
@@ -41,7 +39,7 @@ longbridge invest-relation 700.HK --format json
 
 Render results in the user's language. Suggested layouts:
 
-**`shareholder`** — table of name / % held / change / report date. Highlight the top 3 by holding and any change > ±10% if `--range` is `all`.
+**Shareholders** — include names, holdings, changes and dates. Separate the largest holders from large changes over the full range.
 
 **`executive`** — list of name / title / appointment date (if available). Group by role (CEO / CFO / Chair / others).
 
@@ -50,8 +48,6 @@ Render results in the user's language. Suggested layouts:
 **`corp-action`** — chronological list (most recent first): date / type (split / dividend / rights / bonus) / ratio or amount. Annotate split adjustments.
 
 **`invest-relation`** — tree-like list: parent → company → subsidiaries (with stake % when available). Note cross-listed sister tickers.
-
-When data is empty, state so explicitly (e.g. _"No corporate actions on record."_) — do not invent.
 
 ## Error handling
 

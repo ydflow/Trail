@@ -16,6 +16,7 @@ it('checks shell samples and inline JSON invocations against the saved Longbridg
 
 it('rejects obsolete aliases, missing inputs and arguments taken from sibling commands', () => {
   for (const input of [
+    'company TSLA.US AAPL.US', 'company 700.HK --lang invalid', 'executive', 'valuation-rank',
     'filing list NVDA.US --format json', 'filing detail AAPL.US', 'filing TSLA.US --type 10-K',
     'news --format json', 'topic search', 'news search "AI chips" --format', 'quote --format json',
     'kline 600519.SH --period 60m', 'kline 600519.SH --count -3', 'kline history 700.HK --count 50',
@@ -26,6 +27,8 @@ it('rejects obsolete aliases, missing inputs and arguments taken from sibling co
     'watchlist show 2 --add 600519.SH', 'quant run AAPL.US --start 2025-01-01',
   ]) expect(invocationError('longbridge ' + input), input).toBeTruthy();
   for (const input of [
+    'company TSLA.US --lang zh-CN', 'company 700.HK --lang en', 'industry-valuation dist 600519.SH',
+    'valuation-rank 700.HK --start 20240101 --end 20241231', 'valuation-rank 700.HK',
     'filing --help', 'filing detail 600519.SH 123 --file-index 1 --format json',
     'news search "AI chips" --format json', 'topic search "earnings" --count 10',
     'quote 600519.SH 700.HK --format json', 'watchlist update 3 --add 600519.SH --add 700.HK',

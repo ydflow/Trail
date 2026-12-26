@@ -6,39 +6,26 @@ Prompt-only analysis skill. Screens an index constituent universe for stocks mee
 
 1. **Identify universe**: ask user for market (A-share / HK / US) and an index as screening pool (e.g. CSI 300, HSI, S&P 500).
 2. Fetch constituent list from the chosen index.
-3. For each constituent (up to 50 per batch), fetch valuation and financial KPIs concurrently.
+3. Retrieve valuation and financial fields in bounded batches. Report excluded or failed members.
 4. Apply value filters and score each stock.
 5. Present top candidates with supporting data.
 
 ## CLI
 
-Run `longbridge <subcommand> --help` to verify exact flags before calling.
-
 ```bash
-# Step 1: get constituent list (JSON key is "stocks", not "list")
+# Index constituents
 longbridge constituent <INDEX> --format json
-# Examples: 000300.SH (CSI300), HSI.HK, SPX.US, IXIC.US
+# Examples include 000300.SH, HSI.HK and .SPX.US
 
-# Step 2: for each constituent symbol (run concurrently, batch of ≤20 at a time)
-longbridge calc-index <SYMBOL> --format json       # PE, PB, ROE, dividend yield, market cap
+longbridge calc-index <SYMBOL> --format json
+longbridge financial-report <SYMBOL> --kind IS --format json
 longbridge valuation <SYMBOL> --format json        # current snapshot + historical percentile
 longbridge dividend <SYMBOL> --format json         # dividend history and yield
 ```
 
 ## Value Screening Criteria
 
-Apply the following filters (user can adjust thresholds):
-
-| Criterion                | Default threshold         | Rationale                          |
-| ------------------------ | ------------------------- | ---------------------------------- |
-| PE (TTM)                 | < 20 (A/HK); < 25 (US)    | Below market average               |
-| PB                       | < 2.0                     | Below book value or modest premium |
-| ROE                      | > 10%                     | Profitability quality gate         |
-| Dividend yield           | > 2% (optional)           | Shareholder return signal          |
-| PE historical percentile | < 50th pct (if available) | Below own history                  |
-| Gross margin             | > 20% (if available)      | Business quality filter            |
-
-**Composite value score** = equal-weight rank across (PE rank asc, PB rank asc, ROE rank desc, dividend yield rank desc). Higher score = better value candidate.
+Disclose any changes to the example filters. Use positive trailing PE below 20 for mainland or Hong Kong shares and below 25 for the US. Use positive PB below 2 and ROE above 10%. Optional checks cover yield above 2%, historical PE rank below 50 and gross margin above 20%. Score each retained issuer equally across the four ranks, favoring lower PE and PB and higher ROE and yield.
 
 **Cyclical-industry caveat**: for energy, steel, banks, shipping — low PE near a cycle peak may not signal undervaluation. Flag these and suggest using PB or dividend yield as primary metric.
 

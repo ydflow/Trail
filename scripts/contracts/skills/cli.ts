@@ -32,6 +32,7 @@ export function invocationError(line: string): string | undefined {
     if (flags.has(name + '=')) {
       const value = opt[2] ?? parts.shift();
       if (!value || value.startsWith('--')) return 'missing value for --' + name;
+      if (name === 'lang' && !['zh-CN', 'en'].includes(value)) return 'invalid CLI language';
       if (name === 'format' && !['json', 'table'].includes(value)) return 'invalid format';
       if (name === 'count' && !/^(?:[1-9]\d*|<[^>]+>)$/.test(value)) return 'invalid count';
       if (name === 'period' && command.startsWith('kline') &&

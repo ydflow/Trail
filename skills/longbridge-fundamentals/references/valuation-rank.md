@@ -14,20 +14,11 @@ longbridge valuation-rank AAPL.US --format json
 longbridge valuation-rank AAPL.US --start 20250101 --end 20251231 --format json
 longbridge valuation-rank 700.HK --start 20240101 --end 20251231 --format json
 
-# Help — always verify flags
-longbridge valuation-rank --help
 ```
 
 ## Workflow
 
-1. **Resolve symbol** to `<CODE>.<MARKET>` format.
-2. **Run** `longbridge valuation-rank <SYMBOL> --format json` (add `--start` / `--end` if the user specifies a range; otherwise omit for the default 1-year window).
-3. **Parse** the time series. Each data point includes a `timestamp` and sub-objects for `pe`, `pb`, `ps`, `dvd` — each containing `rank` and `total`.
-4. **Compute trend** for each indicator:
-   - Direction: is rank rising (improving relative valuation) or falling (deteriorating)?
-   - Percentile at each point: `(total − rank + 1) / total × 100%` → lower rank = lower PE = cheaper.
-   - Identify any notable inflection points (large rank jumps).
-5. **Present** as a summary table + trend narrative; omit indicators where data is sparse.
+Use dated ranks and industry totals for each metric. The reverse percentile places rank one at 100. Check which direction the provider uses before interpreting that value. Leave missing metrics blank and flag changes in peer coverage.
 
 ## Output
 
