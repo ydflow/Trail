@@ -4,13 +4,9 @@ import { LongBridgeError } from '../errors.ts';
 import { validateSymbolOrThrow } from '../validator.ts';
 import type { CalendarEvent } from '../types.ts';
 
-export type CalendarEventType =
-  | 'financial'
-  | 'report'
-  | 'dividend'
-  | 'ipo'
-  | 'macrodata'
-  | 'closed';
+export const CALENDAR_EVENT_TYPES = ['financial', 'report', 'dividend', 'ipo', 'macrodata', 'closed', 'split'] as const;
+export type CalendarEventType = typeof CALENDAR_EVENT_TYPES[number];
+export const CALENDAR_SYMBOL_LIMIT = 10;
 
 export interface GetCalendarEventsOptions {
   /** Event type. The legacy `financial` value aliases earnings `report`. */
@@ -27,20 +23,27 @@ export interface GetCalendarEventsOptions {
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
+export function calendarRangeError({ start, end }: Pick<GetCalendarEventsOptions, 'start' | 'end'>) {
+  for (const [name, value] of [['start', start], ['end', end]] as const) {
+    if (value === undefined) continue;
+    if (!DATE_REGEX.test(value) || !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0, 10) !== value) {
+      return name + ' must be a valid date (YYYY-MM-DD)';
+    }
+  }
+  if (start && end && start > end) return 'start must not be after end';
+}
+
 /** Upcoming finance-calendar events of a given type. */
 export async function getCalendarEvents(
   options: GetCalendarEventsOptions
 ): Promise<CalendarEvent[]> {
+  const dateError = calendarRangeError(options);
+  if (dateError) throw new LongBridgeError(dateError, 'INVALID_ARGUMENT');
+  if ((options.symbols?.length ?? 0) > CALENDAR_SYMBOL_LIMIT) {
+    throw new LongBridgeError('Too many calendar symbol filters', 'INVALID_ARGUMENT');
+  }
   for (const symbol of options.symbols ?? []) {
     validateSymbolOrThrow(symbol);
-  }
-  for (const [name, value] of [['start', options.start], ['end', options.end]] as const) {
-    if (value !== undefined && !DATE_REGEX.test(value)) {
-      throw new LongBridgeError(
-        `INVALID_ARGUMENT: ${name} must be YYYY-MM-DD, got "${value}"`,
-        'INVALID_ARGUMENT'
-      );
-    }
   }
   if (options.count !== undefined && (!Number.isInteger(options.count) || options.count < 1)) {
     throw new LongBridgeError(

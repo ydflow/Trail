@@ -10,13 +10,8 @@ On-chain data analysis framework — MVRV, NVT, SOPR, whale behaviour, TVL, and 
    - Dune Analytics: DEX volume, TVL by protocol
    - Nansen: whale wallet labels and flows
    - DefiLlama: cross-chain TVL
-3. Interpret the metrics using standard thresholds:
-   - MVRV > 3.0 → historically overheated; < 1.0 → historically undervalued
-   - NVT > 90th percentile → overvalued relative to transaction throughput
-   - SOPR > 1 → holders selling at profit (potential distribution)
-   - SOPR < 1 → holders selling at loss (potential capitulation)
-4. Synthesise a verdict: Undervalued / Fair Value / Overheated / Distribution Zone.
-5. Cross-reference with price trend from Longbridge kline data.
+3. Compare the ratios with a dated, asset-specific history. Explain which sources cover which networks. A high ratio or profitable transfer alone does not establish direction or intent.
+4. Cross-check the price trend and disclose gaps.
 
 > If unsure of exact flag names, run `longbridge <subcommand> --help` before proceeding.
 
@@ -30,8 +25,6 @@ longbridge quote BTCUSD.HAS --format json
 longbridge kline ETHUSD.HAS --format json   # run --help for available flags
 ```
 
-Supported crypto symbols use the `.HAS` suffix (e.g. `BTCUSD.HAS`, `ETHUSD.HAS`, `SOLUSD.HAS`).
-
 ## Output structure
 
 ```
@@ -42,9 +35,9 @@ Current: $xx,xxx   7d: +x.x%   30d: +x.x%
 90d Range: $xx,xxx – $xx,xxx
 
 ON-CHAIN METRICS (from <source>)
-MVRV:   x.xx  → [Undervalued | Fair | Overheated]
-NVT:    xxx   → [Low | Normal | High]
-SOPR:   x.xxx → [Accumulation | Neutral | Distribution]
+MVRV:   x.xx  (sample range and date)
+NVT:    xxx   (sample percentile)
+SOPR:   x.xxx (realised profit or loss relative to cost)
 Active Addresses (7d avg): xxx,xxx
 
 DEFI / TVL (if provided)

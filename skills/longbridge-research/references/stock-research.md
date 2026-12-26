@@ -4,7 +4,7 @@ Generates a concise equity research snapshot for a single stock by aggregating a
 
 ## Workflow
 
-1. Parse the symbol and normalise to `<CODE>.<MARKET>` (see symbol format below).
+1. Clarify an ambiguous market before looking up a security.
 2. Run all five CLI commands (parallel is fine):
    - Analyst consensus estimates
    - Income statement (latest 4 quarters or annual)
@@ -13,10 +13,6 @@ Generates a concise equity research snapshot for a single stock by aggregating a
    - 60-day daily candlestick
 3. Synthesise into a structured research brief (see Output section).
 4. Cite data source as **Longbridge Securities** / **数据来源：长桥证券** / **數據來源：長橋證券**.
-
-## Symbol format
-
-`<CODE>.<MARKET>` — e.g. `NVDA.US`, `700.HK`, `600519.SH`, `300750.SZ`, `D05.SG`. If the market is ambiguous, ask the user.
 
 ## CLI
 
@@ -33,10 +29,10 @@ longbridge financial-report <SYMBOL> --kind IS --format json
 longbridge valuation <SYMBOL> --format json
 
 # Recent news (latest 10 items)
-longbridge news <SYMBOL> --format json
+longbridge news <SYMBOL> --count 10 --format json
 
-# 60-day daily OHLCV
-longbridge kline <SYMBOL> --period day --count 60 --format json
+# 60 daily returns
+longbridge kline <SYMBOL> --period day --count 61 --format json
 ```
 
 ## Output
@@ -56,4 +52,3 @@ Structure the response as a research brief with these sections:
 | Situation                        | Simplified Chinese                               | Traditional Chinese / English                                                                |
 | -------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------- |
 | CLI unavailable | Use a configured read-only MCP equivalent if available. | — |
-| Invalid symbol / `param_error`   | 请确认股票代码格式，例如 NVDA.US                 | 請確認股票代碼格式 / Check symbol format e.g. NVDA.US                                        |

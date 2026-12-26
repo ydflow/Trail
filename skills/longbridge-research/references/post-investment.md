@@ -9,7 +9,7 @@ Quarterly / monthly post-investment monitoring — track KPIs, flag deviations, 
 3. Fetch analyst consensus for the same period (expected vs actual).
 4. Fetch recent price performance (60 days).
 5. Fetch recent news for qualitative context.
-6. For each KPI: compare actual vs consensus; flag as Beat / In-Line / Miss with magnitude.
+6. Highlight which deviations change the original thesis.
 7. Assess price action relative to the fundamental outcome.
 8. Generate monitoring report with action recommendation.
 
@@ -28,7 +28,7 @@ longbridge consensus <SYMBOL> --format json
 longbridge news <SYMBOL> --format json
 
 # Price performance (60-day)
-longbridge kline <SYMBOL> --period day --count 60 --format json
+longbridge kline <SYMBOL> --period day --count 61 --format json
 ```
 
 ## Output structure

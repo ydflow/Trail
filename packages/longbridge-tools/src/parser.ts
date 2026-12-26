@@ -694,10 +694,12 @@ export function parseEpsForecastResponse(output: string): EpsForecast[] {
     if (!Array.isArray(items)) {
       throw new Error('Forecast EPS response is not an array');
     }
-    return items.map((f): EpsForecast => ({
+    // A median alone cannot stand in for the mean. Preserve genuine zero forecasts.
+    const available = items.filter(f => f.forecast_eps_mean != null && String(f.forecast_eps_mean).trim() !== '');
+    return available.map((f): EpsForecast => ({
       endDate: toEpochSeconds(f.forecast_end_date) ?? 0,
       startDate: toEpochSeconds(f.forecast_start_date) ?? 0,
-      epsMean: toNumber(f.forecast_eps_mean ?? 0, 'forecast_eps_mean'),
+      epsMean: toNumber(f.forecast_eps_mean, 'forecast_eps_mean'),
       epsMedian: toOptionalNumber(f.forecast_eps_median),
       epsHighest: toOptionalNumber(f.forecast_eps_highest),
       epsLowest: toOptionalNumber(f.forecast_eps_lowest),

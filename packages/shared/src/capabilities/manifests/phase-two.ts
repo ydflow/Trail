@@ -1,9 +1,11 @@
 import { providerField } from '../../research/sanitize.ts';
 import { formatMarketPrice } from '../format-price.ts';
 import { Type } from '@sinclair/typebox';
+import { CALENDAR_EVENT_TYPES, CALENDAR_SYMBOL_LIMIT, calendarRangeError } from '@finagent/longbridge-tools';
 import type { AccountAssets, CashFlowRecord, FinanceCapability, Holding } from '@finagent/core';
 import type {
   CalendarEvent,
+  GetCalendarEventsOptions,
   CapitalFlow,
   Depth,
   DividendRecord,
@@ -14,7 +16,7 @@ import type {
   TradeTick,
 } from '@finagent/longbridge-tools';
 import { defineCapability } from '../define.ts';
-import { normalizeSymbol } from '../validate.ts';
+import { createCapabilityError, normalizeSymbol } from '../validate.ts';
 import type { CapabilityFetchers } from '../fetchers.ts';
 import { defaultCapabilityFetchers } from '../fetchers.ts';
 
@@ -296,22 +298,11 @@ export function createCompanyEarningsCapability(
 
 // ── research.events ─────────────────────────────────────────────────────────
 
-const CalendarEventType = Type.Union([
-  Type.Literal('financial'),
-  Type.Literal('report'),
-  Type.Literal('dividend'),
-  Type.Literal('ipo'),
-  Type.Literal('macrodata'),
-  Type.Literal('closed'),
-], { description: 'Use report for earnings. financial is a legacy alias for report.' });
+const CalendarEventType = Type.Union(CALENDAR_EVENT_TYPES.map(kind => Type.Literal(kind)), {
+  description: 'Use report for earnings. financial is a legacy alias for report.',
+});
 
-export type CalendarEventsInput = {
-  eventType: 'financial' | 'report' | 'dividend' | 'ipo' | 'macrodata' | 'closed';
-  symbols?: string[];
-  start?: string;
-  end?: string;
-  count?: number;
-};
+export type CalendarEventsInput = GetCalendarEventsOptions;
 
 export function createResearchEventsCapability(
   fetchers: CapabilityFetchers = defaultCapabilityFetchers
@@ -324,15 +315,17 @@ export function createResearchEventsCapability(
     riskLevel: 'read',
     auth: 'public',
     description:
-      'Get upcoming finance-calendar events (financial reports/earnings, dividends, IPOs, macro data, market closures). Use this to find catalysts and scheduled corporate actions.',
+      'Get upcoming finance-calendar events (financial reports/earnings, dividends, splits, IPOs, macro data, market closures). Use this to find catalysts and scheduled corporate actions.',
     inputSchema: Type.Object({
       eventType: CalendarEventType,
-      symbols: Type.Optional(Type.Array(Type.String({ description: 'Symbol filter' }))),
+      symbols: Type.Optional(Type.Array(Type.String({ description: 'Symbol filter' }), { maxItems: CALENDAR_SYMBOL_LIMIT })),
       start: Type.Optional(Type.String({ description: 'Start date (YYYY-MM-DD)' })),
       end: Type.Optional(Type.String({ description: 'End date (YYYY-MM-DD)' })),
-      count: Type.Optional(Type.Number({ default: 100, minimum: 1, maximum: 1000 })),
+      count: Type.Optional(Type.Integer({ default: 100, minimum: 1, maximum: 1000 })),
     }),
     async execute(input, ctx) {
+      const error = calendarRangeError(input);
+      if (error) throw createCapabilityError('CAPABILITY_INPUT_INVALID', error);
       const events = await fetchers.getCalendarEvents({
         eventType: input.eventType,
         symbols: input.symbols,

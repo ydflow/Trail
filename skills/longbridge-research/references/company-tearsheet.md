@@ -13,7 +13,6 @@ High-density company snapshot — business, financials, valuation, shareholders,
    - Major shareholders (top 5)
    - Recent news headlines (top 3)
 3. Render the tearsheet as a structured markdown output.
-4. Flag any data gaps explicitly.
 
 > If unsure of exact flag names, run `longbridge <subcommand> --help` before proceeding.
 

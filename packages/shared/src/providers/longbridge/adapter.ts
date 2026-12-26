@@ -9,6 +9,7 @@ import type {
 } from '@finagent/core';
 import { DEFAULT_MARKETS } from '@finagent/core';
 import {
+  CALENDAR_EVENT_TYPES,
   getCalcIndex,
   getCalendarEvents,
   getCapitalFlow,
@@ -210,14 +211,6 @@ const KLINE_PERIODS = ['1m', '5m', '15m', '1h', '1d', '1w'] as const;
 type KlinePeriod = (typeof KLINE_PERIODS)[number];
 
 const FINANCIAL_REPORT_KINDS: readonly FinancialReportKind[] = ['IS', 'BS', 'CF', 'ALL'];
-const CALENDAR_EVENT_TYPES: readonly CalendarEventType[] = [
-  'financial',
-  'report',
-  'dividend',
-  'ipo',
-  'macrodata',
-  'closed',
-];
 
 function klineOptionsOf(input: unknown): GetKlineOptions {
   const period = readString(input, 'period');

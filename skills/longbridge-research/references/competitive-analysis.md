@@ -58,7 +58,7 @@ Structure the competitive analysis report:
 **5. Moat assessment**:
 
 - **Type**: Network effects / Cost advantages / Switching costs / Intangibles / Efficient scale
-- **Strength**: Wide / Narrow / None
+- **Strength** — explain what would weaken or overturn the assessment.
 - **Durability**: 1–3 year evidence
 
 **6. Disruptor watch**:

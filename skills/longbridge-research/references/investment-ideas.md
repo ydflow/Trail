@@ -14,15 +14,7 @@ Surfaces actionable investment ideas through a multi-lens screening process: val
 5. For top 5–8 ideas, fetch news to validate the narrative.
 6. Output a ranked candidate list with rationale.
 
-## Screening lenses
-
-| Lens                    | Signal                                        | CLI data                                   |
-| ----------------------- | --------------------------------------------- | ------------------------------------------ |
-| Value                   | Low PE / PB vs industry median                | `longbridge industry-valuation`            |
-| Momentum                | Top 60-day price return in universe           | `longbridge kline --period day --count 60` |
-| Fundamental improvement | Revenue acceleration / margin expansion (QoQ) | `longbridge financial-report --kind IS`    |
-| Thematic                | Recent policy / product catalyst in news      | `longbridge news`                          |
-
+Use an industry peer set for valuation and check whether recent business improvements survive one-off adjustments. Look for contrary news before attributing a price move to a theme.
 ## CLI
 
 > If you're unsure of exact flag names or defaults, run `longbridge <subcommand> --help` first.
@@ -35,7 +27,8 @@ longbridge constituent <INDEX_SYMBOL> --format json
 longbridge calc-index <SYMBOL> --format json
 
 # 60-day daily price for momentum calculation
-longbridge kline <SYMBOL> --period day --count 60 --format json
+longbridge kline <SYMBOL> --period day --count 61 --format json
+longbridge financial-report <SYMBOL> --kind IS --format json
 
 # News for narrative validation
 longbridge news <SYMBOL> --format json

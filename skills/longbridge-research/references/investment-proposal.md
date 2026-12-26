@@ -4,7 +4,7 @@ Generate a structured investment proposal for a single stock opportunity.
 
 ## Workflow
 
-1. Extract the target symbol; normalise to `<CODE>.<MARKET>`.
+1. Confirm which listing and investment horizon the proposal covers.
 2. Gather data in parallel:
    - Company profile (name, business, employees, founding, IPO date)
    - Latest financials (revenue, net income, EPS, ROE, gross margin, FCF)

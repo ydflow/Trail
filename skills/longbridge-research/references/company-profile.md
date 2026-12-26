@@ -15,7 +15,6 @@ Professional pitch-book company profile page — positioning, financials, shareh
    - Latest news / catalysts (top 5)
 3. Synthesise a positioning quadrant narrative (market position vs. growth rate).
 4. Render the profile in structured markdown — headline block, financial matrix, shareholder table, catalyst bullets.
-5. Flag any data gaps with "—".
 
 > If unsure of exact flag names, run `longbridge <subcommand> --help` before proceeding.
 

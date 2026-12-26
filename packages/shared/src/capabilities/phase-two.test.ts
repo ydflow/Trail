@@ -203,6 +203,30 @@ describe('phase-2 manifest input validation', () => {
     ).rejects.toMatchObject({ code: 'CAPABILITY_INPUT_INVALID' });
   });
 
+  it('validates calendar ranges, counts and symbol limits before any provider', async () => {
+    const calls: unknown[] = [];
+    const events = createResearchEventsCapability(fetchers({ getCalendarEvents: async q => { calls.push(q); return []; } }));
+    for (const query of [{ count: 1.5 }, { symbols: Array(11).fill('600519.SH') }, { start: '2026-02-29' },
+      { start: '2026-06-03', end: '2026-06-02' }]) {
+      await expect(events.execute({ eventType: 'report', ...query }, {})).rejects.toMatchObject({ code: 'CAPABILITY_INPUT_INVALID' });
+    }
+    expect(calls).toHaveLength(0);
+    await events.execute({ eventType: 'report', start: '2024-02-29', symbols: Array(10).fill('600519.SH') }, {});
+    expect(calls).toHaveLength(1);
+  });
+
+  it('normalizes forecast symbols and never claims a mean from an empty response', async () => {
+    const symbols: string[] = [];
+    const { createCompanyEarningsCapability } = await import('./manifests/phase-two.ts');
+    const estimates = createCompanyEarningsCapability(fetchers({ getEpsForecasts: async symbol => {
+      symbols.push(symbol);
+      return [];
+    } }));
+    const result = await estimates.execute({ symbol: '  600519.sh  ' }, {});
+    expect(symbols).toEqual(['600519.SH']);
+    expect(result.summary).toBe('0 EPS forecasts for 600519.SH.');
+  });
+
   it('runs portfolio account capabilities without an input', async () => {
     const positions = createPortfolioPositionsCapability(fetchers());
     const result = await positions.execute({}, { now: () => 12345 });

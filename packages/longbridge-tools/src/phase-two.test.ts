@@ -142,6 +142,15 @@ describe('phase-2 parser normalization', () => {
     expect(forecasts[0].endDate).toBeGreaterThan(1_700_000_000);
   });
 
+  it('never invents a zero EPS mean for unavailable forecasts', () => {
+    const parse = (...values: unknown[]) => parseEpsForecastResponse(JSON.stringify({
+      items: values.map(forecast_eps_mean => ({ forecast_eps_mean, forecast_eps_median: '3' })),
+    }));
+    expect(parse(undefined, null)).toEqual([]);
+    expect(parse(' ', 0, '-1.25').map(f => f.epsMean)).toEqual([0, -1.25]);
+    expect(() => parse('oops')).toThrow();
+  });
+
   it('parses calendar-events fixture', () => {
     const events = parseCalendarResponse(JSON.stringify(loadFixture('finance-calendar-events')));
     expect(events.length).toBeGreaterThan(0);
@@ -303,6 +312,17 @@ describe('phase-2 argv construction', () => {
       'longbridge', ['finance-calendar', 'report', '--symbol', 'AAPL.US', '--format', 'json'],
       expect.any(Object)
     );
+  });
+
+  it('rejects invalid calendar dates and more than ten symbols before CLI execution', async () => {
+    execaHandler = async () => ({ stdout: '{"list":[]}' });
+    for (const query of [{ start: '2026-02-29' }, { end: '2024-02-30' }, { start: '2026-06-02', end: '2026-06-01' },
+      { symbols: Array(11).fill('600519.SH') }]) {
+      await expect(getCalendarEvents({ eventType: 'report', ...query })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    }
+    expect(execaMock).not.toHaveBeenCalled();
+    await getCalendarEvents({ eventType: 'report', start: '2024-02-29', end: '2024-02-29' });
+    expect(execaMock).toHaveBeenCalledTimes(1);
   });
 
   it('getAccountPositions takes no symbol', async () => {

@@ -119,6 +119,25 @@ describe('LongbridgeFinancialDataProvider', () => {
     expect(lastArgs[1]).toBe('NVDA.US');
   });
 
+  it('dispatches all six market-wide calendar channels concurrently without a portfolio filter', async () => {
+    const started: string[][] = [];
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    execaHandler = async (_command, args) => {
+      started.push([...args]);
+      await gate;
+      return { stdout: CANNED['finance-calendar'] };
+    };
+    const kinds = ['report', 'macrodata', 'dividend', 'closed', 'split', 'ipo'];
+    const results = Promise.all(kinds.map(eventType => provider.execute('research.events', { eventType })));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const concurrent = started.length;
+    release();
+    expect(concurrent).toBe(kinds.length);
+    expect((await results).map(r => r.ok)).toEqual(kinds.map(() => true));
+    expect(started).toEqual(kinds.map(kind => ['finance-calendar', kind, '--format', 'json']));
+  });
+
   it('converts a canonical instrument to the Longbridge symbol and stamps instrumentId', async () => {
     execaHandler = async (_command, args) => {
       lastArgs = args;
