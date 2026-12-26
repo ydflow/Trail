@@ -63,6 +63,8 @@ export const learning = {
   example: "合同负债下降是否说明终端需求走弱？",
   stock: "沪深证券代码",
   question: "中文研究问题",
+  questionHelp: "试用只匹配简体中文问题。",
+  exampleHelp: "示例问的是：合同负债下降是否说明终端需求走弱？",
   match: "命中方法",
   numeric: "跳过数值或非归因查询",
   exception: "符合跳过条件",

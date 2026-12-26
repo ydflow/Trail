@@ -63,6 +63,8 @@ export const learning = {
   example: "合同负债下降是否说明终端需求走弱？",
   stock: "A-share symbol",
   question: "Research question in Chinese",
+  questionHelp: "The preview only matches questions written in Simplified Chinese.",
+  exampleHelp: "This example asks: “Does a decline in contract liabilities indicate weaker demand?”",
   match: "Matched",
   numeric: "Skip numeric or non-causal lookup",
   exception: "Skip condition met",
