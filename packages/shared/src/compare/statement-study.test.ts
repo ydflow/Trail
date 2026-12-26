@@ -69,6 +69,23 @@ test('distinguish a percentage decline from an upper bound and reject negated co
     expect(parseCriteria(q)).toEqual([]);
   }
 });
+test('a comparison without a readable threshold is incomplete, not 0%', () => {
+  for (const q of ['营收高于','净利润低于','营收大于','营收小于','营收超过','营收增长超过','营收 >','营收 <','营收高于%','营收高于十%',
+    '营收高于百分之十','营收增长百分之十','营收增长三%','营收高于十个点','营收高于１０','revenue above','net profit below %','revenue growth above ten percent']) {
+    expect(parseCriteria(q)).toEqual([]);
+  }
+  // One unfinished condition stops the whole query, whatever its place.
+  for (const q of ['营收高于，净利润增长','净利润增长，营收高于','净利润低于5%、营收高于']) expect(parseCriteria(q)).toEqual([]);
+});
+test('full-width numbers, an explicit zero and a direction alone keep their meaning', () => {
+  for (const [q, limit] of [['营收高于１０％',10],['营收高于１０．５％',10.5],['营收高于－５％',-5],['营收＞１０％',10],['营收高于10％',10],
+    ['营收高于.5%',.5],['营收高于-.5%',-.5],['营收高于 0%',0],['营收高于0%',0],['营收高于０％',0],['营收增长超过10%',10],['营收增长',0],['revenue rises',0]] as const) {
+    expect(parseCriteria(q)).toEqual([{ key:'revenue', op:'>', limit }]);
+  }
+  expect(parseCriteria('营收下降１０％；净利润低于０％，销售收现增长')).toEqual([
+    {key:'revenue',op:'<',limit:-10},{key:'profit',op:'<',limit:0},{key:'cash',op:'>',limit:0},
+  ]);
+});
 test('disallow duplicate, future, invalid period and excessive scope', () => {
   const input = { symbols: [symbol], period: '2026-09-30', cutoffMs: Date.now()-100 };
   expect(validateStudy(input)).toEqual(input);

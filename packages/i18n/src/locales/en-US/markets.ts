@@ -37,7 +37,7 @@ export const markets = {
   basis: "Incompatible units, currency or period",
   base: "Nonpositive base",
   unavailable: "Could not read filings. Check access and retry",
-  error: "Specify a metric and direction, e.g. “revenue above 5%”",
+  error: "Specify a metric and direction, e.g. “revenue rises”. “Above” and “below” need a number, e.g. “revenue above 5%”",
   symbol: "Company",
   gap: "Spread",
   points: "pp",

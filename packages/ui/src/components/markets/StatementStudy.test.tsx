@@ -76,3 +76,59 @@ it.each(['zh-CN', 'en-US'] as const)('keeps edited criteria through save, histor
     expect(input('limit').value).toBe('30');
   } finally { act(() => root.unmount()); }
 });
+
+it('keeps the applied rules and records nothing when a threshold is missing', async () => {
+  const { createRoot } = await import('react-dom/client');
+  const { StatementStudy } = await import('./StatementStudy');
+  const { screenAtom, historyAtom } = await import('./studyState');
+  const store = createStore();
+  let reads = 0;
+  const client: FinagentClient = { ...fallbackClient, filings: {
+    study: async () => { reads++; return ok([]); },
+    command: async () => { throw new Error('Unexpected filing command'); },
+    drop: async () => { throw new Error('Unexpected upload'); },
+  } };
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  await act(async () => root.render(withI18n(<Provider store={store}>
+    <FinagentClientProvider client={client}><StatementStudy {...props} toolbar={null} /></FinagentClientProvider>
+  </Provider>, 'zh-CN')));
+  const click = (key: string) => act(async () => container.querySelector<HTMLButtonElement>(`[data-testid="${key}"]`)!.click());
+  const query = container.querySelector<HTMLInputElement>('[data-testid="study-query"]')!;
+  const fill = (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(query), 'value')!.set!.call(query, value);
+    query.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  // “解析条件” submits the form, “筛选” is a button of its own.
+  const submit = {
+    'study-parse': () => act(async () => { query.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); }),
+    'study-run': () => click('study-run'),
+  };
+  try {
+    await fill('营收高于20%');
+    await click('study-run');
+    const applied = store.get(screenAtom);
+    const recorded = store.get(historyAtom);
+    expect(applied.rules).toEqual([{ key: 'revenue', op: '>', limit: 20 }]);
+    const before = reads;
+    for (const send of Object.values(submit)) {
+      for (const text of ['营收高于', '净利润低于', '营收高于十%', '净利润增长，营收高于']) {
+        await fill(text);
+        expect(container.querySelector('[role="alert"]')).toBeNull();
+        await send();
+        expect(container.querySelector('[role="alert"]')?.textContent).toContain('数值');
+        expect(query.value).toBe(text);
+        expect(store.get(screenAtom)).toEqual(applied);
+        expect(store.get(historyAtom)).toEqual(recorded);
+      }
+    }
+    expect(reads).toBe(before);
+    for (const [send, text, limit] of [[submit['study-parse'], '营收高于１５％', 15], [submit['study-run'], '营收高于0%', 0]] as const) {
+      await fill(text);
+      await send();
+      expect(container.querySelector('[role="alert"]')).toBeNull();
+      expect(store.get(screenAtom).rules).toEqual([{ key: 'revenue', op: '>', limit }]);
+    }
+    expect(store.get(historyAtom)[0].query).toBe('营收高于0%');
+  } finally { act(() => root.unmount()); }
+});
