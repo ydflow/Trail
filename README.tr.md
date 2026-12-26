@@ -293,6 +293,13 @@ Windows başlatıcısı örnek verileri kişisel çalışma alanından ayrı tut
 | [Sürüm kapıları](docs/release-gates.md) · [Sağlayıcı kapsamı](docs/provider-b-decision.md) | Teslimat kontrolleri ve bilinen sınırlar |
 | [Katkıda Bulunma](CONTRIBUTING.md) | Commit kuralları, test kanıtları ve ekran görüntüleri |
 
+### İlk katkınızı yapın
+
+[Henüz kimseye atanmamış ve bağlantılı bir pull request (PR) bulunmayan açık başlangıç görevlerine](https://github.com/ydflow/Trail/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+-linked%3Apr) göz atın. [İlk PR kılavuzu (İngilizce)](docs/first-pr-guide.md), görev seçiminden PR gönderimine kadar size yol gösterir.
+
+- Küçük, kapsamı belli bir görev seçin. Başlamadan önce görev sayfasındaki `Assignees` alanını, `claimed` etiketini ve `Development` bölümünde bağlantılı dal veya PR olup olmadığını kontrol edin. Başkası üzerinde çalışıyorsa önce onunla iletişime geçin.
+- Görevi üstlenmek için yorumun ilk satırına yalnızca `/claim` yazın. Alt satırlarda ne yapmayı planladığınızı kısaca açıklayın ve botun görevi size atadığını doğruladıktan sonra çalışmaya başlayın.
+
 Sağlayıcı bağdaştırıcıları, araştırma kalitesi, kanıt incelemesi, masaüstü etkileşimi ve yeniden üretilebilir gerilemeler etrafında sorun bildirimleri ve odaklı katkılar memnuniyetle karşılanır. Öncelikler arasında daha geniş sağlayıcı kapsamı, rapor okuma/karşılaştırma, daha güvenilir model çıktı sözleşmeleri ve platformlar arası dağıtım yer alır.
 
 ---
