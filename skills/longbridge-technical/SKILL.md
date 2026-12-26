@@ -27,5 +27,3 @@ metadata:
 | Chan Theory / 缠论 | references/chanlun.md |
 | Smart Money Concepts / BOS/FVG | references/smc.md |
 | Turtle Trading / 海龟交易 | references/turtle-signal.md |
-
-Technical signals depend on historical OHLCV data for the requested period.

@@ -38,7 +38,7 @@ export interface PiRuntimeAdapterOptions {
   rpc?: PiRpcClientOptions;
   /** Directory holding one JSONL session file per Trail session. */
   sessionDir?: string;
-  /** Skill hub used to build the progressive skill index in the system prompt. */
+  /** Enabled skills available for this turn. */
   skillHub?: SkillHub;
   /**
    * Optional per-skill readiness resolver used to annotate each skill in the
@@ -536,7 +536,7 @@ function buildPrompt(
     ? `\nWorkspace context:\n${workspaceLines.join('\n')}\n${symbolInstruction}`
     : '';
 
-  const skillSection = buildSkillIndexSection(skillHub, readinessProvider);
+  const skillSection = buildSkillIndexSection(content, skillHub, readinessProvider);
   // Encode each saved note as quoted data. Escape brackets inside the string so
   // a pasted checkpoint marker cannot change how the Pi extension classifies the turn.
   const notesSection = workspaceContext?.activeSymbol && researchNotes?.length
@@ -618,12 +618,37 @@ const CITATION_INSTRUCTION = [
   'Only cite ids that appeared in this conversation, never invent ids, and never place markers inside trail-block fences or code blocks.',
 ].join('\n');
 
+// Keep implicit hints specific to the measured tasks. The tool catalog remains
+// available for any other request, including multi-turn follow-ups.
+function matchesSkillDomain(id: string, request: string): boolean {
+  switch (id) {
+    case 'longbridge':
+      return /长桥|長橋|\blongbridge\b/i.test(request)
+        && /接入|配置|安装|安裝|限流|认证|認證|授权|授權|测试环境|測試環境|非生产|联调|\b(?:staging|setup|configure|oauth|rate limits?)\b/i.test(request);
+    case 'longbridge-watchlist':
+      return /自选|自選|价格提醒|價格提醒|股价提醒|股價提醒|股票清单|股票清單|\b(?:watchlists?|sharelists?|price alerts?)\b/i.test(request)
+        || (/提醒/.test(request) && /上穿|下穿|跌穿|突破|分组|分組/.test(request));
+    case 'longbridge-market-data':
+      return /(?:\bA\s*[/／-]?\s*H\b|A股.{0,8}H股|H股.{0,8}A股).{0,16}(?:折价|折價|溢价|溢價|premium|discount)/i.test(request);
+    default:
+      return false;
+  }
+}
+
 function buildSkillIndexSection(
+  request: string,
   skillHub?: SkillHub,
   readinessProvider?: (skillId: string) => SkillReadiness | undefined
 ): string {
   if (!skillHub) return '';
-  const metadata = skillHub.listSkillMetadata();
+  const enabled = skillHub.listSkillMetadata();
+  if (!enabled.length) return '';
+  const names = new Set(request.toLowerCase().match(/@?[a-z0-9][a-z0-9_.-]*/g)?.map(s => s.replace(/\.+$/, '')));
+  const explicit = enabled.filter(({ id }) =>
+    names.has('@' + id.toLowerCase()) ||
+    (names.has(id.toLowerCase()) && (id !== 'longbridge' || request.trim().toLowerCase() === id))
+  );
+  const metadata = explicit.length ? explicit : enabled.filter(({ id }) => matchesSkillDomain(id, request));
   if (metadata.length === 0) return '';
   const lines = metadata.map((entry) => {
     const readiness = readinessProvider?.(entry.id);

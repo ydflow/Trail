@@ -1,6 +1,6 @@
 // Workspace context → prompt integration: verifies the run path threads the
 // renderer's workspace context into the prompt the Pi runtime receives, and
-// that the progressive skill index is injected.
+// that only relevant, enabled skills enter each turn.
 
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
@@ -8,7 +8,10 @@ import { describe, expect, it } from 'bun:test';
 import type { SpawnOptionsWithoutStdio } from 'node:child_process';
 import { PiRuntimeAdapter } from './pi-runtime-adapter.ts';
 import { PiRpcClient } from './pi-rpc-client.ts';
-import type { SkillHub } from '@finagent/skill-hub';
+import { SkillHub } from '@finagent/skill-hub';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { rm } from 'node:fs/promises';
 
 class FakePiProcess extends EventEmitter {
   stdin = new PassThrough();
@@ -68,15 +71,6 @@ class FakePiProcess extends EventEmitter {
 
 function createSpawn(proc: FakePiProcess) {
   return (_command: string, _args: string[], _options: SpawnOptionsWithoutStdio) => proc as never;
-}
-
-function fakeSkillHub(): SkillHub {
-  return {
-    listSkillMetadata: () => [
-      { id: 'longbridge-market-data', name: 'market data', description: 'Quotes and K-lines.', keywords: [] },
-      { id: 'longbridge-technical', name: 'technical', description: 'Technical analysis.', keywords: [] },
-    ],
-  } as unknown as SkillHub;
 }
 
 describe('WorkspaceContext → prompt', () => {
@@ -174,42 +168,54 @@ describe('WorkspaceContext → prompt', () => {
     expect(message.endsWith('User request: Compare the margins')).toBe(true);
   });
 
-  it('injects the progressive skill index when a skill hub is present', async () => {
+  it('limits implicit skill hints to supported domains and preserves explicit discovery', async () => {
     const proc = new FakePiProcess();
-    const client = new PiRpcClient({ spawnProcess: createSpawn(proc) });
-    const adapter = new PiRuntimeAdapter({
-      rpcClient: client,
-      sessionDir: '/tmp/ws-test',
-      skillHub: fakeSkillHub(),
-    });
-
-    for await (const _event of adapter.run({ sessionId: 's3', runId: 'r3', content: 'analyze NVDA' })) {
-      // Drain.
-    }
-
-    const prompt = proc.received.find((line) => line.type === 'prompt');
-    const message = String(prompt?.message ?? '');
-    expect(message).toContain('Available skills');
-    expect(message).toContain('longbridge-market-data');
-    expect(message).toContain('longbridge-technical');
-    expect(message.match(/read_skill_resource/g)).toHaveLength(1);
-    expect(message).not.toContain('Quotes and K-lines.');
-    expect(message).not.toContain('Technical analysis.');
-  });
-
-  it('omits the resource instruction if all skills are disabled', async () => {
-    const proc = new FakePiProcess();
-    const hub = fakeSkillHub();
-    hub.listSkillMetadata = () => [];
+    const stateFile = join(tmpdir(), crypto.randomUUID() + '.json');
+    const hub = new SkillHub({ stateFile, skillsDirectory: join(import.meta.dir, '../../../../skills') });
+    await hub.loadSkills();
     const adapter = new PiRuntimeAdapter({
       rpcClient: new PiRpcClient({ spawnProcess: createSpawn(proc) }),
       sessionDir: '/tmp/ws-test',
       skillHub: hub,
+      readinessProvider: skillId => ({
+        skillId, status: 'partial', required: [], optional: [], availableOptional: 0,
+        availableRequired: 0, missing: [], summary: 'do not inject this description',
+      }),
     });
-    for await (const _event of adapter.run({ sessionId: 's4', runId: 'r4', content: '股价' })) { /* drain */ }
-    const message = proc.received.find(line => line.type === 'prompt')?.message;
-    expect(message).toContain('股价');
-    expect(message).not.toContain('Available skills');
-    expect(message).not.toContain('read_skill_resource');
+    const check = async (content: string, ids: string[]) => {
+      const start = proc.received.length;
+      for await (const _ of adapter.run({ sessionId: 's3', runId: crypto.randomUUID(), content })) { /* drain */ }
+      const message = proc.received.slice(start).find(line => line.type === 'prompt')?.message;
+      expect(message).toBeString();
+      const prefix = String(message).split('User request: ')[0];
+      expect(prefix.match(/read_skill_resource/g) ?? [], content).toHaveLength(ids.length > 0 ? 1 : 0);
+      expect(prefix.includes('Available skills'), content).toBe(ids.length > 0);
+      const found = Array.from(prefix.matchAll(/^- (longbridge[\w-]*) \(partial\)$/gm), match => match[1]);
+      expect(found.sort(), content).toEqual(ids.sort());
+      expect(prefix).not.toContain('do not inject this description');
+      expect(prefix).not.toContain('Triggers:');
+    };
+    for (const { id } of hub.listSkillMetadata()) await check('请使用 @' + id + '。', [id]);
+    await check('analyze NVDA', []);
+    await check('提醒我明天开会', []);
+    await check('Longbridge news on 600519.SH', []);
+    await check('我想查看工行 A/H 溢价', ['longbridge-market-data']);
+    await check('Longbridge setup on staging', ['longbridge']);
+    await check('@longbridge-technical 再检查自选股', ['longbridge-technical']);
+    await check('看看自选股与 AH 折价', ['longbridge-watchlist', 'longbridge-market-data']);
+    const cases: { id: string; task: string }[] = await Bun.file(
+      join(import.meta.dir, '../../../../scripts/eval/skill-cases.json')
+    ).json();
+    for (const { id, task } of cases) {
+      await check(task, id === 'longbridge' || id === 'longbridge-watchlist' ? [id] : []);
+    }
+    try {
+      await hub.setEnabled('longbridge-watchlist', false);
+      await check('@longbridge-watchlist 添加自选股', []);
+      for (const { id } of hub.listSkillMetadata()) await hub.setEnabled(id, false);
+      await check('长桥接入和 A/H 溢价', []);
+    } finally {
+      await rm(stateFile, { force: true });
+    }
   });
 });
