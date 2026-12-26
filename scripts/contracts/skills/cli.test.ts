@@ -102,3 +102,20 @@ it('checks trade bounds, single-symbol capital and positional market calendars a
     expect(invocationError('longbridge ' + line + ' --format json'), line).toBeUndefined();
   }
 });
+
+it('allows explicit Navi and Pine syntax and rejects undocumented language and malformed input fallbacks', () => {
+  const run = (tail: string) => invocationError('longbridge quant run 600519.SH --start 2026-01-01 --end 2026-02-01 ' + tail);
+  for (const valid of ["--input '[14,2]' --language navi", '--language pine', '--format json', '--input []']) {
+    expect(run(valid)).toBeUndefined();
+  }
+  for (const invalid of ['--language unknown', '--input {}', '--input bad']) expect(run(invalid)).toBeTruthy();
+});
+
+it('keeps sample windows aligned with the out-of-sample and calendar fixtures', () => {
+  for (const [name, size] of Object.entries({ 'ml-strategy': 504, 'strategy-optimizer': 500, seasonality: 1260 })) {
+    const doc = readFileSync(join(root, 'longbridge-quant', 'references', name + '.md'), 'utf8');
+    const samples = exampleCommands(doc).filter(s => s.startsWith('longbridge kline ') && !s.includes('--help'));
+    expect(samples.length, name).toBeGreaterThan(0);
+    for (const command of samples) expect(command).toContain('--count ' + size);
+  }
+});

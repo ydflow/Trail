@@ -4,20 +4,9 @@ Quantitative strategy generation and optimisation framework — grid search, wal
 
 ## Workflow
 
-1. Clarify the strategy type (momentum / mean-reversion / breakout / factor) and target universe.
-2. Fetch historical daily OHLCV data for the symbol(s).
-3. Define the parameter search space.
-4. Generate a Python framework that:
-   - Implements the strategy logic
-   - Runs `GridSearchCV`-style parameter sweep
-   - Splits data into in-sample (IS) and out-of-sample (OOS) windows
-   - Applies walk-forward validation (rolling IS/OOS windows)
-   - Computes Sharpe, Calmar, max drawdown, and IS/OOS degradation ratio
-   - Flags overfitting if OOS Sharpe < 0.5 × IS Sharpe
-5. For multi-strategy combination: compute correlation matrix and suggest weights.
-6. Present results as a parameter heatmap description and key metrics table.
+Clarify the universe, strategy, feasible parameters and trading costs. Select parameters within each training window and hold them fixed for the next unseen interval. Describe sensitivity across neighboring choices. Flag material out-of-sample deterioration. Avoid interpreting a ratio to a zero or negative training Sharpe.
 
-> If unsure of exact flag names, run `longbridge <subcommand> --help` before proceeding.
+When combining strategies, consider exposure overlap and how correlations change under stress.
 
 ## CLI
 

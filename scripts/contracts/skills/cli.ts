@@ -40,6 +40,14 @@ export function invocationError(line: string): string | undefined {
         if (name === 'start') start = date;
         else end = date;
       }
+      if (command === 'quant run' && name === 'language' && !['navi', 'pine'].includes(value)) return 'invalid script language';
+      if (command === 'quant run' && name === 'input' && !value.startsWith('<')) {
+        try {
+          if (!Array.isArray(JSON.parse(value.replace(/^'|'$/g, '')))) return 'invalid script inputs';
+        } catch {
+          return 'invalid script inputs';
+        }
+      }
       if (name === 'lang' && !['zh-CN', 'en'].includes(value)) return 'invalid CLI language';
       if (name === 'format' && !['json', 'table'].includes(value)) return 'invalid format';
       if (name === 'count' && !/^(?:[1-9]\d*|<[^>]+>)$/.test(value)) return 'invalid count';

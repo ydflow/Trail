@@ -4,27 +4,9 @@ Statistical-arbitrage strategy for a pair of correlated securities. Tests for co
 
 ## Workflow
 
-1. Fetch 252 daily candles for each symbol:
-   ```
-   longbridge kline <SYMBOL_A> --period day --count 252 --format json
-   longbridge kline <SYMBOL_B> --period day --count 252 --format json
-   ```
-2. Align on `time`, drop unmatched rows (different trading calendars).
-3. **Cointegration test (Engle-Granger)**:
-   - OLS regress `ln(close_A)` on `ln(close_B)` → hedge ratio β
-   - Compute residuals (spread) = `ln(close_A) − β × ln(close_B)`
-   - Run ADF test on residuals; if p-value < 0.05, declare cointegrated
-4. **Spread statistics**:
-   - Spread mean μ, std σ
-   - Z-score = (spread_current − μ) / σ
-   - Half-life λ = −ln(2) / OLS*slope of Δspread ~ spread*{t-1} (AR(1))
-5. **Signal**:
-   - Z > 2.0: 价差处于历史高位区间（统计上偏离均值偏大）/ Spread at historical high (statistically elevated)
-   - Z < −2.0: 价差处于历史低位区间（统计上偏离均值偏小）/ Spread at historical low (statistically depressed)
-   - |Z| < 0.5: 价差回归均值区间 / Spread near historical mean
-6. Position sizing: suggest equal-dollar or volatility-scaled sizing; note that execution must be simultaneous.
+Align both series by session. Explain regression direction and whether the intercept is included in the spread. Distinguish residual diagnostics from the Engle–Granger decision. Report an inconclusive result if the sample, variation or evidence is insufficient.
 
-Run `longbridge kline --help` to confirm current flag names before calling.
+Compare the current standardized spread with its history. A half-life estimate needs a stable mean-reverting model. Note borrow, liquidity and non-simultaneous execution risks.
 
 ## CLI
 
@@ -45,7 +27,7 @@ longbridge kline <SYMBOL_B> --period day --count 252 --format json
 | Half-life             | 半衰期（天） | 半衰期（天） | Half-life (days)      |
 | Signal                | 交易信号     | 交易訊號     | Trade signal          |
 
-Output: cointegration verdict → spread statistics table → current signal → position guidance. Add a risk note if p-value > 0.05 (not cointegrated). Cite **Longbridge Securities** / **数据来源：长桥证券** / **數據來源：長橋證券**.
+Explain the result and limitations with the underlying price source and observation dates.
 
 > 以上内容仅供参考，不构成投资建议。投资决策请结合自身风险承受能力独立判断。
 > The above is for reference only and does not constitute investment advice. Investment decisions should be made based on your own risk tolerance.
@@ -55,5 +37,3 @@ Output: cointegration verdict → spread statistics table → current signal →
 | Situation                        | 简体回复                                  | 繁體回復                                  | English reply                                   |
 | -------------------------------- | ----------------------------------------- | ----------------------------------------- | ----------------------------------------------- |
 | CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |
-| ADF p-value > 0.05               | 两标的未通过协整检验，配对交易风险较高    | 兩標的未通過協整檢驗，配對交易風險較高    | Not cointegrated; pairs trade is high-risk      |
-| Insufficient overlapping dates   | 两标的历史数据重叠不足，无法建立配对      | 兩標的歷史數據重疊不足                    | Insufficient overlapping history                |
