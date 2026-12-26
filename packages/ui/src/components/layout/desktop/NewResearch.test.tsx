@@ -292,6 +292,74 @@ it('distinguishes namesakes, deduplicates listings by ticker and accepts full co
   expect(searchListings('', ['600519.SH'], { '600519.SH': '贵州茅台' }, [])[0].name).toBe('贵州茅台');
 });
 
+it('leaves out other markets before the first 20 matches are taken when only mainland stocks can be picked', async () => {
+  const { createRoot } = await import('react-dom/client');
+  const { ListingPicker, searchListings } = await import('./EntryTools');
+  const mainland = ['600519.SH', '300750.SZ'];
+  const directory = [...Array.from({ length: 20 }, (_, i) => String(i + 1).padStart(4, '0') + '.HK'), ...mainland]
+    .map(symbol => ({ symbol, name: '研究' + symbol.slice(0, -3) }));
+  for (const query of ['', '研究']) {
+    expect(searchListings(query, [], {}, directory, true).map(stock => stock.symbol)).toEqual(mainland);
+    expect(searchListings(query, [], {}, directory)).toEqual(directory.slice(0, 20));
+  }
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const picks = () => Array.from(container.querySelectorAll('[data-testid^="entry-pick-"]'))
+    .map(node => node.getAttribute('data-testid')!.slice('entry-pick-'.length));
+  async function open(others: number, mainlandOnly: boolean, run: (picked: string[], search: (value: string) => Promise<void>, enter: () => Promise<void>) => Promise<void>) {
+    const watchlist = [...Array.from({ length: others }, (_, i) => String(i + 1).padStart(4, '0') + '.HK'), ...mainland];
+    const names = Object.fromEntries(watchlist.map(symbol => [symbol, '研究' + symbol.slice(0, -3)]));
+    const picked: string[] = [];
+    const root = createRoot(container);
+    const input = () => container.querySelector<HTMLInputElement>('[data-testid="entry-search"]')!;
+    try {
+      await act(async () => root.render(withI18n(<Provider store={createStore()}>
+        <FinagentClientProvider client={fallbackClient}>
+          <ListingPicker watchlist={watchlist} names={names} mainlandOnly={mainlandOnly} close={() => {}}
+            onPick={stock => picked.push(stock.symbol)} />
+        </FinagentClientProvider>
+      </Provider>, 'zh-CN')));
+      await run(picked, value => act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), value);
+        input().dispatchEvent(new Event('input', { bubbles: true }));
+      }), () => act(async () => {
+        input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      }));
+    } finally {
+      await act(async () => root.unmount());
+      // The dialog gives the focus back in a timer, which needs the DOM of this file.
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+  }
+  try {
+    for (const others of [19, 20]) {
+      await open(others, true, async (picked, search, enter) => {
+        expect(picks()).toEqual(mainland);
+        await search('研究');
+        expect(picks()).toEqual(mainland);
+        await enter();
+        expect(picked).toEqual([]);
+        await search('0001.HK');
+        expect(picks()).toEqual([]);
+        await enter();
+        expect(picked).toEqual([]);
+        await search('300750.SZ');
+        await enter();
+        expect(picked).toEqual(['300750.SZ']);
+      });
+    }
+    await open(20, false, async (_, search) => {
+      expect(picks()).toHaveLength(20);
+      expect(picks()[0]).toBe('0001.HK');
+      await search('研究');
+      expect(picks()).toHaveLength(20);
+      expect(picks()[0]).toBe('0001.HK');
+    });
+  } finally {
+    container.remove();
+  }
+});
+
 it('keeps a quote with trend context in standard mode and suggests a deeper review for disputed explanations', async () => {
   const { suggestedMode } = await import('./NewResearch');
   expect(suggestedMode('贵州茅台现价多少？')).toBe('quick');
