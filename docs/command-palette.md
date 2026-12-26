@@ -21,6 +21,8 @@
 3. 用 ↑ 和 ↓ 选择，按 Enter 打开页面或执行操作。
 4. 按 Esc 关闭搜索，回到原来的位置。
 
+> 提示：全角代码也可以搜索，例如 `６００５１９` 会和 `@600519` 找到同一只股票。如果用输入法输入中文，按 Enter 只是确认当前输入，不会打开结果；确认后再按一次 Enter 即可打开。
+
 ### 切换范围
 
 按 Alt + 1 到 Alt + 4，依次切换到「全部」「股票」「页面」「操作」。已输入的关键词会保留。
@@ -51,6 +53,8 @@ Find a stock, open a page or jump to research without touching the mouse.
    A prefix only filters the results. It does not run anything.
 3. Choose with ↑ and ↓, then press Enter to open the page or run the action.
 4. Press Esc to close search and return to where you were.
+
+> Tip: Full-width codes work too. For example, `６００５１９` finds the same stock as `@600519`. When you type Chinese with an input method, the first Enter only confirms the composition and does not open a result. Press Enter again to open it.
 
 ### Switch scope
 
