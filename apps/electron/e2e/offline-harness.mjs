@@ -20,12 +20,12 @@ export function testProfile(locale = 'zh-CN') {
   return profile;
 }
 
-export async function launchOffline(profile, { notes = false, decisions = false, showcase = false } = {}) {
+export function offlineOptions(profile, { notes = false, decisions = false, showcase = false } = {}) {
   const home = dirname(profile);
   const envFile = join(home, 'fixture.env');
   writeFileSync(envFile, 'TRAIL_OFFLINE_PROBE=isolated\n');
   const system = ['SystemRoot', 'WINDIR', 'COMSPEC', 'PATHEXT', 'DISPLAY', 'XAUTHORITY', 'WAYLAND_DISPLAY', 'XDG_RUNTIME_DIR'];
-  const application = await electron.launch({
+  return {
     executablePath: resolveElectronBinary(appRoot, repoRoot),
     args: [join(here, 'offline-main.mjs'), ...(showcase ? ['--trail-showcase'] : []), '--disable-gpu', '--disable-background-networking',
       '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
@@ -43,7 +43,11 @@ export async function launchOffline(profile, { notes = false, decisions = false,
       FINAGENT_USER_DATA_DIR: profile, FINAGENT_ENV_FILE: envFile,
     },
     timeout: 30000,
-  });
+  };
+}
+
+export async function launchOffline(profile, options) {
+  const application = await electron.launch(offlineOptions(profile, options));
   try {
     const page = await application.firstWindow();
     page.setDefaultTimeout(12000);

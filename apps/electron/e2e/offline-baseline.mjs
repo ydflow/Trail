@@ -6,7 +6,9 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { closeOffline, launchOffline, testProfile } from './offline-harness.mjs';
+import { readSnapshot } from './recovery-evidence.mjs';
+import { execFileSync } from 'node:child_process';
+import { closeOffline, launchOffline, offlineOptions, testProfile } from './offline-harness.mjs';
 
 const output = resolve(process.env.TRAIL_TEST_OUTPUT ?? join(dirname(fileURLToPath(import.meta.url)), 'artifacts/offline'));
 mkdirSync(output, { recursive: true });
@@ -80,6 +82,12 @@ async function reopen(dir, name, expected) {
     const encrypted = JSON.parse(readFileSync(join(dir, 'credentials.json'))).credentials.synthetic.encrypted;
     assert.ok(await application.evaluate(({ safeStorage }, data) =>
       safeStorage.decryptString(Buffer.from(data, 'base64')) === 'synthetic-only', encrypted));
+    const raw = readFileSync(join(dir, 'store/research/checkpoints', expected.runId + '.json'), 'utf8');
+    const snapshot = readSnapshot(JSON.parse(raw), expected.runId);
+    assert.equal(snapshot.report.id, expected.reportId);
+    assert.equal(snapshot.summary.strategyId, expected.strategy);
+    assert.match(snapshot.identity.config, /^[a-f0-9]{64}$/);
+    assert.ok(!raw.includes(encrypted) && !raw.includes('synthetic-only'), 'Credential leaked into checkpoint');
     await take(page, name);
     console.log('PASS', name, 'report, run, settings and synthetic credential', expected.sha256);
   } finally {
@@ -97,6 +105,16 @@ function manifest(dir) {
 
 const { application } = await launchOffline(profile);
 try {
+  const second = offlineOptions(profile);
+  await application.evaluate(({ app }) => {
+    globalThis.secondLaunch = false;
+    app.once('second-instance', () => { globalThis.secondLaunch = true; });
+  });
+  execFileSync(second.executablePath, second.args, {
+    env: second.env, cwd: second.cwd, windowsHide: true, timeout: 15000,
+  });
+  assert.ok(await application.evaluate(({ app }) => app.hasSingleInstanceLock() && globalThis.secondLaunch));
+  console.log('PASS same-profile second process exited, first instance kept its lock');
   // The only intentional network attempts are loopback probes. Assert both
   // guards were reached, not just that an unavailable server refused them.
   assert.ok(await application.evaluate(() =>

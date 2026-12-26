@@ -84,7 +84,13 @@ jobs:
           packages/shared/src/agent/pi-runtime-adapter.test.ts apps/electron/src/main/credentialStore.test.ts
           apps/electron/src/main/llmProviders.test.ts apps/electron/src/main/loadEnv.test.ts apps/electron/src/main/modelApi.test.ts
       - name: Check routing, caching and recovery
-        run: bun test --isolate packages/shared/src/providers packages/shared/src/research/recovery.test.ts
+        run: >-
+          bun test --isolate --timeout 20000 packages/shared/src/providers packages/shared/src/storage
+          packages/shared/src/research/recovery.test.ts packages/shared/src/research/hard-kill.test.ts
+          packages/shared/src/research/repository.test.ts packages/shared/src/research/repository.report-id.test.ts
+          packages/shared/src/research/service.test.ts packages/shared/src/research/session.test.ts packages/shared/src/outcome
+          packages/shared/src/research-diff/repository.test.ts
+          packages/pi-extension/src/research-synthesis-guard.test.ts
       - name: Check Windows release identities and profile migration
         run: >-
           bun test --isolate scripts/windows-profile.test.ts scripts/package-windows.test.ts
