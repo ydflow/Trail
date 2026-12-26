@@ -52,6 +52,24 @@ describe('ModelCatalog', () => {
     } finally { await view.close(); }
   });
 
+  it('adds and clears only matching results, preserving both unlisted and unrelated selections', async () => {
+    const view = await mount();
+    const count = () => view.container.querySelector('output')?.textContent;
+    try {
+      const input = view.container.querySelector<HTMLInputElement>('input[type="search"]')!;
+      await act(async () => { input.value = 'vendor-222'; Simulate.change(input); });
+      await view.click('全选结果');
+      expect(count()).toBe('3');
+      await view.click('取消选择结果');
+      expect(count()).toBe('2');
+      await act(async () => { input.value = ''; Simulate.change(input); });
+      await view.click('只看已选');
+      const selected = view.container.querySelectorAll('.ms-grid button[aria-pressed=true]');
+      expect(Array.from(selected, el => el.textContent).join(' ')).toContain('vendor-223');
+      expect(Array.from(selected, el => el.textContent).join(' ')).toContain('vendor-0');
+    } finally { await view.close(); }
+  });
+
   it('keeps the search across status changes and clears it only on reset', async () => {
     const view = await mount();
     try {

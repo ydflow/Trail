@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 import { join } from 'node:path';
 import type { AgentEvent, AutomationRule, WorkspaceContext } from '@finagent/core';
 import type { AnyProvider, ConnectionState } from '@finagent/shared';
@@ -614,6 +614,37 @@ describe('AgentKernelHost', () => {
       piSessionDir: join('/tmp/finagent-test', 'pi-sessions'),
     });
     host.dispose();
+  });
+
+  it('defers to a stored model or explicit clear, and only uses startup defaults without custom arguments', async () => {
+    const { CredentialStore } = await import('./credentialStore.ts');
+    const keys = ['FINAGENT_PI_PROVIDER', 'FINAGENT_PI_MODEL', 'FINAGENT_PI_ARGS'];
+    const original = keys.map(key => process.env[key]);
+    const getDefault = spyOn(CredentialStore.prototype, 'getDefaultModel').mockResolvedValue(undefined);
+    const host = new AgentKernelHost();
+    try {
+      const { preferredModel } = lastKernelOptions!.rpc as { preferredModel: () => Promise<unknown> };
+      process.env.FINAGENT_PI_PROVIDER = 'fixture-service';
+      process.env.FINAGENT_PI_MODEL = 'fixture-model';
+      delete process.env.FINAGENT_PI_ARGS;
+      expect(await preferredModel()).toEqual({ provider: 'fixture-service', id: 'fixture-model' });
+      process.env.FINAGENT_PI_ARGS = '["--mode","rpc"]';
+      expect(await preferredModel()).toBeUndefined();
+      delete process.env.FINAGENT_PI_ARGS;
+      const choice = { provider: 'saved', id: 'chosen' };
+      getDefault.mockResolvedValue(choice);
+      spyOn(host, 'listCredentials').mockResolvedValue([]);
+      expect(await preferredModel()).toEqual(choice);
+      getDefault.mockResolvedValue(null);
+      expect(await preferredModel()).toBeNull();
+    } finally {
+      getDefault.mockRestore();
+      keys.forEach((key, i) => {
+        if (original[i] === undefined) delete process.env[key];
+        else process.env[key] = original[i];
+      });
+      await host.dispose();
+    }
   });
 
   it('hydrates sessions from the kernel', async () => {

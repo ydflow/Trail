@@ -3,12 +3,12 @@ import { strict as assert } from 'node:assert';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron } from 'playwright-core';
 import { resolveElectronBinary } from './electron-harness.mjs';
-import { testProfile, researchControls } from './offline-harness.mjs';
+import { testProfile, researchControls, closeOffline } from './offline-harness.mjs';
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const root = resolve(appRoot, '../..');
@@ -88,8 +88,12 @@ writeFileSync(envFile, 'FINAGENT_AGENT_PROVIDER=pi-runtime\nFINAGENT_PI_PROVIDER
 const command = process.env.TRAIL_TEST_BUNX || (process.platform === 'win32'
   ? join(process.env.APPDATA, 'npm/node_modules/bun/bin/bunx.exe') : 'bunx');
 const tmp = process.env.TRAIL_TEST_TEMP || home;
+const denials = join(home, 'blocked-pi-requests.txt');
 const env = {
-  ...Object.fromEntries(['SystemRoot','WINDIR','COMSPEC','PATHEXT','DISPLAY','XAUTHORITY','PATH']
+  TRAIL_TEST_MODEL_ORIGIN: base, TRAIL_TEST_DENIAL_FILE: denials, TEST_NODE: process.execPath,
+  ...(process.env.TRAIL_TEST_PI_CLI && { TRAIL_TEST_PI_CLI: resolve(process.env.TRAIL_TEST_PI_CLI) }),
+  PATH: dirname(process.execPath),
+  ...Object.fromEntries(['SystemRoot','WINDIR','COMSPEC','PATHEXT','DISPLAY','XAUTHORITY']
     .filter(k => process.env[k]).map(k => [k, process.env[k]])),
   HOME: home, USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home, TMP: tmp, TEMP: tmp, TMPDIR: tmp,
   BUN_INSTALL_CACHE_DIR: process.env.BUN_INSTALL_CACHE_DIR || join(process.env.USERPROFILE || process.env.HOME, '.bun/install/cache'),
@@ -119,7 +123,8 @@ async function assertFieldFocus(input) {
 }
 async function launch() {
   app = await _electron.launch({
-    executablePath: resolveElectronBinary(appRoot, root), args: [join(appRoot, 'src/main/index.js'), '--trail-workspace',
+    executablePath: resolveElectronBinary(appRoot, root), args: [join(appRoot, 'e2e/offline-main.mjs'), '--trail-workspace',
+      '--host-resolver-rules=MAP * ~NOTFOUND', '--proxy-server=http://127.0.0.1:1',
       '--disable-background-networking', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-gpu'],
     cwd: root, env, timeout: 30000,
   });
@@ -206,6 +211,10 @@ try {
   assert.equal(requests.filter(x => x.method === 'POST').length, 0);
   await button('开始测试').click();
   await page.locator('.ms-detections button').first().waitFor();
+  const probes = requests.filter(r => r.method === 'POST');
+  assert.equal(probes.length, 4);
+  assert.equal(new Set(probes.map(r => r.path)).size, 4);
+  assert.ok(probes.every(r => r.model === names[0] || r.path.includes('/' + names[0] + ':')));
   assert.equal(await page.locator('.ms-detections button:enabled').count(), 2);
   await button('测试已选').click();
   await button('开始测试').click();
@@ -253,7 +262,9 @@ try {
   assert.equal((await llm('getState')).model.id, names[1]);
   assert.equal(encrypted(), ciphertext);
   console.log('PASS UI fetch 68, case-insensitive search, multiselect, detection, tests, edit, encrypted key reuse');
-  await app.close(); app = null;
+  const audit = await closeOffline(app); app = null;
+  assert.ok(audit.localPi > 0);
+  assert.equal(existsSync(denials), false);
   await launch();
   assert.equal((await llm('getState')).model.id, names[1]);
   async function chat(id, path, marker) {
@@ -369,6 +380,10 @@ try {
   }
   throw error;
 } finally {
-  if (app) await app.close();
-  server.closeAllConnections(); server.close();
+  try {
+    if (app) await closeOffline(app);
+    assert.equal(existsSync(denials), false, 'Pi tried to contact a non-fixture endpoint');
+  } finally {
+    server.closeAllConnections(); server.close();
+  }
 }

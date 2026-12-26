@@ -76,6 +76,12 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts/milvus-memory
           bun test --isolate apps/electron/src/main/mem0-memory.test.ts apps/electron/src/main/kernelHost.test.ts packages/shared/src/kernel/run-manager.test.ts packages/ui/src/components/agent/ResearchMemoryPanel.test.tsx
+      - name: Exercise model selection, credentials and protocol probes
+        run: >-
+          bun test --isolate packages/ui/src/components/settings/ModelCatalog.test.tsx
+          packages/ui/src/components/settings/ModelEditor.test.tsx packages/ui/src/components/settings/modelSettings.test.ts
+          packages/shared/src/agent/pi-runtime-adapter.test.ts apps/electron/src/main/credentialStore.test.ts
+          apps/electron/src/main/llmProviders.test.ts apps/electron/src/main/loadEnv.test.ts apps/electron/src/main/modelApi.test.ts
       - name: Review evidence in the PR description
         if: github.event_name == 'pull_request'
         run: bun scripts/contracts/pr-evidence.ts

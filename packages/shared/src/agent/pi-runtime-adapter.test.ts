@@ -120,3 +120,21 @@ describe('PiRuntimeAdapter retry-once isolation (V8.1 §37)', () => {
     expect(events.some((e) => (e as { type?: string }).type === 'run_failed')).toBe(true);
   });
 });
+
+it('blocks a prompt instead of using the restored session model after provider removal', async () => {
+  const choice = { provider: 'removed', id: 'same-id' };
+  const available = { provider: 'other', id: choice.id };
+  const rpc = Object.assign(new FakeRpcClient(), {
+    getState: async () => ({ model: available }),
+    getAvailableModels: async () => [available],
+  });
+  const adapter = new PiRuntimeAdapter({ rpcClient: rpc as never, rpc: { preferredModel: async () => choice } });
+  const state = await adapter.getLlmApi().getState();
+  expect(state.model).toBeUndefined();
+  expect(state.unavailableModel).toEqual(choice);
+  const events = await drain(adapter.run({ sessionId: 'a', runId: 'blocked', content: 'private draft' }));
+  expect(rpc.attempts).toBe(0);
+  expect(events).toContainEqual(expect.objectContaining({
+    type: 'run_failed', payload: expect.objectContaining({ error: expect.objectContaining({ code: 'PI_UNKNOWN_PROVIDER' }) }),
+  }));
+});
