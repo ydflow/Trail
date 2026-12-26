@@ -76,11 +76,28 @@ async function resolveSafePath(skillId: string, resourcePath: string): Promise<s
   return realCandidate;
 }
 
+async function resourcePaths(skillRoot: string): Promise<string[]> {
+  const out: string[] = [];
+  const walk = async (directory: string) => {
+    const dirents = await readdir(directory, { withFileTypes: true });
+    for (const dirent of dirents) {
+      const full = join(directory, dirent.name);
+      if (dirent.isDirectory()) {
+        if ((await realpath(full)) === full) await walk(full);
+      } else if (dirent.isFile()) {
+        out.push(relative(skillRoot, full).replaceAll(sep, '/'));
+      }
+    }
+  };
+  await walk(skillRoot);
+  return out.sort();
+}
+
 export const listSkillResourcesTool = {
   name: 'list_skill_resources',
   label: 'List Skill Resources',
   description:
-    'Omit skill to list enabled skill IDs. Supply an ID to list its resource paths.',
+    'Omit skill to discover enabled IDs and their reference paths. Supply an ID to list all its files.',
   parameters: Type.Object({ skill: Type.Optional(skillId) }),
 
   async execute(_toolCallId: string, rawParams: { skill?: string }, _signal: AbortSignal) {
@@ -88,32 +105,16 @@ export const listSkillResourcesTool = {
       listSkillResourcesTool.parameters,
       rawParams
     );
-    if (params.skill === undefined) {
-      const ids = [...(await enabledDirectories()).keys()].sort();
-      return { content: [{ type: 'text' as const, text: ids.join('\n') }] };
+    if (params.skill !== undefined) {
+      const paths = await resourcePaths(await requireSkill(params.skill));
+      return { content: [{ type: 'text' as const, text: paths.join('\n') }] };
     }
-    const skillRoot = await requireSkill(params.skill);
-
-    const out: string[] = [];
-    const walk = async (directory: string) => {
-      const dirents = await readdir(directory, { withFileTypes: true });
-      for (const dirent of dirents) {
-        const full = join(directory, dirent.name);
-        if (dirent.isDirectory()) {
-          if ((await realpath(full)) === full) await walk(full);
-        } else if (dirent.isFile()) {
-          out.push(relative(skillRoot, full).replaceAll(sep, '/'));
-        }
-      }
-    };
-    await walk(skillRoot);
-
-    return {
-      content: [{
-        type: 'text' as const,
-        text: out.sort().join('\n'),
-      }],
-    };
+    const dirs = await enabledDirectories();
+    const catalog = await Promise.all([...dirs].map(async ([id, dir]) => {
+      const paths = await resourcePaths(dir);
+      return [id, ...paths.filter(p => p.startsWith('references/') && p.endsWith('.md'))].join('\t');
+    }));
+    return { content: [{ type: 'text' as const, text: catalog.sort().join('\n') }] };
   },
 };
 

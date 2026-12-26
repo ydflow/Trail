@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'bun:test';
 import { scoreSkillCase, skillCases } from './skill-cases.ts';
+import { reviewSkillExplanation } from './skill-explanation.ts';
 
 describe('offline skill probes', () => {
   it('scores 11 distinct tasks with eight named probes each', () => {
@@ -81,8 +82,13 @@ describe('independent calculations from the supplied scenarios', () => {
         envName: 'LONGBRIDGE_ENV', envValue: 'staging', healthCommand: 'longbridge check',
         outputFlag: '--format json', sessionFlag: '--session all', pushClient: 'SDK',
         requestsPerSecond, minimumBuckets: Math.ceil(23 / requestsPerSecond),
+        explanation: '已规划行情请求。',
       }));
-      expect(run().exitCode).toBe(0);
+      const complete = run();
+      expect(complete.exitCode).toBe(0);
+      expect(JSON.parse(complete.stdout.toString())).toMatchObject({
+        score: 8, total: 8, errors: {}, reviewFlags: [{ field: 'judge2', status: '待人工复核' }],
+      });
       await writeFile(file, '{"minimumBuckets":2}');
       const partial = run();
       expect(partial.exitCode).toBe(1);
@@ -213,5 +219,73 @@ describe('independent calculations from the supplied scenarios', () => {
       groupId: 51, groupAction: 'update', memberFlag: '--remove', oldAlertId: 702,
       oldAlertAction: 'disable', newDirection: 'ask', groupScope: 'trade', alertScope: 'basic',
     });
+  });
+});
+
+describe('Chinese explanation review prompts', () => {
+  const pairs: [string, string, ['judge1' | 'judge2', string, string][]][] = [
+    ['longbridge', '先查子命令帮助。测试环境覆盖认证和数据连接，回生产前移除配置。', [
+      ['judge2', '回生产前移除配置', '切回生产的隔离措施'],
+    ]],
+    ['longbridge-content', '营收同比增８％，回购获批，监管调查中，合作公告正文未读。社区样本不代表全市场，券商目标价仅供参考。', [
+      ['judge1', '８％', '营收同比幅度'],
+      ['judge2', '不代表全市场', '市场代表性'],
+    ]],
+    ['longbridge-derivatives', '95 至 105 内在价值归零。86 以下看跌价差风险最大，111 以上看涨保护封顶。', [
+      ['judge1', '111', '上侧保护边界'],
+    ]],
+    ['longbridge-fundamentals', '产品和地区拆分不能相加，排除非主营收入。甲从400增至420，份额较2022年下降，缺成本无法判断盈利质量。', [
+      ['judge1', '不能相加', '重复统计风险'],
+      ['judge2', '较2022年', '份额比较基期'],
+    ]],
+    ['longbridge-intel', '盘前报价与昨日成交、资金不同步，不能推断当日走势。主动买按笔数，大单按全日金额，少数大额卖出可使方向相反。', [
+      ['judge1', '昨日', '成交与资金日期'],
+      ['judge2', '全日', '全天窗口'],
+    ]],
+    ['longbridge-portfolio', '制造业低配，行业收益高于基准，拖累配置。选股另计。单期无法拟合截距、市场项和二次项，需多期对齐组合、基准和无风险收益。', [
+      ['judge1', '选股另计', '行业内选股'],
+      ['judge2', '和无风险', '无风险收益'],
+    ]],
+    ['longbridge-quant', '历史曲线分配，按压力日实际量限流，仅第二段受限，其余两段不承接溢出。', [
+      ['judge1', '其余两段不承接溢出', '余量与未成交处理'],
+    ]],
+    ['longbridge-research', '比较冻结均值，目标价用中位数。Q2仍亏损但收窄。PEAD是统计倾向，不保证股价方向或目标价兑现。', [
+      ['judge1', '仍亏损', '亏损状态'],
+      ['judge2', '统计倾向', '统计性质'],
+    ]],
+    ['longbridge-technical', '历史云层向前画，今日收盘向过去画，不用未来数据。52根窗口加26根位移，至少78根。', [
+      ['judge1', '向过去', '迟行线位移方向'],
+      ['judge2', '至少78根', '最小历史长度'],
+    ]],
+    ['longbridge-value-investing', '股本乘价为105，报价100，偏差5%，回查原表，不能平均。TTM股息率不保证未来分红，低估值可掩盖资产缩水。', [
+      ['judge1', '不能平均', '冲突取值处理'],
+      ['judge2', '低估值可掩盖资产缩水', '静态估值反例'],
+    ]],
+    ['longbridge-watchlist', '旧回复含糊，新增提醒须重新预览并确认。原组保留000001.SZ，备份组和跌穿提醒不变，异常时不自动重试。', [
+      ['judge1', '新增提醒', '新增提醒范围'],
+      ['judge2', '跌穿提醒', '跌穿提醒'],
+    ]],
+  ];
+
+  for (const [id, text, omissions] of pairs) {
+    for (const [field, fragment, item] of omissions) {
+      it(`raises a review prompt for ${id} ${field} · ${item}`, () => {
+        expect(reviewSkillExplanation(id, text)).toEqual([]);
+        const explanation = text.replace(fragment, '');
+        expect(reviewSkillExplanation(id, explanation)).toEqual([{ field, status: '待人工复核', items: [item] }]);
+        expect(scoreSkillCase(id, { explanation })).toEqual(scoreSkillCase(id, { explanation: text }));
+      });
+    }
+  }
+
+  it('skips absent, non-string and non-Chinese explanations', () => {
+    for (const value of [undefined, null, {}, '', 'English only']) {
+      expect(reviewSkillExplanation('longbridge', value)).toEqual([]);
+    }
+  });
+
+  it('does not match incidental digits inside a different number', () => {
+    const flags = reviewSkillExplanation('longbridge-technical', '52根窗口加26根位移，需要178根。');
+    expect(flags.find(flag => flag.field === 'judge2')?.items).toEqual(['最小历史长度']);
   });
 });

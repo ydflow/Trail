@@ -1,4 +1,5 @@
 import cases from './skill-cases.json';
+import { reviewSkillExplanation } from './skill-explanation.ts';
 
 type Field = boolean | number | string;
 
@@ -67,8 +68,10 @@ if (import.meta.main) {
   try {
     const [id, file, ...extra] = process.argv.slice(2);
     if (!id || !file || extra.length) throw new Error('Usage: bun scripts/eval/skill-cases.ts <id> <answer.json>');
-    const result = scoreSkillCase(id, await Bun.file(file).json());
-    console.log(JSON.stringify(result, null, 2));
+    const answer = await Bun.file(file).json();
+    const result = scoreSkillCase(id, answer);
+    const reviewFlags = reviewSkillExplanation(id, answer.explanation);
+    console.log(JSON.stringify({ ...result, reviewFlags }, null, 2));
     if (result.score !== result.total) process.exitCode = 1;
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));

@@ -50,7 +50,14 @@ describe('Pi skill resources', () => {
     await hub.loadSkills();
     const ids = hub.listSkillMetadata().map(skill => skill.id).sort();
     expect(ids.length).toBeGreaterThan(0);
-    expect(await list()).toBe(ids.join('\n'));
+    const catalog = (await list()).split('\n').map(row => row.split('\t'));
+    expect(catalog.map(([id]) => id)).toEqual(ids);
+    for (const [id, ...paths] of catalog) {
+      const refs = (await hub.listSkillResources(id)).filter(r => r.kind === 'reference');
+      expect(paths).toEqual(refs.map(r => r.path).sort());
+    }
+    expect(catalog.find(([id]) => id === 'longbridge-intel')).toContain('references/market-microstructure.md');
+    expect(catalog.find(([id]) => id === 'longbridge-research')).toContain('references/consensus.md');
     for (const id of ids) {
       expect(await hub.resolveSkillResourcePath(id, 'SKILL.md'), id)
         .toBe(await realpath(join(skillsDirectory, id, 'SKILL.md')));
@@ -60,26 +67,26 @@ describe('Pi skill resources', () => {
   it('discovers IDs and honors persisted desktop toggles without reloading the tools', async () => {
     const hub = new SkillHub({ skillsDirectory: root, stateFile });
     await hub.loadSkills();
-    expect(await list()).toBe('alpha\nbeta');
+    expect(await list()).toBe('alpha\treferences/guide.md\nbeta\treferences/guide.md');
     expect(await list('alpha')).toBe('SKILL.md\nreferences/guide.md');
     expect(await read('alpha', 'references\\guide.md')).toBe('alpha guide');
 
     await hub.setEnabled('alpha', false);
-    expect(await list()).toBe('beta');
+    expect(await list()).toBe('beta\treferences/guide.md');
     await expect(list('alpha')).rejects.toThrow('disabled');
     await expect(read('alpha', 'references/guide.md')).rejects.toThrow('disabled');
     expect(await read('beta')).toBe('beta');
     await hub.setEnabled('beta', false);
     expect(await list()).toBe('');
     await hub.setEnabled('alpha', true);
-    expect(await list()).toBe('alpha');
+    expect(await list()).toBe('alpha\treferences/guide.md');
     expect(await read('alpha')).toBe('alpha');
   });
 
   it('keeps direct access to standalone directories when no state file is configured', async () => {
     await expect(list('other')).rejects.toThrow();
     delete process.env.FINAGENT_SKILLS_STATE_FILE;
-    expect(await list()).toBe('alpha\nbeta');
+    expect(await list()).toBe('alpha\treferences/guide.md\nbeta\treferences/guide.md');
     expect(await list('other')).toBe('note.md');
     expect(await read('other', 'note.md')).toBe('legacy');
     delete process.env.FINAGENT_SKILLS_DIR;
@@ -114,7 +121,7 @@ describe('Pi skill resources', () => {
     await symlink(outside, join(root, 'alias'), 'junction');
     await symlink(join(root, 'beta'), join(root, 'alpha', 'link'), 'junction');
     await writeFile(stateFile, '{"enabled":{"beta":false}}');
-    expect(await list()).toBe('alpha');
+    expect(await list()).toBe('alpha\treferences/guide.md');
     await expect(list('alias')).rejects.toThrow();
     await expect(read('alias')).rejects.toThrow();
     expect(await list('alpha')).toBe('SKILL.md\nreferences/guide.md');
