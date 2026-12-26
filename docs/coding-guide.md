@@ -222,6 +222,10 @@ function formatQuote(quote: Quote): string {
 }
 ```
 
+#### Tracing a quote from Electron to the UI
+
+`fetchQuoteAtom` in [`finagentClient.ts`](../apps/electron/src/renderer/finagentClient.ts) calls the renderer client, which crosses the preload bridge in [`apps/electron/src/preload/index.ts`](../apps/electron/src/preload/index.ts) to the main handler in [`apps/electron/src/main/index.ts`](../apps/electron/src/main/index.ts). The handler returns the result shape defined in [`kernelHost.ts`](../apps/electron/src/main/kernelHost.ts), and that result travels back through the bridge and client to the atom, which exposes it to the UI.
+
 #### Electron IPC Handler Template
 
 ```typescript
