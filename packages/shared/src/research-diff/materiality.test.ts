@@ -180,6 +180,30 @@ describe('isMaterial', () => {
     ).toBe(true)
   })
 
+  it('marks a 0.25 confidence delta as material despite binary float error', () => {
+    // 0.57 - 0.32 === 0.24999999999999994 in IEEE-754 floats
+    expect(
+      isMaterial(
+        change({ label: 'Confidence', category: 'sentiment', before: 0.32, after: 0.57, direction: 'improved' })
+      )
+    ).toBe(true)
+    expect(
+      isMaterial(
+        change({ label: 'Confidence', category: 'sentiment', before: 0.57, after: 0.32, direction: 'worsened' })
+      )
+    ).toBe(true)
+    expect(
+      isMaterial(
+        change({ label: 'Confidence', category: 'sentiment', before: 0.04, after: 0.29, direction: 'improved' })
+      )
+    ).toBe(true)
+    expect(
+      isMaterial(
+        change({ label: 'Confidence', category: 'sentiment', before: 0.32, after: 0.5699, direction: 'improved' })
+      )
+    ).toBe(false)
+  })
+
   it('does not turn missing confidence values into material drops to zero', () => {
     expect(isMaterial(change({ label: 'Confidence', before: 0.7, after: undefined }))).toBe(false)
     expect(isMaterial(change({ label: 'Confidence', before: 0.7, after: '' }))).toBe(false)
