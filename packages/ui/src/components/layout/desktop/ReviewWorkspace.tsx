@@ -221,9 +221,9 @@ export function ReviewWorkspace({ route, index, aside, name }: {
               {choice === 'accept' && <Check size={15}/>}{tr(choice)}</button>)}
               {item && <button className="td-link" disabled={busy} onClick={() => choose(old => old.filter(c => c.key !== r.key))}>{tr('cancel')}</button>}
             </div>
-            {item?.choice === 'edit' && <textarea maxLength={2000} aria-label={tr('edit')} data-testid="review-text" value={item.text}
+            {item?.choice === 'edit' && <textarea maxLength={2000} aria-label={tr('edit')} data-testid="review-text" value={item.text} disabled={busy}
               onChange={e => amend({ ...item, text: e.target.value })}/>}
-            {item && item.choice !== 'later' && <input maxLength={2000} data-testid="review-reason" value={item.reason ?? ''}
+            {item && item.choice !== 'later' && <input maxLength={2000} data-testid="review-reason" value={item.reason ?? ''} disabled={busy}
               placeholder={tr('reason')} aria-label={tr('why')} onChange={e => amend({ ...item, reason: e.target.value })}/>}
           </div>}
         </>}
