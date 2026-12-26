@@ -37,6 +37,7 @@ it('answers risk questions about the demo with both statements and the limits of
 
 it('gives no evidence when the question names another security code', () => {
   for (const prompt of ['300750.SZ 的现金流怎么样？', '300750 的回款呢？', '000001.sz的现金流怎么样', '601318.sh 最大的风险是什么？',
+    '300750股票的现金流怎么样？', '300750,000858的现金流怎么样？', '600519,000858的现金流怎么样？',
     'sz300750的合同负债', '600519.SZ 的现金流怎么样？', '对比 600519.SH 和 000858.SZ 的现金流']) {
     const claims = answerFor(prompt);
     expect(claims.flatMap(c => c.sources)).toEqual([]);
@@ -46,7 +47,9 @@ it('gives no evidence when the question names another security code', () => {
     expect(answerFor(prompt)).toBe(questions[3].claims);
   }
   expect(answerFor('600519.SH 最大的风险是什么？').flatMap(c => c.sources)).toContain('liability');
-  expect(answerFor('合同负债减少了100000万元吗？')[0].sources.length).toBeGreaterThan(0);
+  for (const prompt of ['合同负债减少了100000万元吗？', '合同负债减少了100000.25元吗？', '持有100000股，现金流怎么样？']) {
+    expect(answerFor(prompt)[0].sources.length).toBeGreaterThan(0);
+  }
 });
 
 it('traces quarterly changes to the same paired amounts on the chart and source sheet', () => {

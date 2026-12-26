@@ -119,7 +119,7 @@ export function answerFor(prompt: string): SampleClaim[] {
   // Only the featured case has supporting material for this question.
   const topic = prompt.replace(/\s/g, '').replace(/^(?:请问|那|所以)[，,]?/, '').replace(/[吗呢啊呀？?。！!]+$/, '');
   // Six-digit security codes other than the featured 600519(.SH) are out of scope; amounts are not codes.
-  const otherCode = [...prompt.matchAll(/(?<!\d|\d[.,])(\d{6})(\.(?:SH|SZ))?(?!\d|[.,]\d|\s*[万亿元股手%％])/gi)]
+  const otherCode = [...prompt.matchAll(/(?<!\d|\d\.)(\d{6})(\.(?:SH|SZ))?(?!\d|\.\d|,\d{3}(?!\d)|\s*(?:[万亿元手%％]|股(?!票|价)))/gi)]
     .some(([, code, market]) => code !== '600519' || market?.toUpperCase() === '.SZ');
   if (otherCode || examples.slice(1).some(item => topic.includes(item.name))) {
     return [{ text: '当前示例只提供茅台渠道回款的依据。可以问我“最大的风险是什么？”', sources: [] }];
