@@ -34,7 +34,7 @@ Run `longbridge finance-calendar --help` to see all available subcommands (repor
 
 ## Output
 
-Structure the morning brief in five concise sections (keep total length under 600 words):
+Keep the brief concise.
 
 **1. Overnight recap** (2–3 bullets)
 

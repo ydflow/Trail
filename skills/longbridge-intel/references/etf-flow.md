@@ -24,7 +24,7 @@ US ETF capital-flow analysis — sector rotation signals from ETF inflows and ou
 
 1. Identify which ETF(s) the user is interested in; default to all 11 SPDR sectors if none specified.
 2. Fetch real-time quote and volume for each ETF.
-3. Fetch recent daily OHLCV to compute 5-day / 20-day volume trend.
+3. Compare recent volume against the longer baseline. Volume alone does not identify creations or redemptions.
 4. Fetch intraday capital flow if available.
 5. Rank ETFs by net inflow signal; identify top-3 inflow and top-3 outflow sectors.
 6. Synthesise sector rotation narrative and risk-appetite assessment.

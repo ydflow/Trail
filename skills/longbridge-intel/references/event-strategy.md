@@ -22,7 +22,7 @@ Analyse the news/filing content for event type and directional sentiment:
 
 ### Step 3 — Historical price reaction
 
-Run `longbridge kline` (daily, 60 days around prior similar events) to measure the historical price reaction window (T-5 to T+20).
+Anchor each comparable window to the event trading day. Exclude incomplete windows and report the sample size.
 
 ### Step 4 — Historical reaction summary
 

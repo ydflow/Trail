@@ -36,10 +36,7 @@ Extract from `quote` + `constituent` output:
 
 ### 2. Tracking error
 
-- Fetch ETF daily kline and benchmark daily kline (60 bars).
-- Daily return difference: `d_i = r_ETF_i − r_index_i`
-- Tracking error (annualised): `TE = std(d) × √252`
-- Interpretation: TE < 0.3% excellent; 0.3–1% acceptable; > 1% investigate.
+Align the ETF and benchmark trading dates and return conventions. Report annualized dispersion of the daily return differences. Explain material deviation in the context of fees and replication method.
 
 ### 3. Liquidity
 
@@ -47,14 +44,10 @@ From `quote`:
 
 - Average daily volume and turnover
 - Bid-ask spread (if tick data available; otherwise use turnover-rate as proxy)
-- Liquidity flag: turnover-rate > 0.5% = liquid; < 0.1% = illiquid (A-share ETFs)
 
 ### 4. Premium / discount (NAV vs market price)
 
-- For A-share ETFs: `premium = (market price − NAV) / NAV × 100%`
-- NAV may not be in real-time quote; note this and use EOD NAV if available.
-- Persistent premium > 2% or discount < −2% signals arbitrage opportunity or liquidity issue.
-- For US ETFs: premium/discount is typically < 0.1% due to continuous creation/redemption.
+Compare market price with a positive NAV in the same currency. Identify the NAV timestamp, especially when comparing a live price with a closing NAV. Leave the premium unknown if NAV is unavailable.
 
 ### 5. Allocation fit
 
@@ -88,7 +81,7 @@ From `quote`:
 
 [4. Premium / Discount]
 - Latest: {+X% premium / −X% discount / ~flat}
-- Note: {A-share ETF — NAV published after close / US ETF — near-zero typical}
+- NAV date, price timestamp and comparability
 
 [5. Allocation fit]
 - Type: {broad market / sector / factor}

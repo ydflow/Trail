@@ -11,11 +11,9 @@ Multi-factor sector-rotation scanner. Combines price momentum, capital flow, and
    - US: use SPDR sector ETFs (`XLK.US`, `XLF.US`, `XLE.US`, `XLV.US`, `XLY.US`, `XLI.US`, `XLP.US`, `XLB.US`, `XLRE.US`, `XLU.US`, `XLC.US`).
 3. **Fetch kline data** for each sector symbol to compute momentum. Run `longbridge kline --help` to verify exact flags, then call:
    ```bash
-   longbridge kline <SYMBOL> --format json   # run --help for available period/count flags
+   longbridge kline <SYMBOL> --period day --count 60 --format json
    ```
-4. **Compute momentum score** for each sector (LLM in-context):
-   - 20-day return: `(close[-1] / close[-20]) - 1`
-   - 60-day return: `(close[-1] / close[-60]) - 1`
+4. Compare the first and last close in each 20- and 60-bar window. Label any shorter sample.
 5. **Fetch capital flow** for top candidates (up to 5 by momentum). Run `longbridge capital --help` to verify flags, then call:
    ```bash
    longbridge capital <SYMBOL> --format json   # run --help for time-series vs snapshot flags
@@ -25,8 +23,7 @@ Multi-factor sector-rotation scanner. Combines price momentum, capital flow, and
    longbridge industry-valuation <SYMBOL> --format json
    ```
    Run `longbridge industry-valuation --help` if unsure of flags.
-7. **Score and rank**: combine momentum (60%), capital flow direction (25%), valuation discount vs history (15%). Sort descending.
-8. **Output the rotation table** (see Output section). Cite Longbridge Securities.
+7. Rank comparable component scores (momentum, flow, valuation discount), explaining weights and missing inputs.
 
 ## CLI
 
@@ -75,4 +72,3 @@ tilt toward growth sectors.
 | ------------------------------- | ------------------------------------------------ | ------------------------------------------------ | --------------------------------------------------------------------- |
 | `command not found: longbridge` | 回退到 MCP；否则告知用户安装 longbridge-terminal | 回退到 MCP；否則告知用戶安裝 longbridge-terminal | Fall back to MCP; otherwise tell user to install longbridge-terminal. |
 | stderr `not logged in`          | 请运行 `longbridge auth login`                   | 請執行 `longbridge auth login`                   | Run `longbridge auth login`.                                          |
-| kline returns < 60 bars         | 动量计算退化为可用历史                           | 動量計算退化為可用歷史                           | Degrade momentum to available history length.                         |

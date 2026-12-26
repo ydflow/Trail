@@ -12,13 +12,7 @@ Combines orderbook depth, tick-by-tick trades, and capital-flow data to assess b
 4. Fetch **recent tick trades** using the trades subcommand with `--format json` (check `--help` for count/range flags).
 5. Fetch **capital-flow distribution** (large / medium / small orders) with `longbridge capital <SYMBOL> --format json`.
 6. For **HK symbols only**, also fetch `longbridge brokers <SYMBOL> --format json` to identify large broker queues (potential institutional blocks).
-7. Compute or estimate:
-   - **Weighted bid-ask spread** = (best_ask − best_bid) / mid_price
-   - **Depth asymmetry** = (total_bid_volume − total_ask_volume) / (total_bid_volume + total_ask_volume) across all levels
-   - **Buy-initiated ratio** = buy-side active trades / total trades (from tick data)
-   - **Large-order net pressure** = large_buy_amount − large_sell_amount (from capital snapshot)
-   - **Order-wall levels** = price levels with volume ≥ 3× average level volume (potential support/resistance)
-8. Output a structured microstructure report (see Output section).
+7. Show spread relative to midpoint, signed imbalance across all levels and walls relative to pooled mean size. Separate buy-initiated **counts** from large-order net **amounts**. Identify the session and the direction convention for each input. A price uptick alone does not establish the initiating side.
 
 ## CLI
 
@@ -63,7 +57,7 @@ Key field translations (LLM maps JSON keys → user language):
 
 **Off-hours caveat**: outside regular trading hours, depth is a closing snapshot and trades are from the prior session — state this explicitly.
 
-**A-share call-auction note**: during 09:15–09:25 CST (pre-open), depth reflects indicative auction prices, not continuous quotes. Mention this when the user's query occurs in that window.
+**Auction**: label indicative quotes explicitly and keep any previous-session prints separate.
 
 **HK block trades**: trades with `type = block` or large-volume single prints may indicate off-exchange block deals — highlight these separately.
 

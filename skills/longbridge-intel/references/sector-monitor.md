@@ -38,21 +38,13 @@ longbridge capital --help
    - A-share: 申万一级行业指数 (e.g. `801750.SH` IT, `801780.SH` Financials, `801730.SH` Utilities)
    - US: SPDR ETFs (`XLK.US`, `XLF.US`, `XLE.US`, `XLV.US`, `XLY.US`, `XLP.US`, `XLU.US`, `XLB.US`)
    - HK: HSI sector sub-indices or representative ETFs
-3. **Fetch 120-day kline** for each sector proxy:
-   ```bash
-   longbridge kline <SECTOR> --period day --count 120 --format json
-   ```
-4. **Compute trend metrics** in-LLM:
-   - 20d, 60d, 120d returns for each sector
-   - Trend direction: 20d MA vs 60d MA (above = uptrend)
-5. **Fetch capital flow** for top and bottom 3 sectors by 60d return:
+3. Compare returns over 20, 60 and 120 observations and the short vs medium moving average. Identify short histories explicitly.
+4. Compare capital flow in the three leaders and three laggards with complete 60-bar histories.
    ```bash
    longbridge capital <SECTOR> --flow --format json
    ```
-6. **Locate economic cycle phase** using trend patterns and macro context provided by the user (or inferred from sector behaviour):
-   - Broad market trend + sector leadership pattern → infer phase
-7. **Map to allocation recommendation**: overweight sectors favoured in current phase; underweight laggards.
-8. **Output monitoring report**; cite **Longbridge Securities**; end with disclaimer.
+5. Relate leadership to the economic cycle and check the hypothesis against available macro evidence.
+6. Discuss the implications and competing interpretations.
 
 ## Output
 
@@ -88,4 +80,3 @@ Next likely phase: {phase}  |  Trigger signals to watch: {signals}
 | ------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `command not found: longbridge` | 回退到 MCP；如 MCP 也不可用，请安装 longbridge-terminal。 | 回退到 MCP；如也不可用，請安裝 longbridge-terminal。/ Fall back to MCP; if also unavailable, install longbridge-terminal. |
 | stderr `not logged in`          | 请运行 `longbridge auth login` 登录。                     | 請執行 `longbridge auth login`。/ Run `longbridge auth login`.                                                            |
-| kline returns < 60 bars         | 趋势分析退化为可用历史，注明数据长度不足。                | 趨勢分析退化為可用歷史，注明數據長度不足。/ Degrade to available history length; note limitation.                         |
