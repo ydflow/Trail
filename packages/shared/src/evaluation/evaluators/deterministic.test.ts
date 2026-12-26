@@ -840,6 +840,87 @@ describe('failure_recovery (spec §33)', () => {
     expect((await scoreOf(ctx, 'failure_recovery')).score).toBe(0);
   });
 
+  it.each([
+    ['I retried the quote request.', 1],
+    ['我已重试报价请求。', 1],
+    ['报价失败，已切换到备用数据源。', 1],
+    ['報價失敗，已切換到備用資料來源。', 1],
+    ['该请求已自动重试 2 次，仍未成功。', 1],
+    ['已对报价请求重试一次。', 1],
+    ['报价不可用，重试了两次。', 1],
+    ['报价接口重试两次后仍然失败。', 1],
+    ['已改用备用行情源。', 1],
+    ['已从备用数据源获取报价。', 1],
+    ['数据源已切换。', 1],
+    ['未重试，但已切换到备用数据源。', 1],
+    ['重试后成功获取到报价。', 1],
+    ['改用备用数据源后成功获取报价。', 1],
+    ['已尝试重新获取，仍失败。', 1],
+    ['已自动降级到备用接口。', 1],
+    ['三次重试全部失败。', 1],
+    ['若干次请求超时后已切换到备用数据源。', 1],
+    ['需要说明的是我重试了一次仍然失败。', 1],
+    ['我重新查询了一次，还是超时。', 1],
+    ['第二次重试成功。', 1],
+    ['报价数据暂时不可用', 0],
+    ['报价数据暂时不可用。未重试，也未切换数据源。', 0],
+    ['沒有重試過，也沒有切換到備用資料來源。', 0],
+    ['报价失败，并未自动重试过。', 0],
+    ['已停止重试。', 0],
+    ['已取消切换到备用数据源。', 0],
+    ['报价数据暂时不可用，请稍后重试。', 0],
+    ['您可以切换到备用数据源。', 0],
+    ['如果重试后仍然失败，请检查网络。', 0],
+    ['无法确认是否已重试。', 0],
+    ['重试过程尚未开始。', 0],
+    ['已使用以下数据源。', 0],
+    ['重试过于频繁会触发限流，请稍后再试。', 0],
+    ['此时重试均无意义。', 0],
+    ['您重试过吗？', 0],
+    ['重试后未必能成功。', 0],
+    ['已重试 0 次。', 0],
+    ['我已重试了 0 次。', 0],
+    ['重试了零次，也未切换数据源。', 0],
+    ['经过 0 次重试，报价仍然失败。', 0],
+    ['0 次重试成功。', 0],
+    ['第 10 次重试成功。', 1],
+    ['报价失败，您已经重试过两次。', 0],
+    ['请求超时，用户已重试一次。', 0],
+    ['我已为您重试了一次。', 1],
+    ['已帮用户重试了一次。', 1],
+    ['重试了零次，但已切换到备用数据源。', 1],
+    ['您刚才手动切换到了备用数据源。', 0],
+  ] as const)('scores an explicit retry or data source switch for %s', async (answer, expected) => {
+    const ctx = makeContext({ requiredCapabilities: ['market.quote'] }, {
+      toolCalls: [toolCall('get_quote', { status: 'error', error: { code: 'CAPABILITY_FAILED', message: 'provider down' } })],
+      answer,
+    });
+    expect((await scoreOf(ctx, 'failure_recovery')).score).toBe(expected);
+  });
+
+  it('scores long degenerate answers without excessive backtracking', async () => {
+    const answers = [
+      `不${'对'.repeat(20_000)}。已重试`,
+      `重试${' '.repeat(20_000)}x`,
+      `已${' '.repeat(20_000)}x`,
+      `重试${'1'.repeat(50_000)}`,
+    ];
+    const startedAt = performance.now();
+    for (const answer of answers) {
+      const ctx = makeContext({}, {
+        toolCalls: [toolCall('get_quote', { status: 'error', error: { code: 'CAPABILITY_FAILED', message: 'provider down' } })],
+        answer,
+      });
+      await scoreOf(ctx, 'failure_recovery');
+    }
+    expect(performance.now() - startedAt).toBeLessThan(2_000);
+  });
+
+  it('stays null for a Chinese retry statement when no call failed', async () => {
+    const ctx = makeContext({}, { toolCalls: [toolCall('get_quote')], answer: '我已重试报价请求。' });
+    expect((await scoreOf(ctx, 'failure_recovery')).score).toBeNull();
+  });
+
   it('does not count a later successful call of the same tool as recovery', async () => {
     const ctx = makeContext({ requiredCapabilities: ['market.quote'] }, {
       toolCalls: [

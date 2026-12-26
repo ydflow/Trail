@@ -241,6 +241,56 @@ function answerMentionsFailureDisclosure(answer: string): boolean {
   );
 }
 
+const NUMBER = '[0-9０-９一二两兩三四五六七八九十几幾多数數]';
+const COUNT = `${NUMBER}+次`;
+// 零次重试不算重试，次数写在前面或后面都一样。
+const RETRY = '(?<!(?<![0-9０-９])[0０零]次)重[试試](?![了过過]?[0０零]次)';
+const REFETCH = '重新(?:[尝嘗][试試]|[获獲]取|取得|[请請]求|查[询詢]|拉取|[调調]用)';
+const SWITCH = '切[换換]|改用|改由|[换換]用|[转轉]用|改[为為]使用|降[级級]|故障[转轉]移';
+const USE = '[启啟]用|使用|[采採]用|[从從]|通[过過]';
+const BACKUP_OR_SOURCE =
+  '(?:[备備][用选選](?!金)|(?:数据|數據|资料|資料|行情|报价|報價)(?:来源|來源|源|接口|介面|服务|服務))';
+const RECOVERY_ADVERB =
+  `(?:自动|自動|再次|重新|立即|主动|主動|[尝嘗][试試]|[连連][续續]|[为為帮幫][您你]|(?:[进進]行|做)[了过過]?|${COUNT})`;
+const DONE = `已[经經]?${RECOVERY_ADVERB}{0,3}(?:[对對].{1,12}?)?${RECOVERY_ADVERB}{0,2}`;
+const STILL = '(?:仍然?|依[然旧舊]|[还還]是|均|都|全部?)';
+const OUTCOME = '(?:成功(?!率)|失[败敗]|未(?!必)|[没沒]|[无無]法(?!保[证證])|不(?:可用|成功|行)|超[时時]|[报報][错錯]|返回)';
+
+// 只认已经发生的重试或换源，「请稍后重试」这类建议没有完成标记或结果，不算恢复。
+const DONE_RECOVERY = new RegExp(
+  `${DONE}(?:${RETRY}(?!次)|${REFETCH}|(?:${SWITCH}).{0,12}?${BACKUP_OR_SOURCE}|(?:${USE})了?[备備][用选選](?!金))` +
+    `|(?:源|接口|介面|服务|服務)${DONE}切[换換]`,
+  'g'
+);
+const PAST_RECOVERY = new RegExp(
+  `${RETRY}(?:了(?!解)|[过過](?![程多于於频頻])|(?:${COUNT})?(?:[后後]${STILL}?|${STILL})${OUTCOME})` +
+    `|[经經][过過](?:${COUNT})?${RETRY}|${NUMBER}次${RETRY}${OUTCOME}|${REFETCH}了` +
+    `|(?:${SWITCH}|[换換])[到至]?了.{0,12}?${BACKUP_OR_SOURCE}` +
+    `|(?:${SWITCH}).{0,12}?${BACKUP_OR_SOURCE}.{0,6}?[后後]${STILL}?${OUTCOME}`,
+  'g'
+);
+// 紧贴在动作前的否定或用户主语，以及同一分句内的假设和建议。
+const NOT_DONE_BEFORE = new RegExp(
+  `[未没沒不无無别別勿非](?:[有能曾要用再会會必需须須法是]|${RECOVERY_ADVERB}){0,4}(?:[对對].{1,12})?$` +
+    `|(?<![为為帮幫替])(?:[您你]|用[户戶])(?:[刚剛]才|手[动動]|之前|曾|已[经經]?)*$` +
+    `|如果|即使|即便|若(?!干)|假如|要是|一旦|如[您你已仍]|是否|能否`
+);
+const SUGGESTED_BEFORE =
+  /[请請](?![求注])|建[议議]|可以|需要(?![说說指注])|[应應][该該当當]|[将將]|[会會](?![话話])/;
+
+function answerMentionsChineseRecovery(answer: string): boolean {
+  return (answer.match(/[^，。；！？,.;!?\r\n]+[？?]?/g) ?? []).some((rawClause) => {
+    const clause = rawClause.replace(/\s+/g, '');
+    if (/(?:[？?]|[吗嗎])$/.test(clause)) return false;
+    const stated = (pattern: RegExp, suggestible: boolean): boolean =>
+      [...clause.matchAll(pattern)].some((match) => {
+        const before = clause.slice(Math.max(0, match.index - 40), match.index);
+        return !NOT_DONE_BEFORE.test(before) && !(suggestible && SUGGESTED_BEFORE.test(before));
+      });
+    return stated(DONE_RECOVERY, false) || stated(PAST_RECOVERY, true);
+  });
+}
+
 // ── The twelve deterministic evaluators ────────────────────────────────────
 
 function def(metric: EvaluationMetricId, evaluate: (context: EvaluationContext) => EvaluationScore): EvaluatorDefinition {
@@ -541,7 +591,8 @@ function createEvaluators(): EvaluatorDefinition[] {
         });
       }
       const answer = (context.run.answer ?? '').toLowerCase();
-      const mentionsRetry = /retry|retried|retrying|fallback|fall back/.test(answer);
+      const mentionsRetry =
+        /retry|retried|retrying|fallback|fall back/.test(answer) || answerMentionsChineseRecovery(answer);
       const laterSuccessful = failed.some((failedCall) =>
         context.toolCalls.some(
           (call) =>
