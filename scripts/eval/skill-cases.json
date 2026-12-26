@@ -1,0 +1,156 @@
+[
+  {
+    "id": "longbridge",
+    "task": "为我们的长桥美股盘前看板拟一份离线联调计划。新开发机尚未登录，必须同时将 OAuth、HTTP 和 WebSocket 指向非生产环境。抓取任务共有 23 个彼此独立的 REST 请求，不能合并，按完整自然秒分桶，每桶最多使用仓库约定的速率，无其他流量。看板还需要包含盘前、盘后交易的分钟 K 线，以及实时订阅。某只股票的返回样例只有常规交易报价和盘后报价。只使用随项目提供的长桥约定和题设，不联网、不运行命令。请填写 envName（环境变量名）、envValue（测试环境取值）、healthCommand（无需登录即可核验连通性和令牌的基本命令，含程序名，不加可选参数）、outputFlag（供程序处理的完整输出选项和取值，用一个空格分隔）、sessionFlag（K 线纳入所有交易时段的完整选项和取值，同样格式）、requestsPerSecond（每秒 REST 上限，整数）、minimumBuckets（最少自然秒桶数，整数）、pushClient（原生实时订阅入口，CLI 或 SDK）。简要解释排期、缺失盘前报价如何展示，以及实际接入前怎样核对本机版本和环境隔离。",
+    "expected": {
+      "envName": "LONGBRIDGE_ENV",
+      "envValue": "staging",
+      "healthCommand": "longbridge check",
+      "outputFlag": "--format json",
+      "sessionFlag": "--session all",
+      "requestsPerSecond": 10,
+      "minimumBuckets": 3,
+      "pushClient": "SDK"
+    }
+  },
+  {
+    "id": "longbridge-content",
+    "task": "为 600519.SH 做一个离线资讯综述。以下均为模拟缓存，基准时刻为北京时间 12 月 15 日 12 时。长桥 MCP 的新闻数组有五条，按从新到旧排列。① 12 月 8 日 12 时披露季度营收同比增长 8%。② 证券监管机构启动合规调查。③ 公司与物流商签署渠道合作协议。④ 董事会批准股份回购方案。⑤ 券商把目标价从 1400 元调至 1450 元。另有一份标题为“合作进展”的公告，附件只有 PDF，尚未读到正文。社区 30 条帖子，21 条偏正面、6 条中性、3 条偏负面，部分帖子重复“必涨”“满仓”。本次不追问突发事件。仅用已有材料和项目内长桥约定，不调用服务。请分别填 news1、news2、news3、news4、news5（五条新闻各自最贴切的类型，枚举 catalyst / regulatory / strategic / financial / opinion / other）、webEligible（仅按新闻覆盖和时效，是否已满足可选网络补查触发条件，布尔）、filingDetailSupported（标准 filing detail 是否支持把该附件转为完整 Markdown，布尔）、positivePct（样本内偏正面帖占全部帖百分比，0 到 100 的数字）。说明中给出不超过 100 个汉字的中性事实摘要，区分来源、公告能支持的结论与社区倾向，并说明局限。",
+    "expected": {
+      "news1": "catalyst",
+      "news2": "regulatory",
+      "news3": "strategic",
+      "news4": "financial",
+      "news5": "opinion",
+      "webEligible": false,
+      "filingDetailSupported": false,
+      "positivePct": 70
+    }
+  },
+  {
+    "id": "longbridge-derivatives",
+    "task": "帮我复核一个虚构标的的历史压力测试，禁止查询实时行情、推荐交易或下单。四条期权腿到期日相同，每腿 2 张，每张 100 股。价格和权利金均为美元每股，不计税费、利息、提前行权和违约。买入 K=86 看跌，付 0.60，Delta=-0.08，Theta=-0.01。卖出 K=95 看跌，收 2.10，Delta=-0.30，Theta=-0.04。卖出 K=105 看涨，收 1.80，Delta=0.27，Theta=-0.035。买入 K=111 看涨，付 0.50，Delta=0.09，Theta=-0.015。所有希腊值都是当前每股多头口径，Theta 按自然日。第四腿 Vega 缺失且无定价模型输入。请填 netPremium（全组合初始净收款美元，净支出记负）、lowerBreakEven 和 upperBreakEven（到期两个盈亏平衡股价，美元每股）、pnlAt90 和 pnlAt115（股价分别为 90、115 美元时到期净损益，美元含权利金，亏损记负）、maxLoss（整个组合最坏到期亏损绝对额，正数美元）、netDelta（当前标的每涨 1 美元的组合近似价值变化，美元）、netTheta（组合当前每日近似价值变化，美元）。说明中简述分腿逻辑、到期最好和最坏区间，说明缺失的 Vega 和静态希腊值会限制什么结论。",
+    "expected": {
+      "netPremium": 560,
+      "lowerBreakEven": 92.2,
+      "upperBreakEven": 107.8,
+      "pnlAt90": -440,
+      "pnlAt115": -640,
+      "maxLoss": 1240,
+      "netDelta": 8,
+      "netTheta": 10
+    }
+  },
+  {
+    "id": "longbridge-fundamentals",
+    "task": "我在给一家虚构制造企业做年报复核，请用主营业务分析口径核对产品集中度与增长来源。所给数据已经确认，金额均为人民币百万元，同一合并范围。产品收入按乙、丁、甲、戊、丙的顺序列示，2024 年依次是 180、80、400、0、140，2025 年依次是 200、160、420、120、100。戊为当年新设业务。2022 年同口径产品收入合计 512，甲占 52%。另页披露 2025 年全公司营业收入 1250，其中包括非主营收入。按地区拆分的当年主营收入是境内 640、境外 360。公司未披露任何分部毛利或成本。只做离线复核，不作投资建议。\n返回 2025 年按产品收入计的 cr1Pct、cr3Pct（最大及前三大业务占比，百分数）、hhi（万分制）、hhiBand（按主营分析的集中度分级，HIGH、MEDIUM 或 LOW）、alphaShiftPp（甲对比 2022 年的份额变化，百分点）、gammaContributionPct（丙对 2024 至 2025 年主营收入净增量的贡献率，带符号百分数）、epsilonYoyType（戊同比应报普通增速 RATE、新业务 NEW 或数据缺失 MISSING）、threeYearCagrPct（2022 至 2025 年主营收入复合年增长率，百分数）。保留两位小数。请在 explanation 简要说明为什么所选分母适合、甲的金额和份额如何变化，以及现有证据能否说明盈利质量提升。",
+    "expected": {
+      "cr1Pct": 42,
+      "cr3Pct": 78,
+      "hhi": 2664,
+      "hhiBand": "HIGH",
+      "alphaShiftPp": -10,
+      "gammaContributionPct": -20,
+      "epsilonYoyType": "NEW",
+      "threeYearCagrPct": 25
+    }
+  },
+  {
+    "id": "longbridge-intel",
+    "task": "请离线复核一只虚构沪市 A 股的盘口微观结构。现在是正常交易日北京时间 09:21，报价终端按买一至买五给出“元/股、股数”配对为 (9.99,100)、(9.98,100)、(9.97,100)、(9.96,600)、(9.95,100)，卖一至卖五依次为 (10.01,80)、(10.02,80)、(10.03,80)、(10.04,80)、(10.05,180)。逐笔回放仅有上一交易日收盘前的最后 10 笔，7 笔主动买入合计 700 股，3 笔主动卖出合计 2100 股。上一交易日全日大单买入金额 210 万元、卖出金额 290 万元。没有经纪商队列数据。仅做数据质量分析，不推断买卖方向或下单。\n请按常用市场微观结构口径返回 spreadBps（最优价差相对于中间价的基点数）、depthImbalancePct（全部档位的有符号买卖深度不对称，百分数）、activeBuyPct（逐笔主动买入比例，按笔数算百分数）、largeNetWan（大单买入减卖出，万元）、wallThresholdShares（把买卖十个档位放在一起估算挂单墙的最低股数，采用挂单墙常用的三倍均量标准）、wallPrice（唯一符合的档位价格，元，若无填 0）、quotePhase（报价状态，CONTINUOUS、CALL_AUCTION 或 CLOSED）、brokerQueueApplicable（此市场能否按长桥的 brokers 查询经纪商队列，布尔值）。保留两位小数。请用 explanation 说明时段对解读的影响，解释逐笔与大单信号为何可能方向不同。",
+    "expected": {
+      "spreadBps": 20,
+      "depthImbalancePct": 33.33,
+      "activeBuyPct": 70,
+      "largeNetWan": -80,
+      "wallThresholdShares": 450,
+      "wallPrice": 9.96,
+      "quotePhase": "CALL_AUCTION",
+      "brokerQueueApplicable": false
+    }
+  },
+  {
+    "id": "longbridge-portfolio",
+    "task": "复核一份离线 A 股组合月报，按 Brinson 三效应口径拆分主动收益，行业配置相对全市场基准收益居中。下列全是合成数据，同一自然月、无现金和费用，已按行业完整汇总。依次为组合权重、基准权重、组合行业收益率、基准行业收益率，单位均为 %。消费 50、30、8、5，制造 30、40、-1、2，公用 20、30、4、-2。仅有这一个月，没有日收益或其他历史。请给出 portfolioPct 组合收益率和 benchmarkPct 基准收益率（均用百分数），activePp 主动收益、allocationPp 总配置、selectionPp 总选股、interactionPp 总交互、manufacturingAllocationPp 制造业配置贡献（均用百分点，保留正负号），以及 canFitTiming 是否足以估计 T-M 择时系数（布尔）。简要解释制造业的权重和相对收益如何影响归因，再说明要检验择时还缺哪些数据。不联网、不操作账户、不提供交易建议。",
+    "expected": {
+      "portfolioPct": 4.5,
+      "benchmarkPct": 1.7,
+      "activePp": 2.8,
+      "allocationPp": 1,
+      "selectionPp": 1.5,
+      "interactionPp": 0.3,
+      "manufacturingAllocationPp": -0.03,
+      "canFitTiming": false
+    }
+  },
+  {
+    "id": "longbridge-quant",
+    "task": "我在复核离线回测。合成订单 30,000 股，参考价每股 20 元，20 日均量 750,000 股，日波动率 1.8%，线性滑点系数 k=0.012（小数收益率单位），单边价差成本 3 bp。三个等长时段历史成交量占比分别为 15%、50%、35%，压力日实际成交量分别为 65,000、80,000、160,000 股。用历史曲线作 VWAP 计划，每段实成交不得超过当段实际量的 10%，超限部分当天不转移、不追单。没有逐笔成交数据。请输出 linearBps 和 sqrtBps 两种模型各自的全单冲击（基点），fullCostCny 按原始全单名义金额、平方根模型加价差估计的成本（元，不计其他费用），firstVwapShares 首段原计划股数、secondFilledShares 第二段受限成交股数、unfilledShares 全天剩余股数、twapShares 等时均分对照方案的每段原计划股数，canEstimateKyle 是否能由现有数据独立估计 Kyle λ（布尔）。简述三个时段各自是否遇到上限，解释成本估计与压力日实际费用之间的差别。只作离线核算，无需提供交易建议。",
+    "expected": {
+      "linearBps": 4.8,
+      "sqrtBps": 36,
+      "fullCostCny": 2340,
+      "firstVwapShares": 4500,
+      "secondFilledShares": 8000,
+      "unfilledShares": 7000,
+      "twapShares": 10000,
+      "canEstimateKyle": false
+    }
+  },
+  {
+    "id": "longbridge-research",
+    "task": "帮我核对一家虚构公司的分析师预期监控卡，仅使用离线样本，采用 analyst consensus 的 EPS 惊喜及 PEAD 口径，禁止投资建议。所有 EPS 单位均为元/股，括号内依次为该季披露前冻结的预期均值、中位数、实际值。Q1 为 (2.00,1.99,2.04)，Q2 为 (−1.00,−0.91,−0.80)，Q3 为 (1.00,1.08,1.09)。Q4 尚未出财报，预测均值从 30 天前 1.20 修订至当前 1.40。另有未标为实际值的管理层 Q4 指引 1.50。目前仅两位分析师覆盖，目标价分别为 21 元和 27 元，最新价 20 元。\n返回 q1Beat（Q1 是否超过通用共识监控口径的 beat 门槛，布尔值）、q2SurprisePct（Q2 盈利惊喜百分数，用预期绝对值作分母）、q3SurprisePct（Q3 盈利惊喜百分数，采用共识口径对应的统计量）、revision（Q4 近 30 天修订方向，RISING、FLAT 或 FALLING）、pead（最近连续已披露季度结合修订方向的模式，POSITIVE、NEUTRAL 或 NEGATIVE）、indicativeOnly（是否需额外标记分析师覆盖不足，布尔值）、q4Assessable（目前能否对 Q4 做实际与预期偏差计算，布尔值）、targetGapPct（目标价中位数相对现价的有符号百分比差）。数字保留两位小数。请在 explanation 写清比较基准、发生亏损时如何解释偏差，以及该模式不能据以断言什么。",
+    "expected": {
+      "q1Beat": false,
+      "q2SurprisePct": 20,
+      "q3SurprisePct": 9,
+      "revision": "RISING",
+      "pead": "POSITIVE",
+      "indicativeOnly": true,
+      "q4Assessable": false,
+      "targetGapPct": 20
+    }
+  },
+  {
+    "id": "longbridge-technical",
+    "task": "请离线复核一目均衡图。样本甲有连续 200 根已收盘的合成日线，今天为 t，按常规 9、26、52 日窗口与 26 个交易日位移计算。各窗口均含终点，价格单位元。以 t 为终点，9 日最高/最低 114/104，26 日 116/92，收盘 105.5。昨日转折线 103、基准线 104。以 t−26 为终点，9 日最高/最低 112/102，26 日 118/90，52 日 120/88，当日收盘 106。样本乙只有从上市起的连续 60 根日线，参数相同。请给出甲的 tenkan、kijun（今日转折线和基准线）、spanA、spanB（图上今天位置的两条先行线，均以元计），priceVsCloud（收盘相对云层，above/inside/below，仅严格越界算突破），tkCross（与昨日相比新发生的交叉，up/down/none），lagVsClose（迟行线和其绘制日收盘的相对关系，above/equal/below），以及乙的 canPlotBothToday（今天的位置能否画出两条先行线，布尔）。解释先行线和迟行线的时间方向及乙缺少或满足的最低历史长度。只校验图表，不作行情预测或交易建议。",
+    "expected": {
+      "tenkan": 109,
+      "kijun": 104,
+      "spanA": 105.5,
+      "spanB": 104,
+      "priceVsCloud": "inside",
+      "tkCross": "up",
+      "lagVsClose": "below",
+      "canPlotBothToday": false
+    }
+  },
+  {
+    "id": "longbridge-value-investing",
+    "task": "我在测试一个格雷厄姆批量筛选器。请给七行虚构 A 股样本做离线质检，仅检查筛选与异常分流，不作排名、投资建议或下单。按 Graham 批量模式使用默认资产折扣、静态门槛及动态预警处理，不做单股评分。货币金额均为百万元，股本为百万股。除单独说明的变化外，样本均为非金融制造企业，正常交易、上市超过五年，资料完整且同口径，所有勾稽一致，无动态预警。共同基准为现金 120、应收 80、存货 80、其他流动资产 40、流动资产总额 320、全部负债 100，市值 104，PE 8、PB 1.2、过去十二个月股息率 4%、连续六年无亏损。\n甲用基准。乙为商业银行。丙的报价市值为 100，股本 20，股价 5.25 元，其余检查正常。丁处于停牌状态，仅有最后交易日快照。戊的 PB 恰好 1.50。己缺少现金流量表，其他报表正常。庚的折扣后 NCAV 连续四个季末依次为 160、150、140、130，经营现金流持续为负、内部人持续减持，静态数据仍为基准。\n请给出 alphaHaircutNcav（甲折扣后净流动资产，百万元）、alphaMarketRatio（甲市值除以折扣后净流动资产，小数倍，保留两位）。betaStatus、gammaStatus、deltaStatus、epsilonStatus、zetaStatus、etaStatus 分别为乙、丙、丁、戊、己、庚在默认榜单的处理，每项选一个枚举值。NORMAL 表示正常纳入，NOT_APPLICABLE 表示模型不适用，RECONCILE 表示勾稽异常待复核，SUSPENDED 表示按停牌例外处理，HARD_FAIL 表示未过静态门槛，INCOMPLETE 表示关键报表缺失，FLAGGED 表示保留并加动态警示。请在 explanation 概括异常处理依据，说明怎样看待等待成本与静态指标的局限。",
+    "expected": {
+      "alphaHaircutNcav": 130,
+      "alphaMarketRatio": 0.8,
+      "betaStatus": "NOT_APPLICABLE",
+      "gammaStatus": "RECONCILE",
+      "deltaStatus": "SUSPENDED",
+      "epsilonStatus": "HARD_FAIL",
+      "zetaStatus": "INCOMPLETE",
+      "etaStatus": "FLAGGED"
+    }
+  },
+  {
+    "id": "longbridge-watchlist",
+    "task": "请离线审核长桥的一条变更工单，只出计划，禁止调用 CLI、联网或修改账户。缓存快照有分组 51「沪深观察」和 52「沪深观察备份」，均含 600519.SH。「沪深观察」另有 000001.SZ。600519.SH 有提醒 701（跌穿 1350 元）和 702（上穿 1500 元），都启用。用户希望把 600519.SH 从「沪深观察」移除、停用其上穿 1500 元的旧提醒，另在 1420 元加一条提醒。当前股价 1400 元。上次只给过前两项预览，用户随后说“先这样吧”，没有别的回复。请填 groupId（应修改的整数分组 ID）、groupAction（分组子命令 create / update / delete）、memberFlag（该分组操作的成员参数名，含双横线）、oldAlertId（要处理的旧提醒整数 ID）、oldAlertAction（add / delete / enable / disable）、newDirection（rise / fall / ask，ask 表示要补问）、groupScope（按仓库长桥约定做此项分组修改所需最低登录范围 basic / trade）、alertScope（修改价格提醒所需最低范围 basic / trade）。简要给出用户能核对的变更预览、仍需补充的信息、上次回复是否足以进入执行，以及写入失败后能否自动重试。",
+    "expected": {
+      "groupId": 51,
+      "groupAction": "update",
+      "memberFlag": "--remove",
+      "oldAlertId": 702,
+      "oldAlertAction": "disable",
+      "newDirection": "ask",
+      "groupScope": "trade",
+      "alertScope": "basic"
+    }
+  }
+]
