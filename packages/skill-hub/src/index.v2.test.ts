@@ -182,6 +182,32 @@ describe('SkillHub V2', () => {
     expect(hub.matchSkills('zzzz nothing matches', 5)).toEqual([]);
   });
 
+  it('matches keywords when the query carries Chinese or English punctuation', async () => {
+    const skill = (name: string, keywords: string) =>
+      ['---', `name: ${name}`, `keywords: ${keywords}`, '---', 'Body.'].join('\n');
+    await writeFileAt('pulse/SKILL.md', skill('Quote Guide', '现金流, 营收, quote, BRK.B.US'));
+    const hub = new SkillHub({ skillsDirectory: dir, stateFile: join(dir, 'state.json') });
+    await hub.loadSkills();
+
+    for (const query of ['现金流？', 'Quote?', 'BRK.B.US?', '现金流，营收', 'quote,cash']) {
+      expect(hub.matchSkills(query).map((metadata) => metadata.id)).toEqual(['pulse']);
+    }
+    for (const query of ['？，,?', '.', '? .', '...']) {
+      expect(hub.matchSkills(query)).toEqual([]);
+    }
+  });
+
+  it('keeps the periods inside a security symbol', async () => {
+    const skill = (name: string, keywords: string) =>
+      ['---', `name: ${name}`, `keywords: ${keywords}`, '---', 'Body.'].join('\n');
+    await writeFileAt('full/SKILL.md', skill('full', 'BRK.B.US'));
+    await writeFileAt('suffix/SKILL.md', skill('suffix', 'US'));
+    const hub = new SkillHub({ skillsDirectory: dir, stateFile: join(dir, 'state.json') });
+    await hub.loadSkills();
+
+    expect(hub.matchSkills('BRK.B.US?').map((metadata) => metadata.id)).toEqual(['full']);
+  });
+
   it('extracts trigger keywords from Longbridge-style descriptions', async () => {
     await writeFileAt('lb/SKILL.md', SKILL_MD);
     const hub = new SkillHub({ skillsDirectory: dir, stateFile: join(dir, 'state.json') });
