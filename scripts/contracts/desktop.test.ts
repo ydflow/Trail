@@ -98,3 +98,19 @@ it('resolves the desktop executable locally and honors an explicit Pi command', 
   expect(launcher).toContain('set "FINAGENT_FORCE_PROD_LOAD=1"');
   expect(launcher).toContain('apps\\electron\\launcher\\start.cjs');
 });
+
+it('starts the memory sidecar only on opt-in and keeps the launcher and service in sync', () => {
+  const cmd = source('start-trail.cmd').replaceAll('\r', '');
+  const guarded = /if \/i "%~1"=="--milvus" \(\n([\s\S]*?)\n\)/gi;
+  const blocks = Array.from(cmd.matchAll(guarded), m => m[1]).join('\n');
+  expect(cmd.replace(guarded, '')).not.toMatch(/service\.ps1|TRAIL_MEM0_|milvus-memory/i);
+  const port = /service\.ps1" -Action Start -Port (\d+)/.exec(blocks)?.[1];
+  expect(port).toBe('18881');
+  expect(blocks).toContain('TRAIL_MEM0_URL=http://127.0.0.1:' + port);
+  expect(blocks).toContain('%LOCALAPPDATA%\\Trail\\milvus-memory\\api-key');
+  const service = source('scripts/milvus-memory/service.ps1');
+  expect(service).toContain('[int]$Port = ' + port);
+  expect(service).toContain('--host 127.0.0.1 --port ');
+  expect(service).toContain("Join-Path $env:LOCALAPPDATA 'Trail\\milvus-memory'");
+  for (const sub of ['.venv', 'data', 'model']) expect(service).toContain("Join-Path $dataRoot '" + sub + "'");
+});

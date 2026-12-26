@@ -19,6 +19,7 @@ type TestReport = {
   evidence?: { runId: string; capabilityId: string; claim: string }[];
 };
 let startedContexts: (WorkspaceContext | undefined)[] = [];
+let recallRequests: Array<(() => Promise<string[]>) | undefined> = [];
 let storedReports: TestReport[] = [];
 let savedThesisSources: TestReport[] = [];
 let cachedDiff: ReturnType<typeof buildDiff> | undefined;
@@ -83,8 +84,10 @@ const fakeSessions = {
 const fakeRuns = {
   subscribe: (_listener: (event: AgentEvent) => void) => () => undefined,
   subscribeStream: (_listener: (sessionId: string, event: unknown) => void) => () => undefined,
-  startRun: async (sessionId: string, content: string, workspace?: WorkspaceContext) => {
+  startRun: async (sessionId: string, content: string, workspace?: WorkspaceContext,
+    _locale?: string, _budget?: unknown, recall?: () => Promise<string[]>) => {
     startedContexts.push(workspace);
+    recallRequests.push(recall);
     return { id: 'r1', sessionId, status: 'running', input: content, startedAt: 1 };
   },
   cancelRun: async () => undefined,
@@ -410,6 +413,7 @@ const originalPiExtension = process.env.FINAGENT_PI_EXTENSION;
 
 beforeEach(() => {
   startedContexts = [];
+  recallRequests = [];
   storedReports = [];
   cachedDiff = undefined;
   savedThesisSources = [];
@@ -629,6 +633,55 @@ describe('AgentKernelHost', () => {
       title: 'My Session',
     });
     host.dispose();
+  });
+
+  it('only offers scoped recall for ordinary Pi requests with a symbol and a configured local service', async () => {
+    const keys = ['FINAGENT_AGENT_PROVIDER', 'TRAIL_MEM0_URL', 'TRAIL_MEM0_API_KEY'];
+    const original = keys.map(key => process.env[key]);
+    const queries: { query: string; top_k: number }[] = [];
+    const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) {
+      if (new URL(request.url).pathname !== '/search' || request.headers.get('X-API-Key') !== 'fixture') {
+        return new Response(null, { status: 403 });
+      }
+      const body = await request.json() as { filters: { user_id: string }; query: string; top_k: number };
+      queries.push({ query: body.query, top_k: body.top_k });
+      return Response.json({ results: [{ user_id: body.filters.user_id, id: 'a', memory: 'fixture note' }] });
+    } });
+    const symbol = 'AAPL.US';
+    const content = 'Which filings?';
+    try {
+      process.env.TRAIL_MEM0_API_KEY = 'fixture';
+      for (const mode of ['disabled', 'local', 'pi-runtime']) {
+        process.env.FINAGENT_AGENT_PROVIDER = mode === 'local' ? mode : 'pi-runtime';
+        if (mode === 'disabled') delete process.env.TRAIL_MEM0_URL;
+        else process.env.TRAIL_MEM0_URL = server.url.origin;
+        const host = new AgentKernelHost();
+        try {
+          const start = (workspaceContext?: WorkspaceContext) =>
+            host.startRun({ sessionId: 's1', content, workspaceContext });
+          await start({ activeSymbol: symbol });
+          if (mode !== 'pi-runtime') {
+            expect(recallRequests.at(-1)).toBeUndefined();
+            continue;
+          }
+          const recall = recallRequests.at(-1);
+          expect(queries).toEqual([]);
+          expect(await recall!()).toEqual(['fixture note']);
+          await start();
+          expect(recallRequests.at(-1)).toBeUndefined();
+          storedReports = [{ id: 'B', symbol, generatedAt: 2 }];
+          await start({ activeSymbol: symbol, research: { runId: 'run-B' } });
+          expect(recallRequests.at(-1)).toBeUndefined();
+        } finally { await host.dispose(); }
+      }
+      expect(queries).toEqual([{ query: content, top_k: 3 }]);
+    } finally {
+      keys.forEach((key, i) => {
+        if (original[i] === undefined) delete process.env[key];
+        else process.env[key] = original[i];
+      });
+      server.stop(true);
+    }
   });
 
   it('passes only verified research references to the assistant and clears them on the next turn', async () => {
