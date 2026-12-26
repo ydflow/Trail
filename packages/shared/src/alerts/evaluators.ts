@@ -437,6 +437,12 @@ async function evaluatePositionWeight(
   });
 }
 
+/**
+ * 回撤比较的容差（比例）。总资产是逐项相加的浮点数，恰好等于阈值的回撤可能算出
+ * 0.10000000000000003。1e-13 高于这类舍入误差，又小于百亿元资产的一分钱（1e-12）。
+ */
+const DRAWDOWN_EPSILON = 1e-13;
+
 async function evaluateDrawdown(
   rule: Extract<AlertRule, { type: 'portfolio_drawdown' }>,
   registry: CapabilityRegistry,
@@ -455,7 +461,7 @@ async function evaluateDrawdown(
     return null;
   }
   const drawdown = (peak - current) / peak;
-  if (drawdown <= rule.threshold) return null;
+  if (drawdown <= rule.threshold + DRAWDOWN_EPSILON) return null;
   const currency = summary.baseCurrency ?? 'USD';
   const fmt = new Intl.NumberFormat(undefined, { style: 'currency', currency });
   return makeEvent(rule, ctx.now(), {
