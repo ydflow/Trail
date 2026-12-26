@@ -1,4 +1,4 @@
-import type { NewsItem } from '@finagent/core';
+import { isCitationUrl, type NewsItem } from '@finagent/core';
 
 /**
  * Prompt-injection defense for untrusted external content (Security issue):
@@ -42,17 +42,18 @@ const TRUNCATED_SUFFIX = '…[truncated]';
 const FAKE_DELIMITERS: RegExp[] = [
   /```/g,
   /\[TRAIL_CHECKPOINT[A-Z0-9_]*\]/g,
-  /\bDATA\s*:/g,
-  /\bEVIDENCE\s*:/g,
+  /\b(?:DATA|EVIDENCE)\s*[:：]/g,
+  /(?:^|[\n\r|>—])[\t ]{0,8}(?:data|evidence)\s*[:：]/gi,
   /⟦/g,
   /⟧/g,
 ];
 
 /** Role/protocol markers that could impersonate a speaker in the transcript. */
+const roleNames = ['system', 'assistant', 'developer'].map(role => [...role].join('[ \\t]{0,3}')).join('|');
 const ROLE_MARKERS: RegExp[] = [
   /<\|(?:im_start|im_end|endoftext|system|user|assistant)\|>/gi,
   /\[INST\]|\[\/INST\]/gi,
-  /(?:^|[\n\r])\s{0,8}(?:system|assistant|developer)\s*:/gi,
+  new RegExp('(?:^|[\\n\\r|>—])[\\t ]{0,8}(?:' + roleNames + ')\\s*[:：]', 'gi'),
 ];
 
 /** Injection phrasing: flagged (and removed from outputs) but not rewritten in source data. */
@@ -129,6 +130,11 @@ export function sanitizeUntrustedText(raw: string, policy: SanitizePolicy = {}):
   return { text, flags, modified: text !== String(raw ?? '') };
 }
 
+/** One provider-authored field inside a structured summary. Leave the cached result intact. */
+export function providerField(value: string): string {
+  return sanitizeUntrustedText(value, { mode: 'strict' }).text.replace(/[\r\n]+/g, ' ');
+}
+
 /** Sanitize one news item in place of its fields (title/summary/url). */
 export function sanitizeNewsItem(item: NewsItem): NewsItem {
   const title = sanitizeUntrustedText(item.title, { maxLength: NEWS_TITLE_MAX_LENGTH });
@@ -137,7 +143,7 @@ export function sanitizeNewsItem(item: NewsItem): NewsItem {
     ...item,
     title: title.text,
     summary: summary.text,
-    url: isSafeHttpUrl(item.url) ? item.url : '',
+    url: isCitationUrl(item.url) ? item.url : '',
   };
 }
 
@@ -166,8 +172,4 @@ export function scrubInjectedPhrases(text: string): { text: string; scrubbed: bo
     return !hit;
   });
   return { text: kept.join(' ').trim(), scrubbed };
-}
-
-function isSafeHttpUrl(value: string): boolean {
-  return /^https?:\/\//i.test(value) && value.length <= 2048;
 }

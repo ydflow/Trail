@@ -109,3 +109,13 @@ describe('collectBlockEvidenceIds', () => {
     expect(ids).toEqual(['a-1', 'b-2', 'c-3']);
   });
 });
+
+it('preserves distinct article URLs in order, omits unsafe targets and retains the first usable link', () => {
+  const sites = ['https://example.com/a', 'https://example.com/b'];
+  const data = ['file:///local', 'https://user:pass@example.com', 'https://', ...sites, sites[0]].map(url => ({ url }));
+  const source = collectCitationSources(message({ toolCalls: [
+    { id: 'news-1', toolName: 'get_news', args: {}, startedAt: 1, status: 'success', result: { data } },
+  ] })).sources[0];
+  expect(source.url).toBe(sites[0]);
+  expect(source.urls).toEqual(sites);
+});

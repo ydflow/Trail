@@ -83,6 +83,14 @@ jobs:
           packages/ui/src/components/settings/ModelEditor.test.tsx packages/ui/src/components/settings/modelSettings.test.ts
           packages/shared/src/agent/pi-runtime-adapter.test.ts apps/electron/src/main/credentialStore.test.ts
           apps/electron/src/main/llmProviders.test.ts apps/electron/src/main/loadEnv.test.ts apps/electron/src/main/modelApi.test.ts
+      - name: Verify citation rendering, portfolio privacy and external content
+        run: >-
+          bun test --isolate packages/core/src/citations.test.ts packages/pi-extension/src/privacy.test.ts
+          packages/shared/src/research/sanitize.test.ts packages/shared/src/capabilities/pi-tools.test.ts
+          packages/shared/src/evidence/financial-evidence.test.ts packages/shared/src/thesis
+          packages/shared/src/evaluation/datasets/deep-research-gold-v1.test.ts
+          packages/ui/src/components/chat/AnswerContent.test.tsx packages/ui/src/components/chat/SourceInspector.test.tsx
+          packages/ui/src/components/chat/TurnCard.test.tsx packages/ui/src/lib/citations.test.ts
       - name: Check routing, caching and recovery
         run: >-
           bun test --isolate --timeout 20000 packages/shared/src/providers packages/shared/src/storage

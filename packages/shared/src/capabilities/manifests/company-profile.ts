@@ -1,3 +1,4 @@
+import { providerField } from '../../research/sanitize.ts';
 import { Type } from '@sinclair/typebox';
 import type { StaticInfo } from '@finagent/core';
 import type { FinanceCapability } from '@finagent/core';
@@ -39,7 +40,7 @@ function formatStaticInfo(info: StaticInfo) {
   const lines = [
     'Company Profile',
     '-----------------',
-    `${info.symbol}: ${info.name}`,
+    `${info.symbol}: ${providerField(info.name)}`,
   ];
   if (info.exchange) lines.push(`Exchange: ${info.exchange}`);
   if (info.currency) lines.push(`Currency: ${info.currency}`);

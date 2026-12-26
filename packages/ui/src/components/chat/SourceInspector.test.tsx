@@ -256,11 +256,19 @@ describe('AnswerContent citations', () => {
       '```',
     ].join('\n');
     const content = `Price.⟦cite:get_quote-1⟧\n\n${block}`;
-    const container = await renderElement(<AnswerContent content={content} message={MESSAGE} />);
+    let opened = '';
+    const container = await renderElement(<AnswerContent content={content} message={MESSAGE}
+      onOpenSource={id => { opened = id; }} />);
     const chip = container.querySelector('[data-citation-id="get_quote-1"]');
     const evidence = container.querySelector('[data-evidence-id="get_quote-1"]');
     expect(chip?.textContent).toBe('1');
     expect(evidence?.textContent).toBe('[1]');
+    await act(async () => (evidence as HTMLButtonElement).click());
+    expect(opened).toBe('get_quote-1');
+    const legacy = await renderElement(<AnswerContent content={block} />);
+    const unbound = legacy.querySelector('[data-evidence-id="get_quote-1"]');
+    expect(unbound?.textContent).toBe('get_quote-1');
+    expect(unbound?.tagName).toBe('SPAN');
   });
 });
 

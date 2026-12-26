@@ -123,8 +123,9 @@ function parseBundle(dataBundle: string): Record<string, unknown> {
 }
 
 function extractNewsText(data: unknown): string {
-  if (Array.isArray(data)) {
-    return data
+  const items = isRecord(data) && data.trust === 'untrusted' ? data.items : data;
+  if (Array.isArray(items)) {
+    return items
       .map((item) => {
         if (!isRecord(item)) return '';
         return `${item.title ?? ''} ${item.summary ?? ''}`;

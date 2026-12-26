@@ -1,3 +1,4 @@
+import { providerField } from '../../research/sanitize.ts';
 import { formatMarketPrice } from '../format-price.ts';
 import { Type } from '@sinclair/typebox';
 import type { AccountAssets, CashFlowRecord, FinanceCapability, Holding } from '@finagent/core';
@@ -154,7 +155,7 @@ export function createMarketSentimentCapability(
       return {
         data: temperature,
         provenance: { provider: 'longbridge', fetchedAt: (ctx?.now ?? Date.now)(), stale: false },
-        summary: `${temperature.market} market temperature: ${temperature.temperature}/100 (${temperature.description}).`,
+        summary: `${temperature.market} market temperature: ${temperature.temperature}/100 (${providerField(temperature.description)}).`,
       };
     },
   });
