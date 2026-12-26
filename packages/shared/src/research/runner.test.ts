@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import type { ResearchRunSummary } from '@finagent/core';
-import { createCapabilityRegistry } from '../capabilities/index.ts';
+import { CapabilityExecutor, createCapabilityRegistry } from '../capabilities/index.ts';
 import { LocalResearchSynthesizer } from './synthesizer-local.ts';
 import { ResearchRunner } from './runner.ts';
 import { fakeCap } from './test-helpers.ts';
@@ -69,6 +69,37 @@ describe('ResearchRunner', () => {
     expect(source('market.quote')).toBe('actual-adapter');
     expect(source('company.profile')).toBe('test');
     expect(source('company.earnings')).toBeUndefined();
+  });
+
+  it.each([3, RESEARCH_CAPABILITY_PLAN.length])('waits for all %i reads and never schedules more than four at once', async count => {
+    const ids = RESEARCH_CAPABILITY_PLAN.slice(0, count);
+    let active = 0;
+    let peak = 0;
+    let finished = 0;
+    const deadlines: (number | undefined)[] = [];
+    const atSynthesis: number[] = [];
+    class Observed extends CapabilityExecutor {
+      override async run(...args: Parameters<CapabilityExecutor['run']>) {
+        deadlines.push(args[2]?.timeoutMs);
+        peak = Math.max(peak, ++active);
+        try {
+          // Let the serialized checkpoint charges settle before the first read returns.
+          await new Promise<void>(resolve => setImmediate(resolve));
+          return await super.run(...args);
+        } finally { --active; ++finished; }
+      }
+    }
+    const runner = new ResearchRunner({
+      executor: new Observed(),
+      registry: createCapabilityRegistry(ids.map(id => fakeCap(id))),
+      synthesizer: new LocalResearchSynthesizer(),
+    });
+    await runner.run({ symbol: 'NVDA.US', runId: 'workers', onStatus: async summary => {
+      if (summary.status === 'synthesizing') atSynthesis.push(finished);
+    } });
+    expect(peak).toBe(Math.min(4, count));
+    expect(atSynthesis).toEqual([count]);
+    expect(deadlines).toEqual(ids.map(() => 20_000));
   });
 
   it('completes a full run and produces an evidence-backed report', async () => {

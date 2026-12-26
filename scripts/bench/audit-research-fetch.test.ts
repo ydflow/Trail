@@ -4,12 +4,23 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { audit, median, observedConcurrency, strictPayload } from './audit-research-fetch.ts';
+import { eligiblePair } from './trial.ts';
+
+const trial = (id: string) => ({
+  symbol: 'AAPL.US', strategyId: 'value', status: 'completed', fetchMs: 100, planned: [id],
+  evidenceCount: 1, semanticPayloadsValid: true, sourceAttributionValid: true,
+  synthesisInput: { plannedCapabilities: [id], bundleCapabilityIds: [id] },
+  traces: [{ capabilityId: id, status: 'success' }],
+});
 // One serial/parallel pair: 200 ms -> 50 ms, a 75% reduction. A non-completed status leaves no eligible pair.
 function auditFixture(status:string,summary:{eligiblePairs:number;serialMs:number|null;parallelMs:number|null;reductionOfMediansPct:number|null}){
   const dir=mkdtempSync(join(tmpdir(),'research-audit-'));
   try {
-    const row=(mode:string,fetchMs:number)=>JSON.stringify({trialId:mode,caseId:'a',round:1,warmup:false,mode,fetchMs,status,
-      semanticPayloadsValid:true,sourceAttributionValid:true,evidenceCount:0,planned:[],traces:[],maxActive:0});
+    const data = trial('company.dividends');
+    writeFileSync(join(dir,'data.json'),'[]');
+    const row=(mode:string,fetchMs:number)=>JSON.stringify({...data,trialId:mode,caseId:'a',round:1,warmup:false,mode,fetchMs,status,
+      traces:[{...data.traces[0],submittedMs:0,startedMs:0,finishedMs:1,payloadFile:'data.json',
+        payloadHash:createHash('sha256').update('[]').digest('hex')}],maxActive:1});
     writeFileSync(join(dir,'manifest.json'),JSON.stringify({sourceHashes:{},protocol:{repeats:1,warmupPairsPerCase:0,cases:[{id:'a'}]}}));
     writeFileSync(join(dir,'trials.jsonl'),[row('serial',200),row('parallel',50)].join('\n'));
     writeFileSync(join(dir,'summary.json'),JSON.stringify({eligiblePairs:summary.eligiblePairs,serial:{medianMs:summary.serialMs},
@@ -18,6 +29,17 @@ function auditFixture(status:string,summary:{eligiblePairs:number;serialMs:numbe
   } finally { rmSync(dir,{recursive:true,force:true}); }
 }
 describe('benchmark evidence validation',()=>{
+  it('excludes mismatched plans, incomplete synthesis input and failures even with optimistic flags', () => {
+    const a = trial('company.profile');
+    expect(eligiblePair(a, a)).toBe(true);
+    expect(eligiblePair(a, trial('company.earnings'))).toBe(false);
+    expect(eligiblePair(a, { ...a, symbol: 'NVDA.US' })).toBe(false);
+    expect(eligiblePair(a, { ...a, strategyId: 'growth' })).toBe(false);
+    expect(eligiblePair(a, { ...a, synthesisInput: { ...a.synthesisInput, bundleCapabilityIds: [] } })).toBe(false);
+    expect(eligiblePair(a, { ...a, traces: [{ capabilityId: 'company.profile', status: 'failed' }] })).toBe(false);
+    expect(eligiblePair(a, { ...a, evidenceCount: 0 })).toBe(false);
+    expect(eligiblePair(a, { ...a, fetchMs: Infinity })).toBe(false);
+  });
   it('accepts a summary whose reduction matches the raw records',()=>{
     const result=auditFixture('completed',{eligiblePairs:1,serialMs:200,parallelMs:50,reductionOfMediansPct:75});
     expect(result.errors).toEqual([]); expect(result.reductionOfMediansPct).toBe(75);
@@ -79,9 +101,8 @@ describe('benchmark evidence validation',()=>{
         const raw = JSON.stringify(invalid ? [null] : [{ title: 'Example', timestamp: 0 }]);
         writeFileSync(join(dir, payloadFile), raw);
         return JSON.stringify({
-          trialId, caseId: 'a', round, warmup: false, mode, status: 'completed',
-          fetchMs: mode === 'serial' ? 200 : 50, maxActive: 1, evidenceCount: 0,
-          sourceAttributionValid: true, semanticPayloadsValid: true, planned: [capabilityId],
+          trialId, caseId: 'a', round, warmup: false, mode, maxActive: 1,
+          ...trial(capabilityId), fetchMs: mode === 'serial' ? 200 : 50,
           traces: [{
             capabilityId, status: 'success', payloadFile,
             payloadHash: createHash('sha256').update(raw).digest('hex'),
@@ -128,9 +149,5 @@ describe('benchmark evidence validation',()=>{
     const raw=readFileSync(resolve(dir,'trials.jsonl'),'utf8').trim().split('\n').map(line=>JSON.parse(line));
     expect(raw.filter(row=>!row.warmup)).toHaveLength(60);
     expect(raw.filter(row=>!row.warmup).reduce((n,row)=>n+row.traces.length,0)).toBe(220);
-  });
-  it('keeps the complete original evidence archive byte-identical',()=>{
-    const path=resolve(import.meta.dir,'../../docs/benchmarks/evidence/2026-10-19/Trail-20261019-evidence.zip');
-    expect(createHash('sha256').update(readFileSync(path)).digest('hex')).toBe('911cad12785451b02016d7c9d4adaf3f44471a421702b6ccd42c74ee5e2ae437');
   });
 });

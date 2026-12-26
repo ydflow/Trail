@@ -41,6 +41,11 @@ jobs:
           bun test --isolate packages/shared/src/evaluation/method-replay.test.ts
           packages/shared/src/evolution packages/shared/src/filings packages/shared/src/research/request.test.ts
           packages/ui/src/components/compare/CompareWorkspace.test.tsx
+      - name: Check motion and replay archived benchmark evidence
+        run: >-
+          bun test --isolate scripts/bench packages/shared/src/research/runner.test.ts
+          packages/ui/src/components/motion packages/ui/src/components/discover/DiscoverView.test.tsx
+          packages/ui/src/components/research/ResearchMarketWorkspace.test.tsx
       - name: Review evidence in the PR description
         if: github.event_name == 'pull_request'
         run: bun scripts/contracts/pr-evidence.ts

@@ -5,6 +5,7 @@ import { resolve, join } from 'node:path';
 import { cpus, platform, release, arch, totalmem } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
+import { eligiblePair } from './trial.ts';
 import { InstrumentResolver, DEFAULT_INSTRUMENT_CATALOG, type FinanceCapability, type ResearchSynthesisInput, type StrategyId } from '@finagent/core';
 import { createFullRegistry, CapabilityExecutor, type RunOptions, type RunOutcome } from '../../packages/shared/src/capabilities/index.ts';
 import { ResearchRunner } from '../../packages/shared/src/research/runner.ts';
@@ -35,7 +36,7 @@ const sourcePaths = [
   'packages/shared/src/research/runner.ts', 'packages/shared/src/research/planner.ts',
   'packages/shared/src/capabilities/executor.ts', 'packages/shared/src/strategies/presets.ts',
   'packages/shared/src/providers/router.ts', 'packages/shared/src/providers/router-fetchers.ts',
-  'packages/shared/src/providers/longbridge/adapter.ts', 'scripts/bench/research-fetch.ts',
+  'packages/shared/src/providers/longbridge/adapter.ts', 'scripts/bench/research-fetch.ts', 'scripts/bench/trial.ts',
 ];
 const manifest = {
   schema: 'trail-research-fetch/v1', startedAt: new Date().toISOString(), project: 'Trail',
@@ -171,7 +172,7 @@ function summarize() {
   const pairs = cases.flatMap(c => Array.from({ length: preflight ? 1 : repeats }, (_, i) => {
     const round = i + 1; const both = measured.filter(r => r.caseId === c.id && r.round === round);
     const serial = both.find(r => r.mode === 'serial'); const parallel = both.find(r => r.mode === 'parallel');
-    const eligible = [serial, parallel].every(r => r?.status === 'completed' && r.semanticPayloadsValid && r.sourceAttributionValid && r.fetchMs !== null);
+    const eligible = both.length === 2 && eligiblePair(serial, parallel);
     const samePayloadCapabilities = serial && parallel ? serial.traces.filter((s: Trace) => parallel.traces.some((p: Trace) => p.capabilityId === s.capabilityId && p.payloadHash === s.payloadHash)).map((t: Trace) => t.capabilityId) : [];
     return { caseId: c.id, round, eligible, serialMs: serial?.fetchMs ?? null, parallelMs: parallel?.fetchMs ?? null,
       reductionPct: eligible ? (1-parallel.fetchMs/serial.fetchMs)*100 : null, samePayloadCapabilities,

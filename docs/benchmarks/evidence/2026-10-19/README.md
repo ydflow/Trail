@@ -33,9 +33,9 @@ Get-FileHash -LiteralPath 'docs/benchmarks/evidence/2026-10-19/Trail-20261019-ev
 # 将解压目录名改为一个不存在的新目录，保留原始证据。
 Expand-Archive -LiteralPath 'docs/benchmarks/evidence/2026-10-19/Trail-20261019-evidence.zip' -DestinationPath 'artifacts/evidence-offline-check'
 bun run scripts/bench/audit-research-fetch.ts artifacts/evidence-offline-check/artifacts/research-fetch-live-20261019
-bun test ./scripts/bench/audit-research-fetch.test.ts
+bun test --isolate scripts/bench
 ```
 
-期望离线审计 `errors: []`、`payloadFailures: []`、`eligiblePairs: 30`，并复算相同中位数与比例。审计重写解压副本的 `audit.json` 时间戳，不改 ZIP。包内 `SHA256SUMS.json` 可用于逐文件检查，交付前已验证 60 个文件哈希。
+审计会重写解压副本的 `audit.json` 时间戳。只需离线复核时，运行上面最后一条命令即可。
 
 新一轮真实接口复测命令见 [scripts/bench/README.md](../../../../scripts/bench/README.md)。新值可以随环境而变化，不要求再次恰好得到 70.4%。

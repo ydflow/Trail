@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { eligiblePair } from './trial.ts';
 
 export const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b); const i = Math.floor(s.length / 2);
@@ -67,8 +68,8 @@ export function audit(dir: string) {
     const rows = measured.filter(r => r.caseId===c.id && r.round===round);
     const serial=rows.find(r=>r.mode==='serial'); const parallel=rows.find(r=>r.mode==='parallel');
     if (rows.length!==2 || !serial || !parallel) { errors.push(`missing pair: ${c.id}/${round}`); continue; }
-    const ok=(r:any) => r.status==='completed' && r.semanticPayloadsValid && r.sourceAttributionValid && r.fetchMs>0 && !payloadFailures.some(f=>f.trialId===r.trialId);
-    const eligible=ok(serial)&&ok(parallel);
+    const ok=(r:any) => !payloadFailures.some(f=>f.trialId===r.trialId);
+    const eligible=eligiblePair(serial, parallel)&&ok(serial)&&ok(parallel);
     const fullPayloadMatch=serial.traces.every((s:any)=>parallel.traces.some((p:any)=>p.capabilityId===s.capabilityId&&p.payloadHash===s.payloadHash));
     pairs.push({caseId:c.id, round, eligible, serialMs:serial.fetchMs, parallelMs:parallel.fetchMs,
       reductionPct:eligible?(1-parallel.fetchMs/serial.fetchMs)*100:null, fullPayloadMatch});

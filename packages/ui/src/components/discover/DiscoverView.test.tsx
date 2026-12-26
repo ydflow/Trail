@@ -135,6 +135,7 @@ describe('DiscoverView', () => {
     const { container } = await renderDiscoverView(client)
 
     // Browse: catalog present.
+    expect(container.querySelector('[data-testid="subtle-dot-field"]')).toBeNull()
     expect(container.querySelector('[data-testid="discover-family-fundamental"]')).not.toBeNull()
 
     click(container, 'discover-run-strong-momentum')
@@ -144,6 +145,9 @@ describe('DiscoverView', () => {
     expect(container.querySelector('[data-testid="discover-family-fundamental"]')).toBeNull()
     expect(container.querySelector('[data-testid="discover-back"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="discover-running-skeleton"]')).not.toBeNull()
+    const field = container.querySelector('[data-testid="discover-running"] [data-testid="subtle-dot-field"]')
+    expect(field?.getAttribute('aria-hidden')).toBe('true')
+    expect(field?.querySelectorAll('.trail-motion-dot-field__dot')).toHaveLength(32)
 
     await act(async () => {
       pending.resolve({ ok: true, data: RUN })
@@ -151,6 +155,9 @@ describe('DiscoverView', () => {
     await flushAsync()
 
     // Results: dedicated result view, no catalog above.
+    expect(container.querySelector('[data-testid="subtle-dot-field"]')).toBeNull()
+    expect(container.querySelectorAll('.trail-motion-content-reveal')).toHaveLength(1)
+    expect(container.querySelector('.trail-motion-content-reveal [data-testid="candidate-MSFT.US"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="discover-results"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="discover-family-fundamental"]')).toBeNull()
     expect(container.querySelector('[data-testid="candidate-MSFT.US"]')).not.toBeNull()

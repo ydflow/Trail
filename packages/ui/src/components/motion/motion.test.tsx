@@ -65,4 +65,51 @@ describe('motion foundation', () => {
     expect(field?.getAttribute('data-motion-state')).toBe('tool')
     window.matchMedia = originalMatchMedia
   })
+
+  it('preserves bounded, deterministic positions and pauses until visible and on screen', async () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'IntersectionObserver')
+    const hidden = Object.getOwnPropertyDescriptor(document, 'hidden')
+    let callback!: IntersectionObserverCallback
+    let disconnected = 0
+    let background = false
+    class Observer {
+      constructor(cb: IntersectionObserverCallback) { callback = cb }
+      observe() {}
+      disconnect() { disconnected++ }
+    }
+    Object.defineProperty(globalThis, 'IntersectionObserver', { configurable: true, value: Observer })
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => background })
+    try {
+      const { container, root } = await render(<AgentAmbientField state="thinking" particleCount={500} />)
+      const field = container.querySelector('[data-testid="agent-ambient-field"]')!
+      const positions = () => Array.from(field.querySelectorAll('.trail-motion-ambient__particle'), el => el.getAttribute('style'))
+      const initial = positions()
+      expect(initial).toHaveLength(60)
+      expect(new Set(initial).size).toBeGreaterThan(1)
+      const visible = async (onScreen: boolean) => act(async () => {
+        callback([{ isIntersecting: onScreen } as IntersectionObserverEntry], {} as IntersectionObserver)
+      })
+      const hide = async (value: boolean) => act(async () => {
+        background = value
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      expect(field.getAttribute('data-paused')).toBe('false')
+      await visible(false)
+      expect(field.getAttribute('data-paused')).toBe('true')
+      await hide(true)
+      await visible(true)
+      expect(field.getAttribute('data-paused')).toBe('true')
+      await hide(false)
+      expect(field.getAttribute('data-paused')).toBe('false')
+      await act(async () => root.render(<AgentAmbientField state="tool" particleCount={600} />))
+      expect(positions()).toEqual(initial)
+      await act(async () => root.unmount())
+      expect(disconnected).toBe(1)
+    } finally {
+      if (original) Object.defineProperty(globalThis, 'IntersectionObserver', original)
+      else Reflect.deleteProperty(globalThis, 'IntersectionObserver')
+      if (hidden) Object.defineProperty(document, 'hidden', hidden)
+      else Reflect.deleteProperty(document, 'hidden')
+    }
+  })
 })

@@ -9,6 +9,23 @@ import { RESEARCH_STRATEGIES } from '../../packages/shared/src/strategies/preset
 
 const source = (name: string) => readFileSync(join(import.meta.dir, '../..', name), 'utf8');
 
+it('keeps decorative fields free of animation loops, canvas and rendering libraries', () => {
+  for (const file of ['AgentAmbientField.tsx', 'SubtleDotField.tsx', 'ContentReveal.tsx', 'useMotionVisibility.ts']) {
+    const code = source('packages/ui/src/components/motion/' + file);
+    const ast = ts.createSourceFile(file, code, ts.ScriptTarget.Latest);
+    function visit(node: ts.Node) {
+      if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+        expect(['react', './useMotionVisibility']).toContain(node.moduleSpecifier.text);
+      }
+      if (ts.isIdentifier(node)) {
+        expect(['canvas', 'getContext', 'requestAnimationFrame', 'setInterval']).not.toContain(node.text);
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(ast);
+  }
+});
+
 it('checks advertised dataset, screening and strategy counts against the shipped catalogs', () => {
   const data = trailAgentV1Dataset.cases.length;
   expect(deepResearchGoldV1Dataset.cases.length).toBeGreaterThan(0);

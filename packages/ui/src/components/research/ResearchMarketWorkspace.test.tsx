@@ -49,12 +49,18 @@ it('shows the current phase until a report is ready, then only reports evidence-
   };
   try {
     await render('fetching');
+    const field = () => container.querySelector('.trail-research-decision-status [data-testid="agent-ambient-field"]');
+    expect(field()?.getAttribute('data-motion-state')).toBe('tool');
+    expect(field()?.querySelectorAll('.trail-motion-ambient__particle')).toHaveLength(28);
+    expect(field()?.getAttribute('aria-hidden')).toBe('true');
     expect(container.querySelector('[role="status"]')?.textContent).toBe('Collecting data');
     expect(container.querySelector('#research-evidence')).toBeNull();
     expect(container.textContent).not.toContain('71%');
     await render('synthesizing');
+    expect(field()?.getAttribute('data-motion-state')).toBe('synthesizing');
     expect(container.querySelector('[role="status"]')?.textContent).toBe('Writing the report');
     await render(null);
+    expect(container.querySelector('[data-testid="agent-ambient-field"]')).toBeNull();
     expect(container.textContent).toContain('71%');
     expect(container.textContent).toContain('Demand');
     expect(container.querySelector('.trail-research-source-count strong')?.textContent).toBe('7');
