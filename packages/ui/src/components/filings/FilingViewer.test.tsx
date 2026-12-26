@@ -10,7 +10,7 @@ let restore: () => void;
 beforeAll(() => { restore = installHappyDom().restore; });
 afterAll(() => restore());
 
-async function mountViewer(segmentId?: string) {
+async function mountViewer(segmentId?: string, close = () => {}, dialog = false) {
   const { createRoot } = await import('react-dom/client');
   const { FilingViewer } = await import('./FilingViewer');
   const symbol = '600519.SH', documentId = 'quarter';
@@ -47,14 +47,57 @@ async function mountViewer(segmentId?: string) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
   const first = { documentId, segmentId: '0' };
+  const { Dialog } = await import('../primitives/Dialog');
+  const viewer = <FilingViewer documentId={documentId} symbol={symbol} cutoffMs={cutoffMs} close={close} segmentId={segmentId}
+    inspect={!!segmentId} editing={segmentId ? undefined : { refs: [first], toggle: ref => changes.push(ref) }} />;
   await act(async () => root.render(withI18n(<FinagentClientProvider client={client}>
-    <FilingViewer documentId={documentId} symbol={symbol} cutoffMs={cutoffMs} close={() => {}} segmentId={segmentId}
-      inspect={!!segmentId} editing={segmentId ? undefined : { refs: [first], toggle: ref => changes.push(ref) }} />
+    {dialog ? <Dialog open onClose={close}>{viewer}</Dialog> : viewer}
   </FinagentClientProvider>, 'zh-CN')));
   return { container, documentId, symbol, cutoffMs, calls, button, search, changes, close: async () => {
     await act(async () => root.unmount());
     container.remove();
   } };
+}
+
+for (const dialog of [false, true]) {
+  it('clears the search on the first Escape and closes on the next' + (dialog ? ' inside a dialog' : ''), async () => {
+    let closed = 0;
+    const view = await mountViewer('1', () => { closed += 1; }, dialog);
+    // A dialog renders into a portal, outside the mount container.
+    const find = <T extends Element = HTMLElement>(id: string) => document.querySelector<T>('[data-testid="filing-' + id + '"]');
+    const input = () => find<HTMLInputElement>('search')!;
+    const escape = (init: KeyboardEventInit = {}) => act(async () => {
+      input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...init }));
+    });
+    try {
+      await act(async () => { input().focus(); });
+      await escape({ isComposing: true });
+      expect(closed).toBe(0);
+      expect(input().value).toBe('');
+
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), '营业');
+        input().dispatchEvent(new Event('input', { bubbles: true }));
+        input().focus();
+      });
+      expect(document.querySelectorAll('[data-testid="filing-segment"]')).toHaveLength(1);
+      await escape({ isComposing: true });
+      expect(closed).toBe(0);
+      expect(input().value).toBe('营业');
+
+      await escape();
+      expect(closed).toBe(0);
+      expect(input().value).toBe('');
+      expect(document.activeElement).toBe(input());
+      expect(document.querySelectorAll('[data-testid="filing-segment"]')).toHaveLength(2);
+      expect(find<HTMLInputElement>('page')?.value).toBe('1');
+      expect(find('viewer')?.getAttribute('data-segment-id')).toBe('1');
+      expect(find('location')?.textContent).toContain('合同负债');
+
+      await escape();
+      expect(closed).toBe(1);
+    } finally { await view.close(); }
+  });
 }
 
 it('only allows adding or removing a citation when the selected segment is visible', async () => {

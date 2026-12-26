@@ -184,7 +184,7 @@ export function FilingViewer({ documentId, segmentId, symbol, cutoffMs, editing,
   </form>;
 
   return <section ref={viewer} className={'tf-viewer' + (editing ? ' tf-editor' : ' td-evidence')} data-testid="filing-viewer"
-    onKeyDown={event => { if (!editing && !expanded && event.key === 'Escape') close(); }}
+    onKeyDown={event => { if (!editing && !expanded && event.key === 'Escape' && !event.defaultPrevented) close(); }}
     tabIndex={-1} data-document-id={documentId} data-segment-id={selected?.id} aria-busy={pending}>
     {!editing && <header className="td-row">
       <h2><BookOpenText size={18} />{t('filings.locate')}</h2>
@@ -225,7 +225,18 @@ export function FilingViewer({ documentId, segmentId, symbol, cutoffMs, editing,
           </div>
           <label className="tf-search"><Search size={16} />
             <input data-testid="filing-search" type="search" value={search} placeholder={t('filings.search')}
-              aria-label={t('filings.search')} onChange={event => setSearch(event.target.value)} />
+              aria-label={t('filings.search')} onChange={event => setSearch(event.target.value)}
+              data-escape-clears={editing ? undefined : Boolean(search)}
+              onKeyDown={event => {
+                if (editing || event.key !== 'Escape') return;
+                // Escape during IME composition belongs to the candidate window.
+                const composing = event.nativeEvent.isComposing;
+                if (!composing && !search) return;
+                event.stopPropagation();
+                if (composing) return;
+                event.preventDefault();
+                setSearch('');
+              }} />
           </label>
           <div className="tf-segments">
             {visible.map(segment => <button key={segment.id} data-testid="filing-segment" data-kind={segment.kind}
