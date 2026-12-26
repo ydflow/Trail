@@ -73,6 +73,11 @@ jobs:
           packages/ui/src/client/connections.test.ts packages/ui/src/components/onboarding packages/ui/src/atoms/onboardingAtoms.test.ts
           packages/ui/src/components/settings/Skill*.test.tsx packages/ui/src/components/settings/skill*.test.ts
           packages/ui/src/components/settings/useSkillToggle.test.tsx
+      - name: Verify evaluation clients, scoring, CLI, replay and offline Chinese fixtures
+        run: |
+          bun node_modules/typescript/bin/tsc --project scripts/eval/tsconfig.json
+          bun test --isolate --timeout 20000 scripts/eval packages/shared/src/evaluation/aggregate.test.ts packages/shared/src/evaluation/research-replay.test.ts packages/shared/src/evaluation/judge-client.test.ts packages/shared/src/agent/pi-rpc-extensions.test.ts packages/pi-extension/src/index.test.ts
+          bun --no-env-file scripts/eval/i18n-smoke.mjs
       - name: Check tracked Langfuse credentials including docs and fixtures
         shell: bash
         run: |

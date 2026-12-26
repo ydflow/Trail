@@ -200,8 +200,10 @@ export async function runResearchReplay(): Promise<ResearchReplay> {
   const id = 'replay-' + randomUUID();
   const runs = [await replayArm(id, 'value'), await replayArm(id, 'growth')];
   const valid = runs.every(run => run.valid);
-  const ranking = valid
-    ? [...runs].sort((a, b) => recall(b.scores)! - recall(a.scores)!).map(run => run.runId)
-    : [];
-  return { id, symbol, question, snapshotId, asOf, model: 'local-research-v1', budget, runs, valid, ranking };
+  const ordered = valid ? [...runs].sort((a, b) => recall(b.scores)! - recall(a.scores)!) : [];
+  const ranking = ordered.map(run => run.runId);
+  const rankByRunId = Object.fromEntries(ordered.map(run => [
+    run.runId, 1 + ordered.findIndex(other => recall(other.scores) === recall(run.scores)),
+  ]));
+  return { id, symbol, question, snapshotId, asOf, model: 'local-research-v1', budget, runs, valid, ranking, rankByRunId };
 }

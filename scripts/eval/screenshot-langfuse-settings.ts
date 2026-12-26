@@ -16,10 +16,10 @@ async function load<T>(specifier: string): Promise<T> {
   return (await import(url)) as T;
 }
 
-const { createServer } = await load<{ createServer: typeof import('vite').createServer }>('vite/dist/node/index.js');
-const reactMod = await load<{ default: typeof import('@vitejs/plugin-react').default }>('@vitejs/plugin-react/dist/index.mjs');
-const tailwindMod = await load<{ default: typeof import('@tailwindcss/vite').default }>('@tailwindcss/vite/dist/index.mjs');
-const { chromium } = await load<{ chromium: typeof import('playwright-core').chromium }>('playwright-core/index.mjs');
+const { createServer } = await load<{ createServer: typeof import('../../apps/electron/node_modules/vite/dist/node/index.js').createServer }>('vite/dist/node/index.js');
+const reactMod = await load<{ default: typeof import('../../apps/electron/node_modules/@vitejs/plugin-react/dist/index.js').default }>('@vitejs/plugin-react/dist/index.mjs');
+const tailwindMod = await load<{ default: typeof import('../../apps/electron/node_modules/@tailwindcss/vite/dist/index.mjs').default }>('@tailwindcss/vite/dist/index.mjs');
+const { chromium } = await load<{ chromium: typeof import('../../apps/electron/node_modules/playwright-core/index.js').chromium }>('playwright-core/index.mjs');
 const react = reactMod.default;
 const tailwindcss = tailwindMod.default;
 

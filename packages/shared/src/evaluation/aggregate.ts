@@ -257,9 +257,9 @@ export interface MetricBaselineEntry {
 
 export function summarizeMetricsForComparison(
   results: EvaluationResultRecord[],
-): Record<EvaluationMetricId, number> {
+): Partial<Record<EvaluationMetricId, number>> {
   const metrics = EVALUATION_METRICS.map((m) => m.id);
-  const out = {} as Record<EvaluationMetricId, number>;
+  const out: Partial<Record<EvaluationMetricId, number>> = {};
   for (const aggregate of aggregateScores(results, metrics)) {
     if (aggregate.score !== null) out[aggregate.metric] = aggregate.score;
   }
@@ -289,7 +289,9 @@ export function compareToBaseline(
     const passed =
       delta === null || baselineValue === null || currentValue === null
         ? true
-        : delta >= -maxDelta;
+        // Scores are normalized to [0, 1]. A decimal subtraction can exceed
+        // an inclusive positive bound by a rounding error (0.91 - 0.89).
+        : delta >= -maxDelta || (maxDelta > 0 && -delta - maxDelta <= Number.EPSILON);
     return {
       metric: aggregate.metric,
       baseline: baselineValue,
