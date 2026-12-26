@@ -300,7 +300,7 @@ Use `bun run typecheck` and `bun run i18n:check` for static verification before 
 | --- | --- |
 | [Architecture](docs/architecture.md) | Processes, kernel, IPC, runtimes and persistence |
 | [Product requirements](docs/PRD.md) · [UI system](docs/UI-SYSTEM.md) | Product goals and interface conventions |
-| [Longbridge auth](docs/longbridge-auth.md) · [Skill setup](docs/longbridge-skill-setup.md) | Provider and capability configuration |
+| [Longbridge auth](docs/longbridge-auth.md) · [Connect Longbridge](docs/longbridge-skill-setup.md) | Provider and capability configuration |
 | [Research recovery](docs/research-recovery.md) · [Existing acceptance report](docs/research-recovery-test-report.md) | Recovery design and distinct validation layers |
 | [Evaluation](docs/EVALUATION.md) · [Benchmark](docs/EVALUATION-BENCHMARK.md) | Datasets, evaluators and experiments |
 | [Langfuse tracing](docs/langfuse-tracing.md) | Optional tracing and privacy boundaries |

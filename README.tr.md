@@ -286,7 +286,7 @@ Windows başlatıcısı örnek verileri kişisel çalışma alanından ayrı tut
 | --- | --- |
 | [Mimari](docs/architecture.md) | Süreçler, çekirdek, IPC, çalışma zamanları ve kalıcılık |
 | [Ürün gereksinimleri](docs/PRD.md) · [UI sistemi](docs/UI-SYSTEM.md) | Ürün hedefleri ve arayüz kuralları |
-| [Longbridge kimlik doğrulaması](docs/longbridge-auth.md) · [Yetenek kurulumu](docs/longbridge-skill-setup.md) | Sağlayıcı ve yetenek yapılandırması |
+| [Longbridge kimlik doğrulaması](docs/longbridge-auth.md) · [Longbridge bağlantısı](docs/longbridge-skill-setup.md) | Sağlayıcı ve yetenek yapılandırması |
 | [Araştırma kurtarma](docs/research-recovery.md) · [Mevcut kabul raporu](docs/research-recovery-test-report.md) | Kurtarma tasarımı ve ayrı doğrulama katmanları |
 | [Değerlendirme](docs/EVALUATION.md) · [Kıyaslama](docs/EVALUATION-BENCHMARK.md) | Veri kümeleri, değerlendiriciler ve deneyler |
 | [Langfuse izleme](docs/langfuse-tracing.md) | İsteğe bağlı izleme ve gizlilik sınırları |

@@ -489,7 +489,7 @@ node apps/electron/e2e/windows-package-smoke.mjs "dist/windows-v2.0.2/win-unpack
 | 研究台、报告与图表 | [桌面界面](packages/ui/src/components/layout/desktop/) · [语言资源](packages/i18n/) | [界面规范](docs/UI-SYSTEM.zh-CN.md) · [国际化](docs/I18N.md) |
 | 模型接入与切换 | [供应商设置](packages/ui/src/components/settings/ModelsTab.tsx) · [协议与目录](apps/electron/src/main/modelApi.ts) · [凭据存储](apps/electron/src/main/credentialStore.ts) | [接入指南](docs/model-services.zh-CN.md) · [四种协议的桌面测试](apps/electron/e2e/model-services.mjs) |
 | 进程通信与会话 | [Electron](apps/electron/src/) · [内核](packages/shared/src/kernel/) | [中文架构说明](docs/architecture.zh-CN.md) · [API](docs/api-reference.md) |
-| 数据接入与工具扩展 | [数据源](packages/shared/src/providers/) · [Pi 扩展](packages/pi-extension/) · [技能管理](packages/skill-hub/) | [长桥技能接入](docs/longbridge-skill-setup.zh-CN.md) · [能力覆盖矩阵](docs/provider-coverage-matrix.md) |
+| 数据接入与工具扩展 | [数据源](packages/shared/src/providers/) · [Pi 扩展](packages/pi-extension/) · [技能管理](packages/skill-hub/) | [连接长桥](docs/longbridge-skill-setup.zh-CN.md) · [能力覆盖矩阵](docs/provider-coverage-matrix.md) |
 | 财报取证与研究执行 | [财报](packages/shared/src/filings/) · [检索](packages/shared/src/retrieval/) · [研究](packages/shared/src/research/) | [本机取证](docs/evidence/local-filing-decisions.md) · [任务恢复](docs/research-recovery.md) |
 | RSI 与研究质量 | [方法评测](packages/shared/src/evaluation/) · [实验室](packages/shared/src/evolution/) | [RSI 研究讨论](https://github.com/ydflow/Trail/discussions/42) · [Agent 评测](docs/EVALUATION.md) · [基准集](docs/EVALUATION-BENCHMARK.md) |
 
