@@ -104,10 +104,10 @@ export const FailureModesTab: React.FC<{
     const all = aggregateFailures(list);
     if (!query) return all;
     return all
-      .map((row) => ({
-        ...row,
-        cases: row.cases.filter((entry) => entry.caseId.toLowerCase().includes(query)),
-      }))
+      .map((row) => {
+        const cases = row.cases.filter((entry) => entry.caseId.toLowerCase().includes(query));
+        return { ...row, cases, count: cases.length };
+      })
       .filter((row) => row.cases.length > 0);
   }, [scope, details, experiments, caseQuery]);
 
