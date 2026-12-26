@@ -192,7 +192,9 @@ describe('SkillHub V2', () => {
     for (const query of ['现金流？', 'Quote?', 'BRK.B.US?', '现金流，营收', 'quote,cash']) {
       expect(hub.matchSkills(query).map((metadata) => metadata.id)).toEqual(['pulse']);
     }
-    expect(hub.matchSkills('？，,?')).toEqual([]);
+    for (const query of ['？，,?', '.', '? .', '...']) {
+      expect(hub.matchSkills(query)).toEqual([]);
+    }
   });
 
   it('keeps the periods inside a security symbol', async () => {

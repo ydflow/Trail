@@ -192,7 +192,8 @@ export class SkillHub {
    */
   matchSkills(query: string, limit = 5): SkillMetadata[] {
     // ASCII periods are not separators: they are part of symbols such as BRK.B.US.
-    const tokens = query.toLowerCase().split(/[\s,，、?？!！;；。]+/).filter((token) => token.length > 0);
+    const tokens = query.toLowerCase().split(/[\s,，、?？!！;；。]+/)
+      .filter((token) => /[^\p{P}]/u.test(token));
     if (tokens.length === 0) return [];
 
     const scored = this.listSkillMetadata().map((metadata) => {
