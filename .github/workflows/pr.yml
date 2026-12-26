@@ -75,6 +75,7 @@ jobs:
       - name: Check memory isolation and bootstrap integrity
         run: |
           python3 -m unittest discover -s scripts/milvus-memory
+          python3 -B -m unittest discover -s scripts/contracts
           bun test --isolate apps/electron/src/main/mem0-memory.test.ts apps/electron/src/main/kernelHost.test.ts packages/shared/src/kernel/run-manager.test.ts packages/ui/src/components/agent/ResearchMemoryPanel.test.tsx
       - name: Exercise model selection, credentials and protocol probes
         run: >-
@@ -84,6 +85,11 @@ jobs:
           apps/electron/src/main/llmProviders.test.ts apps/electron/src/main/loadEnv.test.ts apps/electron/src/main/modelApi.test.ts
       - name: Check routing, caching and recovery
         run: bun test --isolate packages/shared/src/providers packages/shared/src/research/recovery.test.ts
+      - name: Check Windows release identities and profile migration
+        run: >-
+          bun test --isolate scripts/windows-profile.test.ts scripts/package-windows.test.ts
+          packages/shared/src/agent/agent.test.ts packages/shared/src/agent/pi-event-adapter.test.ts
+          packages/shared/src/alerts/evaluators.test.ts packages/shared/src/portfolio-risk/service.test.ts
       - name: Review evidence in the PR description
         if: github.event_name == 'pull_request'
         run: bun scripts/contracts/pr-evidence.ts
@@ -99,6 +105,7 @@ jobs:
     outputs:
       docs_only: ${{ steps.paths.outputs.docs_only }}
       memory: ${{ steps.paths.outputs.memory }}
+      windows: ${{ steps.paths.outputs.windows }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -119,6 +126,11 @@ jobs:
             memory=true
           fi
           echo "memory=$memory" >> "$GITHUB_OUTPUT"
+          windows=false
+          if grep -zEq '^(scripts/(windows-|package-windows|contracts/windows)|apps/electron/e2e/windows-|skills/|docs/releases/windows-|\.github/workflows/pr\.yml)' "$RUNNER_TEMP/pr-changed-files"; then
+            windows=true
+          fi
+          echo "windows=$windows" >> "$GITHUB_OUTPUT"
           docs_only=true
           while IFS= read -r -d '' path; do
             case "$path" in
@@ -171,8 +183,25 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: node apps/electron/node_modules/electron/install.js
       - run: bun run build
+      - run: bun run --cwd apps/electron build:extension
       - run: node apps/electron/e2e/offline-baseline.mjs
       - run: node apps/electron/e2e/interactions.mjs
+      - run: node apps/electron/e2e/product-flows.mjs
+      - name: Verify preview staging without installers
+        run: |
+          node scripts/package-windows.cjs --preview --prepare-only
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (Test-Path 'dist/windows-v2.0.0-internal.1') { throw 'Unexpected installer output' }
+      - name: Build and start the unpacked preview twice
+        if: needs.pr-changes.outputs.windows == 'true'
+        env:
+          TRAIL_EXPECT_BUILD: ${{ github.sha }}
+        run: |
+          node scripts/package-windows.cjs --preview
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          bun scripts/contracts/windows.ts --preview
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node apps/electron/e2e/windows-package-smoke.mjs 'dist/windows-v2.0.0-internal.1/win-unpacked/Trail Preview.exe'
 
   typecheck:
     name: Typecheck

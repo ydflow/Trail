@@ -77,11 +77,20 @@ for (const restart of [false, true]) {
     const preview = state.name === 'trail-preview' || state.name === 'Trail Preview';
     assert.equal(state.data, preview ? join(home, 'Trail Preview', 'profile-v2') : profile);
     if (preview) assert.equal(info.channel, 'internal');
+    if (process.env.TRAIL_EXPECT_BUILD) {
+      assert.ok(preview);
+      assert.equal(info.version, '2.0.0-internal.1');
+      assert.equal(info.build, process.env.TRAIL_EXPECT_BUILD);
+    }
     console.log('PASS installed main, preload and renderer', info);
     if (!restart) {
       await page.locator('[data-testid="finance-workspace"],[data-testid="onboarding-wizard"]').first().waitFor();
       const skills = await invoke('skills', 'list');
       assert.ok(Array.isArray(skills) && skills.length >= 10);
+      if (process.env.TRAIL_EXPECT_BUILD) {
+        const catalog = JSON.parse(readFileSync(new URL('../../../skills/index.json', import.meta.url), 'utf8'));
+        assert.deepEqual(skills.map(s => s.name).sort(), catalog.skills.map(s => s.name).sort());
+      }
       const tools = await invoke('agent', 'getTools');
       const names = (tools.data ?? tools).map(tool => tool.name);
       for (const name of ['get_quote', 'get_portfolio', 'get_market_depth', 'get_financials', 'get_calendar_events']) {

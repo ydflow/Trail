@@ -105,3 +105,37 @@ test('high scores cannot promote bare table labels, numbered headings or a total
   expect(result.hits.map(hit => hit.excerpt)).toEqual(['合同负债 · 150']);
   expect(result.path?.rounds[0].choices.filter(choice => choice.reason === 'below')).toHaveLength(3);
 });
+
+test('ignores relative, remote and incomplete manual model installations', async () => {
+  const { localDecision } = await import('./decisions');
+  const fs = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const root = fs.mkdtempSync(join(tmpdir(), 'model-root-'));
+  const keys = ['TRAIL_DECISION_PYTHON', 'TRAIL_DECISION_DIR'];
+  const before = keys.map(k => process.env[k]);
+  try {
+    // This interpreter is just a sentinel file. No subprocess is started.
+    process.env.TRAIL_DECISION_PYTHON = process.execPath;
+    process.env.TRAIL_DECISION_DIR = root;
+    expect(localDecision()).toBeNull();
+    fs.writeFileSync(join(root, 'tokenizer.json'), '{}');
+    expect(localDecision()).toBeNull();
+    fs.writeFileSync(join(root, 'model_quint8_avx2.onnx'), 'placeholder');
+    expect(typeof localDecision()).toBe('function');
+    for (const key of keys) {
+      const valid = process.env[key];
+      for (const bad of ['', 'relative', '//remote/share', '\\\\server\\model']) {
+        process.env[key] = bad;
+        expect(localDecision()).toBeNull();
+      }
+      process.env[key] = valid;
+    }
+  } finally {
+    for (const [i, k] of keys.entries()) {
+      if (before[i] === undefined) delete process.env[k];
+      else process.env[k] = before[i];
+    }
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

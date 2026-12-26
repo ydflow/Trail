@@ -73,6 +73,7 @@ async function reopen(dir, name, expected) {
     await page.getByTestId('research-report-reveal').waitFor();
     assert.deepEqual(await loadReport(page), expected);
     assert.equal(await page.evaluate(() => localStorage.getItem('trail.prefs.navSection')), '"research"');
+    assert.equal(await application.evaluate(({ app }) => app.getPath('userData')), dir);
     const credentials = await page.evaluate(() => window.electronAPI.llm.listCredentials());
     assert.equal(credentials.ok, true);
     assert.ok(credentials.data.some(item => item.provider === 'synthetic' && item.configured));
@@ -121,6 +122,7 @@ await reopen(profile, 'classic-restart', expected);
 for (const path of ['profile/pi-sessions', 'external/memory']) {
   mkdirSync(join(root, path), { recursive: true });
   writeFileSync(join(root, path, 'canary.txt'), 'synthetic-only');
+  assert.deepEqual(readdirSync(join(root, path)), ['canary.txt']);
 }
 const backup = mkdtempSync(join(tmpdir(), 'trail-backup-'));
 const restored = mkdtempSync(join(tmpdir(), 'trail-restore-'));
