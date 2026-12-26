@@ -126,6 +126,8 @@ history stays comparable — spec §81).
 
 ## 7. Datasets & benchmark (spec §22–26)
 
+For an offline run, use a registered dataset ID: `trail-agent-benchmark-v1`, `trail-eval-regression-v1`, `trail-deep-research-v1`, `trail-deep-research-v2` or `trail-memory-context-v1`. The Deep Research dataset has 22 cases. If `--dataset` names an ID that is not registered, the runner stops before running any cases. Fix the ID and run it again.
+
 - `trail-agent-benchmark-v1`: 50–100 hand-authored high-quality cases
   (quality > quantity), categories: market, research, tool selection,
   tool arguments, grounded research, strategy/skill, provider failure,
