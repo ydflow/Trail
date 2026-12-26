@@ -82,5 +82,4 @@ Present:
 | Situation                       | 简体回复                                           | 繁體回覆                                      | English reply                                                              |
 | ------------------------------- | -------------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------- |
 | `command not found: longbridge` | 请安装 longbridge-terminal，或检查 MCP 配置。      | 請安裝 longbridge-terminal，或檢查 MCP 配置。 | Install longbridge-terminal or check MCP config.                           |
-| stderr: `not logged in`         | 请运行 `longbridge auth login`。                   | 請執行 `longbridge auth login`。              | Run `longbridge auth login`.                                               |
 | No valuation data for symbol    | 该标的暂无估值数据，请检查代码格式（如 AAPL.US）。 | 該標的暫無估值數據，請確認代碼格式。          | No valuation data for this symbol; check the ticker format (e.g. AAPL.US). |

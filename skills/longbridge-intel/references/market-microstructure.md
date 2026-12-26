@@ -28,16 +28,16 @@ longbridge --help
 longbridge <subcommand> --help   # run for each subcommand before use
 
 # Orderbook depth (5/10-level bid/ask)
-longbridge <depth-subcommand> NVDA.US --format json
+longbridge depth NVDA.US --format json
 
 # Recent tick trades (check --help for count/range flags)
-longbridge <trades-subcommand> NVDA.US --format json
+longbridge trades NVDA.US --format json
 
 # Capital flow (large/medium/small order distribution)
-longbridge <capital-subcommand> NVDA.US --format json
+longbridge capital NVDA.US --format json
 
 # Broker queue — HK symbols only
-longbridge <brokers-subcommand> 700.HK --format json
+longbridge brokers 700.HK --format json
 ```
 
 ## Output
@@ -74,4 +74,3 @@ Key field translations (LLM maps JSON keys → user language):
 | `command not found: longbridge` | 请安装 longbridge-terminal，或使用 MCP 回退 | 請安裝 longbridge-terminal，或使用 MCP 回退 | Install longbridge-terminal or use MCP fallback |
 | stderr `not logged in`          | 请运行 `longbridge auth login`              | 請執行 `longbridge auth login`              | Run `longbridge auth login`                     |
 | `brokers` on non-HK symbol      | 经纪商队列仅支持港股                        | 經紀商隊列僅支援港股                        | Broker queue is HK-only                         |
-| Other stderr                    | 原样转述，不静默重试                        | 原樣轉述，不靜默重試                        | Relay verbatim, no silent retry                 |

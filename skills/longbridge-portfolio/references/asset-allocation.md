@@ -87,7 +87,7 @@ Asset       Target Weight   Rationale
 
 | Situation                         | 简体回复                                           | 繁體回復                                           | English reply                                                  |
 | --------------------------------- | -------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------- |
-| `command not found: longbridge`   | 回退到 MCP；若也不可用，请安装 longbridge-terminal | 回退到 MCP；若也不可用，請安裝 longbridge-terminal | Fall back to MCP; if unavailable, install longbridge-terminal. |
+| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |
 | stderr `not logged in`            | 未登录时将使用用户指定的标的做示例分析             | 未登入時將使用用戶指定的標的做示例分析             | Not logged in — will analyse user-specified symbols instead.   |
 | Price history < 60 days           | 数据不足，降级为简单波动率估算                     | 數據不足，降級為簡單波動率估算                     | Insufficient history; degrade to simple volatility estimate.   |
 | No positions and no symbols given | 请提供要分析的标的或登录账户                       | 請提供要分析的標的或登入賬戶                       | Please provide symbols to analyse or log in to your account.   |

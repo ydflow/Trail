@@ -57,4 +57,3 @@ Output: Brinson table by industry → factor decomposition → timing verdict �
 | `not logged in` / `unauthorized` | 请运行 `longbridge auth login`（需 Trade 权限） | 請執行 `longbridge auth login`（需 Trade 權限） | Run `longbridge auth login` with Trade scope    |
 | Empty positions                  | 账户暂无持仓，无法归因                          | 賬戶暫無持倉                                    | No positions found; nothing to attribute        |
 | > 10 positions                   | 持仓超过10只，仅归因前10大持仓                  | 持倉超過10只                                    | Attribution limited to top-10 positions         |
-| Other stderr                     | 直接显示原始错误                                | 直接顯示原始錯誤                                | Surface verbatim                                |

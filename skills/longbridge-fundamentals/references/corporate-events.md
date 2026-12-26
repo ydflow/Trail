@@ -24,19 +24,19 @@ longbridge --help
 longbridge <subcommand> --help   # run for each subcommand before use
 
 # Latest news and announcements
-longbridge <news-subcommand> AAPL.US --format json
+longbridge news AAPL.US --format json
 
 # Regulatory filings (SEC 8-K, HKEx announcements, CSRC disclosures)
-longbridge <filing-subcommand> AAPL.US --format json
+longbridge filing AAPL.US --format json
 
 # Corporate actions (dividends, splits, rights, buybacks)
-longbridge <corp-action-subcommand> AAPL.US --format json
+longbridge corp-action AAPL.US --format json
 
 # Major shareholder changes
-longbridge <shareholder-subcommand> AAPL.US --format json
+longbridge shareholder AAPL.US --format json
 
 # Upcoming earnings / event calendar
-longbridge <finance-calendar-subcommand> --format json
+longbridge finance-calendar report --symbol AAPL.US --format json
 ```
 
 ## Output
@@ -82,8 +82,6 @@ When no significant events are found, state so explicitly — do not invent sign
 
 | Situation                       | 简体回复                                    | 繁體回復                                    | English reply                                         |
 | ------------------------------- | ------------------------------------------- | ------------------------------------------- | ----------------------------------------------------- |
-| `command not found: longbridge` | 请安装 longbridge-terminal，或使用 MCP 回退 | 請安裝 longbridge-terminal，或使用 MCP 回退 | Install longbridge-terminal or use MCP fallback       |
-| stderr `not logged in`          | 请运行 `longbridge auth login`              | 請執行 `longbridge auth login`              | Run `longbridge auth login`                           |
+| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |
 | No events found                 | 所查时段内无重大公司事件                    | 所查時段內無重大公司事件                    | No significant corporate events in the queried period |
 | Symbol mapping fails            | 请提供 `代码.市场` 格式，如 AAPL.US         | 請提供 `代碼.市場` 格式，如 AAPL.US         | Provide `<CODE>.<MARKET>`, e.g. AAPL.US               |
-| Other stderr                    | 原样转述，不静默重试                        | 原樣轉述，不靜默重試                        | Relay verbatim, no silent retry                       |

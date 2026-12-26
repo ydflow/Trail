@@ -128,5 +128,3 @@ Present at most 5 most-recent patterns. Conclude with the composite signal and a
 | Situation                               | 简体回复 / 繁體回覆 / English reply                                                           |
 | --------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `command not found: longbridge`         | 请安装 longbridge-terminal / 請安裝 longbridge-terminal / Install longbridge-terminal first   |
-| stderr `not logged in` / `unauthorized` | 请运行 `longbridge auth login` / 請執行 `longbridge auth login` / Run `longbridge auth login` |
-| Other stderr                            | 直接展示错误信息 / 直接顯示錯誤訊息 / Surface error verbatim                                  |

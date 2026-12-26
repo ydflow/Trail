@@ -46,8 +46,8 @@ longbridge quote <SYMBOL> --format json
 longbridge dividend <SYMBOL> --format json
 
 # Ownership / insider activity (value-trap rule 2: 大股东持续减持)
-longbridge ownership <SYMBOL> --format json
-longbridge insresearch <SYMBOL> --format json
+longbridge shareholder <SYMBOL> --format json
+longbridge institution-rating <SYMBOL> --format json
 ```
 
 ### WebSearch fallback (only when Longbridge has a gap)

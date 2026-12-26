@@ -83,4 +83,3 @@ Industry: {industry_name}  |  Peers in sample: N  |  Currency: {currency}
 | Industry sample < 5 peers          | 注明"同业样本较少，百分位仅供参考"。                          | 注明"同業樣本不足"。/ Caveat: "industry sample sparse; percentile is indicative only."                                                 |
 | `dist` returns empty               | 跳过百分位分析，仅展示对比矩阵。                              | 跳過百分位分析。/ Skip percentile analysis; show matrix only.                                                                          |
 | Cross-currency peers               | 添加汇率差异提示，不对市值类指标做绝对比较。                  | 添加匯率差異提示。/ Flag FX differences; do not compare market-cap metrics absolutely.                                                 |
-| Other stderr                       | 直接显示原始错误，不静默重试。                                | 顯示原始錯誤。/ Surface verbatim — do not retry silently.                                                                              |

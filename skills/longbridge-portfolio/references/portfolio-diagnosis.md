@@ -74,7 +74,6 @@ Date: <today>
 
 | Situation                           | 简体回复                                           | 繁體回復                                           | English reply                                                              |
 | ----------------------------------- | -------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------- |
-| `command not found: longbridge`     | 回退到 MCP；若也不可用，请安装 longbridge-terminal | 回退到 MCP；若也不可用，請安裝 longbridge-terminal | Fall back to MCP; if unavailable, ask user to install longbridge-terminal. |
-| stderr `not logged in`              | 请运行 `longbridge auth login` 登录                | 請運行 `longbridge auth login` 登入                | Run `longbridge auth login` to authenticate.                               |
+| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |
 | Empty positions                     | 账户暂无持仓，无法诊断                             | 賬戶暫無持倉，無法診斷                             | No holdings found; cannot run diagnosis.                                   |
 | kline data unavailable for a symbol | 跳过该标的相关性计算，标注数据缺失                 | 略過該標的相關性計算，標注數據缺失                 | Skip correlation for that symbol; note data gap.                           |

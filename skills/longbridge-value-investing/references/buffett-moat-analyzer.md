@@ -55,18 +55,18 @@ longbridge kline <SYMBOL> --period day --count 2500 --format json           # ~1
 
 # Dividend & buyback history (capital allocation track record)
 longbridge dividend <SYMBOL> --format json
-longbridge corporate <SYMBOL> --format json                                  # buyback / split / spin-off
+longbridge corp-action <SYMBOL> --format json                                  # buyback / split / spin-off
 
 # Ownership & insider activity (management alignment, capital allocation signals)
-longbridge ownership <SYMBOL> --format json
-longbridge insresearch <SYMBOL> --format json
+longbridge shareholder <SYMBOL> --format json
+longbridge institution-rating <SYMBOL> --format json
 
 # Company profile + industry classification (for moat-type hypothesis)
-longbridge basicinfo <SYMBOL> --format json
-longbridge company-profile <SYMBOL> --format json
+longbridge static <SYMBOL> --format json
+longbridge company <SYMBOL> --format json
 
 # Peer set for moat / margin / ROE benchmarking
-longbridge peer-comparison <SYMBOL> --format json
+longbridge compare <SYMBOL> --format json
 ```
 
 ### WebSearch fallback — only for items not available from Longbridge
@@ -128,5 +128,4 @@ Followed by the **Data Source Appendix (mandatory)** — every figure in section
 | Sector = pre-revenue / loss-making early biotech | 巴菲特框架需要业绩纪录；建议改用 `longbridge-fundamental` 早期视角。 | 巴菲特框架需要業績紀錄；建議改用 `longbridge-fundamental` 早期視角。 | Buffett framework needs a track record; use `longbridge-fundamental` for an early-stage view.                            |
 | Reconciliation fails > tolerance                 | 明确披露失败项与差距，不输出评分；附录仍输出且勾稽汇总行注明失败。   | 明確披露失敗項與差距，不輸出評分；附錄仍輸出且勾稽匯總行註明失敗。   | Disclose failing check and gap; do not emit scores; appendix still printed and reconciliation summary marks the failure. |
 | Listed < 3 years                                 | 盈利稳定性与资本配置维度按已披露年限按比例打分，并在附录注明。       | 盈利穩定性與資本配置維度按已披露年限比例打分，並於附錄註明。         | Pro-rate earnings-stability and capital-allocation scores; note in appendix.                                             |
-| Other stderr                                     | 原样透传错误，不静默重试。                                           | 原樣透傳錯誤，不靜默重試。                                           | Surface stderr verbatim; never silently retry.                                                                           |
 | Industry/qualitative WebSearch returns nothing   | 维度评分仅用财务证据，标注「定性数据缺失」。                         | 維度評分僅用財務證據，標註「定性數據缺失」。                         | Score the dimension on financial evidence only and tag "qualitative data unavailable".                                   |

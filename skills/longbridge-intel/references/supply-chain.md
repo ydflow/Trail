@@ -58,5 +58,5 @@ Which tier / company controls pricing, why, and for how long
 | ------------------------------- | ---------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------- |
 | Industry too vague              | 请提供更具体的行业或公司名称（如"半导体"或"TSMC"）。 | 請提供更具體的行業或公司名稱（如"半導體"或"TSMC"）。 | Please specify an industry or anchor company (e.g. "semiconductors" or "TSMC"). |
 | Company data unavailable        | 该公司财务数据暂不可用，已跳过该环节比较。           | 該公司財務數據暫不可用，已略過該環節比較。           | Company financials unavailable — skipping that tier comparison.                 |
-| `command not found: longbridge` | 请安装 longbridge-terminal 或通过 MCP 连接。         | 請安裝 longbridge-terminal 或透過 MCP 連線。         | Install longbridge-terminal or connect via MCP.                                 |
+| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |
 | `not logged in`                 | 请运行 `longbridge auth login`。                     | 請執行 `longbridge auth login`。                     | Run `longbridge auth login`.                                                    |

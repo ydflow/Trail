@@ -38,7 +38,7 @@
 longbridge kline AAPL.US --period day --format json   # run --help for available flags
 
 # 4 小时线（辅助确认短周期形态，可选）
-longbridge kline TSLA.US --period 60m --format json
+longbridge kline TSLA.US --period 1h --format json
 ```
 
 ## Output
@@ -58,7 +58,5 @@ longbridge kline TSLA.US --period 60m --format json
 | 情形                            | LLM 回复                                                                |
 | ------------------------------- | ----------------------------------------------------------------------- |
 | `command not found: longbridge` | 尝试 MCP fallback；否则告知用户安装 longbridge-terminal                 |
-| stderr 含 `not logged in`       | 告知用户运行 `longbridge auth login`                                    |
 | Zigzag 摆动点不足（少于 5 个）  | 建议切换更长周期（如周线），运行 `longbridge kline --help` 查看可用参数 |
 | 无法匹配任何谐波形态            | 告知"当前未检测到满足标准谐波比率的 XABCD 结构"                         |
-| 其他 stderr                     | 原样透传，不静默重试                                                    |

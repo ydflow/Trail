@@ -30,8 +30,8 @@ For ambiguous prompts (_"整理我的自选"_) — **ask** what specific action 
 | Action                      | CLI invocation (typical shape — verify with `--help` before use)            |
 | --------------------------- | --------------------------------------------------------------------------- |
 | Create a new group          | `longbridge watchlist create "<name>" --format json`                        |
-| Add symbols to a group      | `longbridge watchlist update <group_id> --add <SYMBOL>... --format json`    |
-| Remove symbols from a group | `longbridge watchlist update <group_id> --remove <SYMBOL>... --format json` |
+| Add symbols to a group      | `longbridge watchlist update <group_id> --add <SYMBOL> --format json`    |
+| Remove symbols from a group | `longbridge watchlist update <group_id> --remove <SYMBOL> --format json` |
 | Rename a group              | `longbridge watchlist update <group_id> --name "<new>" --format json`       |
 | Delete a group              | `longbridge watchlist delete <group_id> --format json`                      |
 
@@ -53,7 +53,7 @@ Examples:
 
 ## Output
 
-`longbridge watchlist <subcommand> --format json` returns the resulting group object (or an updated list). On success, surface a short confirmation in the user's language and remind them to verify the change in the Longbridge app if needed.
+After checking the result, surface a short confirmation in the user's language and remind them to verify the change in the Longbridge app if needed.
 
 ## Error handling
 
@@ -62,7 +62,7 @@ Examples:
 | Shell `command not found: longbridge`            | Tell the user to install [longbridge-terminal](https://github.com/longportapp/longbridge-terminal); MCP fallback can apply (see below) but **only after user confirmation** — never use MCP to bypass the preview / confirm protocol. |
 | stderr contains `not logged in` / `unauthorized` | Tell the user to run `longbridge auth login` (this account requires trade scope; re-auth and tick "Trade").                                                                                                                           |
 | Bad `group_id`                                   | Re-run the read skill (`longbridge-watchlist`) and re-check the id.                                                                                                                                                                   |
-| Other stderr                                     | Surface verbatim. **Do not silently retry** — if a mutating call failed, ask the user before any second attempt.                                                                                                                      |
+| Failed write | Check actual state and obtain fresh confirmation before any retry. |
 
 ## OAuth scope
 

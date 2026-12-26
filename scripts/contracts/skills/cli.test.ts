@@ -1,0 +1,78 @@
+import { expect, it } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { auditCli, exampleCommands, invocationError, root } from './cli.ts';
+import { syntaxFromHelp } from './cli-snapshot.ts';
+import snapshot from './cli-syntax.json';
+
+it('checks shell samples and inline JSON invocations against the saved Longbridge command grammar', () => {
+  const { issues, commands, count } = auditCli();
+  expect(issues).toEqual([]);
+  expect(count).toBeGreaterThan(250);
+  for (const name of ['filing', 'news', 'topic', 'kline', 'alert', 'watchlist', 'sharelist', 'option', 'quant']) {
+    expect(commands.has(name), name).toBe(true);
+  }
+});
+
+it('rejects obsolete aliases, missing inputs and arguments taken from sibling commands', () => {
+  for (const input of [
+    'filing list NVDA.US --format json', 'filing detail AAPL.US', 'filing TSLA.US --type 10-K',
+    'news --format json', 'topic search', 'news search "AI chips" --format', 'quote --format json',
+    'kline 600519.SH --period 60m', 'kline 600519.SH --count -3', 'kline history 700.HK --count 50',
+    'trading session HK', 'trading days --market US', 'industry-rank', 'max-qty 700.HK',
+    'finance-calendar --format json', 'ipo', 'profit-analysis by-market --market HK',
+    'basicinfo NVDA.US', 'industry-overview HK', 'option chain NVDA.US --count 2',
+    'alert add 600519.SH --direction rise', 'dca create AAPL.US --frequency monthly',
+    'watchlist show 2 --add 600519.SH', 'quant run AAPL.US --start 2025-01-01',
+  ]) expect(invocationError('longbridge ' + input), input).toBeTruthy();
+  for (const input of [
+    'filing --help', 'filing detail 600519.SH 123 --file-index 1 --format json',
+    'news search "AI chips" --format json', 'topic search "earnings" --count 10',
+    'quote 600519.SH 700.HK --format json', 'watchlist update 3 --add 600519.SH --add 700.HK',
+    'option quote AAPL240119C190000', 'trading days CN --start 2026-01-01 --end 2026-03-01',
+    'alert add 600519.SH --price 1320 --direction rise',
+  ]) expect(invocationError('longbridge ' + input), input).toBeUndefined();
+});
+
+it('recognizes mandatory flags and global options from help without invoking the CLI', () => {
+  const help = [
+    'Usage: longbridge.exe alert add [OPTIONS] --price <PRICE> <SYMBOL>',
+    '      --price <PRICE>', '      --direction <DIRECTION>', '      --alert-type <ALERT_TYPE>',
+    '      --frequency <FREQUENCY>', '      --note <NOTE>', '      --format <FORMAT>',
+    '  -v, --verbose', '      --lang <LANG>', '      --schema', '  -h, --help',
+  ].join('\n');
+  expect(syntaxFromHelp(help)).toEqual({ command: 'alert add', shape: snapshot.syntax['alert add'] });
+  expect(() => syntaxFromHelp(help.replace('--format', '--changed'))).toThrow();
+  expect(exampleCommands(['```bash', 'longbridge filing 600519.SH --format json', '```',
+    'See `longbridge news TSLA.US --format json`.'].join('\n'))).toHaveLength(2);
+  const shell = ['```nv', 'plot(1)', '```', '```bash',
+    'cat rsi.nv | longbridge quant run AAPL.US --start 2025-01-01 --end 2025-02-01',
+    'longbridge quote 600519.SH & longbridge filing list TSLA.US & wait', '```'].join('\n');
+  expect(exampleCommands(shell).map(invocationError)).toEqual([undefined, undefined, 'extra argument for filing']);
+});
+
+it('keeps command-specific help consistent and avoids repeating global flags across resources', () => {
+  for (const rel of new Bun.Glob('**/references/*.md').scanSync({ cwd: root })) {
+    const doc = readFileSync(join(root, rel), 'utf8');
+    expect(doc.includes('--format <FORMAT>'), rel).toBe(false);
+    for (const [, name, body] of doc.matchAll(/^Usage: longbridge ([a-z-]+(?: [a-z-]+)?) .+?\n([\s\S]*?)(?=^\x60{3}|^---$)/gm)) {
+      const spec = (snapshot.syntax as Record<string, string>)[name!];
+      expect(spec, rel).toBeDefined();
+      for (const [, option, value] of body!.matchAll(/^ +--([\w-]+)( +<.+?>)?/gm)) {
+        expect(spec!.split(' '), rel).toContain(option + (value ? '=' : ''));
+      }
+    }
+  }
+});
+
+it('resolves packaged relative Markdown links and rejects instructions to relay raw CLI diagnostics', () => {
+  for (const rel of new Bun.Glob('**/references/**/*.md').scanSync({ cwd: root })) {
+    const doc = readFileSync(join(root, rel), 'utf8');
+    expect(doc, rel).not.toMatch(/(?:stderr|(?:relay|surface) (?:any )?error).*(?:verbatim|原[样樣]|原始错)/i);
+    for (const [, target] of doc.matchAll(/\]\(([^ )]+\.md)(?:#[^)]*)?\)/g)) {
+      if (/^https?:/.test(target!)) continue;
+      const path = join(root, rel, '..', target!);
+      expect(readFileSync(path, 'utf8').trim().length, rel).toBeGreaterThan(0);
+    }
+  }
+});

@@ -74,4 +74,3 @@ longbridge kline 700.HK --period week --count 100 --format json
 | stderr 含 `not logged in`       | 请运行 `longbridge auth login`                    | 請運行 `longbridge auth login` / Run `longbridge auth login`                                                |
 | Python 环境缺少 czsc            | 请运行 `pip install czsc` 后重试                  | 請運行 `pip install czsc` 後重試 / Run `pip install czsc` then retry                                        |
 | czsc 版本不兼容                 | 请运行 `pip install --upgrade czsc`               | 請運行 `pip install --upgrade czsc` / Run `pip install --upgrade czsc`                                      |
-| 其他 stderr                     | 原样返回错误，不静默重试                          | 原樣返回錯誤，不靜默重試 / Surface verbatim, never retry silently                                           |

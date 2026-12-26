@@ -66,7 +66,5 @@ For each top 5 candidate, include a brief (3–4 sentence) investment thesis:
 
 | Situation                        | Simplified Chinese                           | Traditional Chinese / English                                  |
 | -------------------------------- | -------------------------------------------- | -------------------------------------------------------------- |
-| `command not found: longbridge`  | 回退到 MCP；否则提示安装 longbridge-terminal | 回退到 MCP；否則提示安裝 / Fall back to MCP; prompt to install |
-| `not logged in` / `unauthorized` | 请运行 `longbridge auth login`               | 請運行 `longbridge auth login` / Run `longbridge auth login`   |
+| CLI unavailable | Use a configured read-only MCP equivalent if available. | — |
 | No market specified              | 请告知目标市场（美股/港股/A股）              | 請告知目標市場 / Please specify market (US/HK/A-share)         |
-| Other stderr                     | 原样展示错误，不重试                         | 原樣展示，不重試 / Surface verbatim, no silent retry           |

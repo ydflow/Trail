@@ -61,8 +61,6 @@ Output: top-10 / bottom-10 ranked table → factor dispersion summary → compos
 
 | Situation                        | 简体回复                                  | 繁體回復                                  | English reply                                   |
 | -------------------------------- | ----------------------------------------- | ----------------------------------------- | ----------------------------------------------- |
-| `command not found: longbridge`  | 回退到 MCP 或提示安装 longbridge-terminal | 回退到 MCP 或提示安裝 longbridge-terminal | Fall back to MCP or install longbridge-terminal |
-| `not logged in` / `unauthorized` | 请运行 `longbridge auth login`            | 請執行 `longbridge auth login`            | Run `longbridge auth login`                     |
+| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |
 | `calc-index` returns null PE/PB  | 跳过该标的，标注"数据缺失"                | 跳過該標的，標注"數據缺失"                | Skip symbol; mark as "data missing"             |
 | Universe > 50 stocks             | 自动截取前50只成交额最大的标的            | 自動截取前50只                            | Auto-limit to top-50 by turnover                |
-| Other stderr                     | 直接显示原始错误                          | 直接顯示原始錯誤                          | Surface verbatim                                |

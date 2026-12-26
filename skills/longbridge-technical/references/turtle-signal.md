@@ -28,10 +28,10 @@ d = json.load(sys.stdin)
 
 ```bash
 # ✅ CORRECT — discards stderr (version prompts, warnings)
-longbridge kline SYMBOL --period day --count 60 --format json 2>/dev/null | python3 -c "..."
+longbridge kline 600519.SH --period day --count 60 --format json 2>/dev/null | python3 -c "..."
 
 # ❌ WRONG — stderr mixes into JSON, causes JSONDecodeError
-longbridge kline SYMBOL --period day --count 60 --format json 2>&1 | python3 -c "..."
+longbridge kline 600519.SH --period day --count 60 --format json 2>&1 | python3 -c "..."
 ```
 
 **Reason:** CLI outputs version update prompts and warnings to stderr. Using `2>&1` mixes these into JSON output, causing `JSONDecodeError: Extra data`.
@@ -265,7 +265,7 @@ Unit（股数）= 账户净值 × 1% ÷ N
 ```
 Step 1：确定标的（用户输入 / 自选股 / 指数成分股）
     ↓
-Step 2：调用 longbridge kline SYMBOL --period day --count 60 --format json
+Step 2：调用 longbridge kline 600519.SH --period day --count 60 --format json
     → 获取近 60 日 OHLC 数据
     ↓
 Step 3：计算 TR 序列 → 20 日 EMA → N 值（ATR）

@@ -98,4 +98,3 @@ Notes:
 | stderr `not logged in`          | 请运行 `longbridge auth login`               | 請執行 `longbridge auth login`               | Run `longbridge auth login`.                                          |
 | `calc-index` returns empty      | 该标的无估值数据，跳过或标注 N/A             | 該標的無估值數據，跳過或標注 N/A             | No valuation data; skip or mark N/A.                                  |
 | Candidate list > 30 symbols     | 提示分批处理，优先处理前 30                  | 提示分批處理，優先處理前 30                  | Process in batches of 30; note partial coverage.                      |
-| Other stderr                    | 原文显示错误                                 | 原文顯示錯誤                                 | Surface verbatim.                                                     |

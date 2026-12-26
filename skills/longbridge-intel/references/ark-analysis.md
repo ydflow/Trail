@@ -65,18 +65,18 @@ longbridge calc-index <SYMBOL> --format json
 longbridge kline <SYMBOL> --period day --count 2500 --format json
 
 # Company profile + classification (for platform-fit decision)
-longbridge basicinfo <SYMBOL> --format json
-longbridge company-profile <SYMBOL> --format json
+longbridge static <SYMBOL> --format json
+longbridge company <SYMBOL> --format json
 
 # Recent news + filings — for verifying management innovation vision claims
 longbridge news <SYMBOL> --format json
-longbridge sec-filings <SYMBOL> --format json     # US; for HK use the appropriate filings endpoint per --help
+longbridge filing <SYMBOL> --format json     # US; for HK use the appropriate filings endpoint per --help
 
 # Forward consensus + share-count history — REQUIRED in Young-company mode
-longbridge analyst-estimates <SYMBOL> --format json   # forward EPS / revenue consensus
+longbridge forecast-eps <SYMBOL> --format json   # check available EPS estimates
 longbridge consensus <SYMBOL> --format json           # alternate consensus / sell-side dispersion
-longbridge corporate <SYMBOL> --format json           # share-count history for the dilution path
-longbridge calendar <SYMBOL> --format json            # upcoming events for key-observation node
+longbridge corp-action <SYMBOL> --format json           # check corporate actions against shares in dated filings
+longbridge finance-calendar report --symbol <SYMBOL> --format json            # upcoming events for key-observation node
 ```
 
 ### WebSearch fallback — only for items not available from Longbridge
@@ -144,7 +144,6 @@ Followed by the **Data Source Appendix (mandatory)** — every figure in section
 | Situation                                                     | 简体回复                                                                                         | 繁體回覆                                                                                         | English reply                                                                                                                                                |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `command not found: longbridge`                               | 回退到 MCP；若不可用，请安装 longbridge-terminal。                                               | 回退到 MCP；若不可用，請安裝 longbridge-terminal。                                               | Fall back to MCP; if unavailable install longbridge-terminal.                                                                                                |
-| stderr `not logged in` / `unauthorized`                       | 请运行 `longbridge auth login`。                                                                 | 請執行 `longbridge auth login`。                                                                 | Run `longbridge auth login`.                                                                                                                                 |
 | Sector = traditional / being-disrupted / pre-revenue / mature | 直接拒绝并按 `references/output.md` 给出原因 A/B/C/D 与替代方法推荐。                            | 直接拒絕並按 `references/output.md` 給出原因 A/B/C/D 與替代方法推薦。                            | Reject and emit reason A/B/C/D plus alternative-method recommendation per `references/output.md`.                                                            |
 | Reconciliation fails > tolerance                              | 明确披露失败项与差距，不输出任何评分或目标价；附录仍输出且勾稽汇总行注明失败。                   | 明確披露失敗項與差距，不輸出任何評分或目標價；附錄仍輸出且勾稽匯總行註明失敗。                   | Disclose failing check and gap; do not emit any scoring or target price; appendix still printed and reconciliation summary marks the failure.                |
 | TAM authority WebSearch returns nothing                       | 标注「TAM 暂无可引用的权威数据，以下为基于行业逻辑的估算区间」，附录该行写 `估算` 而非伪造机构。 | 標註「TAM 暫無可引用的權威數據，以下為基於行業邏輯的估算區間」，附錄該行寫 `估算` 而非偽造機構。 | Tag "TAM has no citable authoritative figure; the band shown is a logic-based estimate"; appendix row uses `估算` (estimated), never a fabricated publisher. |
@@ -152,4 +151,3 @@ Followed by the **Data Source Appendix (mandatory)** — every figure in section
 | Suitability < pass threshold                                  | 拒绝并匹配替代方法，不得给出「仅供参考」的 ARK 分析。                                            | 拒絕並匹配替代方法，不得給出「僅供參考」的 ARK 分析。                                            | Reject and match an alternative method; do not produce a "for reference" ARK analysis.                                                                       |
 | User horizon < 3 years stated                                 | 提示 ARK 框架是 5 年视角，与短期需求不匹配。                                                     | 提示 ARK 框架是 5 年視角，與短期需求不匹配。                                                     | Warn that the ARK framework is a 5-year lens and does not fit a < 3-year horizon.                                                                            |
 | Young-company mode active, forward inputs missing             | 报告中明示缺失项，把管理层愿景维度封顶到「中」，不得用乐观占位符填充。                           | 報告中明示缺失項，把管理層願景維度封頂到「中」，不得用樂觀佔位符填充。                           | Disclose the missing input(s) in the report and cap management-vision at 中; do not silently fill with optimistic placeholders.                              |
-| Other stderr                                                  | 原样透传错误，不静默重试。                                                                       | 原樣透傳錯誤，不靜默重試。                                                                       | Surface stderr verbatim; never silently retry.                                                                                                               |

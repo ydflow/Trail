@@ -27,6 +27,7 @@ export async function executeLongBridge(
 
 interface ExecaLikeError extends Error {
   code?: string;
+  exitCode?: number;
   timedOut?: boolean;
   stderr?: string;
   stdout?: string;
@@ -41,8 +42,12 @@ export function normalizeLongBridgeError(error: unknown): LongBridgeError {
     const execaError = error as ExecaLikeError;
     const details = `${error.message}\n${execaError.stderr ?? ''}\n${execaError.stdout ?? ''}`.toLowerCase();
 
-    if (execaError.code === 'ENOENT' || details.includes('enoent')) {
-      return new LongBridgeError('LongBridge CLI is not installed or not on PATH', 'LONGBRIDGE_NOT_INSTALLED');
+    if (
+      execaError.code === 'ENOENT' ||
+      details.includes('enoent') ||
+      /\bcommand not found:\s*longbridge(?:\.exe)?\s*$/m.test(details)
+    ) {
+      return new LongBridgeError('LongBridge CLI is not installed or not on PATH. Install the CLI or check PATH.', 'LONGBRIDGE_NOT_INSTALLED');
     }
     if (execaError.timedOut || details.includes('timed out') || details.includes('timeout')) {
       return new LongBridgeError('LongBridge command timed out', 'LONGBRIDGE_TIMEOUT');
@@ -63,6 +68,7 @@ export function normalizeLongBridgeError(error: unknown): LongBridgeError {
     }
     if (
       details.includes('not authenticated') ||
+      /\bnot logged in\b/.test(details) ||
       details.includes('authentication failed') ||
       details.includes('auth required') ||
       details.includes('unauthorized') ||
@@ -70,10 +76,13 @@ export function normalizeLongBridgeError(error: unknown): LongBridgeError {
       details.includes('please login') ||
       details.includes('please log in')
     ) {
-      return new LongBridgeError('LongBridge authentication is required', 'LONGBRIDGE_NOT_AUTHED');
+      return new LongBridgeError('LongBridge authentication is required. Run longbridge auth login.', 'LONGBRIDGE_NOT_AUTHED');
     }
 
-    return new LongBridgeError(error.message, 'LONGBRIDGE_UNKNOWN');
+    // Execa messages can contain the command, stdout and stderr, including account details.
+    const exit = execaError.exitCode;
+    const suffix = Number.isSafeInteger(exit) ? ' (exit ' + exit + ')' : '';
+    return new LongBridgeError('LongBridge CLI failed' + suffix, 'LONGBRIDGE_UNKNOWN');
   }
 
   return new LongBridgeError('Unknown LongBridge failure', 'LONGBRIDGE_UNKNOWN');

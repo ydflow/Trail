@@ -68,7 +68,6 @@ S      Net P&L
 
 | Situation                       | 简体回复                                         | 繁體回復                                         | English reply                                                 |
 | ------------------------------- | ------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------- |
-| `command not found: longbridge` | 切换到 MCP；若不可用，请安装 longbridge-terminal | 切換至 MCP；若不可用，請安裝 longbridge-terminal | Fall back to MCP; if unavailable, install longbridge-terminal |
-| stderr `not logged in`          | 请执行 `longbridge auth login`                   | 請執行 `longbridge auth login`                   | Run `longbridge auth login`                                   |
+| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |
 | OCC symbol not found in chain   | 请提供到期日和行权价以便查找合约                 | 請提供到期日和行權價以便查找合約                 | Please provide expiry and strike to locate the contract       |
 | Greeks missing from quote       | 从 Black-Scholes 近似计算，精度有限              | 從 Black-Scholes 近似計算，精度有限              | Approximated via Black-Scholes; limited accuracy              |

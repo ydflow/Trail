@@ -70,8 +70,7 @@ Output: current signal box → backtest summary table → feature importance lis
 
 | Situation                        | 简体回复                                                         | 繁體回復                                  | English reply                                   |
 | -------------------------------- | ---------------------------------------------------------------- | ----------------------------------------- | ----------------------------------------------- |
-| `command not found: longbridge`  | 回退到 MCP 或提示安装 longbridge-terminal                        | 回退到 MCP 或提示安裝 longbridge-terminal | Fall back to MCP or install longbridge-terminal |
+| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |
 | `not logged in` / `unauthorized` | 请运行 `longbridge auth login`                                   | 請執行 `longbridge auth login`            | Run `longbridge auth login`                     |
 | `scikit-learn` not found         | 提示 `pip install scikit-learn pandas numpy`，并改用逻辑回归降级 | 提示安裝，降級至邏輯回歸                  | Prompt install; degrade to logistic regression  |
 | Fewer than 252 candles           | 数据不足，无法完成 walk-forward 训练                             | 數據不足                                  | Insufficient data for walk-forward              |
-| Other stderr                     | 直接显示原始错误                                                 | 直接顯示原始錯誤                          | Surface verbatim                                |

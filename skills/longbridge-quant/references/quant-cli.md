@@ -10,25 +10,6 @@ Commands:
   run   Run a quant indicator script against historical K-line data on the server
   help  Print this message or the help of the given subcommand(s)
 
-Options:
-      --format <FORMAT>
-          Output format: 'pretty' for human-readable, 'json' for AI agents and scripting
-          
-          [default: pretty]
-          [possible values: table, json]
-
-  -v, --verbose
-          Print verbose request info (host, elapsed) to stderr, prefixed with `*` like curl -v
-
-      --lang <LANG>
-          Language for content fetched from longbridge.com: zh-CN or en. Defaults to system LANG env var, then en
-
-      --schema
-          Show response fields for this command and exit
-
-  -h, --help
-          Print help (see a summary with '-h')
-
 ---
 
 ## `quant run` — run an indicator script
@@ -55,7 +36,7 @@ Arguments:
 Options:
       --period <PERIOD>
           K-line period: 1m 5m 15m 30m 1h day week month year (default: day)
-          
+
           [default: day]
 
       --start <START>
@@ -72,26 +53,9 @@ Options:
 
       --language <LANGUAGE>
           Script language: `navi` (default), or `pine` for PineScript compatibility
-          
+
           [default: navi]
 
-      --format <FORMAT>
-          Output format: 'pretty' for human-readable, 'json' for AI agents and scripting
-          
-          [default: pretty]
-          [possible values: table, json]
-
-  -v, --verbose
-          Print verbose request info (host, elapsed) to stderr, prefixed with `*` like curl -v
-
-      --lang <LANG>
-          Language for content fetched from longbridge.com: zh-CN or en. Defaults to system LANG env var, then en
-
-      --schema
-          Show response fields for this command and exit
-
-  -h, --help
-          Print help (see a summary with '-h')
 ```
 
 ## Example script (Navi)

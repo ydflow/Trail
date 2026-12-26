@@ -109,7 +109,7 @@ longbridge kline TSLA.US --period day --count 30 & longbridge kline NVDA.US --pe
 
 ```bash
 # Step 1: discover filing IDs
-longbridge filing list TSLA.US
+longbridge filing TSLA.US
 # Step 2: pull full Markdown content of a specific filing
 longbridge filing detail TSLA.US 610186794100660481 --file-index 0
 ```

@@ -92,5 +92,4 @@ RECENT CATALYSTS
 | ------------------------------- | -------------------------------------------- | -------------------------------------------- | -------------------------------------------------- |
 | Symbol not found                | 未找到该代码，请确认市场和格式。             | 找不到該代碼，請確認市場和格式。             | Symbol not found — verify the exchange and ticker. |
 | Partial data missing            | 部分数据暂不可用，已用"—"标注。              | 部分數據暫不可用，已用"—"標注。              | Some data unavailable — marked with "—".           |
-| `command not found: longbridge` | 请安装 longbridge-terminal 或通过 MCP 连接。 | 請安裝 longbridge-terminal 或透過 MCP 連線。 | Install longbridge-terminal or connect via MCP.    |
-| `not logged in`                 | 请运行 `longbridge auth login`。             | 請執行 `longbridge auth login`。             | Run `longbridge auth login`.                       |
+| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |

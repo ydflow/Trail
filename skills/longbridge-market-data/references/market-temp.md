@@ -10,7 +10,7 @@ Market-level state: open / close, calendar, sentiment temperature. Symbol-level 
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `longbridge market-temp <MARKET> --format json`                  | Today's market temperature (0–100). Add `--history --start --end` for a time series. Default market = `HK`. |
 | `longbridge trading session --format json`                       | Trading sessions for all markets (open / close times).                                                      |
-| `longbridge trading days <MARKET> [--start --end] --format json` | Trading day calendar with half-days. Default market = `HK`.                                                 |
+| `longbridge trading days <MARKET> --start <START> --end <END> --format json` | Trading day calendar with half-days. Default market = `HK`.                                                 |
 
 ## Market mapping
 
@@ -50,4 +50,4 @@ longbridge market-temp     HK --history --start 2026-01-01 --end 2026-04-28 --fo
 
 ## Error handling
 
-If `longbridge` is missing, fall back to MCP. Other stderr messages get relayed verbatim to the user.
+If `longbridge` is missing, fall back to MCP.

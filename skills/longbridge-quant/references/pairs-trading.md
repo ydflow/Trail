@@ -54,8 +54,6 @@ Output: cointegration verdict → spread statistics table → current signal →
 
 | Situation                        | 简体回复                                  | 繁體回復                                  | English reply                                   |
 | -------------------------------- | ----------------------------------------- | ----------------------------------------- | ----------------------------------------------- |
-| `command not found: longbridge`  | 回退到 MCP 或提示安装 longbridge-terminal | 回退到 MCP 或提示安裝 longbridge-terminal | Fall back to MCP or install longbridge-terminal |
-| `not logged in` / `unauthorized` | 请运行 `longbridge auth login`            | 請執行 `longbridge auth login`            | Run `longbridge auth login`                     |
+| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |
 | ADF p-value > 0.05               | 两标的未通过协整检验，配对交易风险较高    | 兩標的未通過協整檢驗，配對交易風險較高    | Not cointegrated; pairs trade is high-risk      |
 | Insufficient overlapping dates   | 两标的历史数据重叠不足，无法建立配对      | 兩標的歷史數據重疊不足                    | Insufficient overlapping history                |
-| Other stderr                     | 直接显示原始错误                          | 直接顯示原始錯誤                          | Surface verbatim                                |

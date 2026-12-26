@@ -25,7 +25,7 @@ Never combine preview and execution in one step.
 1. Check the user intent is unambiguous. If vague (e.g. "整理一下我的清单"), ask for specifics.
 2. Preview the operation clearly.
 3. After user confirms, execute the CLI command.
-4. Report success or relay any error verbatim.
+4. Report the observed outcome without exposing account details.
 
 ## CLI
 
@@ -67,4 +67,4 @@ Cite **Longbridge Securities** as the data source.
 | List ID 不存在                  | 清单 ID 不存在，请确认后重试                   | 清單 ID 不存在 / List ID not found — verify and retry        |
 | 股票代码格式错误                | 请使用 CODE.MARKET 格式，如 TSLA.US            | 請使用 CODE.MARKET 格式 / Use CODE.MARKET format             |
 | 操作指令不明确                  | 请明确说明要执行的操作                         | 請明確說明操作 / Please specify the exact action             |
-| 其他 stderr                     | 原样返回错误，不静默重试                       | 原樣返回 / Surface verbatim, never retry                     |
+| Failed write | Check actual state and obtain fresh confirmation before any retry. | — |

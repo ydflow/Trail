@@ -48,4 +48,3 @@ Present: (1) full correlation matrix table with colour coding (high ≥ 0.8 = re
 | `not logged in` / `unauthorized` | 请运行 `longbridge auth login`            | 請執行 `longbridge auth login`            | Run `longbridge auth login`                     |
 | Only 1 symbol provided           | 至少需要2个标的才能计算相关性             | 至少需要2個標的                           | Need at least 2 symbols                         |
 | > 10 symbols                     | 最多支持10个标的，请精简列表              | 最多支持10個標的                          | Max 10 symbols; please reduce list              |
-| Other stderr                     | 直接显示原始错误                          | 直接顯示原始錯誤                          | Surface verbatim                                |

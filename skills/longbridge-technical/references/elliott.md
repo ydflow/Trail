@@ -59,8 +59,5 @@ longbridge kline TSLA.US --period week --format json
 | 情形                            | 简体回复                                                                | 繁體回覆 / English                                                                                                      |
 | ------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `command not found: longbridge` | 尝试 MCP fallback；否则请安装 longbridge-terminal                       | 嘗試 MCP fallback；否則請安裝 longbridge-terminal / Try MCP fallback; otherwise install longbridge-terminal             |
-| stderr 含 `not logged in`       | 请运行 `longbridge auth login`                                          | 請運行 `longbridge auth login` / Run `longbridge auth login`                                                            |
 | Zigzag 摆动点不足               | 建议切换更长周期（如周线），运行 `longbridge kline --help` 查看可用参数 | 建議切換更長週期，執行 `longbridge kline --help` / Switch to a longer period; run `longbridge kline --help` for options |
 | 无法匹配任何波浪结构            | 当前数据暂无清晰波浪结构，建议等待更多确认                              | 當前數據暫無清晰波浪結構 / No clear wave structure yet, wait for more confirmation                                      |
-| 其他 stderr                     | 原样返回错误，不静默重试                                                | 原樣返回錯誤 / Surface verbatim, never retry silently                                                                   |
-| 其他 stderr                     | 原样透传，不静默重试                                                    |

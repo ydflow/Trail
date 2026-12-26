@@ -14,7 +14,7 @@ Run `longbridge --help` to see all available subcommands, then `longbridge <subc
 - Optional intraday valuation correction (for live mid-day prices — run `--help` for the relevant subcommand)
 
 ```bash
-longbridge <subcommand> TSLA.US --format json   # run --help for available flags and subcommand names
+longbridge valuation TSLA.US --format json   # run --help for available flags and subcommand names
 ```
 
 ## Workflow
@@ -80,7 +80,6 @@ Energy / chemicals / steel / shipping / banks / property are cyclical: PE invert
 | Situation                       | Reply                                                                                |
 | ------------------------------- | ------------------------------------------------------------------------------------ |
 | `command not found: longbridge` | Fall back to MCP; if MCP also unavailable, tell user to install longbridge-terminal. |
-| stderr `not logged in`          | Tell user to run `longbridge auth login`.                                            |
 | Valuation data returns empty    | "{symbol} has no valuation data (likely an obscure or newly listed name)."           |
 | history < 1 year                | Degrade to snapshot + industry-only                                                  |
 | Industry < 5 peers              | Caveat: "industry sample sparse; industry percentile is indicative only"             |

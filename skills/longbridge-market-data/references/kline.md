@@ -36,7 +36,7 @@ longbridge intraday      700.HK                                       --format j
 
 ## Output
 
-`longbridge kline ... --format json` returns a list of OHLCV rows:
+`longbridge kline <SYMBOL> --format json` returns a list of OHLCV rows:
 
 ```json
 [

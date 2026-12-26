@@ -34,17 +34,17 @@ Every mutation must run as **two distinct turns**:
 | Filter by symbol                   | `longbridge dca --symbol <SYMBOL> --format json`                                                             |
 | Plan trade history (read)          | `longbridge dca history <PLAN_ID> --format json`                                                             |
 | Stats summary (read)               | `longbridge dca stats --format json`                                                                         |
-| Calculate next trade date (read)   | `longbridge dca calc-date ... --format json`                                                                 |
-| Check symbol eligibility (read)    | `longbridge dca check <SYMBOL>... --format json`                                                             |
+| Calculate next trade date (read)   | `longbridge dca calc-date <SYMBOL> --frequency daily --format json`                                                                 |
+| Check symbol eligibility (read)    | `longbridge dca check <SYMBOL> --format json`                                                             |
 | Create monthly plan (mutating)     | `longbridge dca create <SYMBOL> --amount <N> --frequency monthly --day-of-month <D> --format json`           |
 | Create weekly plan (mutating)      | `longbridge dca create <SYMBOL> --amount <N> --frequency weekly --day-of-week <mon\|tue\|...> --format json` |
-| Update an existing plan (mutating) | `longbridge dca update <PLAN_ID> [...flags] --format json`                                                   |
+| Update an existing plan (mutating) | `longbridge dca update <PLAN_ID> --amount <N> --format json`                                                   |
 | Pause a plan (mutating)            | `longbridge dca pause <PLAN_ID> --format json`                                                               |
 | Resume a paused plan (mutating)    | `longbridge dca resume <PLAN_ID> --format json`                                                              |
 | Stop a plan permanently (mutating) | `longbridge dca stop <PLAN_ID> --format json`                                                                |
-| Set pre-trade reminder hours       | `longbridge dca set-reminder ... --format json`                                                              |
+| Set pre-trade reminder hours       | `longbridge dca set-reminder <HOURS> --format json`                                                              |
 
-> Other flags exist (start date, end date, daily / fortnightly frequency, etc.). The exact spelling can drift between CLI versions — **always verify with `longbridge dca create --help` before issuing the command, and quote the exact command back to the user in the preview.**
+> Other flags exist (daily / fortnightly frequency). The exact spelling can drift between CLI versions — **always verify with `longbridge dca create --help` before issuing the command, and quote the exact command back to the user in the preview.**
 
 If the user gives a **symbol** but no plan id for pause/resume/stop/update, first run `longbridge dca --symbol <SYMBOL> --format json` to look up the plan id and current status, then quote the id back in your preview before asking for confirmation.
 
@@ -98,7 +98,7 @@ DCA mutations require the **trade scope**. Without it, both CLI and MCP fail wit
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Shell `command not found: longbridge`                                        | Tell the user to install [longbridge-terminal](https://github.com/longportapp/longbridge-terminal); MCP fallback may apply (see below) but **only after user confirmation** — never use MCP to bypass the preview / confirm protocol. |
 | stderr contains `not logged in` / `unauthorized` / `not in authorized scope` | Tell the user to run `longbridge auth logout && longbridge auth login` and tick "Trade".                                                                                                                                              |
-| Symbol not eligible for DCA                                                  | Run `longbridge dca check <SYMBOL> --format json` and surface the reason verbatim. Do not retry.                                                                                                                                      |
-| Insufficient buying power on the scheduled date                              | This typically surfaces as a downstream order failure, not at create-time. Surface the message verbatim and ask the user how to proceed (top-up cash / pause / lower amount).                                                         |
+| Symbol not eligible for DCA                                                  | Run `longbridge dca check <SYMBOL> --format json` and summarize the reason. Do not retry.                                                                                                                                      |
+| Insufficient buying power on the scheduled date                              | This typically surfaces as a downstream order failure, not at create-time. Surface the message without account details and ask the user how to proceed (top-up cash / pause / lower amount).                                                         |
 | Bad `<PLAN_ID>` (not found)                                                  | Re-run `longbridge dca --format json` and re-check the id.                                                                                                                                                                            |
-| Other stderr                                                                 | Surface verbatim. **Do not silently retry** — if a mutating call failed, ask the user before any second attempt. Money is involved; a silent retry could double-execute.                                                              |
+| Failed write | Check actual state and obtain fresh confirmation before any retry. |

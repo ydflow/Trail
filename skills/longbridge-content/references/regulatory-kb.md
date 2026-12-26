@@ -1,128 +1,22 @@
-# longbridge-regulatory-kb
+# Regulatory questions
 
-A structured regulatory knowledge base covering the rules, restrictions, and mechanisms investors face across A-shares, Hong Kong, US equity markets, and cryptocurrency — answers regulatory questions without needing live data lookups.
+Identify the venue, board, instrument, account or investor category, trade date and event. Check the applicable notice and its effective date, including amendments, exemptions and transition periods. Cite the rule and clause before giving a numerical limit, deadline or breach consequence. If offline, name what still needs verification.
 
-## A-Share Rules (A股规则)
-
-### Price limits (涨跌停)
-
-| Board                          | Normal stocks             | ST / \*ST stocks |
-| ------------------------------ | ------------------------- | ---------------- |
-| Shanghai / Shenzhen Main Board | ±10%                      | ±5%              |
-| STAR Market (科创板)           | ±20% (first 5 days: ±30%) | N/A              |
-| ChiNext (创业板)               | ±20% (first 5 days: ±30%) | N/A              |
-| Beijing Stock Exchange         | ±30%                      | ±30%             |
-
-New listings: first day no limit; days 2–5 follow the limits above.
-
-### Settlement (交收)
-
-- **T+1**: Sell a stock on the day after purchase. Funds from sales available next day.
-- **T+0**: Not permitted for equities (day trading is prohibited for ordinary investors).
-- ETFs and convertible bonds: T+0 selling is allowed.
-
-### Short selling (融券做空)
-
-- Available only via margin accounts through approved brokers.
-- Securities in the approved short-list only (maintained by exchanges).
-- No naked short selling — must borrow first.
-- Transfer fee: typically 0.05–0.10% daily.
-
-### Circuit breakers (熔断)
-
-- Triggered when CSI 300 falls ≥5% (15-min halt) or ≥7% (market close for the day).
-- Note: implemented 2016-01-04, suspended 2016-01-08 due to market disruption.
-
-### Delisting rules (退市新规, 2024)
-
-- **Financial**: Net profit < 0 AND revenue < 100M RMB for 2 consecutive years → risk warning; 3 years → delisting.
-- **Market cap**: < 300M RMB for 20 consecutive trading days → delisting warning.
-- **Turnover**: < 2M RMB for 20 consecutive days → delisting warning.
-- ST / *ST designation: 1 year of losses → ST; 2 consecutive → *ST; further violations → delisting review.
-
-### Stamp duty (印花税)
-
-- 0.1% on sell side only (halved from 0.1% on both sides effective Aug 2023).
-
-## HK Stock Rules (港股规则)
-
-### Price limits
-
-- **No daily price limits** on the Hong Kong Stock Exchange.
-- Extreme volatility may trigger Volatility Control Mechanism (VCM): 5-minute cooling-off if price moves ±10% in 5 minutes.
-
-### Settlement (交收)
-
-- **T+2**: Standard settlement. Sell on day T; proceeds settled T+2.
-- **T+0 selling**: Allowed — you can sell shares purchased today if settled (e.g. shares transferred to your account already, which typically requires prior holding).
-
-### Short selling (卖空)
-
-- **Designated short-selling stocks only** — SEHK publishes the list.
-- No naked short selling — must borrow.
-- Short positions must be marked as "short" at order entry.
-
-### Odd-lot trading (碎股)
-
-- Board lot = standard trading unit (varies by stock: 100, 200, 500, 1000, 2000 shares, etc.).
-- Odd lots (less than one board lot) trade in the odd-lot market at wider spreads.
-- Retail investors often receive odd lots from rights issues or stock dividends.
-
-### Grey market / dark pool (暗盘)
-
-- Pre-IPO grey market: unofficial OTC trading in IPO shares before listing, typically evening before listing day.
-- Provides price discovery but is not regulated by SEHK; settlement risk exists.
-
-### Listing criteria / delisting (上市/退市)
-
-- **Profit test**: Aggregate profit ≥ HK$50M over 3 years (main board). Alternative: market cap test or revenue test.
-- **Delisting**: Prolonged trading suspension (typically > 18 months) triggers delisting review.
-
-### Stamp duty (印花税)
-
-- 0.1% on both buyer and seller (total 0.2% per round trip), effective from 2021.
-
-### Insider dealing (内幕交易条例)
-
-- Securities and Futures Ordinance (SFO) Cap. 571 governs insider dealing and market manipulation.
-- Directors must disclose dealings within 3 business days.
-
-## US Stock Rules (美股规则)
-
-Key rules: PDT ($25k minimum, 4 day-trades in 5-day window), Reg T 50% initial margin, T+1 settlement (since May 2024), S&P 500 circuit breakers at -7%/-13%/-20%, Reg SHO short-locate requirement, LULD per-stock bands ±5%.
-
-For full detail see [`references/us-rules.md`](references/us-rules.md).
-For cryptocurrency regulation and cross-border tax basics see [`references/crypto-and-tax.md`](references/crypto-and-tax.md).
-
-## CLI (supplementary)
-
-For live trading session status:
+| Scope | Official starting points | Distinctions to check |
+| --- | --- | --- |
+| Mainland trading | [SSE](https://www.sse.com.cn/lawandrules/sselawsrules2025/stocks/exchange/c/c_20260424_10816482.shtml), [SZSE](https://www.szse.cn/lawrules/rule/trade/current/t20260424_620190.html), [BSE](https://www.bse.cn/jygl_list/200028217.html) | Board and risk status, listing phase, temporary halts vs daily limits, product eligibility for same-day resale, use vs withdrawal of proceeds, short list and borrow requirements |
+| Listing status | [SSE listing rules](https://www.sse.com.cn/lawandrules/sselawsrules2025/stocks/mainipo/c/c_20260424_10816589.shtml) | Use the relevant board’s own rules. Check audited periods, revenue exclusions, trading-day windows and notices before distinguishing a warning from termination. |
+| Hong Kong trading | [Trading mechanism](https://www.hkex.com.hk/services/trading/securities/overview/trading-mechanism?sc_lang=en), [VCM](https://www.hkex.com.hk/Global/Exchange/FAQ/Securities-Market/Trading/VCM?sc_lang=en) | Session, instrument tier and cooling-off conditions. Read the issuer’s board lot, and distinguish odd lots and unlisted grey-market trades. |
+| Clearing | [HKEX settlement](https://www.hkex.com.hk/Services/Settlement-and-Depository/Settlement?sc_lang=en) | Product, settlement calendar and broker availability of cash |
+| Short sales | [HKEX](https://www.hkex.com.hk/services/trading/securities/overview/regulated-short-selling?sc_lang=en) | Designated security on the trade date, borrow evidence, order marking and exceptions |
+| Listing tests | [HKEX](https://www.hkex.com.hk/join-our-market/ipo/listing-with-hkex?sc_lang=en) | Board, financial track record, alternative tests and suspension notices |
+| Disclosure | [SFC Part XV](https://www.sfc.hk/en/Rules-and-standards/Securities-and-Futures-Ordinance-Part-XV---Disclosure-of-Interests) | Person, triggering interest, knowledge date and business-day calendar |
+| US | [SEC](https://www.sec.gov/rules-regulations), [FINRA margin rules](https://www.finra.org/rules-guidance/rulebooks/finra-rules/4210) | Broker transition date, margin vs cash account, short sales, settlement and halts |
+| Digital assets | [IRS](https://www.irs.gov/filing/digital-assets) | US reporting only. Verify residency, jurisdiction and tax year for taxes and transfer duties. |
 
 ```bash
-longbridge market-temp --format json   # session open/closed, market sentiment
+longbridge market-status --format json
+longbridge static 700.HK --format json
 ```
 
-For symbol-specific board lot or margin tier:
-
-```bash
-longbridge static <SYMBOL> --format json   # verify available fields with --help
-longbridge static --help
-```
-
-## Output
-
-For each regulatory question:
-
-1. Clear rule statement with the governing authority.
-2. Numeric thresholds (%, days, amounts).
-3. Consequences of violation / breach.
-4. Practical tip for the user.
-5. Caveat: rules evolve; link to official source when possible (CSRC / SFC / SEC / FINRA).
-
-## Error handling
-
-| Situation                             | 简体回复                                                           | 繁體回覆                                                           | English reply                                                                     |
-| ------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| `command not found: longbridge`       | 监管知识库无需 CLI。如需实时交易状态，请安装 longbridge-terminal。 | 監管知識庫無需 CLI。如需實時交易狀態，請安裝 longbridge-terminal。 | Regulatory KB needs no CLI. For live session status, install longbridge-terminal. |
-| Rule not covered                      | 该规则暂未收录，建议查阅 CSRC/SFC/SEC 官网。                       | 該規則暫未收錄，建議查閱 CSRC/SFC/SEC 官網。                       | Rule not yet covered; consult CSRC / SFC / SEC official website.                  |
-| User asks for specific account advice | 请咨询持牌财务顾问，本技能仅提供通用规则说明。                     | 請諮詢持牌財務顧問，本技能僅提供通用規則說明。                     | Consult a licensed financial adviser; this skill provides general rules only.     |
+Use market status and instrument metadata only for the corresponding live fields. Refer personal eligibility and tax decisions to a qualified adviser.

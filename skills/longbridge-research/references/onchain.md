@@ -66,5 +66,4 @@ On-chain: <Glassnode | Dune | User-supplied>
 | ------------------------------- | --------------------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------- |
 | Crypto symbol not found         | 请使用 .HAS 后缀格式，如 BTCUSD.HAS。               | 請使用 .HAS 後綴格式，如 BTCUSD.HAS。               | Use the .HAS suffix format, e.g. BTCUSD.HAS.                   |
 | No on-chain data provided       | 链上原始数据请从 Glassnode 或 Dune 获取后提供给我。 | 鏈上原始數據請從 Glassnode 或 Dune 取得後提供給我。 | Please provide on-chain data from Glassnode or Dune Analytics. |
-| `command not found: longbridge` | 请安装 longbridge-terminal 或通过 MCP 连接。        | 請安裝 longbridge-terminal 或透過 MCP 連線。        | Install longbridge-terminal or connect via MCP.                |
-| `not logged in`                 | 请运行 `longbridge auth login`。                    | 請執行 `longbridge auth login`。                    | Run `longbridge auth login`.                                   |
+| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |

@@ -115,11 +115,3 @@ Present a table of indicator values, individual votes (+1 / 0 / -1), and a compo
 | EMA 50/200              | 多空排列                | 多头/空头            |
 | ADX                     | 趋势强度                | 趋势/震荡            |
 | OBV                     | 5日趋势                 | 流入/流出            |
-
-## Error handling
-
-| Situation                               | 简体回复 / 繁體回覆 / English reply                                                           |
-| --------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `command not found: longbridge`         | 请安装 longbridge-terminal / 請安裝 longbridge-terminal / Install longbridge-terminal first   |
-| stderr `not logged in` / `unauthorized` | 请运行 `longbridge auth login` / 請執行 `longbridge auth login` / Run `longbridge auth login` |
-| Other stderr                            | 直接展示错误信息 / 直接顯示錯誤訊息 / Surface error verbatim                                  |

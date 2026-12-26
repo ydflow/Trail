@@ -89,4 +89,3 @@ Next likely phase: {phase}  |  Trigger signals to watch: {signals}
 | `command not found: longbridge` | 回退到 MCP；如 MCP 也不可用，请安装 longbridge-terminal。 | 回退到 MCP；如也不可用，請安裝 longbridge-terminal。/ Fall back to MCP; if also unavailable, install longbridge-terminal. |
 | stderr `not logged in`          | 请运行 `longbridge auth login` 登录。                     | 請執行 `longbridge auth login`。/ Run `longbridge auth login`.                                                            |
 | kline returns < 60 bars         | 趋势分析退化为可用历史，注明数据长度不足。                | 趨勢分析退化為可用歷史，注明數據長度不足。/ Degrade to available history length; note limitation.                         |
-| Other stderr                    | 直接显示原始错误，不静默重试。                            | 顯示原始錯誤。/ Surface verbatim — do not retry silently.                                                                 |

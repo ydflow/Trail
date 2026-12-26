@@ -57,4 +57,3 @@ Always include a risk disclaimer: _"DeFi 投资存在智能合约风险、无常
 | `command not found: longbridge` | 请先安装 longbridge-terminal（仅用于现货价格） | 請先安裝 longbridge-terminal（僅用於現貨價格） | Install longbridge-terminal (for spot prices only) |
 | `.HAS` symbol not found         | 提示该加密货币暂不支持，尝试标准格式           | 提示該加密貨幣暫不支援                         | Crypto symbol not supported; check `.HAS` format   |
 | DeFi APY data unavailable       | 提示需通过 WebSearch 获取协议数据              | 提示需透過 WebSearch 取得協議數據              | DeFi APY requires WebSearch (DefiLlama/CoinGecko)  |
-| Other stderr                    | 原样展示，不重试                               | 原樣展示，不重試                               | Surface verbatim, do not retry                     |

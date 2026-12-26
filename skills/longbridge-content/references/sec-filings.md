@@ -10,10 +10,8 @@ Run `longbridge <subcommand> --help` to verify exact flags.
 # List recent filings for a symbol
 longbridge filing <SYMBOL> --format json
 
-# Filter by filing type (if supported — verify with --help)
-longbridge filing <SYMBOL> --type 10-K --format json
-longbridge filing <SYMBOL> --type 10-Q --format json
-longbridge filing <SYMBOL> --type 8-K  --format json
+# Match the form and date locally before fetching a supported document
+longbridge filing detail <SYMBOL> <ID> --format json
 
 # Financial data (structured KPIs from filings)
 longbridge financial-report <SYMBOL> --format json

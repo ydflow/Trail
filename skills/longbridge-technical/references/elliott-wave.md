@@ -49,13 +49,7 @@ Before analysis, verify:
 
 ### Step 2 — Module A: Wave Cycle Identification
 
-Run `scripts/signal_engine.py` to compute swing points, wave count, and Fibonacci zones:
-
-```bash
-python3 scripts/signal_engine.py --kline /tmp/kline_day.json --symbol SYMBOL
-```
-
-The script outputs JSON with:
+Identify recent swings and compare two defensible counts before computing Fibonacci zones. Record these fields.
 
 - `stage`: wave stage label (see Stage Labels below)
 - `count_a` / `count_b`: two candidate count scenarios
@@ -251,39 +245,8 @@ The output uses **four sections** written in natural language — no bullet dump
 
 | Situation                                                | Response                                                                                       |
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `command not found: longbridge`                          | Fall back to MCP — discover the tool from the server's tool list at runtime; if also unavailable, ask user to install longbridge CLI |
-| `not logged in` / `unauthorized`                         | Ask user to run `longbridge auth login`                                                        |
+| CLI unavailable | Use a configured read-only MCP equivalent if available. |
 | < 250 daily candles                                      | Refuse analysis with explanation                                                               |
 | Recent suspension / ST stock                             | Refuse analysis with explanation                                                               |
 | Both wave count scenarios conflict, no momentum tiebreak | Output "结构待确认，建议观望" — do not force a label                                           |
 | Web Search unavailable for Module C item                 | Mark that item as "数据不可用" — continue other items                                          |
-| Other CLI stderr                                         | Surface verbatim — do not silently retry                                                       |
-
-## Script
-
-> ⚠️ **额外依赖 / Extra dependency required**
->
-> `scripts/signal_engine.py` 依赖 `pandas` 和 `numpy`，使用前请确认已安装：
->
-> ```bash
-> pip install pandas numpy
-> ```
->
-> 通常已预装；若报 `ModuleNotFoundError`，运行上述命令后重试。
-> Requires `pandas` and `numpy` — usually pre-installed. Run `pip install pandas numpy` if you see `ModuleNotFoundError`.
-
-See `scripts/signal_engine.py` for the wave engine (ZigZag + 5-wave impulse + ABC correction + Fibonacci validation).
-
-Usage:
-
-```bash
-python3 scripts/signal_engine.py --kline /tmp/kline_day.json --symbol AAPL.US
-```
-
-## Reference Files
-
-| File                                                                 | Contents                                                 |
-| -------------------------------------------------------------------- | -------------------------------------------------------- |
-| [references/fibonacci.md](references/fibonacci.md)                   | Fibonacci ratio tables for all wave relationships        |
-| [references/wave-structure.md](references/wave-structure.md)         | Wave structure diagrams, iron rules, corrective variants |
-| [references/market-environment.md](references/market-environment.md) | Per-market data sources and signal interpretation guide  |

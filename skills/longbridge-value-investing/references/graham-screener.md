@@ -44,8 +44,8 @@ longbridge financial-report    <SYMBOL> --kind IS --report af --format json   # 
 longbridge financial-report    <SYMBOL> --kind CF --report qf --format json   # 4Q CF → OCF rule
 
 # Insider / institutional flow (value-trap rule 2)
-longbridge ownership    <SYMBOL> --format json
-longbridge insresearch  <SYMBOL> --format json
+longbridge shareholder    <SYMBOL> --format json
+longbridge institution-rating  <SYMBOL> --format json
 ```
 
 ### WebSearch fallback (use only when Longbridge has the gap)
@@ -108,7 +108,7 @@ After the table, every output must include:
 
 | Situation                                                       | 简体回复                                                           | 繁體回覆                                                           | English reply                                                                      |
 | --------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| `command not found: longbridge`                                 | 回退到 MCP；若不可用，请安装 longbridge-terminal。                 | 回退到 MCP；若不可用，請安裝 longbridge-terminal。                 | Fall back to MCP; if unavailable install longbridge-terminal.                      |
+| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |
 | stderr `not logged in` / `unauthorized`                         | 请运行 `longbridge auth login`。                                   | 請執行 `longbridge auth login`。                                   | Run `longbridge auth login`.                                                       |
 | `constituent` returns empty                                     | 未能获取成分股，请确认指数代码（如 000300.SH / HSI.HK / SPX.US）。 | 未能獲取成分股，請確認指數代碼（如 000300.SH / HSI.HK / SPX.US）。 | Cannot fetch constituents; verify index symbol (e.g. 000300.SH / HSI.HK / SPX.US). |
 | BS / IS / CF partial fetch for a symbol                         | 该标的数据不完整，跳过并在「数据异常」脚注列出。                   | 該標的數據不完整，跳過並於「數據異常」腳註列出。                   | Symbol has incomplete fundamentals; skipped and listed in the data-anomaly footer. |

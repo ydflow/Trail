@@ -136,6 +136,4 @@ Cite **Longbridge Securities** / **数据来源:长桥证券** / **數據來源:
 | Situation                               | 简体回复 / 繁體回覆 / English reply                                                           |
 | --------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `command not found: longbridge`         | 请安装 longbridge-terminal / 請安裝 longbridge-terminal / Install longbridge-terminal first   |
-| stderr `not logged in` / `unauthorized` | 请运行 `longbridge auth login` / 請執行 `longbridge auth login` / Run `longbridge auth login` |
 | Fewer than 52 bars returned             | 告知数据不足，需要至少 52 根 K 线 / 需至少 52 根 K 線 / Need at least 52 bars for Senkou B    |
-| Other stderr                            | 直接展示错误信息 / 直接顯示錯誤訊息 / Surface error verbatim                                  |

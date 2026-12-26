@@ -46,7 +46,5 @@ Present results as a compact table followed by a description of the current vol 
 
 | Situation                        | 简体回复                                  | 繁體回復                                  | English reply                                               |
 | -------------------------------- | ----------------------------------------- | ----------------------------------------- | ----------------------------------------------------------- |
-| `command not found: longbridge`  | 回退到 MCP 或提示安装 longbridge-terminal | 回退到 MCP 或提示安裝 longbridge-terminal | Fall back to MCP or ask user to install longbridge-terminal |
-| `not logged in` / `unauthorized` | 请运行 `longbridge auth login`            | 請執行 `longbridge auth login`            | Run `longbridge auth login`                                 |
+| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |
 | Insufficient data (< 60 candles) | 数据不足，无法计算60日波动率              | 數據不足，無法計算60日波動率              | Not enough data for HV60                                    |
-| Other stderr                     | 直接显示原始错误                          | 直接顯示原始錯誤                          | Surface verbatim                                            |

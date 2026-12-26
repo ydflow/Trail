@@ -54,5 +54,4 @@ longbridge capital <ETF_SYMBOL> --format json
 | ------------------------------- | -------------------------------------------- | -------------------------------------------- | -------------------------------------------------------------- |
 | ETF symbol not found            | 未找到该 ETF，请确认代码（如 XLK.US）。      | 找不到該 ETF，請確認代碼（如 XLK.US）。      | ETF not found — verify the ticker (e.g. XLK.US).               |
 | Capital flow data unavailable   | 资金流数据暂不可用，仅展示价格和成交量。     | 資金流數據暫不可用，僅展示價格和成交量。     | Capital flow data unavailable — showing price and volume only. |
-| `command not found: longbridge` | 请安装 longbridge-terminal 或通过 MCP 连接。 | 請安裝 longbridge-terminal 或透過 MCP 連線。 | Install longbridge-terminal or connect via MCP.                |
-| `not logged in`                 | 请运行 `longbridge auth login`。             | 請執行 `longbridge auth login`。             | Run `longbridge auth login`.                                   |
+| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |

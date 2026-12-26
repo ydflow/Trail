@@ -45,4 +45,4 @@ Field translations (LLM should map):
 
 ## Error handling
 
-If `longbridge` is missing, fall back to MCP. Other stderr messages get relayed verbatim (auth issues → `longbridge auth login`; invalid symbol → re-check format).
+If `longbridge` is missing, fall back to MCP.

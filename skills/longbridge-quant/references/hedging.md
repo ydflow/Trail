@@ -87,7 +87,7 @@ For HK/US cross-currency portfolios:
 
 - USD/HKD is pegged — minimal FX risk.
 - CNY exposure: use offshore RMB (CNH) forwards or futures.
-- Non-HKD Asian exposure: fetch FX rate via `longbridge fx --format json` (verify flag with `--help`).
+- Non-HKD Asian exposure: fetch FX rate via `longbridge exchange-rate --format json` (verify flag with `--help`).
 
 Present notional hedge amount, instrument, tenor, and estimated cost.
 

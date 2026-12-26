@@ -57,8 +57,6 @@ Structure the tracker output as follows:
 
 | Situation                        | Simplified Chinese                           | Traditional Chinese / English                                  |
 | -------------------------------- | -------------------------------------------- | -------------------------------------------------------------- |
-| `command not found: longbridge`  | 回退到 MCP；否则提示安装 longbridge-terminal | 回退到 MCP；否則提示安裝 / Fall back to MCP; prompt to install |
-| `not logged in` / `unauthorized` | 请运行 `longbridge auth login`               | 請運行 `longbridge auth login` / Run `longbridge auth login`   |
+| CLI unavailable | Use a configured read-only MCP equivalent if available. | — |
 | No thesis pillars provided       | 请告知您的核心买入逻辑（2–5条）              | 請提供核心買入邏輯 / Please state 2–5 thesis pillars           |
 | `filing` subcommand unavailable  | 跳过监管文件检索，标注缺失                   | 跳過文件檢索，標注缺失 / Skip filing fetch, flag as missing    |
-| Other stderr                     | 原样展示错误，不重试                         | 原樣展示，不重試 / Surface verbatim, no silent retry           |

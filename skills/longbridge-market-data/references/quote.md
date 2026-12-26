@@ -47,13 +47,13 @@ Run `longbridge --help` to see all available subcommands, then `longbridge <subc
 longbridge <subcommand> --help
 
 # Then call with --format json — example structure (verify subcommand names and flags with --help):
-longbridge <quote-subcommand>      NVDA.US --format json
-longbridge <quote-subcommand>      NVDA.US 700.HK 600519.SH --format json   # multi-symbol
-longbridge <static-subcommand>     600519.SH --format json
-longbridge <calc-index-subcommand> NVDA.US --format json   # valuation indices; use --help for index field names
+longbridge quote      NVDA.US --format json
+longbridge quote      NVDA.US 700.HK 600519.SH --format json   # multi-symbol
+longbridge static     600519.SH --format json
+longbridge calc-index NVDA.US --format json   # valuation indices; use --help for index field names
 ```
 
-Run `longbridge <calc-index-subcommand> --help` to see all supported index field names. A reference cheat-sheet (with multilingual labels) lives in [references/calc-index-fields.md](references/calc-index-fields.md).
+Use `longbridge calc-index --help` for supported index field names.
 
 ## Output
 
@@ -75,4 +75,3 @@ Each subcommand returns a JSON array, one object per requested symbol. Missing p
 | Shell `command not found: longbridge`             | Fall back to MCP if configured (see below); otherwise tell the user to install [longbridge-terminal](https://github.com/longportapp/longbridge-terminal). |
 | stderr contains `not logged in` / `unauthorized`  | Tell the user to run `longbridge auth login`.                                                                                                             |
 | stderr contains `param_error` or "invalid symbol" | Re-check the `<CODE>.<MARKET>` format with the user.                                                                                                      |
-| Other stderr                                      | Surface verbatim — never silently retry.                                                                                                                  |

@@ -30,11 +30,11 @@ Single symbol per call. The CLI accepts `--lang zh-CN` or `--lang en` for conten
 longbridge --help
 longbridge <subcommand> --help   # run for each subcommand before use
 
-longbridge <shareholder-subcommand> AAPL.US --format json           # run --help for filter/sort flags
-longbridge <executive-subcommand> 700.HK --format json
-longbridge <company-subcommand> NVDA.US --format json
-longbridge <corp-action-subcommand> 700.HK --format json
-longbridge <invest-relation-subcommand> 700.HK --format json
+longbridge shareholder AAPL.US --format json           # run --help for filter/sort flags
+longbridge executive 700.HK --format json
+longbridge company NVDA.US --format json
+longbridge corp-action 700.HK --format json
+longbridge invest-relation 700.HK --format json
 ```
 
 ## Output
@@ -61,4 +61,3 @@ When data is empty, state so explicitly (e.g. _"No corporate actions on record."
 | stderr `not logged in` / `unauthorized`     | These subcommands are public quote scope; if auth is requested, hint `longbridge auth login`. |
 | Empty result (no shareholders / no actions) | State explicitly: _"No data for this symbol."_ Do not invent.                                 |
 | Symbol mapping fails                        | Ask the user for the `<CODE>.<MARKET>` form.                                                  |
-| Other stderr                                | Relay verbatim — never silently retry.                                                        |

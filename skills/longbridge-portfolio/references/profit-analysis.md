@@ -25,7 +25,7 @@ longbridge profit-analysis --start 2026-01-01 --end 2026-04-30 --format json
 longbridge profit-analysis detail TSLA.US --format json
 
 # P&L broken down by market
-longbridge profit-analysis by-market --market HK --format json
+longbridge profit-analysis by-market HK --format json
 
 # Check available flags and subcommands
 longbridge profit-analysis --help
@@ -66,4 +66,3 @@ End every response with:
 | `not logged in` / `unauthorized` | 请运行 `longbridge auth login`（需要 Trade 权限） | 請執行 `longbridge auth login`（需要 Trade 權限） | Run `longbridge auth login` with Trade scope                              |
 | Empty result (no trade history)  | 账户暂无交易记录，无法计算盈亏                    | 賬戶暫無交易記錄，無法計算盈虧                    | No trade history found — cannot compute P&L                               |
 | Invalid date range               | 日期格式须为 YYYY-MM-DD，开始日期须早于结束日期   | 日期格式須為 YYYY-MM-DD，開始日期須早於結束日期   | Date must be YYYY-MM-DD; start must precede end                           |
-| Other stderr                     | 原文转达，不做静默重试                            | 原文轉達，不作靜默重試                            | Relay verbatim; never retry silently                                      |

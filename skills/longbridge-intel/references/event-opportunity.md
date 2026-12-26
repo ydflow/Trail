@@ -39,7 +39,7 @@ longbridge filing <SYMBOL> --format json
 longbridge corp-action <SYMBOL> --format json
 
 # Upcoming earnings and events calendar
-longbridge finance-calendar --format json
+longbridge finance-calendar report --format json
 
 # 60-day daily OHLCV for pre/post event price reaction
 longbridge kline <SYMBOL> --period day --count 60 --format json
@@ -84,5 +84,4 @@ The above is for informational purposes only and does not constitute investment 
 | Symbol not found                | 未找到该代码，请确认市场和格式。             | 找不到該代碼，請確認市場和格式。             | Symbol not found — verify exchange and ticker.                 |
 | No events detected              | 近期未发现明显事件信号，建议持续关注公告。   | 近期未發現明顯事件信號，建議持續關注公告。   | No significant events detected — monitor filings continuously. |
 | Filing data unavailable         | 公告数据暂不可用，请直接查阅交易所官网。     | 公告數據暫不可用，請直接查閱交易所官網。     | Filing data unavailable — check the exchange directly.         |
-| `command not found: longbridge` | 请安装 longbridge-terminal 或通过 MCP 连接。 | 請安裝 longbridge-terminal 或透過 MCP 連線。 | Install longbridge-terminal or connect via MCP.                |
-| `not logged in`                 | 请运行 `longbridge auth login`。             | 請執行 `longbridge auth login`。             | Run `longbridge auth login`.                                   |
+| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |

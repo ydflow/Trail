@@ -175,4 +175,3 @@ identical in spirit to the post-earnings full report.
 | stderr `not logged in` / `unauthorized` | Tell the user to run `longbridge auth login`; can still proceed with web search for public data.           |
 | Company has **already reported**        | Switch to the post-earnings path of this skill (lite summary card / full report) instead.                  |
 | No CLI data + no web results            | State which modules have gaps; still deliver the available modules — never produce a blank preview.        |
-| Other stderr                            | Surface verbatim — never silently retry.                                                                   |

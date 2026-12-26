@@ -25,7 +25,7 @@ Failure modes the screener must flag honestly:
    - **Condition-based** (advanced): "A-shares with 10y ROE > 20% and PE < 25".
      If the user just says "recommend stocks" with no constraint, ask 1–2 framing questions (preferred market: A / HK / US? prefer steady — consumer/healthcare/financials — or growth — tech/new-energy?) before screening.
 2. **Resolve the universe**:
-   - Sector / theme query → start from the index or sector universe via `longbridge constituent <INDEX>` or `longbridge sector-screener` candidate list.
+   - Sector / theme query → start from the index or sector universe via `longbridge constituent <INDEX>` or verify the sector membership of candidates from the screener.
    - Preference / condition query without a stated market → default to the market the user most often references (A-share if Mandarin / Cantonese trader signal, US for English, HK if the user mentioned 港股). Echo the chosen universe back in the Market Summary.
    - Cap batch size at 300 names per screen.
 3. **Sector triage** — before any filter:
@@ -62,7 +62,7 @@ longbridge constituent <INDEX>   --format json     # e.g. 000300.SH, HSI.HK, SPX
 # Per-symbol snapshot (run in parallel, batches of ≤20)
 longbridge calc-index   <SYMBOL> --format json     # PE / PB / market cap / ROE / dividend yield / sector tag
 longbridge quote        <SYMBOL> --format json     # current price + suspended flag
-longbridge basicinfo    <SYMBOL> --format json     # listing date / industry classification
+longbridge static    <SYMBOL> --format json     # listing date / industry classification
 
 # Per-symbol fundamentals (run in parallel)
 longbridge financial-report <SYMBOL> --kind BS --report af --format json   # 5–10y annual — leverage, equity, debt ratio
@@ -77,20 +77,20 @@ longbridge kline <SYMBOL> --period day --count 2500 --format json          # ~10
 
 # Dividend & buyback (capital allocation track record — Layer 2 Dimension 2)
 longbridge dividend  <SYMBOL> --format json
-longbridge corporate <SYMBOL> --format json                                 # buyback / split / spin-off
+longbridge corp-action <SYMBOL> --format json                                 # buyback / split / spin-off
 
 # Ownership & insider flow (management alignment)
-longbridge ownership   <SYMBOL> --format json
-longbridge insresearch <SYMBOL> --format json
+longbridge shareholder   <SYMBOL> --format json
+longbridge institution-rating <SYMBOL> --format json
 
 # Company profile (moat-type hypothesis seed)
-longbridge company-profile <SYMBOL> --format json
+longbridge company <SYMBOL> --format json
 
 # Peer set for moat / margin / ROE benchmarking
-longbridge peer-comparison <SYMBOL> --format json
+longbridge compare <SYMBOL> --format json
 
 # Optional pre-narrowing if the user gave a sector / theme phrase
-longbridge sector-screener --industry "<industry>" --format json
+longbridge screener strategies --format json
 ```
 
 ### WebSearch fallback — only for items not available from Longbridge
@@ -185,4 +185,3 @@ After the cards, every output must include:
 | Industry runway / qualitative data missing (Longbridge + WebSearch both empty) | 维度评分仅用财务证据，标注「定性数据缺失」。                                                                     | 維度評分僅用財務證據，標註「定性數據缺失」。                                                                     | Score the dimension on financial evidence only and tag "qualitative data unavailable".                                                           |
 | Per-row reconciliation gap >3%                                                 | 从候选卡片剔除并在「数据异常」附录列出失败项及差异。                                                             | 自候選卡片剔除並於「數據異常」附錄列出失敗項及差異。                                                             | Drop from candidate cards; list failing check + gap in data-anomaly appendix.                                                                    |
 | User gave no market / preference at all                                        | 触发引导式提问：偏好市场（A/HK/美）？稳健（消费/医药/金融）还是有成长性（科技/新能源）？                         | 觸發引導式提問：偏好市場（A/HK/美）？穩健（消費/醫藥/金融）還是有成長性（科技/新能源）？                         | Ask one framing turn: preferred market (A / HK / US)? Steady (consumer / healthcare / financials) or growthier (tech / new-energy)?              |
-| Other stderr                                                                   | 原样透传错误，不静默重试。                                                                                       | 原樣透傳錯誤，不靜默重試。                                                                                       | Surface stderr verbatim; never silently retry.                                                                                                   |

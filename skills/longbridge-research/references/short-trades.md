@@ -20,31 +20,13 @@ Arguments:
 Options:
       --count <COUNT>
           Number of records to return (1–100, default: 20)
-          
+
           [default: 20]
-
-      --format <FORMAT>
-          Output format: 'pretty' for human-readable, 'json' for AI agents and scripting
-          
-          [default: pretty]
-          [possible values: table, json]
-
-  -v, --verbose
-          Print verbose request info (host, elapsed) to stderr, prefixed with `*` like curl -v
-
-      --lang <LANG>
-          Language for content fetched from longbridge.com: zh-CN or en. Defaults to system LANG env var, then en
-
-  -h, --help
-          Print help (see a summary with '-h')
 ```
 
 ## Usage
 
 ```bash
-# Run with JSON output for AI agents
-longbridge short-trades --format json
-
-# See all options
+longbridge short-trades <SYMBOL> --format json
 longbridge short-trades --help
 ```

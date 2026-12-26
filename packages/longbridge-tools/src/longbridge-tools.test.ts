@@ -405,3 +405,61 @@ describe('LongBridge status', () => {
     });
   });
 });
+
+describe('Longbridge CLI diagnostics from skill workflows', () => {
+  for (const [stderr, code] of [
+    ['not logged in', 'LONGBRIDGE_NOT_AUTHED'],
+    ['Error: NOT LOGGED IN. Run longbridge auth login', 'LONGBRIDGE_NOT_AUTHED'],
+    ['zsh: command not found: longbridge', 'LONGBRIDGE_NOT_INSTALLED'],
+    ['command not found: jq', 'LONGBRIDGE_UNKNOWN'],
+    ['topic command not found: longbridge-extra', 'LONGBRIDGE_UNKNOWN'],
+    ['403308: not logged in', 'LONGBRIDGE_PERMISSION_DENIED'],
+    ['429002: not logged in', 'LONGBRIDGE_RATE_LIMITED'],
+  ]) {
+    it('classifies ' + stderr, async () => {
+      execaHandler = async () => { throw Object.assign(new Error('Command failed'), { stderr }); };
+      const failure: unknown = await tools.getNews('600519.SH').catch(error => error);
+      expect(failure).toMatchObject({ code });
+      if (!(failure instanceof Error)) throw new TypeError('Expected a LongBridge error');
+      expect(failure.message.includes('longbridge auth login')).toBe(code === 'LONGBRIDGE_NOT_AUTHED');
+      expect(failure.message.includes('Install the CLI')).toBe(code === 'LONGBRIDGE_NOT_INSTALLED');
+    });
+  }
+
+  it('uses the symbol and count as separate arguments and reads the exchange lot per instrument', async () => {
+    execaHandler = async (_binary, args) => {
+      if (args[0] === 'news') {
+        expect(args).toEqual(['news', '600519.SH', '--count', '3', '--format', 'json']);
+        return { stdout: '[]' };
+      }
+      expect(args).toEqual(['static', '700.HK', '--format', 'json']);
+      return { stdout: JSON.stringify([{ symbol: '700.HK', lot_size: '500' }]) };
+    };
+    expect(await tools.getNews('600519.SH', 3)).toEqual([]);
+    expect((await tools.getStaticInfo('700.HK')).lotSize).toBe(500);
+  });
+});
+
+it('reports an unknown CLI exit without relaying raw output or implicitly retrying the command', async () => {
+  const marker = 'synthetic-private-record';
+  execaHandler = async () => {
+    throw Object.assign(new Error('command failed: ' + marker), {
+      exitCode: 17, stderr: 'stderr ' + marker, stdout: 'profile ' + marker,
+    });
+  };
+  const error: unknown = await tools.getNews('600519.SH').catch(e => e);
+  expect(execaMock).toHaveBeenCalledTimes(1);
+  expect(error).toMatchObject({ code: 'LONGBRIDGE_UNKNOWN' });
+  expect(String(error)).not.toContain(marker);
+  expect(String(error)).toContain('17');
+  const status = await getLongBridgeStatus();
+  expect(execaMock).toHaveBeenCalledTimes(2);
+  expect(status.status).toBe('unknown');
+  expect(JSON.stringify(status)).not.toContain(marker);
+});
+
+it('keeps diagnostics out of a successful JSON response', async () => {
+  execaHandler = async () => ({ stdout: '[]', stderr: 'non-JSON version notice' });
+  expect(await tools.getNews('600519.SH')).toEqual([]);
+  expect(execaMock).toHaveBeenCalledTimes(1);
+});

@@ -76,4 +76,3 @@ tilt toward growth sectors.
 | `command not found: longbridge` | 回退到 MCP；否则告知用户安装 longbridge-terminal | 回退到 MCP；否則告知用戶安裝 longbridge-terminal | Fall back to MCP; otherwise tell user to install longbridge-terminal. |
 | stderr `not logged in`          | 请运行 `longbridge auth login`                   | 請執行 `longbridge auth login`                   | Run `longbridge auth login`.                                          |
 | kline returns < 60 bars         | 动量计算退化为可用历史                           | 動量計算退化為可用歷史                           | Degrade momentum to available history length.                         |
-| Other stderr                    | 原文显示错误                                     | 原文顯示錯誤                                     | Surface verbatim.                                                     |
