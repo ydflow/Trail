@@ -1,5 +1,5 @@
 import { SampleLink, StartCard, WorkspaceStatus } from '../layout/desktop/WorkspaceStart';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAtom, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
@@ -45,7 +45,9 @@ export function ExtractMethod({ reportId, compare }: { reportId: string; compare
 }
 
 function MethodPreview({ row, recipe, active }: { row?: MethodVersion; recipe?: MethodRecipe; active: boolean }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const helpId = useId();
+  const showHelp = !i18n.language.startsWith('zh');
   const [symbol, setSymbol] = useState(row?.origin?.symbol === '000858.SZ' ? '600887.SH' : '000858.SZ');
   const [question, setQuestion] = useState(t('learning.example'));
   const result = active && recipe && isMainlandStockSymbol(symbol) && question.trim() ? matchMethod(recipe, question) : 'invalid';
@@ -63,8 +65,12 @@ function MethodPreview({ row, recipe, active }: { row?: MethodVersion; recipe?: 
         <h3><Globe2 size={16}/>{t('learning.preview')}</h3>
         <input aria-label={t('learning.stock')} data-testid="method-symbol" value={symbol} maxLength={10}
           onChange={e => setSymbol(e.target.value.toUpperCase())} />
-        <textarea aria-label={t('learning.question')} data-testid="method-question" rows={2} maxLength={500}
+        <textarea aria-label={t('learning.question')} aria-describedby={showHelp ? helpId : undefined}
+          data-testid="method-question" rows={2} maxLength={500}
           value={question} onChange={e => setQuestion(e.target.value)} />
+        {showHelp && <small id={helpId} data-testid="method-question-help">
+          {t('learning.questionHelp')}{question.trim() === t('learning.example') && ' ' + t('learning.exampleHelp')}
+        </small>}
         <p role="status" data-testid="method-match" data-match={result}>
           {result !== 'invalid' && symbol + ' · '}{t('learning.' + result)}
           {result === 'match' && <><br/>{t('learning.target_' + recipe.target)}</>}

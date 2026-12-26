@@ -1,12 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import React, { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import { Provider, createStore } from 'jotai';
 import type { ApiResult, MethodCommand, MethodVersion } from '@finagent/core';
+import type { SupportedLocale } from '@finagent/i18n';
 import { fallbackClient, FinagentClientProvider, type FinagentClient } from '../../client';
 import { installHappyDom } from '../../test/setupHappyDom';
 import { withI18n } from '../../test/i18n';
-import { MethodLibrary } from './MethodLibrary';
 
 let restoreDom: (() => void) | undefined;
 
@@ -41,7 +40,9 @@ function methodClient(methods: (cmd: MethodCommand) => Promise<ApiResult<MethodV
   };
 }
 
-async function render(client: FinagentClient) {
+async function render(client: FinagentClient, locale?: SupportedLocale) {
+  const { createRoot } = await import('react-dom/client');
+  const { MethodLibrary } = await import('./MethodLibrary');
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -54,6 +55,7 @@ async function render(client: FinagentClient) {
             <MethodLibrary aside={null} toolbar={null} />
           </FinagentClientProvider>
         </Provider>,
+        locale,
       ),
     );
   });
@@ -106,6 +108,24 @@ const savedMethod: MethodVersion = {
   recipe: { trigger: 'demand', target: 'revenue', skip: 'numeric', counter: 'timing' },
   state: 'draft',
 };
+
+async function typeQuestion(container: HTMLElement, value: string): Promise<void> {
+  const field = find(container, 'method-question') as HTMLTextAreaElement;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, value);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+function previewState(container: HTMLElement) {
+  const field = find(container, 'method-question') as HTMLTextAreaElement;
+  const helpId = field.getAttribute('aria-describedby');
+  return {
+    question: field.value,
+    help: helpId && document.getElementById(helpId)?.textContent,
+    match: find(container, 'method-match')?.dataset.match,
+  };
+}
 
 function saveInputs(commands: MethodCommand[]) {
   return commands.filter(
@@ -239,6 +259,47 @@ describe('MethodLibrary manual method retry', () => {
     expect(find(container, 'method-card')).toBeNull();
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('Unable to read or save');
 
+    await cleanup();
+  });
+});
+
+describe('MethodLibrary question preview', () => {
+  const example = '合同负债下降是否说明终端需求走弱？';
+  const chineseOnly = 'The preview only matches questions written in Simplified Chinese.';
+  const client = (commands: MethodCommand[]) => methodClient(async (cmd) => {
+    commands.push(cmd);
+    return { ok: true, data: [savedMethod] };
+  });
+
+  it('explains the Chinese example in English until the question is edited', async () => {
+    const commands: MethodCommand[] = [];
+    const { container, cleanup } = await render(client(commands));
+    const explained = {
+      question: example,
+      help: `${chineseOnly} This example asks: “Does a decline in contract liabilities indicate weaker demand?”`,
+      match: 'match',
+    };
+    expect(previewState(container)).toEqual(explained);
+
+    await typeQuestion(container, '经销商库存上升是否说明终端需求走弱？');
+    expect(previewState(container)).toEqual({
+      question: '经销商库存上升是否说明终端需求走弱？', help: chineseOnly, match: 'match',
+    });
+
+    await typeQuestion(container, 'Does a decline in contract liabilities indicate weaker demand?');
+    expect(previewState(container)).toMatchObject({ help: chineseOnly, match: 'numeric' });
+
+    await typeQuestion(container, `${example} `);
+    expect(previewState(container)).toEqual({ ...explained, question: `${example} ` });
+    expect(commands).toEqual([{ action: 'list' }]);
+
+    await cleanup();
+  });
+
+  it('shows no explanation in the Chinese view', async () => {
+    const { container, cleanup } = await render(client([]), 'zh-CN');
+    expect(previewState(container)).toEqual({ question: example, help: null, match: 'match' });
+    expect(find(container, 'method-question-help')).toBeNull();
     await cleanup();
   });
 });
