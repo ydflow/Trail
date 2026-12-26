@@ -70,6 +70,11 @@ for (const dialog of [false, true]) {
       input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...init }));
     });
     try {
+      await act(async () => { input().focus(); });
+      await escape({ isComposing: true });
+      expect(closed).toBe(0);
+      expect(input().value).toBe('');
+
       await act(async () => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), '营业');
         input().dispatchEvent(new Event('input', { bubbles: true }));

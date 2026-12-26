@@ -26,9 +26,12 @@ export const Dialog: React.FC<DialogProps> = ({
     <DialogPrimitive.Root open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
       <DialogPrimitive.Overlay className="trail-scrim-motion fixed inset-0 z-(--z-index-modal) bg-black/32" />
       <DialogPrimitive.Content
-          // A field marked this way uses the first Escape itself, so the dialog stays open.
+          // A marked field owns Escape during composition, even before its value changes.
           onEscapeKeyDown={(event) => {
-            if ((event.target as Element).closest?.('[data-escape-clears]')) event.preventDefault();
+            const field = (event.target as Element).closest?.('[data-escape-clears]');
+            if (field && (event.isComposing || field.getAttribute('data-escape-clears') === 'true')) {
+              event.preventDefault();
+            }
           }}
           onOpenAutoFocus={() => {
             opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;

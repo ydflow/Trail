@@ -226,7 +226,7 @@ export function FilingViewer({ documentId, segmentId, symbol, cutoffMs, editing,
           <label className="tf-search"><Search size={16} />
             <input data-testid="filing-search" type="search" value={search} placeholder={t('filings.search')}
               aria-label={t('filings.search')} onChange={event => setSearch(event.target.value)}
-              data-escape-clears={!editing && search ? true : undefined}
+              data-escape-clears={editing ? undefined : Boolean(search)}
               onKeyDown={event => {
                 if (editing || event.key !== 'Escape') return;
                 // Escape during IME composition belongs to the candidate window.
