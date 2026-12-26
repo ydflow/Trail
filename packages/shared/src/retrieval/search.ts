@@ -25,9 +25,42 @@ export function directAmount(query: string) {
   if (account) return { ...account, annual: /本年|年度/.test(text), yuan: text.includes('元') };
 }
 
-function containsTerm(text: string, term: string) {
+function findTerm(text: string, term: string) {
   // 营收 can straddle two words in 经营收益 or 主营收入.
-  return term === '营收' ? /(?<![经主自联兼代])营收(?![益入])/.test(text) : text.includes(term);
+  return term === '营收' ? text.search(/(?<![经主自联兼代])营收(?![益入])/) : text.indexOf(term);
+}
+const containsTerm = (text: string, term: string) => findTerm(text, term) >= 0;
+
+const EXCERPT_LIMIT = 260;
+const EXCERPT_LEAD = 80;
+const graphemes = new Intl.Segmenter('zh-CN', { granularity: 'grapheme' });
+
+/** At most EXCERPT_LIMIT UTF-16 units of the original text. The opening is kept
+ * when it shows the first matched term, otherwise the window moves to that term. */
+function excerptAround(text: string, terms: string[]) {
+  if (text.length <= EXCERPT_LIMIT) return text;
+  // Terms match the normalized text, so remember where each of its units comes from.
+  let normalized = '';
+  const from: number[] = [], to: number[] = [];
+  for (const { segment, index } of terms.length ? graphemes.segment(text) : []) {
+    const plain = normalize(segment);
+    normalized += plain;
+    for (let i = 0; i < plain.length; i++) {
+      from.push(index);
+      to.push(index + segment.length);
+    }
+  }
+  const match = terms.map(term => ({ term, at: findTerm(normalized, term) }))
+    .filter(({ at }) => at >= 0).sort((a, b) => a.at - b.at || b.term.length - a.term.length)[0];
+  let start = 0;
+  if (match && to[match.at + match.term.length - 1] > EXCERPT_LIMIT) {
+    start = Math.max(0, Math.min(from[match.at] - EXCERPT_LEAD, text.length - EXCERPT_LIMIT));
+  }
+  let end = start + EXCERPT_LIMIT;
+  // Never cut through a surrogate pair.
+  if (/^[\uDC00-\uDFFF]/.test(text.slice(start))) start++;
+  if (/^[\uDC00-\uDFFF]/.test(text.slice(end))) end--;
+  return text.slice(start, end);
 }
 
 const vocabulary = [
@@ -173,7 +206,7 @@ export function rank(request: FilingQuery, sources: FilingSource[], bridge?: Bri
         const { page, table, row, column, unit, manual } = cell;
         rows.push({ ref: { documentId: document.id, segmentId: cell.id }, period: document.period,
           version, published: document.published, page, table, row, column, unit, manual, note,
-          heading: heading?.slice(0, 72), excerpt: (excerpt ?? text).slice(0, 260), related: !direct.length });
+          heading: heading?.slice(0, 72), excerpt: excerptAround(excerpt ?? text, direct.length ? direct : related), related: !direct.length });
         add.run(rows.length, direct.join(' '), related.join(' '), words(text).join(' '));
       }
     }
