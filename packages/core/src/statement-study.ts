@@ -26,12 +26,14 @@ export interface Criterion { key: StudyField; op: '<' | '>'; limit: number }
 /** Explicit, editable grammar. Never guess an operator from an unrecognised phrase. */
 export function parseCriteria(text: string): Criterion[] {
   const result: Criterion[] = [];
+  // Full-width digits, signs and % read like their half-width forms.
+  const plain = text.replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/−/g,'-');
   const aliases: [StudyField,RegExp][] = [
     ['balance',/合同负债|contract liabilities/i], ['cash',/销售收现|销售回款|sales receipts/i],
     ['operating',/经营现金流|经营活动现金流|operating cash flow/i],
     ['revenue',/营收|营业收入|revenue/i], ['profit',/净利润|net profit/i],
   ];
-  for (const phrase of text.split(/[，、,。；;]|并且|同时|且|\band\b/i)) {
+  for (const phrase of plain.split(/[、,。;]|并且|同时|且|\band\b/i)) {
     const fields = aliases.filter(([, pattern]) => pattern.test(phrase));
     const ambiguous = /不|未|没有|或|降幅|跌幅|以内|以下|以上|至少|至多|≥|≤|=|\b(?:not|no|never|or|without|at least|at most)\b|n['’]t\b/i;
     if (fields.length !== 1 || ambiguous.test(phrase)) return [];
@@ -41,8 +43,11 @@ export function parseCriteria(text: string): Criterion[] {
     const lower = decline || /低于|小于|<|\bbelow\b/i.test(phrase);
     const higher = /增长|上升|增加|高于|大于|>|\b(?:above|grow(?:s|ing|th)?|grew|ris(?:es?|ing)|rose)\b/i.test(phrase);
     if (lower === higher || result.some(c => c.key === key)) return [];
-    const values = phrase.replace(/−/g,'-').match(/[+-]?\d+(?:\.\d+)?/g) ?? [];
-    if (values.length > 1 || values.length && !/\d\s*[%％]/.test(phrase)) return [];
+    const values = phrase.match(/[+-]?(?:\d+(?:\.\d+)?|\.\d+)/g) ?? [];
+    if (values.length > 1 || values.length && !/\d\s*%/.test(phrase)) return [];
+    // “增长” alone means above 0%. A comparison or a % without a readable number is unfinished.
+    const needsValue = /高于|大于|超过|低于|小于|[<>%]|百分|\b(?:above|below|more than|less than|exceed(?:s|ed|ing)?|percent)\b/i;
+    if (!values.length && needsValue.test(phrase)) return [];
     const n = Number(values[0] ?? 0);
     if (!Number.isFinite(n)) return [];
     result.push({ key, op: lower ? '<' : '>', limit: decline && n > 0 ? -n : n });
