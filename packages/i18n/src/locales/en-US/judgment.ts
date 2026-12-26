@@ -21,6 +21,7 @@ export const judgment = {
   why: "How does this source relate to the judgment?",
   send: "Show basis",
   full: "Details",
+  maximize: "Full screen",
   demand: "Consumer demand",
   terms: "Dealer terms",
   demandText: "Balances and receipts differ in basis. Unit sales are needed to judge demand.",

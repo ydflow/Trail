@@ -21,6 +21,7 @@ export const judgment = {
   why: "这条证据与判断有什么关系？",
   send: "查看依据",
   full: "完整内容",
+  maximize: "全屏显示",
   demand: "终端需求",
   terms: "经销商结算政策",
   demandText: "余额和收现的口径不同。缺少可比销量，暂缓判断需求。",

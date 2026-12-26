@@ -291,7 +291,7 @@ function Canvas({ event, reviews, report, now, prior, versions, toolbar }: {
       <div><button aria-label={tr('out')} disabled={ratio <= .42} onClick={() => scale(Math.max(.4, ratio-.1))}><Minus size={17}/></button>
         <button aria-label={tr('reset')} onClick={() => scale(1)}>{Math.round(ratio*100)}%</button>
         <button data-testid="graph-zoom" aria-label={tr('in')} disabled={ratio >= 1.49} onClick={() => scale(ratio+.1)}><Plus size={17}/></button>
-        <button aria-pressed={full} aria-label={tr('full')} onClick={() => maximize(!full)}><Maximize size={17}/></button></div>
+        <button aria-pressed={full} aria-label={tr('maximize')} onClick={() => maximize(!full)}><Maximize size={17}/></button></div>
     </footer>
     {file?.ref && <Dialog open className="ta-dialog" onClose={() => inspect(undefined)}>
       <FilingViewer {...file.ref} inspect symbol={report.symbol} cutoffMs={report.plan?.cutoffMs ?? report.generatedAt} close={() => inspect(undefined)} />
