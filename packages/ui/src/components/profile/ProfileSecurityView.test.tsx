@@ -55,6 +55,10 @@ async function render(client: FinagentClient, locale: 'en-US' | 'zh-CN' = 'en-US
   const root = createRoot(container)
   await act(async () => {
     root.render(withI18n(
+      <FinagentClientProvider client={client}>
+        <ProfileSecurityView />
+      </FinagentClientProvider>,
+      locale,
       <Provider store={store}>
         <FinagentClientProvider client={client}>
           <ProfileSecurityView />
@@ -135,5 +139,43 @@ describe('ProfileSecurityView', () => {
 
     await act(async () => root.unmount())
     container.remove()
+  })
+
+  it('localizes connection status labels in zh-CN and en-US while keeping names intact', async () => {
+    const notInstalled: ConnectionEntry = {
+      ...CONNECTION,
+      providerId: 'massive',
+      name: 'Massive',
+      status: 'not-installed',
+      configured: false,
+      hasAccount: false,
+      accountLabel: 'API key',
+    }
+    const client: FinagentClient = {
+      ...fallbackClient,
+      connections: { ...fallbackClient.connections!, list: async () => ({ ok: true, data: [CONNECTION, notInstalled] }) },
+      health: { check: async () => ({ ok: true, data: HEALTH }) },
+    }
+
+    const zh = await render(client, 'zh-CN')
+    await flushAsync()
+    expect(zh.container.textContent).toContain('Longbridge')
+    expect(zh.container.textContent).toContain('Demo account')
+    expect(zh.container.textContent).toContain('Massive')
+    expect(zh.container.textContent).toContain('API key')
+    expect(zh.container.textContent).toContain('已连接')
+    expect(zh.container.textContent).toContain('未安装')
+    expect(zh.container.textContent).not.toContain('not installed')
+    await act(async () => zh.root.unmount())
+    zh.container.remove()
+
+    const en = await render(client, 'en-US')
+    await flushAsync()
+    expect(en.container.textContent).toContain('Longbridge')
+    expect(en.container.textContent).toContain('Massive')
+    expect(en.container.textContent).toContain('Connected')
+    expect(en.container.textContent).toContain('Not installed')
+    await act(async () => en.root.unmount())
+    en.container.remove()
   })
 })
