@@ -112,7 +112,10 @@ it('allows explicit Navi and Pine syntax and rejects undocumented language and m
 });
 
 it('keeps sample windows aligned with the out-of-sample and calendar fixtures', () => {
-  for (const [name, size] of Object.entries({ 'ml-strategy': 504, 'strategy-optimizer': 500, seasonality: 1260 })) {
+  for (const [name, size] of Object.entries({
+    'ml-strategy': 504, 'strategy-optimizer': 500, seasonality: 1260,
+    'volatility-strategy': 253, multifactor: 61, hedging: 61,
+  })) {
     const doc = readFileSync(join(root, 'longbridge-quant', 'references', name + '.md'), 'utf8');
     const samples = exampleCommands(doc).filter(s => s.startsWith('longbridge kline ') && !s.includes('--help'));
     expect(samples.length, name).toBeGreaterThan(0);

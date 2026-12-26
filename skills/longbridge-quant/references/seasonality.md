@@ -1,21 +1,6 @@
 # longbridge-seasonality
 
-Identifies calendar-driven return anomalies for a stock by analysing multi-year historical OHLCV data. Computes average returns grouped by month, day-of-week, and proximity to known events (holidays, earnings seasons) to surface statistically significant seasonal patterns.
-
-## Workflow
-
-1. Fetch 5 years of daily candles (≈ 1260 trading days):
-   `longbridge kline <SYMBOL> --period day --count 1260 --format json`
-2. Compute daily log-returns from `close` column.
-3. Group by:
-   - **Month effect**: average return per calendar month (Jan–Dec); flag months with |avg| > 1 std of all monthly averages.
-   - **Day-of-week effect**: parse `time` field for weekday; average return Mon–Fri; flag extremes.
-   - **Holiday drift**: identify the 3 trading days before/after major holidays (Christmas, Chinese New Year, Golden Week for HK/CN); compute average drift window.
-   - **Earnings season**: roughly Q1 (Jan–Feb), Q2 (Apr–May), Q3 (Jul–Aug), Q4 (Oct–Nov) for US stocks; compute average return in those windows vs non-earnings months.
-4. Summarise each effect as: (a) average return, (b) win rate (% positive days), (c) signal direction (Bullish/Bearish/Neutral).
-5. Output a summary table + top-3 actionable patterns.
-
-Run `longbridge kline --help` to confirm flag names before calling.
+Summarize return patterns using exchange-local trading dates. State the sample size, average and positive-day frequency for calendar groups and comparable windows around known holiday closures. Separate actual earnings dates from approximate reporting months. Explain small samples and multiple comparisons before calling a pattern significant.
 
 ## CLI
 
@@ -25,8 +10,6 @@ longbridge kline --help
 # 5-year daily history
 longbridge kline <SYMBOL> --period day --count 1260 --format json
 ```
-
-JSON rows: `{time, open, high, low, close, volume}`. Parse `time` for year/month/weekday grouping.
 
 ## Output
 

@@ -105,7 +105,7 @@ def walk_forward(frame):
                 predictions=predictions, hit_rate=hit_rate, performance=performance, source='Longbridge Securities')
 
 
-def metrics(daily):
+def metrics(daily, periods=252):
     x = np.asarray(daily, dtype=float)
     if len(x) < 2 or not np.isfinite(x).all() or (x < -1).any():
         raise ValueError('Invalid daily returns')
@@ -114,8 +114,8 @@ def metrics(daily):
     sd = x.std(ddof=1)
     losses = -x[x < 0].sum()
     return dict(profit_factor=x[x > 0].sum() / losses if losses > 0 else None,
-                sharpe=math.sqrt(252) * x.mean() / sd if sd > 1e-15 else None, drawdown=drawdown,
-                calmar=x.mean() * 252 / drawdown if drawdown else None, cumulative=nav[-1] - 1)
+                sharpe=math.sqrt(periods) * x.mean() / sd if sd > 1e-15 else None, drawdown=drawdown,
+                calmar=x.mean() * periods / drawdown if drawdown else None, cumulative=nav[-1] - 1)
 
 
 def degradation(train, test):

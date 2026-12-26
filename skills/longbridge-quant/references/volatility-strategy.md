@@ -4,17 +4,7 @@ Computes 20-day and 60-day historical volatility (HV) for a stock, ranks the cur
 
 ## Workflow
 
-1. Fetch 252 daily candles (≈ 1 year): `longbridge kline <SYMBOL> --period day --count 252 --format json`
-2. Compute daily log-returns: `r_t = ln(close_t / close_{t-1})`
-3. HV20 = annualised std of last 20 returns × √252; HV60 = last 60 returns × √252
-4. HV percentile: rank current HV20 among all rolling-20 HV values in the 252-day window
-5. Regime:
-   - HV percentile < 25% → 历史波动率处于低位区间，Long vega 策略（如跨式/宽跨式）在此环境下具有较低权利金成本 / HV at low percentile — long vega strategies (straddle/strangle) tend to have lower premium cost in this environment
-   - HV percentile > 75% → 历史波动率处于高位区间，Short vega 策略（如铁鹰式）在此环境下权利金收入较高 / HV at high percentile — short vega strategies (iron condor) tend to collect higher premium in this environment
-   - Otherwise → Neutral — vol is within normal historical range
-6. Output the table below and a 2–3 sentence description of the current vol environment
-
-All computation is done by the LLM in Python (inline, no scripts/ needed for simple numpy/pandas math). If the user's environment does not have numpy, approximate HV using the close-to-close Parkinson estimate.
+Use close-to-close log returns on a consistent adjustment basis. Compare short and medium annualized realized volatility, then locate the short value within its rolling history. Disclose ties and unavailable windows. A historical volatility rank alone cannot establish option pricing or future volatility.
 
 ## CLI
 
@@ -22,8 +12,7 @@ All computation is done by the LLM in Python (inline, no scripts/ needed for sim
 # Run --help first to confirm flag names
 longbridge kline --help
 
-# Fetch 252 daily candles
-longbridge kline <SYMBOL> --period day --count 252 --format json
+longbridge kline <SYMBOL> --period day --count 253 --format json
 ```
 
 The JSON array returns rows with fields `time`, `open`, `high`, `low`, `close`, `volume`.
@@ -47,4 +36,3 @@ Present results as a compact table followed by a description of the current vol 
 | Situation                        | 简体回复                                  | 繁體回復                                  | English reply                                               |
 | -------------------------------- | ----------------------------------------- | ----------------------------------------- | ----------------------------------------------------------- |
 | CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |
-| Insufficient data (< 60 candles) | 数据不足，无法计算60日波动率              | 數據不足，無法計算60日波動率              | Not enough data for HV60                                    |

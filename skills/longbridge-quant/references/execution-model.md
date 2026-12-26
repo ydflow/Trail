@@ -4,19 +4,9 @@ Trade execution modelling framework for backtesting — slippage, VWAP/TWAP, mar
 
 ## Workflow
 
-1. Identify the symbol and fetch intraday volume profile and tick data.
-2. Compute average daily volume (ADV) and intraday volume curve.
-3. Apply the requested execution model:
-   - **Linear slippage**: `impact = k × (order_size / ADV)`
-   - **Square-root impact**: `impact = σ × √(order_size / ADV)`
-   - **Kyle lambda (λ)**: estimate from tick data as `ΔP / ΔQ`
-   - **VWAP slice**: distribute order proportionally to historical volume curve
-   - **TWAP slice**: divide order into equal time-weighted tranches
-   - **POV**: cap participation at `p%` of each interval's volume
-4. Output estimated cost in bps and recommended execution schedule.
-5. Generate Python code skeleton if the user wants a local implementation.
+Match historical volume to the same instrument and session intervals. Compare an equal-time schedule with one proportional to the historical volume profile. Apply any participation cap to the observed interval volume and state what happens to missed quantities.
 
-> If unsure of exact flag names, run `longbridge <subcommand> --help` before proceeding.
+Keep estimated full-order impact and spread costs separate from actual fills and fees. Explain the calibration of linear or square-root models. Without signed transaction data, leave Kyle’s coefficient unknown.
 
 ## CLI
 
