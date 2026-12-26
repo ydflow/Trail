@@ -80,6 +80,47 @@ test('an English condition takes a direction only from a whole direction word', 
   expect(direction('合同负债下降超过10%')).toBe('down');
 });
 
+test('a condition keeps its threshold apart from the days to watch', () => {
+  for (const query of ['未来90天，合同负债下降至少10%时提醒我', '合同负债下降至少10%时提醒我，未来90天观察', '合同负债90天内下降10%时提醒我',
+    'Within 90 days, notify me if contract liabilities decrease by 10%', 'Notify me if contract liabilities decrease by 10% within the next 90 days',
+    'Watch for 90 days: contract liabilities down 10 percent']) {
+    const parsed = parseCondition(query)!;
+    expect([query, parsed]).toEqual([query, { field: 'balance', direction: 'down', threshold: 10, days: 90, cadence: 'arrival' }]);
+    // 30 → 20 is a fall of a third: 10% is met, 90% was not.
+    expect(trial({ ...spec, ...parsed })[0]).toEqual({ from: 30, to: 20, result: 'hit' });
+  }
+  expect(parseCondition('未来60天，付款期限缩短15天时提醒')).toMatchObject({ field: 'deadline', direction: 'down', threshold: 15, days: 60 });
+  expect(parseCondition('Payment period shortened by 15 days, watch for 60 days')).toMatchObject({ field: 'deadline', threshold: 15, days: 60 });
+  expect(parseCondition('未来30天，经销商结算方式变化时提醒')).toMatchObject({ field: 'method', threshold: 0, days: 30 });
+});
+
+test('a condition without a watch window leaves the days alone', () => {
+  for (const [query, threshold] of [['付款期限缩短15天', 15], ['合同负债下降10%', 10], ['合同负债下降时提醒', 0], ['合同负债增加1,000%', 1000],
+    ['经销商预付比例下降5个百分点', 5]] as const) {
+    const parsed = parseCondition(query)!;
+    expect([query, parsed.threshold]).toEqual([query, threshold]);
+    expect(parsed).not.toHaveProperty('days');
+  }
+});
+
+test('numbers that fit no single reading are left for the user to check', () => {
+  for (const query of ['合同负债下降10%或20%时提醒', '合同负债下降10-20%时提醒', '合同负债下降15天时提醒', '付款期限缩短10%时提醒',
+    '付款期限从60天缩短到45天时提醒', '过去90天合同负债下降10%', '未来30天或未来90天，合同负债下降10%', '未来400天，合同负债下降10%',
+    '未来0天，合同负债下降10%', '合同负债下降10001%', '经销商结算方式变化10%时提醒'])
+    expect([query, parseCondition(query)]).toEqual([query, undefined]);
+});
+
+test.each(['过去90天内合同负债下降10%时提醒我', '近90天内合同负债下降10%', 'Notify me if contract liabilities decrease by 10%, last 90 days from now',
+  '未来-5天内合同负债下降10%', '合同负债下降-10%时提醒', '合同负债下降5或10%时提醒',
+  'Notify me if contract liabilities decrease by 5 to 10% within 30 days', 'Notify me if contract liabilities decrease between 5 and 10%',
+])('a past window, a negative number or a range is not guessed: %s', query => {
+  expect(parseCondition(query)).toBeUndefined();
+});
+
+test('a decimal without a leading zero keeps its value', () => {
+  expect(parseCondition('未来90天，合同负债下降.5%时提醒我')).toMatchObject({ direction: 'down', threshold: 0.5, days: 90 });
+});
+
 test('one durable event after concurrent scans, restart, reprint and an unavailable desktop channel', async () => {
   const { activate, service, tick, files, path, notifications } = await setup();
   await activate({ desktop: true });
