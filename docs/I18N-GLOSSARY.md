@@ -49,6 +49,13 @@ Lead 审校过的方向;feature 迁移必须遵循,避免「研究/分析/调查
 | Day PnL | 当日盈亏 | |
 | Total PnL | 累计盈亏 | |
 | Positions | 持仓 | |
+| Risk Summary | 风险摘要 | Portfolio risk label |
+| Concentration | 集中度 | Portfolio risk label |
+| Top Position | 最大持仓 | Portfolio risk label |
+| Top 5 Positions | 前五持仓 | Portfolio risk label |
+| Herfindahl Index (HHI) | 赫芬达尔指数 | Portfolio risk label |
+| Allocation | 配置 | Portfolio risk label |
+| Upcoming Earnings | 即将到来的财报 | Portfolio risk label |
 | Risk | 风险 | |
 | Quantity | 数量 | |
 | Average Cost | 成本价 | |
