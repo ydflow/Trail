@@ -20,18 +20,7 @@ longbridge quote <SYMBOL> --format json
 
 ## Workflow
 
-1. **Identify legs** — extract each leg: side (buy/sell), type (call/put), strike, expiry, quantity, premium paid/received.
-2. **Fetch live data** — call `longbridge option quote` for each OCC symbol; if not known, use `option chain` to find it. Fetch underlying spot with `longbridge quote`.
-3. **Compute at-expiry payoff** for each leg:
-   - Long call: `max(S − K, 0) − premium`
-   - Short call: `premium − max(S − K, 0)`
-   - Long put: `max(K − S, 0) − premium`
-   - Short put: `premium − max(K − S, 0)`
-   - Net payoff = sum across all legs.
-4. **Find breakeven(s)** — stock price(s) where net payoff = 0.
-5. **Find max profit and max loss** — scan payoff at key price points (strikes + beyond).
-6. **Summarise Greeks** from `option quote` output; compute net Greeks for multi-leg.
-7. **Output** payoff table + summary (template below).
+For each leg record the underlying, expiry, side, strike, premium, contract count and multiplier. For a common expiry sum each signed, scaled intrinsic value less its signed premium. Check strike intervals for breakevens, including flat regions and unbounded tails. Different expiries need an intermediate valuation assumption. Keep missing Greeks unknown unless the inputs and a pricing model are available.
 
 ## Output template
 
@@ -70,4 +59,3 @@ S      Net P&L
 | ------------------------------- | ------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------- |
 | CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |
 | OCC symbol not found in chain   | 请提供到期日和行权价以便查找合约                 | 請提供到期日和行權價以便查找合約                 | Please provide expiry and strike to locate the contract       |
-| Greeks missing from quote       | 从 Black-Scholes 近似计算，精度有限              | 從 Black-Scholes 近似計算，精度有限              | Approximated via Black-Scholes; limited accuracy              |

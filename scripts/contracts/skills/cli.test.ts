@@ -76,3 +76,12 @@ it('resolves packaged relative Markdown links and rejects instructions to relay 
     }
   }
 });
+
+it('resolves skill-owned Python examples relative to the skill package', () => {
+  for (const rel of new Bun.Glob('**/references/*.md').scanSync({ cwd: root })) {
+    const doc = readFileSync(join(root, rel), 'utf8');
+    for (const [, script] of doc.matchAll(/\bscripts\/([\w-]+\.py)\b/g)) {
+      expect(readFileSync(join(root, rel.split(/[\\/]/)[0]!, 'scripts', script!), 'utf8').length).toBeGreaterThan(0);
+    }
+  }
+});

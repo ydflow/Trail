@@ -39,10 +39,6 @@ tools from the MCP server's tool list at runtime; do not rely on hardcoded tool 
 | Analyst ratings             | `longbridge institution-rating --help`                     |
 | News & events               | `longbridge news --help`                                   |
 
-**JSON output handling**: when parsing CLI JSON with Python or jq, save to a temp file first
-(`longbridge <cmd> > /tmp/data.json`), then read it — the CLI may append version-notification
-lines to stdout that break direct piping.
-
 Web Search supplements: earnings call transcripts, options-implied move, whisper numbers,
 recent industry events not yet in the CLI.
 
@@ -113,8 +109,7 @@ and `longbridge forecast-eps --help`.
 
 ## Output — Inline Preview Summary
 
-Use exactly this structure. Skip any section with no data with a one-line note
-(e.g. "暂无电话会记录，跳过"). Do not rename, reorder, or add sections.
+For unavailable sections, briefly identify the missing evidence.
 
 ```
 📊 [公司名称（股票代码）] 财报前瞻摘要
@@ -162,10 +157,7 @@ Q1：[问题]
 
 ## Output — Optional Markdown File
 
-Only when the user explicitly asks for a written preview: produce a single file
-`[SYMBOL]_Q[N]_[YEAR]_Earnings_Preview.md` covering the same eight sections, using Markdown
-tables and Unicode `█` bars for any "charts". **No DOCX, no Python scripts, no image files** —
-identical in spirit to the post-earnings full report.
+Only create `[SYMBOL]_Q[N]_[YEAR]_Earnings_Preview.md` on request. Keep the same sections.
 
 ## Error handling
 

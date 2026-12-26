@@ -26,7 +26,7 @@ longbridge quote <SYMBOL> --format json
 - **Structure**: sell near-month option, buy same-strike far-month option (both calls or both puts).
 - **Profit from**: near-month IV rich vs far-month, or time decay differential.
 - **Risk**: large underlying move before near expiry; vega risk if far-month IV drops.
-- **Check**: compare ATM IV for near vs far expiry from chain; enter when near/far IV ratio > 1.1.
+- Compare ATM IV across expiries. A near/far ratio above 1.1 is an illustrative screen.
 
 ### Diagonal spread (对角价差 / 對角價差)
 
@@ -44,11 +44,11 @@ longbridge quote <SYMBOL> --format json
 
 - **Long Vol**: buy options (straddle/strangle) when IV cheap vs expected realised vol.
 - **Short Vol**: sell options (strangle/condor) when IV rich; manage gamma risk with hedges.
-- Signal: IV/HV ratio. IV/HV > 1.3 → rich (short vol candidate); < 0.8 → cheap (long vol candidate).
+- Example IV/HV bands use values above 1.3 and below 0.8. Leave the ratio undefined when HV is zero.
 
 ### Skew trade (偏斜交易 / 偏斜交易)
 
-- OTM put IV > OTM call IV = positive skew (norm for equities, fear-driven).
+- Compare the put and call IVs at matched absolute delta and expiry.
 - **Fade skew**: sell OTM puts, buy OTM calls (risk-reversal) when skew excessive.
 - **Follow skew**: buy OTM puts when tail risk underpriced.
 - Measure: compare 25-delta put IV vs 25-delta call IV from the chain.
