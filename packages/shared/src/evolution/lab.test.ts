@@ -92,6 +92,8 @@ test('real repeated development replays, seeded ancestry, safety, costs and stab
     expect(first.metrics!.recalled).toBeGreaterThan(base.metrics!.recalled);
     expect(first.reason).toBe('selected');
     const ids = run.candidates.flatMap(c => c.traces.map(t => t.runId));
+    expect(ids).toHaveLength(112);
+    expect(propose(run.candidates, source, run.manifest.seed)).toEqual([]);
     expect(new Set(ids).size).toBe(ids.length);
     expect(run.candidates.some(c => c.hypothesis === 'explore')).toBe(true);
     for (let g = 1; g <= 3; g++) {

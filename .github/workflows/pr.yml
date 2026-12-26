@@ -34,7 +34,16 @@ jobs:
           bun-version: ${{ env.BUN_VERSION }}
       - run: bun install --frozen-lockfile
       - run: bun run i18n:check
+      - run: bun node_modules/typescript/bin/tsc --project scripts/contracts/tsconfig.json
       - run: bun run test:contracts
+      - name: Replay research and evidence boundaries
+        run: >-
+          bun test --isolate packages/shared/src/evaluation/method-replay.test.ts
+          packages/shared/src/evolution packages/shared/src/filings packages/shared/src/research/request.test.ts
+          packages/ui/src/components/compare/CompareWorkspace.test.tsx
+      - name: Review evidence in the PR description
+        if: github.event_name == 'pull_request'
+        run: bun scripts/contracts/pr-evidence.ts
       - run: >-
           bun test --isolate scripts/eval/preflight.test.ts scripts/eval/workflow.test.ts
           packages/shared/src/research/agent-synth.test.ts apps/electron/src/main/research-prompts.test.ts

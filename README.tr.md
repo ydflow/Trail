@@ -127,7 +127,7 @@ Değerleri, sağlayıcıyı, alma zamanını, normalleştirme soy geçmişini ve
 
 - İzleme listeleri ve menkul kıymet araması; fiyatları, grafikleri, genel bakışı, finansalları ve haberleri birbirine bağlar.
 - Birden fazla grafik dönemi, OHLCV okumaları ve hareketli ortalamalar; kalıcı yenileme, açık/koyu tema ve yardımcı pilot kontrolleri.
-- Araştırma çalışma alanı grafiği, kanıt tablosunu, duruşu, güveni, riskleri ve sonraki eylemleri bir araya getirir. Belirlenmemiş hedefler ve ufuklar `—` olarak kalır.
+- Araştırma çalışma alanı grafiği, kanıt tablosunu, duruşu, güveni, riskleri ve sonraki eylemleri bir araya getirir.
 - Sağlayıcı kapsamına bağlı olarak 2–4 menkul kıymeti değerleme, büyüme, kârlılık, temettüler, derecelendirmeler ve momentum açısından karşılaştırın.
 
 ### 2. Derin Araştırma: önce olguları toplayın, sonra sentezleyin
@@ -162,7 +162,7 @@ Değerleri, sağlayıcıyı, alma zamanını, normalleştirme soy geçmişini ve
 ### 6. Genişletme ve değerlendirme yüzeyleri
 
 - Tek bir yetenek kayıt defteri sağlayıcıları, ajan araçlarını, araştırma iş akışlarını, kullanıcı arayüzünü ve yetenek hazırlığını birbirine bağlar.
-- `SKILL.md` paketleri bağımlılıkları bildirir, etkinleştirme/devre dışı bırakmayı destekler ve talimatlar ile referansları aşamalı olarak yükler.
+- Skill Hub yetenek bağımlılıklarını eşler ve becerileri açıp kapatmanızı sağlar. Talimatlar ve referanslar gerektiğinde yüklenir.
 - Değerlendirme Merkezi deneyleri, temel çizgileri, model karşılaştırmalarını, başarısızlık modlarını, vaka ayrıntılarını ve geri bildirimi sunar. `trail-agent-v1` veri kümesi, ayrı bir Derin Araştırma altın veri kümesinin yanında **86 vaka** içerir.
 - Fikstür değerlendirmesi ve canlı model deneyleri ayrı doğrulama modlarıdır. Langfuse / LangSmith izleme isteğe bağlıdır; değerlendirme iş akışları şu anda manuel olarak çalışır. [Değerlendirme](docs/EVALUATION.md) · [Langfuse entegrasyonu](docs/langfuse-tracing.md)
 

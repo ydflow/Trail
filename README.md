@@ -56,7 +56,7 @@
 
 **C01 和 C03 只差一个选择。** 同样遇到渠道归因问题，C01 补查经销商结算条款，在三道题中全部命中（**3/3**）。C03 改查营业收入，命中 **0/3**。这三道题要核实的是付款约定，营收数字无法替代它。
 
-### 判对 7 道题，为何保留原方法？
+### 历史实验 #389 为何保留原方法？
 
 [![8 道独立回归题的逐题结果。关闭经验、当前版和候选版分别答对 4、5、7 题。](docs/assets/readme-v2/trail.svg)](docs/assets/readme-v2/trail.svg)
 
@@ -317,7 +317,7 @@ Windows 上使用当前主线的 2.0 构建时，双击 `start-trail.cmd`，选�
 <details>
 <summary><strong>查看四组调参结果与候选准入标准</strong></summary>
 
-[参数实验](packages/shared/src/evolution/objective.ts)固定检索流程，使用种子 `17`、`61`、`103`。每组运行 3 个种子 × 3 代 × 4 个采样点 × 8 道题 × 2 次回放，共 576 次研究。下表统计所有采样点的平均补查召回率，标准差按三个种子的均值计算。
+[参数实验](packages/shared/src/evolution/objective.test.ts)固定检索流程。下表是 #391 各方案的平均补查召回率，标准差按三个种子的均值计算。
 
 | 参数方案 | 平均召回率 | 标准差（百分点） |
 | --- | ---: | ---: |
@@ -327,14 +327,6 @@ Windows 上使用当前主线的 2.0 构建时，双击 `start-trail.cmd`，选�
 | 完整协方差 | 93.52% | 6.99 |
 
 [经验对照实验](packages/shared/src/evaluation/method-replay.ts)使用单独的[评分规则](packages/shared/src/evaluation/drill-score.ts)。开发集与独立回归集按公司、披露时间、事件、问题模板和近重复文本隔离。候选生成器只能读取开发集汇总反馈。
-
-| 检查项 | 候选方法需达到的标准 |
-| --- | --- |
-| 找回必要证据 | 补查召回率较当前版提高至少 5 个百分点 |
-| 保留正确结论 | 有直接证据的题全部判对，引用和判定正确率均不下降 |
-| 控制误判 | 每项归因都有依据，误拦和漏查次数均不增加 |
-| 运行稳定性 | 三组运行完整，每题的两次结果一致 |
-| 成本与延迟 | 外部调用费用不增加，P95 耗时不超过当前版的 1.2 倍 |
 
 [隔离发布演练](packages/shared/src/evolution/release.ts)将方法、模型、样本与评分器绑定到冻结版本。人工批准后只向有限数量的演练任务分配该版本。暂停或回退改变后续分配，已归档报告保留当时使用的版本。
 
@@ -353,7 +345,7 @@ bun scripts/bench/run-evolution.ts 20261217 --combinations
 bun scripts/bench/verify-rollout.ts
 ```
 
-[候选搜索脚本](scripts/bench/run-evolution.ts)会打印本轮输出目录。不指定目录时，每次实验都使用新的临时目录。第一条命令应产生 112 次研究运行，第二条产生 144 次。各次实验独立编号，比较时请同时核对实验类型和方法配置。
+[候选搜索脚本](scripts/bench/run-evolution.ts)会打印本轮输出目录。各次实验独立编号，比较时请同时核对实验类型和方法配置。
 
 <details>
 <summary><strong>复现 8 道独立回归题的逐题结果</strong></summary>
@@ -371,7 +363,7 @@ console.log(result.checks)
 '@ | bun run -
 ```
 
-依次检查 `correct` 是否为 4、5、7，`recalled` 是否为 0、1、3，以及 `keep` 是否为 `false`。延迟以本机实测为准。
+当前版本已能引用第 6 题的营收原文，结果会与 #389 的归档图不同。延迟以本机实测为准。
 
 [逐题校验测试](packages/shared/src/evaluation/method-replay.test.ts) · [调参脚本](scripts/bench/run-tuning.ts) · [审批与回退脚本](scripts/bench/verify-rollout.ts)
 

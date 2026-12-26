@@ -1,5 +1,5 @@
 import { expect, test, afterEach } from 'bun:test';
-import { mkdtemp, writeFile, rm, readdir } from 'node:fs/promises';
+import { mkdtemp, writeFile, rm, readdir, truncate } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FilingParseResult } from '@finagent/core';
@@ -38,6 +38,19 @@ async function setup() {
   }
   return { root, path, store, ingest, parses: () => parses };
 }
+
+test('authorizes at most twelve PDFs per batch and accepts exactly 32 MiB', async () => {
+  const { store, path, parses } = await setup();
+  await writeFile(path, '');
+  await truncate(path, 32 * 1024 * 1024);
+  const batch = Array<string>(12).fill(path);
+  const tickets = await store.authorize(batch);
+  expect(new Set(tickets.map(t => t.ticket)).size).toBe(12);
+  await expect(store.authorize([...batch, path])).rejects.toMatchObject({ code: 'FILING_LIMIT' });
+  await truncate(path, 32 * 1024 * 1024 + 1);
+  await expect(store.authorize([path])).rejects.toMatchObject({ code: 'FILING_PDF_TOO_LARGE' });
+  expect(parses()).toBe(0);
+});
 
 test('versions pin the original, corrections append, deletion invalidates even after reimport', async () => {
   const { store, root, ingest, parses } = await setup();

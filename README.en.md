@@ -128,7 +128,7 @@ The [October 2026 capture record](docs/screenshots/README.md#classic-interface) 
 - Watchlists and security search connect quotes, charts, overview, financials and news.
 - Press Ctrl+K, or ⌘K on a Mac, to search stocks, pages and actions. See the [search shortcuts](docs/command-palette.md#english).
 - Multiple chart periods, OHLCV readouts and moving averages; persistent refresh, light/dark theme and copilot controls.
-- The research workspace brings chart, evidence table, stance, confidence, risks and next actions together. Unestablished targets and horizons remain `—`.
+- The research workspace brings chart, evidence table, stance, confidence, risks and next actions together.
 - Compare 2–4 securities across valuation, growth, profitability, dividends, ratings and momentum, subject to provider coverage.
 
 ### 2. Deep Research: collect facts, then synthesize
@@ -164,7 +164,7 @@ The [October 2026 capture record](docs/screenshots/README.md#classic-interface) 
 ### 6. Extension and evaluation surfaces
 
 - A single capability registry connects providers, agent tools, research workflows, UI and skill readiness.
-- `SKILL.md` packages declare dependencies, support enable/disable and load instructions and references progressively.
+- Skill Hub maps capability dependencies and lets you turn skills on or off. Instructions and references load on demand.
 - Evaluation Center exposes experiments, baselines, model comparisons, failure modes, case details and feedback. The `trail-agent-v1` dataset contains **86 cases**, alongside a separate Deep Research gold dataset.
 - Fixture evaluation and live-model experiments are separate validation modes. Langfuse / LangSmith tracing is optional; evaluation workflows currently run manually. [Evaluation](docs/EVALUATION.md) · [Langfuse integration](docs/langfuse-tracing.md)
 
