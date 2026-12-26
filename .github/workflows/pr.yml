@@ -1,7 +1,7 @@
 name: PR checks
 
 # 全仓测试在 PR 中仅作提示，在 main 上仍然是硬门禁。
-# Live eval / Electron E2E 保留在 nightly / release 流程，避免贡献 PR 被外部环境噪音阻塞。
+# PR 桌面回归只用隔离档案、离线夹具和本地模型替身。
 
 on:
   pull_request:
@@ -53,6 +53,11 @@ jobs:
           packages/ui/src/components/pulse packages/shared/src/retrieval packages/shared/src/research/probe.test.ts
           packages/ui/src/components/research/PlanReview.test.tsx apps/electron/src/main/decisionApi.test.ts
           apps/electron/src/main/decisionModels.test.ts apps/electron/src/main/researchAccess.test.ts
+      - name: Check interaction state and IPC requests
+        run: >-
+          bun test --isolate packages/ui/src/components/workspace/FinanceWorkspace.test.tsx
+          packages/ui/src/components/research/ResearchPanelRun.test.tsx packages/ui/src/components/thesis
+          packages/ui/src/components/agent/AgentPanel.test.tsx packages/ui/src/atoms/alertAtoms.test.ts
       - name: Review evidence in the PR description
         if: github.event_name == 'pull_request'
         run: bun scripts/contracts/pr-evidence.ts
@@ -93,6 +98,28 @@ jobs:
             esac
           done < "$RUNNER_TEMP/pr-changed-files"
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+
+  offline-desktop:
+    name: Offline Electron
+    needs: pr-changes
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.pr-changes.outputs.docs_only == 'false') }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      - run: node apps/electron/node_modules/electron/install.js
+      - run: bun run build
+      - run: node apps/electron/e2e/offline-baseline.mjs
+      - run: node apps/electron/e2e/interactions.mjs
 
   typecheck:
     name: Typecheck

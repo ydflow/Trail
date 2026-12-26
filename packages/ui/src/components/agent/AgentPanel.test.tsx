@@ -289,6 +289,7 @@ it('keeps streamed prose and its evidence together as the full-screen answer set
   store.set(runViewAtom, { ...run, answer, toolCalls });
   await focusRunning();
   const replyShape = () => Array.from(container.querySelectorAll('.trail-answer-body .markdown-content :is(p, li)'), el => el.textContent);
+  expect(container.querySelector('[data-testid="run-panel"]')).not.toBeNull();
   const live = replyShape();
   expect(live).toEqual(['Profit grew1.', 'Revenue1.']);
   expect(container.querySelector('[data-testid="assistant-identity"]')).toBeNull();
@@ -298,6 +299,7 @@ it('keeps streamed prose and its evidence together as the full-screen answer set
     type: 'run_completed', payload: { answer, toolCalls },
   }));
   expect(replyShape()).toEqual(live);
+  expect(container.querySelector('[data-testid="run-panel"]')).toBeNull();
   expect(container.querySelector('button[data-citation-id="income"]')).not.toBeNull();
   expect(container.querySelector('[data-testid="assistant-identity"]')).toBeNull();
   expect(container.querySelectorAll('[data-testid="tool-activity-toggle"]')).toHaveLength(1);

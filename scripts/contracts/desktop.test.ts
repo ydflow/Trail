@@ -9,6 +9,32 @@ import { RESEARCH_STRATEGIES } from '../../packages/shared/src/strategies/preset
 
 const source = (name: string) => readFileSync(join(import.meta.dir, '../..', name), 'utf8');
 
+it('rejects a bare custom property as a Tailwind z-index value in renderer source', () => {
+  const invalid = /(?:^|[^\w-])z-\[\s*--[\w-]+\s*\]/;
+  expect(invalid.test('hover:z-[--dialog]')).toBe(true);
+  expect(invalid.test('z-[var(--dialog)] z-(--menu)')).toBe(false);
+  const root = join(import.meta.dir, '../..');
+  const failures: string[] = [];
+  const checked = new Set<string>();
+  const files = ['packages/ui/src', 'apps/electron/src/renderer'].flatMap(dir =>
+    Array.from(new Bun.Glob('**/*.{tsx,ts}').scanSync(join(root, dir)), name => join(dir, name))
+  );
+  for (const file of files) {
+    if (/\.(?:test|spec)\.tsx?$/.test(file)) continue;
+    checked.add(file.replaceAll('\\', '/'));
+    const ast = ts.createSourceFile(file, source(file), ts.ScriptTarget.Latest);
+    function visit(node: ts.Node) {
+      if ((ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) && invalid.test(node.text)) {
+        failures.push(file + ':' + (ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1));
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(ast);
+  }
+  expect(checked.has('packages/ui/src/components/primitives/Dialog.tsx')).toBe(true);
+  expect(failures).toEqual([]);
+});
+
 it('keeps decorative fields free of animation loops, canvas and rendering libraries', () => {
   for (const file of ['AgentAmbientField.tsx', 'SubtleDotField.tsx', 'ContentReveal.tsx', 'useMotionVisibility.ts']) {
     const code = source('packages/ui/src/components/motion/' + file);

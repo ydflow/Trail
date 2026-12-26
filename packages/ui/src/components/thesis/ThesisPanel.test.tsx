@@ -23,6 +23,7 @@ async function renderPanel(
   existing: string[] = []
 ) {
   const saved: { symbol: string; reportId: string }[] = [];
+  const updates: unknown[] = [];
   const symbol = 'NVDA.US';
   const thesis = (source: typeof saved[number]) => ({
     id: 'saved-' + source.reportId, symbol, sourceReportId: source.reportId, stance: 'neutral',
@@ -31,6 +32,10 @@ async function renderPanel(
   });
   (window as unknown as { electronAPI: unknown }).electronAPI = {
     thesis: {
+      update: async (draft: unknown) => {
+        updates.push(draft);
+        return { ok: true, data: draft };
+      },
       list: async () => ({ ok: true, data: [
         ...saved.map(thesis), ...existing.map((reportId, i) => ({ ...thesis({ symbol, reportId }), updatedAt: 10 - i })),
       ] }),
@@ -58,7 +63,7 @@ async function renderPanel(
   await act(async () => {
     root.render(<TestI18n><Provider store={store}><ThesisPanel /></Provider></TestI18n>);
   });
-  return { container, saved, store, cleanup: async () => {
+  return { container, saved, store, updates, cleanup: async () => {
     await act(async () => root.unmount());
     container.remove();
     delete (window as unknown as { electronAPI?: unknown }).electronAPI;
@@ -117,6 +122,23 @@ it('discards a late latest-report response after selecting an older version', as
     await act(async () => finish({ id: 'C', symbol } as ResearchReport));
     await act(async () => container.querySelector<HTMLButtonElement>('.trail-thesis-header button')!.click());
     expect(saved).toEqual([{ symbol, reportId: 'B' }]);
+  } finally { await cleanup(); }
+});
+
+it('opens only the selected thesis and closes it without a write on cancel', async () => {
+  const { container, updates, cleanup } = await renderPanel(null, 'B', ['C', 'B']);
+  try {
+    const cards = () => container.querySelectorAll('[data-testid="thesis-card"]');
+    const button = (root: Element, name: string) =>
+      Array.from(root.querySelectorAll('button')).find(b => b.textContent === name)!;
+    await act(async () => button(cards()[1], 'Edit').click());
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0].textContent).toContain('Thesis C');
+    expect(container.querySelector('textarea')?.value).toBe('Thesis B');
+    await act(async () => button(container, 'Cancel').click());
+    expect(cards()).toHaveLength(2);
+    expect(container.querySelector('textarea')).toBeNull();
+    expect(updates).toEqual([]);
   } finally { await cleanup(); }
 });
 

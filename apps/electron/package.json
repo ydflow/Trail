@@ -20,7 +20,7 @@
     "test:product-flows": "bun run build && node e2e/product-flows.mjs",
     "test:desktop": "bun run build && node e2e/desktop.mjs",
     "test:offline-baseline": "bun run build && node e2e/offline-baseline.mjs",
-    "test:interactions": "node e2e/interactions.mjs",
+    "test:interactions": "bun run build && node e2e/interactions.mjs",
     "test:skills-interactions": "node e2e/skills-interactions.mjs",
     "test:fresh-install": "node e2e/fresh-install.mjs",
     "test:package-smoke": "node e2e/package-smoke.mjs",
