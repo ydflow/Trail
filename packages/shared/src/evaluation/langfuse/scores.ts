@@ -23,7 +23,7 @@ export function scoresFromEvaluation(
 ): LangfuseScoreInput[] {
   const out: LangfuseScoreInput[] = [];
   for (const score of scores) {
-    if (score.score === null || Number.isNaN(score.score)) continue;
+    if (score.score === null || !Number.isFinite(score.score)) continue;
     if (score.metric === 'groundedness' || score.metric === 'evidence_presence') {
       out.push({
         name: LANGFUSE_SCORE_GROUNDEDNESS,
@@ -45,8 +45,8 @@ export function scoresFromEvaluation(
         comment: score.reason,
       });
     }
-    if (score.metric === 'latency' && typeof score.value === 'number') {
-      out.push({ name: LANGFUSE_SCORE_LATENCY_MS, value: score.value, comment: score.reason });
+    if (score.metric === 'latency' && typeof score.value === 'number' && Number.isFinite(score.value)) {
+      out.push({ name: LANGFUSE_SCORE_LATENCY_MS, value: Math.max(0, score.value), comment: score.reason });
     }
   }
   if (toolCalls) out.push(toolRetrievalScore(toolCalls));
@@ -89,7 +89,7 @@ export function scoresFromResearchReport(
   } else if (toolCalls) {
     out.push(toolRetrievalScore(toolCalls));
   }
-  if (typeof latencyMs === 'number') {
+  if (typeof latencyMs === 'number' && Number.isFinite(latencyMs)) {
     out.push({ name: LANGFUSE_SCORE_LATENCY_MS, value: Math.max(0, latencyMs) });
   }
   return out;
