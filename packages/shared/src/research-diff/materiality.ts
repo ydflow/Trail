@@ -68,7 +68,9 @@ export function isMaterial(change: ResearchChange): boolean {
     const before = asFiniteNumber(change.before)
     const after = asFiniteNumber(change.after)
     if (before === null || after === null) return false
-    return Math.abs(after - before) >= MATERIAL_CONFIDENCE_DELTA
+    // Decimal arithmetic avoids binary float error (0.57 - 0.32 = 0.24999999999999994).
+    const delta = new PriceDecimal(after).minus(new PriceDecimal(before)).abs()
+    return delta.gte(MATERIAL_CONFIDENCE_DELTA)
   }
   if (change.direction === 'new') {
     return change.category === 'risk' || change.category === 'earnings'

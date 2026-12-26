@@ -278,6 +278,21 @@ describe('buildDiff', () => {
     })
   })
 
+  it('marks the diff material for a 0.25 confidence delta despite binary float error', () => {
+    const diff = buildDiff(report('old', { confidence: 0.32 }), report('new', { confidence: 0.57 }))
+    const confidence = findChange(diff, (c) => c.label === 'Confidence')
+    expect(confidence).toMatchObject({ before: 0.32, after: 0.57, direction: 'improved', material: true })
+    expect(diff.material).toBe(true)
+
+    const reversed = buildDiff(report('old', { confidence: 0.57 }), report('new', { confidence: 0.32 }))
+    expect(findChange(reversed, (c) => c.label === 'Confidence')).toMatchObject({ direction: 'worsened', material: true })
+    expect(reversed.material).toBe(true)
+
+    const below = buildDiff(report('old', { confidence: 0.32 }), report('new', { confidence: 0.5699 }))
+    expect(findChange(below, (c) => c.label === 'Confidence')).toMatchObject({ material: false })
+    expect(below.material).toBe(false)
+  })
+
   it('diffs the bull/catalyst/risk lists', () => {
     const { previous, current } = fixturePair()
     const diff = buildDiff(previous, current)
