@@ -66,7 +66,7 @@ export function HoldingStress({aside,current,stocks,name,active,choose,send}:Foc
           <div className="td-row">{tr('impact')}<strong className={'mh-impact '+tone(current.impact)} data-testid="holding-impact">{percent(current.impact)}</strong></div>
           {current.delta!=null && <div className="td-row"><small>CNY</small>{valueText(current.delta)}</div>}
           {changed.map(r=><button className="mh-formula" key={r.symbol} onClick={()=>choose(r.symbol)}>
-            {multiple && name(r)+' · '}{weight(r.weight)} × ({weight(r.shock)}) ≈ {percent(r.impact)}</button>)}
+            {name(r)+' · '}{weight(r.weight)} × ({weight(r.shock)}) ≈ {percent(r.impact)}</button>)}
         </div>
       </section>
       <small>{tr('info')}</small>
