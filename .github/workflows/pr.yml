@@ -82,6 +82,8 @@ jobs:
           packages/ui/src/components/settings/ModelEditor.test.tsx packages/ui/src/components/settings/modelSettings.test.ts
           packages/shared/src/agent/pi-runtime-adapter.test.ts apps/electron/src/main/credentialStore.test.ts
           apps/electron/src/main/llmProviders.test.ts apps/electron/src/main/loadEnv.test.ts apps/electron/src/main/modelApi.test.ts
+      - name: Check routing, caching and recovery
+        run: bun test --isolate packages/shared/src/providers packages/shared/src/research/recovery.test.ts
       - name: Review evidence in the PR description
         if: github.event_name == 'pull_request'
         run: bun scripts/contracts/pr-evidence.ts

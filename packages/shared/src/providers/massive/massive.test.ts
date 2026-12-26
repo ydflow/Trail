@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it, spyOn } from 'bun:test'
 import type { Kline, ProviderResult, Quote, StaticInfo } from '@finagent/core'
 import { DEFAULT_INSTRUMENT_CATALOG } from '@finagent/core'
 import { MassiveFinancialDataProvider } from './adapter.ts'
 import { TtlCache } from './cache.ts'
+import { ProviderRouter } from '../router.ts'
 
 const originalFetch = globalThis.fetch
 
@@ -232,6 +233,51 @@ describe('MassiveFinancialDataProvider', () => {
 
     expect(first.ok).toBe(true)
     expect(second.ok).toBe(true)
+    expect(calls).toHaveLength(1)
+  })
+
+  it('keeps fifty entries for five minutes and evicts the oldest distinct key first', () => {
+    const now = spyOn(Date, 'now').mockReturnValue(0)
+    try {
+      const cache = new TtlCache<number>()
+      for (let i = 0; i < 50; i++) cache.set(String(i), i)
+      cache.set('1', 100)
+      expect(cache.get('0')).toBe(0)
+      cache.set('50', 50)
+      expect(cache.get('0')).toBeUndefined()
+      now.mockReturnValue(299999)
+      expect(cache.get('1')).toBe(100)
+      now.mockReturnValue(300000)
+      expect(cache.get('1')).toBeUndefined()
+    } finally {
+      now.mockRestore()
+    }
+  })
+
+  it('records fallback rejection before HTTP for non-US listings, retaining delayed US provenance', async () => {
+    const calls = installFetch(() => jsonResponse(snapshotPayload()))
+    const router = new ProviderRouter()
+    const fallback = makeProvider('fixture')
+    const primary = makeProvider('unreachable')
+    router.register({
+      kind: 'financial-data', id: 'primary', name: 'Primary', capabilities: () => ['market.quote'],
+      markets: () => primary.markets(), status: async () => ({ status: 'connected', lastCheck: 1 }),
+      execute: async () => ({ ok: false, error: { code: 'TIMEOUT', message: 'fixture' } }),
+    })
+    router.register(fallback)
+    router.setRouting({ primary: 'primary', fallback: 'massive' })
+    for (const symbol of ['00700.HK', '600519.SH', '000001.SZ', 'D05.SG']) {
+      const result = await router.execute('market.quote', { symbol })
+      expect(result).toMatchObject({ ok: false, error: { code: 'UNSUPPORTED_CAPABILITY', failoverTrail: [
+        { providerId: 'primary', code: 'TIMEOUT' },
+        { providerId: 'massive', code: 'UNSUPPORTED_CAPABILITY' },
+      ] } })
+    }
+    expect(calls).toHaveLength(0)
+    const result = await router.execute('market.quote', { symbol: 'AAPL.US' })
+    expect(result).toMatchObject({ ok: true, provenance: {
+      providerId: 'massive', delayed: true, failoverTrail: [{ providerId: 'primary', code: 'TIMEOUT' }],
+    } })
     expect(calls).toHaveLength(1)
   })
 

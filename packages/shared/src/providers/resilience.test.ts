@@ -795,6 +795,35 @@ describe('ProviderRouter resilience integration', () => {
     expect(result.ok && result.provenance.providerId).toBe('fallback');
   });
 
+  it('filters unsupported and disabled sources before the breaker without prefetching status or markets', async () => {
+    const seen: string[] = [];
+    let enabled = true;
+    const router = new ProviderRouter({
+      isEnabled: async id => { seen.push(id); return id !== 'failing' || enabled; },
+      breaker: { failureThreshold: 1, cooldownMs: 60000 },
+    });
+    const unavailable = new ScriptedProvider('failing', 'Fail', ['market.quote'], () => failure('TIMEOUT'));
+    const live = new ScriptedProvider('live', 'Live', ['market.quote'], () => success('live', 'ok'));
+    for (const candidate of [
+      new ScriptedProvider('other', 'Other', ['company.profile'], () => failure('UNEXPECTED')),
+      live, unavailable,
+    ]) {
+      candidate.status = () => { throw new Error('status must not run on the hot path'); };
+      candidate.markets = () => { throw new Error('market validation belongs to the adapter'); };
+      router.register(candidate);
+    }
+    router.setRouting({ primary: 'other', fallback: 'failing' });
+    await router.execute('market.quote', {});
+    expect(seen).toEqual(['failing', 'live']);
+    enabled = false;
+    const result = await router.execute('market.quote', {});
+    expect(seen).toEqual(['failing', 'live', 'failing', 'live']);
+    expect(result.ok && result.provenance.providerId).toBe('live');
+    expect(result.ok && result.provenance.failoverTrail).toBeUndefined();
+    expect(unavailable.calls).toBe(1);
+    expect(live.calls).toBe(2);
+  });
+
   it('keeps original default behavior with no resilience options (single attempt)', async () => {
     const router = new ProviderRouter();
     const primary = new ScriptedProvider('primary', 'Primary', ['market.quote'], () =>
@@ -810,5 +839,9 @@ describe('ProviderRouter resilience integration', () => {
     const result = await router.execute<{ v: string }>('market.quote', {});
     expect(primary.calls).toBe(1); // no implicit retry
     expect(result.ok && result.provenance.providerId).toBe('fallback');
+    // Repeated identical calls expose both an accidental cache and an implicit breaker.
+    for (let i = 0; i < 10; i++) await router.execute('market.quote', {});
+    expect(primary.calls).toBe(11);
+    expect(fallback.calls).toBe(11);
   });
 });
