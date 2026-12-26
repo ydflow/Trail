@@ -110,6 +110,17 @@ test('numbers that fit no single reading are left for the user to check', () => 
     expect([query, parseCondition(query)]).toEqual([query, undefined]);
 });
 
+test.each(['过去90天内合同负债下降10%时提醒我', '近90天内合同负债下降10%', 'Notify me if contract liabilities decrease by 10%, last 90 days from now',
+  '未来-5天内合同负债下降10%', '合同负债下降-10%时提醒', '合同负债下降5或10%时提醒',
+  'Notify me if contract liabilities decrease by 5 to 10% within 30 days', 'Notify me if contract liabilities decrease between 5 and 10%',
+])('a past window, a negative number or a range is not guessed: %s', query => {
+  expect(parseCondition(query)).toBeUndefined();
+});
+
+test('a decimal without a leading zero keeps its value', () => {
+  expect(parseCondition('未来90天，合同负债下降.5%时提醒我')).toMatchObject({ direction: 'down', threshold: 0.5, days: 90 });
+});
+
 test('one durable event after concurrent scans, restart, reprint and an unavailable desktop channel', async () => {
   const { activate, service, tick, files, path, notifications } = await setup();
   await activate({ desktop: true });
