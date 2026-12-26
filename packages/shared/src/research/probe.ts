@@ -29,9 +29,11 @@ const original = (file: FilingSource, ref: FilingReference) => file.segments.fin
 export function dealerAmendment(file: FilingSource, ref: FilingReference) {
   const row = original(file, ref);
   if (row?.kind !== 'paragraph' || row.manual) return;
-  const match = /^(?:本公司|公司)?经销商(预付比例|付款期限)已由(\d{1,3})([%％天])(?:调整|变更)为(\d{1,3})\3[。.]?$/.exec(row.text.replace(/\s+/g, ''));
+  const match = /^(?:本公司|公司)?经销商(预付比例|付款期限)已由(\d{1,3})([%％天])(?:调整|变更)为(\d{1,3})([%％天])[。.]?$/.exec(row.text.replace(/\s+/g, ''));
+  // 两个百分号的全角、半角可以不同，但不能与天数混用。
+  const days = match && [match[3], match[5]].filter(unit => unit === '天').length;
   if (match && Number(match[2]) !== Number(match[4]) &&
-    (match[1] === '预付比例' ? match[3] !== '天' && Math.max(+match[2], +match[4]) <= 100 : match[3] === '天')) {
+    (match[1] === '预付比例' ? days === 0 && Math.max(+match[2], +match[4]) <= 100 : days === 2)) {
     return { field: match[1] === '预付比例' ? 'advance' : 'deadline', from: Number(match[2]), to: Number(match[4]) };
   }
 }
