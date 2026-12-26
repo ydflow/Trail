@@ -1,18 +1,4 @@
 #!/usr/bin/env node
-// Trail release gate runner (spec §39, §69).
-//
-//   bun run release:check
-//
-// Enforces the hard release gates from docs/release-gates.md in order:
-//   1. unit/integration tests (`bun test`)
-//   2. typecheck (`bun run typecheck`)
-//   3. build (`bun run build`)
-//   4. electron e2e golden path, local provider (FINAGENT_AGENT_PROVIDER=local)
-//   5. package (`bun run release:package` — DMG + SHA256SUMS.txt)
-//   6. packaged smoke (`bun run test:package-smoke`)
-//
-// Exits non-zero on the first gate failure; a red run is NOT RELEASEABLE.
-
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,7 +11,7 @@ const GATES = [
   {
     name: 'unit/integration tests',
     command: 'bun',
-    args: ['test'],
+    args: ['test', '--isolate'],
     cwd: repoRoot,
   },
   {
@@ -73,6 +59,11 @@ const GATES = [
     env: { FINAGENT_AGENT_PROVIDER: 'local' },
   },
 ];
+
+if (process.argv[2] === '--list') {
+  console.log(JSON.stringify(GATES));
+  process.exit(0);
+}
 
 const startedAt = Date.now();
 

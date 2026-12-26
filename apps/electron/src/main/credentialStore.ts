@@ -39,6 +39,7 @@ const REDACTED = '[REDACTED]';
 export function redactSecrets(message: string): string {
   // Strip anything that looks like a key: sk-..., long bearer tokens.
   return message
+    .replace(/\bBearer[ \t]+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer ' + REDACTED)
     .replace(/\b(sk|rk|pk|ak)-[A-Za-z0-9_\-]{8,}\b/gi, REDACTED)
     .replace(/("apiKey"\s*:\s*")[^"]{8,}(")/g, `$1${REDACTED}$2`)
     .replace(/\beyJ[A-Za-z0-9_\-]{20,}\b/g, REDACTED);

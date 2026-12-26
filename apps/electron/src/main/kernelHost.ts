@@ -3046,7 +3046,7 @@ export function toIpcError(error: unknown): IpcFailure['error'] {
     return {
       code: error.code,
       message: redactSecrets(error.message),
-      action: error.action,
+      action: typeof error.action === 'string' ? redactSecrets(error.action) : undefined,
     };
   }
   if (error instanceof Error) {

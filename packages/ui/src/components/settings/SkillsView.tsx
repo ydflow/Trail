@@ -1,3 +1,4 @@
+import { readSkill } from './skillRead';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
@@ -35,14 +36,14 @@ export const SkillsView: React.FC = () => {
   const loadSkills = useCallback(async () => {
     setLoading(true);
     setError(null);
-    const result = await client.skills.list();
+    const result = await readSkill(() => client.skills.list(), t('settings.skills.unavailable'));
     setLoading(false);
     if (result.ok) {
       setSkills(result.data);
     } else {
       setError(result.error.message);
     }
-  }, [client]);
+  }, [client, t]);
 
   useEffect(() => {
     void loadSkills();

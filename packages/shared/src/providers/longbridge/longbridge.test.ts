@@ -485,3 +485,19 @@ describe('auth orchestration', () => {
     expect(health.status).toBe('expired');
   });
 });
+
+it('exposes neither vendor message nor debug for any CLI error code', async () => {
+  const { LongBridgeError } = await import('@finagent/longbridge-tools');
+  const { toProviderError } = await import('./adapter.ts');
+  const codes = {
+    LONGBRIDGE_NOT_INSTALLED: 'PROVIDER_ERROR', LONGBRIDGE_NOT_AUTHED: 'AUTH_EXPIRED',
+    LONGBRIDGE_PERMISSION_DENIED: 'PERMISSION_DENIED', LONGBRIDGE_RATE_LIMITED: 'RATE_LIMITED',
+    LONGBRIDGE_TIMEOUT: 'TIMEOUT', INVALID_SYMBOL: 'PROVIDER_ERROR', INVALID_ARGUMENT: 'PROVIDER_ERROR',
+    LONGBRIDGE_PARSE_FAILURE: 'PARSE_FAILURE', LONGBRIDGE_UNKNOWN: 'PROVIDER_ERROR',
+  } satisfies Record<import('@finagent/longbridge-tools').ErrorCode, string>;
+  for (const key of Object.keys(codes) as (keyof typeof codes)[]) {
+    const result = toProviderError(new LongBridgeError('private message', key, 'private CLI output'));
+    expect(result.code).toBe(codes[key]);
+    expect(JSON.stringify(result)).not.toContain('private');
+  }
+});

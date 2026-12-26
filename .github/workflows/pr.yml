@@ -67,6 +67,12 @@ jobs:
           packages/ui/src/components/settings/SkillDetailDrawer.a11y.test.tsx packages/ui/src/components/workspace/TushareWorkspace.test.tsx
           packages/ui/src/components/portfolio/ImportDialog.test.tsx packages/ui/src/components/portfolio/ImportDraftReview.test.tsx
           packages/ui/src/components/primitives packages/ui/src/components/workspace/NewsView.test.tsx
+      - name: Verify release gates, connection failures and skill errors
+        run: >-
+          bun test --isolate scripts/release-check.test.ts packages/shared/src/strategies/presets.test.ts
+          packages/ui/src/client/connections.test.ts packages/ui/src/components/onboarding packages/ui/src/atoms/onboardingAtoms.test.ts
+          packages/ui/src/components/settings/Skill*.test.tsx packages/ui/src/components/settings/skill*.test.ts
+          packages/ui/src/components/settings/useSkillToggle.test.tsx
       - name: Check tracked Langfuse credentials including docs and fixtures
         shell: bash
         run: |
@@ -208,6 +214,8 @@ jobs:
       - run: bun run build
       - run: bun run --cwd apps/electron build:extension
       - run: node apps/electron/e2e/offline-baseline.mjs
+      - run: node apps/electron/e2e/fresh-install.mjs --built
+      - run: node apps/electron/e2e/v5.mjs
       - run: node apps/electron/e2e/interactions.mjs
       - run: node apps/electron/e2e/typed-blocks.mjs
       - run: node apps/electron/e2e/assistant-workspace.mjs

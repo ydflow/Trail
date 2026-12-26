@@ -963,3 +963,21 @@ describe('AgentKernelHost', () => {
     host.dispose();
   });
 });
+
+it('keeps raw provider debug and credentials out of user-visible IPC failures', async () => {
+  const { toIpcError } = await import('./kernelHost.ts');
+  const key = 'sk-' + 'privateexample'.repeat(3);
+  const bearer = 'fixture.secret-123456789_test';
+  for (const failure of [
+    Object.assign(new Error('bad key ' + key), { code: 'LONGBRIDGE_PARSE_FAILURE', debug: 'private CLI output',
+      action: 'Retry with Bearer ' + bearer }),
+    new Error('Authorization: Bearer ' + bearer),
+    'HTTP failure ' + key,
+  ]) {
+    const output = JSON.stringify(toIpcError(failure));
+    expect(output).not.toContain('private CLI output');
+    expect(output).not.toContain(key);
+    expect(output).not.toContain(bearer);
+    expect(output).toContain('[REDACTED]');
+  }
+});
