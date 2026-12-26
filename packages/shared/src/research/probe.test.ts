@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test';
 import type { DecisionLedger, FilingQuery, KeywordSearch } from '@finagent/core';
 import type { FilingSource } from '../filings/facts.ts';
 import { retrieve } from '../retrieval/path.ts';
-import { compareProbes, probeTopics, assessment, describeReview, changedTerm } from './probe.ts';
+import { observation } from './disclosures.ts';
+import { compareProbes, probeTopics, assessment, describeReview, changedTerm, dealerAmendment } from './probe.ts';
 
 const scope: FilingQuery = { symbol: '600519.SH', documentIds: ['a'], query: '合同负债下降能证明需求走弱和付款条件变更吗' };
 const file = { document: { id: 'a', hash: 'a', symbol: scope.symbol, access: 'local-only',
@@ -98,6 +99,36 @@ test('only a stated, completed change to a dealer term is literal support', () =
   for (const s of ['经销商预付比例拟由30%调整为50%', '经销商付款期限已由7天变更为7天',
     '公司预付款项已由30%调整为50%', '经销商预付比例已由30%调整为110%', '经销商付款期限已由30%调整为40%',
     '经销商预付比例已由30%调整为50%的说法不实。']) expect(accepts(s)).toBe(false);
+});
+
+// 变更识别与跟踪读取共用同一条规则，百分号的宽度不影响结果。
+test.each([['%', '%'], ['％', '％'], ['%', '％'], ['％', '%']])('reads a prepayment change written with %s and %s', (first, second) => {
+  const text = `经销商预付比例已由40${first}调整为30${second}。`;
+  const copy = structuredClone(file);
+  Object.assign(copy.segments[0], { text, manual: false });
+  const ref = { documentId: 'a', segmentId: 's1' };
+  expect(dealerAmendment(copy, ref)).toEqual({ field: 'advance', from: 40, to: 30 });
+  expect(observation(copy, 'advance')).toMatchObject({ from: 40, amount: 30n, point: { ref, value: '30', unit: '%' } });
+  expect(copy.segments[0].text).toBe(text);
+
+  Object.assign(copy.segments[0], { manual: true });
+  expect(observation(copy, 'advance')).toBeUndefined();
+});
+
+test.each(['经销商预付比例拟由40%调整为30％。', '经销商预付比例已由40%调整为110％。'])('still rejects %s', text => {
+  const copy = structuredClone(file);
+  Object.assign(copy.segments[0], { text, manual: false });
+  expect(changedTerm(copy, { documentId: 'a', segmentId: 's1' })).toBe(false);
+});
+
+test('a percentage and a number of days are never read as one change', () => {
+  for (const field of ['预付比例', '付款期限']) {
+    for (const [first, second] of [['%', '天'], ['％', '天'], ['天', '%'], ['天', '％']]) {
+      const copy = structuredClone(file);
+      Object.assign(copy.segments[0], { text: `经销商${field}已由40${first}调整为30${second}。`, manual: false });
+      expect(changedTerm(copy, { documentId: 'a', segmentId: 's1' })).toBe(false);
+    }
+  }
 });
 
 test('missing initial model, explicit refusal or exhausted budget cannot run a hidden second pass', async () => {
