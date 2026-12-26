@@ -49,6 +49,11 @@ export interface LivePreflightInput {
 
 const MAX_DETAIL_CHARS = 300;
 
+// A gateway may qualify the same model id with a different provider prefix.
+function modelId(id: string): string {
+  return id.trim().toLowerCase().split('/').at(-1) ?? '';
+}
+
 /** Redact + truncate a message before it reaches logs or artifacts. */
 function safeDetail(message: string): string {
   const cleaned = redact(message).replaceAll(/\s+/g, ' ').trim();
@@ -220,6 +225,14 @@ export async function runLivePreflight(input: LivePreflightInput): Promise<Prefl
       label: 'Judge',
       status: 'skipped',
       detail: 'No judge requested — judged metrics will be explicitly reported as not measured.',
+    });
+  } else if (input.judge.resolved && model && input.judge.model &&
+      modelId(model) === modelId(input.judge.model)) {
+    checks.push({
+      id: 'judge',
+      label: 'Judge',
+      status: 'failed',
+      detail: 'Select a different judge model from the agent under test.',
     });
   } else if (input.judge.resolved) {
     checks.push({

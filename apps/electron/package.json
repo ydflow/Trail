@@ -46,6 +46,7 @@
     "@finagent/i18n": "workspace:*"
   },
   "devDependencies": {
+    "@electron/asar": "3.4.1",
     "@tailwindcss/vite": "^4.2.4",
     "@types/node": "^22.0.0",
     "@types/react": "^18.3.0",

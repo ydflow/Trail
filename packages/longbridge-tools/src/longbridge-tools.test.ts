@@ -18,6 +18,7 @@ mock.module('execa', () => ({
   execa: execaMock,
 }));
 
+const tools = await import('./index');
 const {
   executeLongBridge,
   getLongBridgeStatus,
@@ -30,7 +31,7 @@ const {
   parseNewsResponse,
   parseQuoteResponse,
   parseStaticInfoResponse,
-} = await import('./index');
+} = tools;
 
 const quoteJson = JSON.stringify({
   symbol: 'AAPL.US',
@@ -129,13 +130,30 @@ beforeEach(() => {
 });
 
 describe('LongBridge command execution', () => {
+  it('rejects non-argv input before execa can treat it as options', async () => {
+    for (const args of ['quote 600519.SH', { shell: true }, ['quote', 600519]]) {
+      // @ts-expect-error Exercise the public entry point from an untyped caller.
+      await expect(executeLongBridge(args)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    }
+    expect(execaMock).not.toHaveBeenCalled();
+  });
+
+  it('passes each A-share symbol as a distinct argument with no shell', async () => {
+    const symbols = ['600519.SH', '000001.SZ'];
+    execaHandler = async () => ({ stdout: '[]' });
+    await tools.getQuotes(symbols);
+    expect(execaMock).toHaveBeenCalledWith('longbridge', ['quote', ...symbols, '--format', 'json'], {
+      timeout: 30000, shell: false,
+    });
+  });
+
   it('passes quote command arguments as an execa args array', async () => {
     execaHandler = async () => ({ stdout: quoteJson });
 
     await getQuote('AAPL.US');
 
     expect(execaMock).toHaveBeenCalledWith('longbridge', ['quote', 'AAPL.US', '--format', 'json'], {
-      timeout: 30000,
+      timeout: 30000, shell: false,
     });
   });
 
@@ -145,7 +163,7 @@ describe('LongBridge command execution', () => {
     await getPortfolio();
 
     expect(execaMock).toHaveBeenCalledWith('longbridge', ['portfolio', '--format', 'json'], {
-      timeout: 30000,
+      timeout: 30000, shell: false,
     });
   });
 
@@ -155,12 +173,32 @@ describe('LongBridge command execution', () => {
     await getKline({ symbol: 'AAPL.US', period: '1d', limit: 5 });
 
     expect(execaMock).toHaveBeenCalledWith('longbridge', ['kline', 'AAPL.US', '--period', '1d', '--format', 'json'], {
-      timeout: 30000,
+      timeout: 30000, shell: false,
     });
   });
 });
 
 describe('LongBridge errors', () => {
+  for (const [name, call] of Object.entries({
+    getKline: (symbol: string) => getKline({ symbol }),
+    getQuotes: (symbol: string) => tools.getQuotes(['600519.SH', symbol]),
+    getIntraday: tools.getIntraday,
+    getCalcIndex: tools.getCalcIndex,
+    getStaticInfo: tools.getStaticInfo,
+    getNews: tools.getNews,
+    getCapitalFlow: tools.getCapitalFlow,
+    getTrades: tools.getTrades,
+    getDividends: tools.getDividends,
+    getEpsForecasts: tools.getEpsForecasts,
+    getInstitutionRating: tools.getInstitutionRating,
+    getFinancialReport: tools.getFinancialReport,
+  })) {
+    it(`${name} rejects invalid symbols before invoking the CLI`, async () => {
+      await expect(call('--format')).rejects.toMatchObject({ code: 'INVALID_SYMBOL' });
+      expect(execaMock).not.toHaveBeenCalled();
+    });
+  }
+
   it('normalizes invalid symbols into LongBridgeError', async () => {
     await expect(getQuote('AAPL; rm -rf /')).rejects.toMatchObject({
       name: 'LongBridgeError',
@@ -310,9 +348,9 @@ describe('LongBridge status', () => {
       available: true,
       status: 'available',
     });
-    expect(execaMock).toHaveBeenNthCalledWith(1, 'longbridge', ['--version'], { timeout: 5000 });
+    expect(execaMock).toHaveBeenNthCalledWith(1, 'longbridge', ['--version'], { timeout: 5000, shell: false });
     expect(execaMock).toHaveBeenNthCalledWith(2, 'longbridge', ['quote', '600519.SH', '--format', 'json'], {
-      timeout: 5000,
+      timeout: 5000, shell: false,
     });
   });
 

@@ -157,7 +157,8 @@ export function hasInjectionFlags(item: NewsItem): boolean {
  * synthesis prose, so a planted command never persists into the report.
  */
 export function scrubInjectedPhrases(text: string): { text: string; scrubbed: boolean } {
-  const sentences = text.split(/(?<=[.!?。！？])\s*/);
+  // A decimal point within a retained sentence is not a sentence boundary.
+  const sentences = text.split(/(?<=[!?。！？])\s*|(?<=\.)(?!\d)\s*/);
   let scrubbed = false;
   const kept = sentences.filter((sentence) => {
     const hit = INSTRUCTION_PHRASES.some((pattern) => pattern.test(sentence));

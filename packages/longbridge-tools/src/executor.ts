@@ -9,10 +9,14 @@ export async function executeLongBridge(
   args: string[],
   options: ExecutorOptions = {}
 ): Promise<string> {
+  if (!Array.isArray(args) || args.some(arg => typeof arg !== 'string')) {
+    throw new LongBridgeError('LongBridge requires an array of string arguments', 'INVALID_ARGUMENT');
+  }
   const { timeout = 30000 } = options;
 
   try {
     const { stdout } = await execa('longbridge', args, {
+      shell: false,
       timeout,
     });
     return stdout;

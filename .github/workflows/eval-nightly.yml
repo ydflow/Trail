@@ -52,7 +52,7 @@ jobs:
           bun run eval:full -- --mode live \
             --model "${FINAGENT_EVAL_MODEL:-anthropic/claude-sonnet-4-5}" \
             --judge-provider anthropic \
-            --judge-model "${FINAGENT_JUDGE_MODEL:-claude-sonnet-4-5}" \
+            --judge-model "${FINAGENT_JUDGE_MODEL:?Set a distinct judge model in repository variables}" \
             --out artifacts/eval-full.json 2>&1 | tee artifacts/eval-full.log
         env:
           LANGSMITH_PI_API_KEY: ${{ secrets.LANGSMITH_PI_API_KEY }}

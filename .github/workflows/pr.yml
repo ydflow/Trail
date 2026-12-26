@@ -1,6 +1,5 @@
 name: PR checks
 
-# PR 只阻塞高信号检查：类型、变更工作区测试、Secret Scan。
 # 全仓测试在 PR 中仅作提示，在 main 上仍然是硬门禁。
 # Live eval / Electron E2E 保留在 nightly / release 流程，避免贡献 PR 被外部环境噪音阻塞。
 
@@ -9,7 +8,6 @@ on:
   push:
     branches: [main]
     paths-ignore:
-      - '**/*.md'
       - 'docs/**'
       - 'artifacts/**'
 
@@ -25,6 +23,22 @@ env:
   BUN_VERSION: '1.4.2'
 
 jobs:
+  contracts:
+    name: Agent and desktop contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      - run: bun run i18n:check
+      - run: bun run test:contracts
+      - run: >-
+          bun test --isolate scripts/eval/preflight.test.ts scripts/eval/workflow.test.ts
+          packages/shared/src/research/agent-synth.test.ts apps/electron/src/main/research-prompts.test.ts
+
   pr-changes:
     name: PR changed paths
     if: github.event_name == 'pull_request'

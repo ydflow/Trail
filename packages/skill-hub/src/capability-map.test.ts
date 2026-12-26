@@ -1,4 +1,4 @@
-import { readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'bun:test';
 import { skillCapabilityMap } from './capability-map.ts';
@@ -20,8 +20,11 @@ describe('skillCapabilityMap', () => {
   it('has a mapping for every vendored skill', async () => {
     const ids = await vendoredSkillIds();
     expect(ids.length).toBe(13);
+    const index = JSON.parse(await readFile(join(SKILLS_DIR, 'index.json'), 'utf8'));
+    expect(index.skills.map(({ name }: { name: string }) => name).sort()).toEqual(ids);
     for (const id of ids) {
       expect(skillCapabilityMap[id], `missing capability map for "${id}"`).toBeDefined();
+      expect(index.skills).toContainEqual(expect.objectContaining({ name: id, path: 'skills/' + id }));
     }
   });
 

@@ -154,6 +154,7 @@ describe('WorkspaceContext → prompt', () => {
 
     const prompt = proc.received.find((line) => line.type === 'prompt');
     expect(String(prompt?.message ?? '')).not.toContain('Workspace context');
+    expect(String(prompt?.message ?? '')).not.toContain('read_skill_resource');
   });
 
   it('passes scoped research notes as quoted data and preserves the current request', async () => {
@@ -189,7 +190,26 @@ describe('WorkspaceContext → prompt', () => {
     const prompt = proc.received.find((line) => line.type === 'prompt');
     const message = String(prompt?.message ?? '');
     expect(message).toContain('Available skills');
-    expect(message).toContain('longbridge-market-data: Quotes and K-lines.');
-    expect(message).toContain('longbridge-technical: Technical analysis.');
+    expect(message).toContain('longbridge-market-data');
+    expect(message).toContain('longbridge-technical');
+    expect(message.match(/read_skill_resource/g)).toHaveLength(1);
+    expect(message).not.toContain('Quotes and K-lines.');
+    expect(message).not.toContain('Technical analysis.');
+  });
+
+  it('omits the resource instruction if all skills are disabled', async () => {
+    const proc = new FakePiProcess();
+    const hub = fakeSkillHub();
+    hub.listSkillMetadata = () => [];
+    const adapter = new PiRuntimeAdapter({
+      rpcClient: new PiRpcClient({ spawnProcess: createSpawn(proc) }),
+      sessionDir: '/tmp/ws-test',
+      skillHub: hub,
+    });
+    for await (const _event of adapter.run({ sessionId: 's4', runId: 'r4', content: '股价' })) { /* drain */ }
+    const message = proc.received.find(line => line.type === 'prompt')?.message;
+    expect(message).toContain('股价');
+    expect(message).not.toContain('Available skills');
+    expect(message).not.toContain('read_skill_resource');
   });
 });

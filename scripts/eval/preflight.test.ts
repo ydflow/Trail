@@ -155,6 +155,20 @@ describe('runLivePreflight', () => {
     expect(check?.detail).toContain('FINAGENT_JUDGE_MODEL');
   });
 
+  it.each(['deepseek-chat', 'go/deepseek-chat', ' DEEPSEEK-CHAT '])(
+    'rejects self-judging through the model id %s',
+    async model => {
+      const result = await runLivePreflight({
+        ...GO,
+        judge: { requested: true, resolved: true, provider: 'openai-compatible', model, missing: [] },
+        llm: fakeLlm(),
+        dataSource: readySource,
+      });
+      expect(result.ok).toBe(false);
+      expect(result.checks.find(check => check.id === 'judge')?.status).toBe('failed');
+    }
+  );
+
   it('reports a resolved judge and formats a readable report', async () => {
     const result = await runLivePreflight({
       ...GO,

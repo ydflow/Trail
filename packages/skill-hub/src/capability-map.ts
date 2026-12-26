@@ -1,51 +1,7 @@
 import type { SkillCapabilityRequirements } from '@finagent/core';
 
-/**
- * Per-skill capability requirements.
- *
- * Each vendored skill is mapped to the capabilities its CLI workflow depends
- * on. `required` holds the capabilities the skill's core methodology cannot
- * run without; `optional` holds nice-to-have capabilities. Capabilities that
- * are not yet implemented (options, intel scanning, filings/topics, watchlist
- * management, etc.) are declared under their own ids so they surface as
- * `missing` in readiness — never faked as covered.
- *
- * Command → capability id mapping (from the architecture contract §5), plus
- * the extra ids introduced for unimplemented commands:
- *
- *   quote            → market.quote        financial-report → company.financials
- *   kline            → market.kline        financial-statement → company.financials
- *   intraday         → market.intraday     institution-rating → company.ratings
- *   depth / brokers  → market.depth        forecast-eps / consensus / analyst-estimates
- *   trades           → market.trades                                     → company.earnings
- *   capital          → market.capitalFlow  dividend          → company.dividends
- *   market-temp      → market.sentiment    static            → company.profile
- *   trading / market-status → market.status calc-index / valuation / valuation-rank
- *   news             → research.news                                     → company.valuation
- *   finance-calendar → research.events     portfolio         → portfolio.summary
- *   positions        → portfolio.positions  assets            → portfolio.assets
- *   cash-flow        → portfolio.cashFlow
- *
- *   Unimplemented (extra ids, never faked as covered):
- *   option/warrant   → options.chain / options.greeks / options.warrants
- *   screener/rank/top-movers/anomaly/constituent
- *                    → intel.screener / intel.rankings / intel.anomalies / intel.constituents
- *   filing / topic   → content.filings / content.topics
- *   watchlist/alert/sharelist → watchlist.manage / watchlist.alerts / watchlist.sharelist
- *   shareholder/fund-holder/insider-trades/investors/short-positions/industry-*
- *                    → research.shareholders / research.insiderTrades /
- *                      research.investors / research.shortPositions / research.industry
- *   business-segments/executive → company.segments / company.executives
- *   security-list/participants/subscriptions/ah-premium/trade-stats/exchange-rate/ipo
- *                    → market.securityList / market.participants / market.subscriptions /
- *                      market.ahPremium / market.tradeStats / market.exchangeRate / market.ipo
- *   order/margin-ratio/statement/dca/profit-analysis
- *                    → portfolio.orders / portfolio.margin / portfolio.statement /
- *                      portfolio.dca / portfolio.profitAnalysis
- */
+// Keep unsupported capability IDs so readiness reports the gap.
 export const skillCapabilityMap: Record<string, SkillCapabilityRequirements> = {
-  // Broad base skill — preferred for any stock/market question. Depends on the
-  // core market-data, fundamental, news and portfolio read surfaces.
   longbridge: {
     required: [
       'market.quote',

@@ -14,6 +14,7 @@
     "build:electron": "cd apps/electron && bun run build",
     "typecheck": "bun run --filter './**' typecheck",
     "test:unit": "bun test --isolate",
+    "test:contracts": "bun test --isolate packages/skill-hub packages/longbridge-tools packages/shared/src/agent/workspace-context.test.ts packages/shared/src/capabilities/phase-two.test.ts packages/ui/src/test/rendererImports.test.ts packages/ui/src/atoms/sessionAtoms.test.ts apps/electron/e2e/longbridge-package.test.ts",
     "test:integration": "bun test --isolate && bun run typecheck",
     "eval:smoke": "bun scripts/eval/run.ts --smoke",
     "eval:full": "bun scripts/eval/run.ts",

@@ -566,7 +566,6 @@ function buildPrompt(
     TYPED_BLOCK_INSTRUCTION,
     UNTRUSTED_CONTENT_INSTRUCTION,
     CITATION_INSTRUCTION,
-    'When the user asks about market data, technicals, fundamentals, news, or portfolio analysis, consult the available skills below, then load the relevant skill file with read_skill_resource before acting on that subtopic.',
     workspaceSection,
     notesSection,
     localeInstruction,
@@ -627,16 +626,10 @@ function buildSkillIndexSection(
   const metadata = skillHub.listSkillMetadata();
   if (metadata.length === 0) return '';
   const lines = metadata.map((entry) => {
-    const description = entry.description.length > 160
-      ? `${entry.description.slice(0, 160)}…`
-      : entry.description;
     const readiness = readinessProvider?.(entry.id);
-    const readinessLine = readiness
-      ? `  readiness: ${readiness.status} (${readiness.summary}${
-          readiness.missing.length > 0 ? `; missing: ${readiness.missing.join(', ')}` : ''
-        })`
-      : '';
-    return `- ${entry.id}: ${description}${readinessLine ? `\n${readinessLine}` : ''}`;
+    if (!readiness) return `- ${entry.id}`;
+    const missing = readiness.missing.length ? `; missing: ${readiness.missing.join(', ')}` : '';
+    return `- ${entry.id} (${readiness.status}${missing})`;
   });
   return `\nAvailable skills (load them with read_skill_resource when relevant):\n${lines.join('\n')}`;
 }

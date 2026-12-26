@@ -1,15 +1,18 @@
 // Usage: node e2e/windows-package-smoke.mjs <installed or unpacked Trail.exe>
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { _electron as electron } from 'playwright-core';
+import { assertNoBundledLongBridge } from './longbridge-package.mjs';
 
 if (process.platform !== 'win32' || !/\.exe$/i.test(process.argv[2] ?? '')) {
   throw new Error('Expected a Windows installed or unpacked Trail executable.');
 }
 
 const executablePath = resolve(process.argv[2]);
+assert.ok(existsSync(join(dirname(executablePath), 'resources', 'app.asar')), 'Missing packaged app.asar');
+assertNoBundledLongBridge(dirname(executablePath));
 const home = mkdtempSync(join(tmpdir(), 'trail-win-'));
 const profile = join(home, 'legacy');
 mkdirSync(profile);
