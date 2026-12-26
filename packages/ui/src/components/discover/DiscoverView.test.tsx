@@ -381,3 +381,40 @@ describe('DiscoverView', () => {
     expect(container.querySelector('[data-testid="discover-goto-connections"]')?.textContent).toContain('前往连接设置')
   })
 })
+
+for (const order of ['old-first', 'new-first', 'old-failed', 'leave'] as const) {
+  it('keeps the selected screening when a previous run completes: ' + order, async () => {
+    const a = deferred<ApiResult<ScreeningRun>>()
+    const b = deferred<ApiResult<ScreeningRun>>()
+    const pending = [a, b]
+    const { container, root } = await renderDiscoverView(clientWithScreening({ run: () => pending.shift()!.promise }))
+    const store = getDefaultStore()
+    try {
+      click(container, 'discover-run-strong-momentum')
+      click(container, 'discover-back')
+      if (order !== 'leave') click(container, 'discover-run-strong-momentum')
+      const finishA = () => act(async () => {
+        if (order === 'old-failed') a.resolve({ ok: false, error: { code: 'FAILED', message: 'old' } })
+        else a.resolve({ ok: true, data: RUN })
+      })
+      if (order === 'leave') {
+        await finishA()
+        expect(store.get(screeningLastRunAtom)).toBeNull()
+        expect(container.querySelector('[data-testid="discover-results"]')).toBeNull()
+        return
+      }
+      if (order === 'old-first') {
+        await finishA()
+        expect(store.get(screeningRunningStrategyAtom)).toBe('strong-momentum')
+      }
+      await act(async () => { b.resolve({ ok: true, data: { ...RUN, id: 'selected-B', candidates: [] } }) })
+      if (order !== 'old-first') await finishA()
+      expect(store.get(screeningLastRunAtom)?.id).toBe('selected-B')
+      expect(store.get(screeningResultsAtom)).toEqual([])
+      expect(store.get(screeningErrorAtom)).toBeNull()
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  })
+}

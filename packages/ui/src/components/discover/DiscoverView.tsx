@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { useAtom, useAtomValue, useSetAtom } from 'jotai'
+import { useAtom, useAtomValue, useSetAtom, atom, useStore } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import type { SupportedLocale } from '@finagent/i18n'
 import type { ScreeningCandidate, ScreeningRun, ScreeningStrategy } from '@finagent/core'
@@ -30,6 +30,9 @@ import { TaskCard } from './TaskCard'
 import { ContentReveal } from '../motion/ContentReveal'
 import { SubtleDotField } from '../motion/SubtleDotField'
 
+// These tokens live in the same Jotai store as the shared results, including across remounts.
+const selectionAtom = atom<symbol | null>(null)
+const historyReadAtom = atom<symbol | null>(null)
 const RESULT_LIMIT = 8
 
 function failureNote(run: ScreeningRun | null): string[] {
@@ -66,6 +69,7 @@ export const DiscoverView: React.FC = () => {
   const setResearchOrigin = useSetAtom(researchOriginAtom)
   const setSettingsTab = useSetAtom(settingsTabAtom)
 
+  const store = useStore()
   const [runsLoading, setRunsLoading] = useState(true)
   const [historyOpen, setHistoryOpen] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -73,10 +77,13 @@ export const DiscoverView: React.FC = () => {
   const mode: DiscoverMode = running !== null ? 'running' : results !== null ? 'results' : 'browse'
 
   const refreshRuns = useCallback(async () => {
+    const read = Symbol()
+    store.set(historyReadAtom, read)
     const history = await listScreeningRuns(client)
+    if (store.get(historyReadAtom) !== read) return
     setRuns(history)
     setRunsLoading(false)
-  }, [client, setRuns])
+  }, [client, setRuns, store])
 
   useEffect(() => {
     void refreshRuns()
@@ -90,6 +97,8 @@ export const DiscoverView: React.FC = () => {
   const handleRun = useCallback(
     async (task: DiscoverTask) => {
       if (running) return
+      const selection = Symbol()
+      store.set(selectionAtom, selection)
       setRunning(task.id)
       setError(null)
       setResults(null)
@@ -99,22 +108,26 @@ export const DiscoverView: React.FC = () => {
         universe,
         limit: RESULT_LIMIT,
       })
+      if (run) void refreshRuns()
+      if (store.get(selectionAtom) !== selection) return
       if (run) {
         setLastRun(run)
         setResults(run.candidates)
-        void refreshRuns()
       } else {
         setError(t('discover.notAvailable'))
       }
       setRunning(null)
     },
-    [client, running, watchlist, setRunning, setError, setResults, setLastRun, refreshRuns, t]
+    [client, store, running, watchlist, setRunning, setError, setResults, setLastRun, refreshRuns, t]
   )
 
   const handleReopen = useCallback(
     async (runId: string) => {
       setError(null)
+      const selection = Symbol()
+      store.set(selectionAtom, selection)
       const run = await getScreeningRun(client, runId)
+      if (store.get(selectionAtom) !== selection) return
       if (run) {
         setLastRun(run)
         setResults(run.candidates)
@@ -123,16 +136,17 @@ export const DiscoverView: React.FC = () => {
         setError(t('discover.reloadFailed'))
       }
     },
-    [client, setError, setLastRun, setResults, t]
+    [client, store, setError, setLastRun, setResults, t]
   )
 
   const handleBack = useCallback(() => {
+    store.set(selectionAtom, null)
     setRunning(null)
     setResults(null)
     setLastRun(null)
     setError(null)
     setHistoryOpen(false)
-  }, [setRunning, setResults, setLastRun, setError])
+  }, [store, setRunning, setResults, setLastRun, setError])
 
   const handleAction = useCallback(
     (action: CandidateAction, candidate: ScreeningCandidate) => {

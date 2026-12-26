@@ -109,34 +109,30 @@ export const TodayView: React.FC = () => {
 
   useEffect(() => {
     let cancelled = false
-    void (async () => {
-      // Portfolio + alerts hydrate their shared atoms; fire-and-forget.
-      void fetchPortfolio(client)
-      void loadAlerts(client)
+    void fetchPortfolio(client)
+    void loadAlerts(client)
 
-      // Quotes gate the movers section.
-      setQuotesLoading(true)
-      await Promise.all(watchlist.map((symbol) => fetchQuote({ client, symbol })))
-      if (cancelled) return
-      setQuotesLoading(false)
-
-      const [nextReports, nextTheses, nextEvents] = await Promise.all([
-        loadSymbolReports(),
-        loadTheses(),
-        loadUpcomingEvents(client, watchlist),
-      ])
+    setQuotesLoading(true)
+    void Promise.allSettled(watchlist.map(symbol => fetchQuote({ client, symbol }))).then(() => {
+      if (!cancelled) setQuotesLoading(false)
+    })
+    void loadSymbolReports().then(nextReports => {
       if (cancelled) return
       setReports(nextReports)
       setReportsLoading(false)
+    })
+    void loadTheses().then(nextTheses => {
+      if (cancelled) return
       setTheses(nextTheses)
       setThesesLoading(false)
-      // No calendar channel / no data: fall back to badged sample events so
-      // the dashboard shows a populated default instead of an empty state.
+    })
+    void loadUpcomingEvents(client, watchlist).then(nextEvents => {
+      if (cancelled) return
       const eventsAreSample = nextEvents.length === 0
       setEventsAreDemo(eventsAreSample)
       setUpcomingEvents(eventsAreSample ? demoCalendarEvents(t) : nextEvents)
       setEventsLoading(false)
-    })()
+    })
     return () => {
       cancelled = true
     }

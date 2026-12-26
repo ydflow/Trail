@@ -1,3 +1,4 @@
+import { quotePriceUnit } from './quoteCurrency';
 import React, { useEffect, useState } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
@@ -100,7 +101,7 @@ export const SecurityHeader: React.FC = () => {
   const isPositive = quote.change >= 0;
   const changeColor = tushare ? mainlandChangeColor(quote.change) : isPositive ? 'var(--td-up, var(--positive))' : 'var(--td-down, var(--negative))';
   const name = names[symbol] ?? (info?.symbol === symbol && info.name !== quote.symbol ? info.name : undefined);
-  const priceUnit = isMainlandStockSymbol(symbol) || tushare ? '¥' : '$';
+  const priceUnit = quotePriceUnit(symbol, tushare ? 'CNY' : info?.symbol === symbol ? info.currency : undefined);
   const formatPrice = (value: number) => priceUnit + value.toFixed(2);
 
   const stats: StatCellProps[] = [

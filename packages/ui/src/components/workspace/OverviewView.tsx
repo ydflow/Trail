@@ -1,3 +1,4 @@
+import { quotePriceUnit } from './quoteCurrency';
 import React, { useEffect, useState } from 'react';
 import { useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
@@ -65,11 +66,11 @@ export const OverviewView: React.FC = () => {
   const cache = useAtomValue(quoteCacheAtomFamily(symbol ?? ''));
   const quote = cache.isDemo ? null : cache.data;
   const tushare = quote?.source === 'tushare';
-  const priceUnit = isMainlandStockSymbol(symbol) || tushare ? '¥' : '$';
-  const fmtPrice = (value: number) => priceUnit + value.toFixed(2);
   const { calcIndex, staticInfo, valuationError, profileError } = useSecurityFundamentals(symbol);
+  const priceUnit = quotePriceUnit(symbol, tushare ? 'CNY' : staticInfo?.currency);
+  const fmtPrice = (value: number) => priceUnit + value.toFixed(2);
   const [portfolio, setPortfolio] = useState<PortfolioSnapshot | null>(null);
-  const [range, setRange] = useState<{ low: number; high: number; currency: string } | null>(null);
+  const [range, setRange] = useState<{ low: number; high: number; symbol: string } | null>(null);
   const [rangeLoading, setRangeLoading] = useState(false);
 
   useEffect(() => {
@@ -95,12 +96,12 @@ export const OverviewView: React.FC = () => {
           setRange({
             low: Math.min(...recent.map(bar => bar.low)),
             high: Math.max(...recent.map(bar => bar.high)),
-            currency: '¥',
+            symbol,
           });
           return;
         }
         const closes = res.data.slice(-260).map(bar => bar.close);
-        setRange({ low: Math.min(...closes), high: Math.max(...closes), currency: isMainlandStockSymbol(symbol) ? '¥' : '$' });
+        setRange({ low: Math.min(...closes), high: Math.max(...closes), symbol });
       })
       .catch(() => undefined)
       .finally(() => {
@@ -161,9 +162,9 @@ export const OverviewView: React.FC = () => {
         )}
         {rangeLoading ? (
           <Metric label={t('security.overview.week52Range')} value={t('common.loading')} />
-        ) : range ? (
+        ) : range?.symbol === symbol ? (
           <Metric label={t('security.overview.week52Range')}
-            value={`${range.currency}${range.low.toFixed(2)} – ${range.currency}${range.high.toFixed(2)}`} />
+            value={`${fmtPrice(range.low)} – ${fmtPrice(range.high)}`} />
         ) : (
           <Metric label={t('security.overview.week52Range')} value={DASH} />
         )}

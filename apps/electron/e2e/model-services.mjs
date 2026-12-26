@@ -193,6 +193,7 @@ try {
   });
   await resize(1184, 740);
   assert.equal(await inView('#ms-default'), true);
+  assert.equal(await inView('[data-testid="save-models"]'), true);
   await capture('narrow-editor');
   await button('高级设置').click();
   assert.equal(await inView('.ms-advanced input'), true);

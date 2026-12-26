@@ -20,7 +20,7 @@ export function testProfile(locale = 'zh-CN') {
   return profile;
 }
 
-export function offlineOptions(profile, { notes = false, decisions = false, showcase = false } = {}) {
+export function offlineOptions(profile, { notes = false, decisions = false, showcase = false, demoOnly = false, visible = false } = {}) {
   const home = dirname(profile);
   const envFile = join(home, 'fixture.env');
   writeFileSync(envFile, 'TRAIL_OFFLINE_PROBE=isolated\n');
@@ -38,7 +38,8 @@ export function offlineOptions(profile, { notes = false, decisions = false, show
       PATH: home, HOME: home, USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home,
       TMPDIR: home, TEMP: home, TMP: home, TEST_NODE: process.execPath,
       FINAGENT_AGENT_PROVIDER: 'local', FINAGENT_FORCE_PROD_LOAD: '1',
-      FINAGENT_E2E: '1', FINAGENT_E2E_HIDDEN: '1',
+      FINAGENT_E2E: '1', FINAGENT_E2E_HIDDEN: visible ? '0' : '1',
+      ...(demoOnly && { FINAGENT_DEMO_DATA: '1', TRAIL_OFFLINE_NO_MARKET: '1' }),
       ...(notes && { TRAIL_MEM0_URL: 'http://127.0.0.1:1' }), // network guard fails any actual request
       FINAGENT_USER_DATA_DIR: profile, FINAGENT_ENV_FILE: envFile,
     },

@@ -49,6 +49,7 @@ jobs:
       - name: Exercise search shortcuts, sample fallbacks and filing permissions
         run: >-
           bun test --isolate packages/ui/src/components/command packages/ui/src/atoms/quoteAtoms.test.ts
+          packages/shared/src/agent/demo-market-data.test.ts packages/shared/src/agent/answer-block-emitter.test.ts
           packages/ui/src/demo/demoData.test.ts packages/ui/src/components/today packages/ui/src/components/events
           packages/ui/src/components/pulse packages/shared/src/retrieval packages/shared/src/research/probe.test.ts
           packages/ui/src/components/research/PlanReview.test.tsx apps/electron/src/main/decisionApi.test.ts
@@ -58,6 +59,14 @@ jobs:
           bun test --isolate packages/ui/src/components/workspace/FinanceWorkspace.test.tsx
           packages/ui/src/components/research/ResearchPanelRun.test.tsx packages/ui/src/components/thesis
           packages/ui/src/components/agent/AgentPanel.test.tsx packages/ui/src/atoms/alertAtoms.test.ts
+      - name: Exercise concurrent screens, market currency and edit recovery
+        run: >-
+          bun test --isolate packages/ui/src/components/automation packages/ui/src/components/alert packages/ui/src/components/stock
+          packages/ui/src/components/layout/SidebarWorkspaceSplit.test.tsx packages/ui/src/components/research/ResearchPanel.test.tsx
+          packages/ui/src/components/research/ExportMenu.test.tsx packages/ui/src/components/settings/SkillDetailDrawer.references.test.tsx
+          packages/ui/src/components/settings/SkillDetailDrawer.a11y.test.tsx packages/ui/src/components/workspace/TushareWorkspace.test.tsx
+          packages/ui/src/components/portfolio/ImportDialog.test.tsx packages/ui/src/components/portfolio/ImportDraftReview.test.tsx
+          packages/ui/src/components/primitives packages/ui/src/components/workspace/NewsView.test.tsx
       - name: Check tracked Langfuse credentials including docs and fixtures
         shell: bash
         run: |
@@ -200,6 +209,9 @@ jobs:
       - run: bun run --cwd apps/electron build:extension
       - run: node apps/electron/e2e/offline-baseline.mjs
       - run: node apps/electron/e2e/interactions.mjs
+      - run: node apps/electron/e2e/typed-blocks.mjs
+      - run: node apps/electron/e2e/assistant-workspace.mjs
+      - run: node apps/electron/e2e/motion-workbench.mjs
       - run: node apps/electron/e2e/product-flows.mjs
       - name: Verify preview staging without installers
         run: |

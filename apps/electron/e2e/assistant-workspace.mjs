@@ -1,19 +1,14 @@
 // Reproducible UI smoke: isolated profile, local runtime and sample data only.
 // Build first: cd apps/electron && bun run build
 // Run from repository root: node apps/electron/e2e/assistant-workspace.mjs
-import { createRequire } from 'node:module';
+import { _electron } from 'playwright-core';
+import { closeOffline, offlineOptions } from './offline-harness.mjs';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { fileURLToPath } from 'node:url';
-import { dirname, join, resolve } from 'node:path';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
-const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const repoRoot = resolve(appRoot, '../..');
-const out = mkdtempSync(join(tmpdir(), 'trail-assistant-qa-'));
+const out = mkdtempSync(join(process.env.TRAIL_TEST_OUTPUT ?? tmpdir(), 'trail-assistant-qa-'));
 console.log('QA artifacts:', out);
-const require = createRequire(join(appRoot, 'package.json'));
-const { _electron } = require('playwright-core');
-process.env.FINAGENT_DEMO_DATA = '1';
 const userDataDir = join(out, `qa-profile-${Date.now()}`);
 mkdirSync(join(userDataDir, 'store'), { recursive: true });
 writeFileSync(join(userDataDir, 'app-preferences.json'), JSON.stringify({ locale: 'zh-CN' }));
@@ -43,10 +38,10 @@ writeFileSync(join(userDataDir,'store/sessions/qa-session-0/messages.json'),JSON
 let app, page;
 const errors = [];
 async function launch() {
-  app = await _electron.launch({
-    executablePath: require('electron'), args: [join(appRoot, 'src/main/index.js'), '--force-device-scale-factor=1', '--disable-renderer-backgrounding'],
-    cwd: repoRoot, env: { ...process.env, FINAGENT_AGENT_PROVIDER: 'local', FINAGENT_FORCE_PROD_LOAD: '1', FINAGENT_E2E: '1', FINAGENT_E2E_HIDDEN: '1', FINAGENT_USER_DATA_DIR: userDataDir }
-  });
+  const options = offlineOptions(userDataDir);
+  options.env.FINAGENT_DEMO_DATA = '1';
+  options.args.push('--force-device-scale-factor=1');
+  app = await _electron.launch(options);
   page = await app.firstWindow();
   page.on('pageerror', error => errors.push(error.message));
   await resize(1536, 1024); console.log('LAUNCHED');
@@ -69,7 +64,7 @@ async function capture({path}, rect) {
   }, rect ? Object.fromEntries(Object.entries(rect).map(([key,value])=>[key,Math.round(value)])) : undefined);
   writeFileSync(path, Buffer.from(buffer, 'base64'));
 }
-async function stop() { await app?.close(); app = null; }
+async function stop() { if (app) await closeOffline(app); app = null; }
 async function resize(width,height) {
   await app.evaluate(({ BrowserWindow }, {width,height}) => {
     const win = BrowserWindow.getAllWindows()[0]; win.webContents.setBackgroundThrottling(false); win.setMinimumSize(0,0); win.setContentSize(width,height);

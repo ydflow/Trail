@@ -290,3 +290,35 @@ describe('TodayView upcoming event dates', () => {
     ])
   })
 })
+
+it('opens local research while a quote and the calendar are both pending', async () => {
+  const store = createStore()
+  store.set(watchlistAtom, ['600519.SH'])
+  const pending = Promise.withResolvers<ApiResult<Quote>>()
+  const calendar = Promise.withResolvers<ApiResult<CalendarEvent[]>>()
+  const client = clientWithPortfolio()
+  const api = window as unknown as { electronAPI?: unknown }
+  const original = api.electronAPI
+  const report = { id: 'local-1', summary: 'saved offline', symbol: '600519.SH', generatedAt: 1, stance: 'neutral' }
+  api.electronAPI = { research: { listReports: async () => ({ ok: true, data: [report] }) } }
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  try {
+    const market = { ...client.market, getQuote: () => pending.promise, getCalendarEvents: () => calendar.promise }
+    await act(async () => { root.render(
+      <Provider store={store}><I18nextProvider i18n={makeTestI18n('en-US')}>
+        <FinagentClientProvider client={{ ...client, market }}><TodayView /></FinagentClientProvider>
+      </I18nextProvider></Provider>
+    ) })
+    expect(container.querySelector('[data-testid="today-continue-600519.SH"]')?.getAttribute('data-report-id')).toBe(report.id)
+    expect(container.textContent).toContain('saved offline')
+    await act(async () => pending.resolve({ ok: true, data: makeQuote('600519.SH', 5) }))
+    expect(container.querySelector('[data-testid="today-mover-600519.SH"]')).not.toBeNull()
+    await act(async () => calendar.reject(new Error('offline')))
+    expect(container.textContent).toContain('saved offline')
+  } finally {
+    await act(async () => root.unmount())
+    if (original === undefined) delete api.electronAPI
+    else api.electronAPI = original
+  }
+})
