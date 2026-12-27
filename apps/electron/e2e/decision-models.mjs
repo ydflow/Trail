@@ -29,7 +29,7 @@ try {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [pdf] });
     dialog.showMessageBox = async (_, options) => {
       const lines = options.detail?.split('\n') ?? [];
-      if (!lines.includes('https://api.zleap.com')) return { response: 0 };
+      if (!lines.some(line => line === 'https://api.zleap.com')) return { response: 0 };
       const budget = calls.confirmations < 2 ? 3 : 1;
       if (!lines.includes(expectedQuestion) || !lines.includes('600519.SH') || !lines.includes('Zleap · Zev-1')
         || !options.detail.includes('最多 ' + budget + ' 次') || !options.detail.includes('1 份原件')

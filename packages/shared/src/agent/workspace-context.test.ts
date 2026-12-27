@@ -200,6 +200,9 @@ describe('WorkspaceContext → prompt', () => {
     await check('提醒我明天开会', []);
     await check('Longbridge news on 600519.SH', []);
     await check('我想查看工行 A/H 溢价', ['longbridge-market-data']);
+    await check('A   ／   H premium', ['longbridge-market-data']);
+    await check('@longbridge-technical' + '.'.repeat(32_768), ['longbridge-technical']);
+    await check('@longbridge-technical' + '.'.repeat(32_768) + 'suffix', []);
     await check('Longbridge setup on staging', ['longbridge']);
     await check('@longbridge-technical 再检查自选股', ['longbridge-technical']);
     await check('看看自选股与 AH 折价', ['longbridge-watchlist', 'longbridge-market-data']);

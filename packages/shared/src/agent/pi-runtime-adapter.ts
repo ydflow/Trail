@@ -629,7 +629,7 @@ function matchesSkillDomain(id: string, request: string): boolean {
       return /自选|自選|价格提醒|價格提醒|股价提醒|股價提醒|股票清单|股票清單|\b(?:watchlists?|sharelists?|price alerts?)\b/i.test(request)
         || (/提醒/.test(request) && /上穿|下穿|跌穿|突破|分组|分組/.test(request));
     case 'longbridge-market-data':
-      return /(?:\bA\s*[/／-]?\s*H\b|A股.{0,8}H股|H股.{0,8}A股).{0,16}(?:折价|折價|溢价|溢價|premium|discount)/i.test(request);
+      return /(?:\bA\s*(?:[/／-]\s*)?H\b|A股.{0,8}H股|H股.{0,8}A股).{0,16}(?:折价|折價|溢价|溢價|premium|discount)/i.test(request);
     default:
       return false;
   }
@@ -643,7 +643,12 @@ function buildSkillIndexSection(
   if (!skillHub) return '';
   const enabled = skillHub.listSkillMetadata();
   if (!enabled.length) return '';
-  const names = new Set(request.toLowerCase().match(/@?[a-z0-9][a-z0-9_.-]*/g)?.map(s => s.replace(/\.+$/, '')));
+  const names = new Set<string>();
+  for (const [token] of request.toLowerCase().matchAll(/@?[a-z0-9][a-z0-9_.-]*/g)) {
+    let end = token.length;
+    while (token[end - 1] === '.') end--;
+    names.add(token.slice(0, end));
+  }
   const explicit = enabled.filter(({ id }) =>
     names.has('@' + id.toLowerCase()) ||
     (names.has(id.toLowerCase()) && (id !== 'longbridge' || request.trim().toLowerCase() === id))
