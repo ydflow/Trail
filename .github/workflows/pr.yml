@@ -20,7 +20,7 @@ concurrency:
 
 env:
   # 固定已在当前 main 验证通过的版本，避免 latest 漂移导致随机 CI 回归。
-  BUN_VERSION: '1.4.2'
+  BUN_VERSION: '1.4.5'
 
 jobs:
   contracts:
