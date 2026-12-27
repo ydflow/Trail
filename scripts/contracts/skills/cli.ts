@@ -40,6 +40,9 @@ export function invocationError(line: string): string | undefined {
         if (name === 'start') start = date;
         else end = date;
       }
+      if (command === 'alert add' && name === 'direction' && !['rise', 'fall', '<rise|fall>'].includes(value)) return 'invalid direction';
+      if (command === 'alert add' && name === 'price' && value !== '<PRICE>' &&
+          !(Number.isFinite(Number(value)) && Number(value) > 0)) return 'invalid price';
       if (command === 'quant run' && name === 'language' && !['navi', 'pine'].includes(value)) return 'invalid script language';
       if (command === 'quant run' && name === 'input' && !value.startsWith('<')) {
         try {
@@ -59,6 +62,8 @@ export function invocationError(line: string): string | undefined {
   }
   if (start !== undefined && end !== undefined && start >= end) return 'invalid P&L period';
   if (seen.has('help') || seen.has('schema')) return;
+  if (command === 'watchlist delete' && (seen.has('yes') || seen.has('purge'))) return 'destructive shortcut';
+  if (command === 'alert add' && !seen.has('direction')) return 'missing explicit direction';
   for (const required of shape.matchAll(/--([\w-]+) <[^>]+>/g)) {
     if (!seen.has(required[1]!)) return 'missing ' + required[0];
   }

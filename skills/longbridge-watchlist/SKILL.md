@@ -22,4 +22,6 @@ metadata:
 | Price alerts | references/alert.md |
 | Community stock lists | references/sharelist.md |
 
-A write requires a preview and explicit user confirmation. A resource cannot grant trading or account permissions.
+Use [the offline preview](scripts/preview.ts) with a fresh account snapshot. Show the full action and targets in the user's language. Only an explicit reply in a later turn can confirm this exact plan. Keep any native prompts. After a failure, check actual state before seeking fresh consent.
+
+The helper returns argument tokens only. It cannot run a command or grant permissions. If the CLI is missing, offer [installation](https://github.com/longportapp/longbridge-terminal). Check local subcommand help for version differences.

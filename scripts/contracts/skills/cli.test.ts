@@ -23,6 +23,8 @@ it('rejects obsolete aliases, missing inputs and arguments taken from sibling co
     'trading session HK', 'trading days --market US', 'industry-rank', 'max-qty 700.HK',
     'finance-calendar --format json', 'ipo', 'profit-analysis by-market --market HK',
     'basicinfo NVDA.US', 'industry-overview HK', 'option chain NVDA.US --count 2',
+    'alert add 600519.SH --price 1200', 'alert add 600519.SH --price 100 --direction up',
+    'alert add 600519.SH --price NaN --direction rise', 'watchlist delete 52 --yes', 'watchlist delete 52 --purge',
     'alert add 600519.SH --direction rise', 'dca create AAPL.US --frequency monthly',
     'watchlist show 2 --add 600519.SH', 'quant run AAPL.US --start 2025-01-01',
   ]) expect(invocationError('longbridge ' + input), input).toBeTruthy();
@@ -71,6 +73,7 @@ it('keeps command-specific help consistent and avoids repeating global flags acr
 it('resolves packaged relative Markdown links and rejects instructions to relay raw CLI diagnostics', () => {
   for (const rel of new Bun.Glob('**/references/**/*.md').scanSync({ cwd: root })) {
     const doc = readFileSync(join(root, rel), 'utf8');
+    expect(doc, rel).not.toMatch(/\b(?:yes|echo\s+['"]?y(?:es)?['"]?)\s*\|\s*longbridge\s+(?:watchlist|alert|sharelist)\b/i);
     expect(doc, rel).not.toMatch(/(?:stderr|(?:relay|surface) (?:any )?error).*(?:verbatim|原[样樣]|原始错)/i);
     for (const [, target] of doc.matchAll(/\]\(([^ )]+\.md)(?:#[^)]*)?\)/g)) {
       if (/^https?:/.test(target!)) continue;
