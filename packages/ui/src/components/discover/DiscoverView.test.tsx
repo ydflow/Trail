@@ -382,6 +382,41 @@ describe('DiscoverView', () => {
   })
 })
 
+for (const order of ['refresh-first', 'remount-first'] as const) {
+  it('shows refreshed history when a screening completes across remounts: ' + order, async () => {
+    const run = deferred<ApiResult<ScreeningRun>>()
+    const remount = deferred<ApiResult<ScreeningRun[]>>()
+    const refresh = deferred<ApiResult<ScreeningRun[]>>()
+    let reads = 0
+    const client = clientWithScreening({
+      run: () => run.promise,
+      listRuns: async () => {
+        if (++reads === 1) return { ok: true, data: [] }
+        return reads === 2 ? remount.promise : refresh.promise
+      },
+    })
+    const first = await renderDiscoverView(client)
+    click(first.container, 'discover-run-strong-momentum')
+    act(() => first.root.unmount())
+    first.container.remove()
+    const { container, root } = await renderDiscoverView(client)
+    try {
+      await act(async () => { run.resolve({ ok: true, data: RUN }) })
+      expect(reads).toBe(3)
+      click(container, 'discover-back')
+      const finishRemount = () => act(async () => { remount.resolve({ ok: true, data: [] }) })
+      if (order === 'remount-first') await finishRemount()
+      await act(async () => { refresh.resolve({ ok: true, data: [RUN] }) })
+      if (order === 'refresh-first') await finishRemount()
+      expect(store.get(screeningRunsAtom)).toEqual([RUN])
+      expect(container.querySelector(`[data-testid="discover-reopen-${RUN.id}"]`)).not.toBeNull()
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  })
+}
+
 for (const order of ['old-first', 'new-first', 'old-failed', 'leave'] as const) {
   it('keeps the selected screening when a previous run completes: ' + order, async () => {
     const a = deferred<ApiResult<ScreeningRun>>()

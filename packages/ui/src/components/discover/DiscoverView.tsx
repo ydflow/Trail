@@ -32,7 +32,7 @@ import { SubtleDotField } from '../motion/SubtleDotField'
 
 // These tokens live in the same Jotai store as the shared results, including across remounts.
 const selectionAtom = atom<symbol | null>(null)
-const historyReadAtom = atom<symbol | null>(null)
+const historyReadAtom = atom<symbol | null>(Symbol())
 const RESULT_LIMIT = 8
 
 function failureNote(run: ScreeningRun | null): string[] {
@@ -70,7 +70,7 @@ export const DiscoverView: React.FC = () => {
   const setSettingsTab = useSetAtom(settingsTabAtom)
 
   const store = useStore()
-  const [runsLoading, setRunsLoading] = useState(true)
+  const runsLoading = useAtomValue(historyReadAtom) !== null && runs.length === 0
   const [historyOpen, setHistoryOpen] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -82,7 +82,7 @@ export const DiscoverView: React.FC = () => {
     const history = await listScreeningRuns(client)
     if (store.get(historyReadAtom) !== read) return
     setRuns(history)
-    setRunsLoading(false)
+    store.set(historyReadAtom, null)
   }, [client, setRuns, store])
 
   useEffect(() => {
