@@ -106,3 +106,9 @@ it('requires weights to reconcile and excludes unavailable transaction evidence'
     expect(blend(all, [...weights])).toBeUndefined();
   }
 });
+
+it('preserves the calculated cost of capital outside sample discount-rate ranges', () => {
+  const unlevered = { debt: 0, marketCap: 900, interest: 0, tax: 0.25, premium: 0.05 };
+  expect(costOfCapital({ ...unlevered, riskFree: 0.02, beta: 0.8 }).wacc).toBeCloseTo(0.06);
+  expect(costOfCapital({ ...unlevered, riskFree: 0.05, beta: 1.8 }).wacc).toBeCloseTo(0.14);
+});
