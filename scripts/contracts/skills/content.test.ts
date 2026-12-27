@@ -2,6 +2,7 @@ import { expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { scoreSkillCase } from '../../eval/skill-cases.ts';
+import { calendarDay } from '../../../skills/longbridge-research/scripts/date.ts';
 import { root } from './cli.ts';
 import { digestIssues, newsBucket, type NewsDigest, webFallback } from '../../../skills/longbridge-content/scripts/content.ts';
 
@@ -50,31 +51,60 @@ it('audits digest source, nonempty groups, counts, Unicode length and final disc
   expect(digestIssues({ ...web, dates: [now - 8 * day], webReason: 'stale' }, now)).toEqual([]);
 });
 
+const hkex = ['www.hkex.com.hk'];
+const regulators: Record<string, string[]> = {
+  'Mainland trading': ['www.sse.com.cn', 'www.szse.cn', 'www.bse.cn'],
+  'Listing status': ['www.sse.com.cn'],
+  'Hong Kong trading': hkex,
+  Clearing: hkex,
+  'Short sales': hkex,
+  'Listing tests': hkex,
+  Disclosure: ['www.sfc.hk'],
+  US: ['www.sec.gov', 'www.finra.org'],
+  'Digital assets': ['www.irs.gov'],
+};
+
 function ruleSources(doc: string) {
   const sources: Record<string, string[]> = {};
-  for (const row of doc.split('\n').filter(line => line.startsWith('| '))) {
+  for (const line of doc.split('\n')) {
+    const row = line.trim();
     const [, key, evidence] = row.split('|').map(cell => cell.trim());
-    if (!key || !evidence || key === 'Scope' || /^-+$/.test(key)) continue;
-    const urls = Array.from(row.matchAll(/\]\((https:\/\/[^)]+)\)/g), m => new URL(m[1]!));
-    if (!urls.length || urls.some(url => url.username || url.password)) throw new Error('Missing source for ' + key);
-    sources[key] = urls.map(url => url.hostname);
+    const scoped = row.startsWith('|') && key && Object.hasOwn(regulators, key);
+    if (/[±≥≤]|\d\s*[%％]|\bT\s*\+\s*\d|\d+\s*(?:(?:trading|business) )?(?:days?|years?|minutes?|交易日|天)/i.test(row)) {
+      const date = /\bEffective: (\d{4}-\d{2}-\d{2})(?=\s|\||$)/.exec(row)?.[1];
+      if (!scoped || !date || calendarDay(date) === undefined) throw new Error('Undated numeric rule');
+    }
+    if (!row.startsWith('|') || !key || key === 'Scope' || /^-+$/.test(key)) continue;
+    if (Object.hasOwn(sources, key)) throw new Error('Duplicate scope: ' + key);
+    const urls = Array.from(row.matchAll(/\]\(([^)]+)\)/g), m => new URL(m[1]!));
+    if (!scoped || !evidence?.includes('](') || !urls.length || urls.some(url =>
+      url.protocol !== 'https:' || url.username || url.password || url.port || !regulators[key]!.includes(url.hostname)
+    )) throw new Error('Missing source for ' + key);
+    sources[key] = [...new Set(urls.map(url => url.hostname))];
   }
-  if (/^.*(?:[±≥≤]|\d\s*%|\bT\+\d|\b\d+\s+(?:days|years|minutes))[^]*$/im.test(doc) &&
-      !/^Effective: \d{4}-\d{2}-\d{2}$/m.test(doc)) throw new Error('Undated numeric rule');
   return sources;
 }
 
 it('checks regulator links by market and rejects undated trading limits', () => {
   const doc = readFileSync(join(root, 'longbridge-content/references/regulatory-kb.md'), 'utf8');
-  const sources = ruleSources(doc);
-  expect(sources['Mainland trading']).toEqual(['www.sse.com.cn', 'www.szse.cn', 'www.bse.cn']);
-  expect(sources['Listing status']).toContain('www.sse.com.cn');
-  for (const key of ['Hong Kong trading', 'Clearing', 'Short sales', 'Listing tests']) {
-    expect(sources[key]).toContain('www.hkex.com.hk');
-  }
-  expect(sources.Disclosure).toContain('www.sfc.hk');
-  expect(sources.US).toEqual(['www.sec.gov', 'www.finra.org']);
-  expect(sources['Digital assets']).toContain('www.irs.gov');
+  expect(ruleSources(doc)).toEqual(regulators);
   expect(() => ruleSources(doc + '\nAll ETFs settle T+0.')).toThrow('Undated');
   expect(() => ruleSources('| Clearing | [source](http://example.org) |')).toThrow('Missing source');
+});
+
+it('binds each numeric limit to its own calendar date and regulator row', () => {
+  const row = '| Clearing | [source](https://www.hkex.com.hk/settlement) | T+2 |';
+  expect(() => ruleSources(row + '\nEffective: 2026-04-10')).toThrow('Undated');
+  expect(() => ruleSources(row + ' Effective: 2026-02-30')).toThrow('Undated');
+  expect(() => ruleSources(row.replace('T+2', '5 trading days'))).toThrow('Undated');
+  expect(() => ruleSources('涨幅限制 10％')).toThrow('Undated');
+  expect(ruleSources(row + ' Effective: 2026-04-10')).toEqual({ Clearing: ['www.hkex.com.hk'] });
+});
+
+it('rejects untrusted or shadowed sources in the regulator table', () => {
+  const row = '| Clearing | [source](https://www.hkex.com.hk/settlement) | Cash |';
+  expect(() => ruleSources(row.replace('hkex.com.hk', 'hkex.com.hk.invalid'))).toThrow('Missing source');
+  expect(() => ruleSources(row.replace('https://', 'https://user@'))).toThrow('Missing source');
+  expect(() => ruleSources(row.replace(' | Cash', ' [other](http://example.org) | Cash'))).toThrow('Missing source');
+  expect(() => ruleSources(row + '\n' + row)).toThrow('Duplicate');
 });
