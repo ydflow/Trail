@@ -4,23 +4,23 @@ import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { closeOffline, launchOffline, researchControls, testProfile } from './offline-harness.mjs';
 import { benchmark } from './retrieval-gold.mjs';
-import { filingOutput } from './filing-output.mjs';
+import { annualOriginal, checkOriginal, filingOutput } from './filing-output.mjs';
 
 const output = filingOutput(process.env.TRAIL_TEST_OUTPUT);
-const profile = testProfile();
 const save = (name, value) => writeFileSync(join(output, name + '.json'), JSON.stringify(value, null, 2));
 const { symbol } = benchmark;
 const question = '合同负债下降能说明需求走弱吗？经销商付款条件是否变更？';
 const gold = ['p58-s11', 'p102-s100', 'p122-s18'];
 const files = [
-  { file: process.env.TRAIL_ANNUAL, period: '2025-12-31', published: '2026-04-17', ref: gold[0],
-    hash: '474905deeaf0f875fc0a1b097a626c0c7852c427faadc5d7fc7816cbf45ea288' },
+  { ...annualOriginal, file: process.env.TRAIL_ANNUAL, ref: gold[0] },
   ...['Q1', 'Q3'].map((q, i) => ({
     file: join(process.env.TRAIL_FILING_ORIGINALS, '600519-2026-' + q + '.pdf'),
     period: benchmark.periods[i], published: benchmark.dates[i], hash: benchmark.hashes[i],
     ref: i ? 'p7-s9' : 'p7-s3',
   })),
 ];
+for (const source of files) checkOriginal(source);
+const profile = testProfile();
 const layout = {};
 let original;
 

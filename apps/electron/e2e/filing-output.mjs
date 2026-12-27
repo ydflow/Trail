@@ -1,6 +1,18 @@
-import { existsSync, mkdirSync, readdirSync, realpathSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+export const annualOriginal = {
+  period: '2025-12-31', published: '2026-04-17',
+  hash: '474905deeaf0f875fc0a1b097a626c0c7852c427faadc5d7fc7816cbf45ea288',
+};
+
+export function checkOriginal({ file, period, hash }) {
+  if (!file || createHash('sha256').update(readFileSync(file)).digest('hex') !== hash) {
+    throw Error('Unexpected filing original for ' + period);
+  }
+}
 
 // Captures may include source pages. Check the existing ancestor before creating a new directory.
 export function filingOutput(path, checkout = fileURLToPath(new URL('../../../', import.meta.url))) {

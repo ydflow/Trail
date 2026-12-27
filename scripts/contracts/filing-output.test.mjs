@@ -36,3 +36,24 @@ it('both local decision entry points validate the output before starting Electro
     expect(result.stderr.toString(), name).toContain('Filing evidence must stay outside the checkout');
   }
 });
+
+it('rejects a substituted annual disclosure before opening a desktop or loading a model', () => {
+  const repo = join(import.meta.dir, '../..');
+  const home = mkdtempSync(join(tmpdir(), 'trail-pdf-substitute-'));
+  try {
+    const wrong = join(home, 'unrelated.pdf');
+    writeFileSync(wrong, '%PDF-1.4\nwrong annual\n%%EOF');
+    for (const name of ['filing-decisions', 'decision-models']) {
+      const result = Bun.spawnSync(['node', join(repo, 'apps/electron/e2e', name + '.mjs')], {
+        cwd: repo, env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot,
+          TRAIL_TEST_OUTPUT: join(home, name), TRAIL_ANNUAL: wrong, TRAIL_FILING_ORIGINALS: home,
+          ELECTRON_BINARY: join(home, 'absent.exe') },
+        timeout: 10000,
+      });
+      expect(result.exitCode).not.toBe(0);
+      expect(result.stderr.toString(), name).toContain('Unexpected filing original for 2025-12-31');
+    }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});

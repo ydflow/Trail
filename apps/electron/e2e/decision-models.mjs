@@ -3,10 +3,11 @@
 import assert from 'node:assert/strict';
 import { dirname, join, resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { filingOutput } from './filing-output.mjs';
+import { annualOriginal, checkOriginal, filingOutput } from './filing-output.mjs';
 import { launchOffline, closeOffline, researchControls, testProfile } from './offline-harness.mjs';
 
 const output = process.env.TRAIL_TEST_OUTPUT ? filingOutput(process.env.TRAIL_TEST_OUTPUT) : undefined;
+checkOriginal({ ...annualOriginal, file: process.env.TRAIL_ANNUAL });
 const profile = testProfile();
 const { application, page } = await launchOffline(profile);
 const { research, resize, capture } = researchControls(application, page, output ?? dirname(profile));
@@ -94,7 +95,7 @@ try {
     document = data.documents.find(d => d.id === current.documentId);
     if (!document) await page.waitForTimeout(150);
   }
-  assert.equal(document?.hash, '474905deeaf0f875fc0a1b097a626c0c7852c427faadc5d7fc7816cbf45ea288');
+  assert.equal(document?.hash, annualOriginal.hash);
   await id('desktop-nav-entry').click();
   await id('entry-ticker').fill(symbol);
   await id('entry-question').fill(question);
