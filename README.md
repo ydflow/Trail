@@ -380,15 +380,9 @@ console.log(result.checks)
 <details>
 <summary><strong>小范围试用时可以怎样验收？</strong></summary>
 
-先用虚构样本和有权使用的公开文件，按内部数据政策逐项开放外部服务。以下是建议的试用步骤。
+先用虚构样本和有权使用的公开文件试用，按内部数据政策逐项开放外部服务。导出报告后，请另一位研究者对照原件重算一个数字，记录口径差异和待核实项。
 
-| 场景 | 操作与预期结果 |
-| --- | --- |
-| 首次使用 | 在没有模型密钥的空白档案中打开离线案例。核对两期金额、同比公式和 v2 与 v3 的差异。 |
-| 历史研究 | 对同一份原件分别选择披露前、披露后的截止时刻。前一次不能引用该文件，后一次可核对原页。 |
-| 资料外发 | 先用本地规则，再给一个角色选择外部模型。预览将要发送的内容，拒绝授权后确认可以返回修改计划。 |
-| 任务连续性 | 在取数过程中刷新研究窗口。核对任务 ID、已完成项目和已用预算，确认没有创建第二个任务。 |
-| 交付复核 | 导出一份报告，请另一位研究者按原始披露材料重算其中一个数字，记录不同口径和待核实项。 |
+可复跑[离线案例](packages/ui/src/components/layout/desktop/showcase/review.test.tsx)、[披露日期边界](packages/shared/src/filings/store.test.ts)、[外发授权](packages/shared/src/research/roles.test.ts)和[任务恢复](packages/shared/src/research/recovery.test.ts)测试。
 
 </details>
 
