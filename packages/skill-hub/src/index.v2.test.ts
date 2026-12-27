@@ -188,6 +188,18 @@ describe('SkillHub V2', () => {
     await expect(hub.readSkillResource('unknown-skill', 'SKILL.md')).rejects.toThrow('not found');
   });
 
+  it('keeps resources inside their skill when a directory is linked to a sibling', async () => {
+    await writeFileAt('market-data/SKILL.md', SKILL_MD);
+    await writeFileAt('sibling/example.md', 'sibling resource');
+    const link = join(dir, 'market-data', 'references');
+    await symlink(join(dir, 'sibling'), link, process.platform === 'win32' ? 'junction' : 'dir');
+    const hub = new SkillHub({ skillsDirectory: dir, stateFile: join(dir, 'state.json') });
+    await hub.loadSkills();
+    await expect(hub.readSkillResource('market-data', 'references/example.md')).rejects.toThrow('escapes');
+    const resources = await hub.listSkillResources('market-data');
+    expect(resources.map(r => r.path)).not.toContain('references/example.md');
+  });
+
   (symlinkSupported ? it : it.skip)(
     symlinkSupported
       ? 'blocks symlink escapes outside the skill directory'

@@ -39,7 +39,10 @@ it('keeps the contracts active when PR workspace checks skip documentation', () 
   const { jobs } = yaml('workflows/pr') as {
     jobs: Record<string, { if?: string; steps: { run?: string }[] }>;
   };
-  expect(jobs.contracts.if).toBeUndefined();
+  for (const id of ['contracts', 'quantitative-contracts', 'sdk-contracts']) {
+    expect(jobs[id].if, id).toBeUndefined();
+    expect(jobs[id].steps.some(step => typeof step.run === 'string'), id).toBe(true);
+  }
   expect(jobs.contracts.steps.map(s => s.run)).toContain('bun run test:contracts');
   for (const job of ['typecheck', 'focused-tests', 'secret-scan']) {
     expect(jobs[job].if, job).toContain('needs.pr-changes.outputs.docs_only');
