@@ -258,7 +258,7 @@ function extractReportMetrics(report: ResearchReport): Partial<Record<MetricKind
   for (const section of report.sections) {
     for (const ref of section.evidence) {
       const summary = ref.summary ?? ''
-      if (found.rating === undefined) {
+      if (found.rating === undefined && ref.capabilityId === 'company.ratings') {
         const rating = extractRating(summary)
         if (rating !== undefined) found.rating = { kind: 'rating', value: rating, source: sourceOf(ref) }
       }
