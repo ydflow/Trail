@@ -1,0 +1,75 @@
+import { LongBridgeError } from './errors.ts';
+
+// Bound local launches. Other processes, SDK retries and account-specific quotas remain upstream.
+const reads = new Set([
+  'quote', 'kline', 'intraday', 'static', 'trades', 'depth', 'capital', 'calc-index', 'market-status', 'market-temp',
+]);
+const windowMs = 1000;
+const maxStarts = 10;
+const maxActive = 5;
+
+interface Waiting {
+  deadline: number;
+  start(now: number): void;
+  expire(): void;
+}
+
+export class QuoteQueue {
+  private readonly starts: number[] = [];
+  private waiting: Waiting[] = [];
+  private active = 0;
+  private timer?: ReturnType<typeof setTimeout>;
+
+  run(command: string, timeout: number, launch: (budget: number) => Promise<string>): Promise<string> {
+    if (!reads.has(command)) return launch(timeout);
+    const now = performance.now();
+    const deadline = timeout > 0 ? now + timeout : Infinity;
+    return new Promise((resolve, reject) => {
+      this.waiting.push({
+        deadline,
+        expire: () => reject(new LongBridgeError('LongBridge quote queue timed out', 'LONGBRIDGE_TIMEOUT')),
+        start: async time => {
+          const budget = timeout > 0 ? Math.ceil(deadline - time) : timeout;
+          try {
+            resolve(await launch(budget));
+          } catch (error) {
+            reject(error);
+          } finally {
+            this.active--;
+            this.pump();
+          }
+        },
+      });
+      this.pump();
+    });
+  }
+
+  private pump() {
+    clearTimeout(this.timer);
+    let now = performance.now();
+    let wake = Infinity;
+    this.waiting = this.waiting.filter(job => {
+      if (job.deadline > now) return true;
+      job.expire();
+      return false;
+    });
+    while (this.waiting.length && this.active < maxActive) {
+      while (this.starts.length && this.starts[0]! + windowMs <= now) this.starts.shift();
+      if (this.starts.length >= maxStarts) {
+        wake = this.starts[0]! + windowMs;
+        break;
+      }
+      const job = this.waiting.shift()!;
+      if (job.deadline <= now) {
+        job.expire();
+        continue;
+      }
+      this.starts.push(now);
+      this.active++;
+      job.start(now);
+      now = performance.now();
+    }
+    for (const job of this.waiting) wake = Math.min(wake, job.deadline);
+    if (Number.isFinite(wake)) this.timer = setTimeout(() => this.pump(), Math.max(1, Math.ceil(wake - now)));
+  }
+}

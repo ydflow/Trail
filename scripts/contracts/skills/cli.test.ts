@@ -125,3 +125,26 @@ it('keeps sample windows aligned with the out-of-sample and calendar fixtures', 
     for (const command of samples) expect(command).toContain('--count ' + size);
   }
 });
+
+it('distinguishes hidden count aliases from shareholder and native limit arguments', () => {
+  const all = Object.entries(snapshot.syntax).filter(([, shape]) => shape.split(' ').includes('count='));
+  expect(all.map(([cmd]) => cmd).filter(cmd => !snapshot.countAliases.includes(cmd))).toEqual(['shareholder']);
+  expect(new Set(snapshot.countAliases).size).toBe(all.length - 1);
+  expect(invocationError('longbridge shareholder TSLA.US --limit 3')).toBeDefined();
+  expect(invocationError('longbridge shareholder TSLA.US --count 3')).toBeUndefined();
+  expect(invocationError('longbridge industry-rank --market US --limit 3')).toBeUndefined();
+  expect(invocationError('longbridge trades 700.HK --limit 1001')).toBeDefined();
+  expect(invocationError('longbridge kline TSLA.US --count 3 --limit 3')).toBeDefined();
+  expect(invocationError('longbridge order --limit 3 --format json')).toBeUndefined();
+});
+
+it('scopes session flags to candle and intraday pulls, never applying them to quote', () => {
+  for (const cmd of ['intraday', 'kline', 'kline history']) {
+    for (const mode of ['intraday', 'all']) {
+      expect(invocationError('longbridge ' + cmd + ' TSLA.US --session ' + mode + ' --format json')).toBeUndefined();
+    }
+    expect(invocationError('longbridge ' + cmd + ' TSLA.US --session overnight')).toBeDefined();
+  }
+  expect(invocationError('longbridge quote TSLA.US --session all')).toBeDefined();
+  expect(snapshot.extended).toEqual(['pre_market_quote', 'post_market_quote', 'overnight_quote']);
+});

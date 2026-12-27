@@ -41,6 +41,7 @@ interface RawQuoteResponse {
   symbol: string;
   last?: number | string;
   last_price?: number | string;
+  last_done?: number | string;
   change?: number | string;
   change_ratio?: number | string;
   volume?: number | string;
@@ -72,7 +73,7 @@ export function parseQuoteResponse(output: string): Quote {
       throw new Error('Quote response is empty');
     }
 
-    const lastPrice = toNumber(data.last_price ?? data.last, 'last price');
+    const lastPrice = toNumber(data.last_price ?? data.last ?? data.last_done, 'last price');
     const prevClose = toNumber(data.prev_close, 'previous close');
     const change = toOptionalNumber(data.change) ?? (lastPrice - prevClose);
     const changeRatio =

@@ -66,8 +66,10 @@ resp: list[SecurityStaticInfo] = ctx.static_info(["700.HK", "AAPL.US"])
 
 ```python
 resp: list[SecurityQuote] = ctx.quote(["700.HK", "AAPL.US", "TSLA.US"])
-# Fields: symbol, last_done, prev_close_price, open, high, low, volume, turnover,
-#         trade_session, trade_status, pre_market_quote, post_market_quote
+for item in resp:
+    for session in (item.pre_market_quote, item.post_market_quote, item.overnight_quote):
+        if session is not None:
+            print(item.symbol, session.last_done)
 ```
 
 ### option_quote / warrant_quote

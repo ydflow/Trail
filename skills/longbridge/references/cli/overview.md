@@ -48,16 +48,11 @@ curl -sSL https://open.longbridge.com/longbridge/longbridge-terminal/install | s
 
 ## Authentication
 
-Uses OAuth 2.0 — no manual token or key management needed:
-
 ```bash
-longbridge auth login    # Opens browser OAuth flow; token saved to
-                         # ~/.longbridge/terminal/.openapi-session
-longbridge auth logout   # Clear saved session token
-longbridge check    # Verify connectivity and token (no auth required)
+longbridge auth status
+longbridge auth login
+longbridge auth logout
 ```
-
-**China Mainland:** The CLI auto-detects CN by probing `geotest.lbkrs.com` on startup (non-blocking). Result cached at `~/.longbridge/openapi/region-cache`. CN users automatically use `.cn` endpoints.
 
 ## Environment Variables
 
@@ -79,33 +74,22 @@ When set, OAuth, HTTP API, and WebSocket endpoints are all redirected to staging
 ## Output Formats
 
 ```bash
---format table   # Human-readable table (default)
---format json    # Machine-readable JSON — use for piping to jq, AI agents, scripts
-```
-
-All commands support `--format json`. Example with `jq`:
-
-```bash
 longbridge positions --format json | jq '.[] | {symbol, quantity, cost_price}'
 longbridge order --format json | jq '.[] | select(.status == "New")'
 ```
 
-## AI Agent Integration
-
-### Count / limit alias
-
-All commands with a `--count` flag also accept `--limit` as an alias. Both are equivalent — use whichever feels natural in generated commands.
-
-### Parallel execution pattern
-
-Use `&` and `wait` to run multiple queries concurrently (faster results):
+## Market sessions
 
 ```bash
-longbridge quote TSLA.US & longbridge quote AAPL.US & wait
-longbridge kline TSLA.US --period day --count 30 & longbridge kline NVDA.US --period day --count 30 & wait
+longbridge quote TSLA.US --format json
+longbridge intraday TSLA.US --session all --format json
+longbridge kline TSLA.US --period 1m --session all --format json
+longbridge kline history TSLA.US --start 2026-01-05 --end 2026-01-06 --session all --format json
 ```
 
-### Earnings analysis pattern
+Extended quotes can be absent. Preserve the session when comparing prices.
+
+## Earnings analysis pattern
 
 ```bash
 # Step 1: discover filing IDs
@@ -114,15 +98,6 @@ longbridge filing TSLA.US
 longbridge filing detail TSLA.US 610186794100660481 --file-index 0
 ```
 
-## Extended Hours (Pre/Post Market)
+## Service limits
 
-`quote`, `intraday`, `kline`, `kline history` all support extended-hours data. Use `longbridge <command> --help` for exact flags — key points:
-
-- **`quote`**: always returns `pre_market_quote` / `post_market_quote` / `overnight_quote` when available (US only). Table format appends an "Extended Hours" section; JSON includes them as nested objects.
-- **`intraday` / `kline` / `kline history`**: default to intraday session only; pass `--session all` to include pre/post-market data. `kline`/`kline history` add a **Session** column when `--session all` is used.
-
-## Rate Limits
-
-- Max **10 API calls/second**
-- Token is auto-refreshed; no manual renewal needed
-- WebSocket subscriptions are not available in the CLI (use SDK for real-time push)
+Check the [limits by API family](https://open.longbridge.com/docs#rate-limit) and current account entitlements before batching. For a live push subscription, use the SDK.

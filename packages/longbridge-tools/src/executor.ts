@@ -1,5 +1,8 @@
 import { execa } from 'execa';
 import { LongBridgeError, isLongBridgeError } from './errors.ts';
+import { QuoteQueue } from './quote-queue.ts';
+
+const quotes = new QuoteQueue();
 
 export interface ExecutorOptions {
   timeout?: number;
@@ -14,12 +17,12 @@ export async function executeLongBridge(
   }
   const { timeout = 30000 } = options;
 
+  const request = args.slice();
   try {
-    const { stdout } = await execa('longbridge', args, {
-      shell: false,
-      timeout,
+    return await quotes.run(request[0] ?? '', timeout, async budget => {
+      const { stdout } = await execa('longbridge', request, { shell: false, timeout: budget });
+      return stdout;
     });
-    return stdout;
   } catch (error) {
     throw normalizeLongBridgeError(error);
   }

@@ -49,15 +49,6 @@ First tool call triggers an OAuth browser flow. See [mcp.md](mcp.md) for Cursor,
 
 To revoke access, go to your Longbridge account → Security Settings → manage authorized apps.
 
-## Authentication
+For SDK applications, follow the [authorization guide](https://open.longbridge.com/docs) for the selected client version.
 
-All tools use **OAuth 2.0** — no manual token or API key management needed.
-
-**Token cache:** `~/.longbridge/openapi/tokens/<client_id>`
-**Register OAuth client:** POST `https://openapi.longbridge.com/oauth2/register`
-
-## Rate Limits
-
-- REST API: max **10 calls/second**
-- SDK auto-refreshes OAuth tokens
-- WebSocket subscriptions: subject to quote package limits
+Check [current API limits](https://open.longbridge.com/docs#rate-limit) for the selected service and account.

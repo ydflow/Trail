@@ -26,16 +26,7 @@ from longbridge.openapi import (
 
 ### OAuth 2.0 (Recommended)
 
-Token cached at `~/.longbridge/openapi/tokens/<client_id>`. Re-runs browser auth only when token is expired.
-
-**Register once:**
-
-```bash
-curl -X POST https://openapi.longbridge.com/oauth2/register \
-  -H "Content-Type: application/json" \
-  -d '{"client_name":"My App","redirect_uris":["http://localhost:60355/callback"],"grant_types":["authorization_code","refresh_token"],"response_types":["code"]}'
-# Response: {"client_id": "your-client-id", ...}
-```
+Register a client using the [SDK authorization guide](https://pypi.org/project/longbridge/5.8.0/) and supply its client ID locally.
 
 **Sync:**
 

@@ -28,7 +28,7 @@ export function invocationError(line: string): string | undefined {
     }
     const opt = /^--([\w-]+)(?:=(.+))?$/.exec(part);
     if (!opt) return 'invalid option ' + part;
-    const name = opt[1]!;
+    const name = opt[1] === 'limit' && snapshot.countAliases.includes(command) ? 'count' : opt[1]!;
     if (seen.has(name) && !(command === 'watchlist update' && ['add', 'remove'].includes(name))) return 'duplicate --' + name;
     seen.add(name);
     if (flags.has(name + '=')) {
@@ -51,6 +51,7 @@ export function invocationError(line: string): string | undefined {
           return 'invalid script inputs';
         }
       }
+      if (name === 'session' && !['intraday', 'all'].includes(value)) return 'invalid session';
       if (name === 'lang' && !['zh-CN', 'en'].includes(value)) return 'invalid CLI language';
       if (name === 'format' && !['json', 'table'].includes(value)) return 'invalid format';
       if (name === 'count' && !/^(?:[1-9]\d*|<[^>]+>)$/.test(value)) return 'invalid count';

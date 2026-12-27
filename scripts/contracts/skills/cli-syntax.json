@@ -152,6 +152,47 @@
     "watchlist update": "<ID> name= add= remove= mode=",
     "update": "",
     "auth login": "",
-    "auth logout": ""
-  }
+    "auth logout": "",
+    "auth status": ""
+  },
+  "countAliases": [
+    "ah-premium",
+    "anomaly",
+    "filing",
+    "finance-calendar closed",
+    "finance-calendar dividend",
+    "finance-calendar ipo",
+    "finance-calendar macrodata",
+    "finance-calendar report",
+    "finance-calendar split",
+    "fund-holder",
+    "industry-rank",
+    "insider-trades",
+    "institution-rating",
+    "ipo listed",
+    "ipo orders",
+    "ipo profit-loss",
+    "ipo us-listed",
+    "kline",
+    "news",
+    "news search",
+    "option volume daily",
+    "rank",
+    "screener filter",
+    "screener run",
+    "security-list",
+    "sharelist",
+    "sharelist popular",
+    "short-positions",
+    "short-trades",
+    "top-movers",
+    "topic",
+    "topic search",
+    "trades"
+  ],
+  "extended": [
+    "pre_market_quote",
+    "post_market_quote",
+    "overnight_quote"
+  ]
 }
