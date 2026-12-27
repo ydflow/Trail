@@ -1,5 +1,5 @@
 import type { Depth, CapitalFlow } from '@finagent/core';
-import { deviation, mean, ratio, returns } from './series.ts';
+import { deviation, mean, ratio, returns } from '../../series.ts';
 
 export function microstructure(book: Depth, buyInitiated: boolean[], phase: 'CONTINUOUS' | 'CALL_AUCTION' | 'CLOSED',
   flow?: CapitalFlow) {

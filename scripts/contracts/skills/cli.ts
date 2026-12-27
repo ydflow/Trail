@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { calendarDay } from './date.ts';
+import { calendarDay } from '../../../skills/longbridge-research/scripts/date.ts';
 import snapshot from './cli-syntax.json';
 
 export const root = join(import.meta.dir, '../../../skills');

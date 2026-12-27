@@ -1,4 +1,4 @@
-import { deviation, ratio, returns } from './series.ts';
+import { deviation, ratio, returns } from '../../series.ts';
 
 export function parseOption(code: string) {
   const m = /^([A-Z]{1,6})(\d{2})(\d{2})(\d{2})([CP])(\d{1,8})$/.exec(code);

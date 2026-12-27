@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseFinancialReportResponse } from '../../../packages/longbridge-tools/src/parser.ts';
 import { guidance, previewHeadings, reportName } from '../../../skills/longbridge-earnings/scripts/preview.ts';
-import { reportIssues, reportingPeriod, revision } from './earnings.ts';
+import { reportIssues, reportingPeriod, revision } from '../../../skills/longbridge-earnings/scripts/earnings.ts';
 
 const period = { symbol: '600519.SH', quarter: 1, fiscalYear: 2026 } as const;
 const previewFile = reportName(period, 'Preview');
@@ -39,7 +39,7 @@ it('lints an actual report directory and flags extra files, bad links, images an
   expect(file).toBe('600519.SH_Q1_2026_Earnings_Update.md');
   const render = (n: number) => Array.from({ length: n }, (_, i) => '## ' + (i + 1) + '. 指标\n变动 2%').join('\n') +
     '\n[季度公告](https://example.org/q1)';
-  const run = (quarter = '1') => Bun.spawnSync([process.execPath, '--no-env-file', join(import.meta.dir, 'earnings.ts'),
+  const run = (quarter = '1') => Bun.spawnSync([process.execPath, '--no-env-file', join(import.meta.dir, '../../../skills/longbridge-earnings/scripts/earnings.ts'),
     tmp, period.symbol, quarter, '2026', 'Update']).exitCode;
   try {
     writeFileSync(join(tmp, file), render(12));

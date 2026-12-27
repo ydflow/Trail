@@ -1,5 +1,5 @@
 import { valueHoldings, type HoldingSnapshot } from '../../../packages/shared/src/portfolio-import/holdings.ts';
-import { deviation, fitLine, mean, percentile, ratio, returns } from './series.ts';
+import { deviation, fitLine, mean, percentile, ratio, returns } from '../../../skills/series.ts';
 
 const sum = (values: number[]) => values.reduce((s, x) => s + x, 0);
 

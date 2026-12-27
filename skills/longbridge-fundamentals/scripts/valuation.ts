@@ -1,4 +1,4 @@
-import { cagr, deviation, mean, median, percentile, ratio } from './series.ts';
+import { cagr, deviation, mean, median, percentile, ratio } from '../../series.ts';
 
 type Operations = {
   units: number; unitPrice: number; cogsRate: number; researchRate: number;

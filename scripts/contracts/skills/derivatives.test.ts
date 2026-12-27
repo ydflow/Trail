@@ -2,7 +2,7 @@ import { expect, it } from 'bun:test';
 import type { Kline } from '@finagent/core';
 import { dailyVolatility } from '../../../packages/shared/src/agent/answer-block-emitter.ts';
 import { scoreSkillCase } from '../../eval/skill-cases.ts';
-import { atExpiry, historicalVolatility, parseOption, putSkew, skew25, smile, volChecks, type Leg } from './derivatives.ts';
+import { atExpiry, historicalVolatility, parseOption, putSkew, skew25, smile, volChecks, type Leg } from '../../../skills/longbridge-derivatives/scripts/derivatives.ts';
 
 it('parses the compact Longbridge strike and a padded strike without assuming an eight digit suffix', () => {
   for (const code of ['AAPL240119C190000', 'AAPL240119C00190000']) {

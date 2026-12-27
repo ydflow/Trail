@@ -4,7 +4,7 @@ import { scoreSkillCase } from '../../eval/skill-cases.ts';
 import {
   catalyst, etfBands, eventWindow, microstructure, premiumPct, rotation, scanBudget, sector,
   sectorFlowTargets, tracking, validBrief, volumeTrend,
-} from './intel.ts';
+} from '../../../skills/longbridge-intel/scripts/intel.ts';
 
 it('recomputes the blind auction case from parsed depth, prior-session prints and separate daily amounts', () => {
   const symbol = '600519.SH';

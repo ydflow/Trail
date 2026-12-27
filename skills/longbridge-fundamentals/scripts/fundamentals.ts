@@ -1,4 +1,4 @@
-import { deviation, fitLine, mean, median, ratio } from './series.ts';
+import { deviation, fitLine, mean, median, ratio } from '../../series.ts';
 
 export function financialChecks(x: {
   netIncome: number; sales: number; avgAssets: number; avgEquity: number; operatingCash: number;

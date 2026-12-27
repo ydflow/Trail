@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { CALENDAR_EVENT_TYPES } from '../../../packages/longbridge-tools/src/tools/calendar.ts';
 import { parseCalendarResponse } from '../../../packages/longbridge-tools/src/parser.ts';
 import { exampleCommands, root } from './cli.ts';
-import { calendarBrief, conciseEvent, windowFor, type CalendarInput } from './calendar.ts';
+import { calendarBrief, conciseEvent, windowFor, type CalendarInput } from '../../../skills/longbridge-research/scripts/calendar.ts';
 
 it('keeps the shipped unfiltered query set in sync with the public channels and the disclaimer last', () => {
   const page = readFileSync(join(root, 'longbridge-research/references/finance-calendar.md'), 'utf8');

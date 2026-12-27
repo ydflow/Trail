@@ -3,7 +3,7 @@ import { parseCalcIndexResponse, parseMarketTemperatureResponse } from '../../..
 import {
   behavioralCues, enterpriseMultiples, financialChecks, pbResidual, rankSeries, readConstituents,
   relativeBucket, relativeValuation, scoreUniverse, screen, shareholders, smallCap, sumOfParts, valuationReportIssues,
-} from './fundamentals.ts';
+} from '../../../skills/longbridge-fundamentals/scripts/fundamentals.ts';
 
 it('uses actual calc-index turnover and market temperature, with independent behavioral flags', () => {
   const q = parseCalcIndexResponse('[{"symbol":"600519.SH","turnover_rate":"3.5"}]');

@@ -1,6 +1,6 @@
 import { computeUnrealizedPnL } from '../../../packages/longbridge-tools/src/normalizer.ts';
 import { validateSymbol } from '../../../packages/longbridge-tools/src/validator.ts';
-import { calendarDay } from './date.ts';
+import { calendarDay } from '../../../skills/longbridge-research/scripts/date.ts';
 
 type Schedule =
   | { frequency: 'monthly'; day: number }

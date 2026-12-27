@@ -5,7 +5,7 @@ import { exampleCommands, root } from './cli.ts';
 import { parseEpsForecastResponse } from '../../../packages/longbridge-tools/src/parser.ts';
 import { formatMoney, formatPercent } from '../../../packages/ui/src/lib/money.ts';
 import { scoreSkillCase } from '../../eval/skill-cases.ts';
-import { consensus, deviationFromEstimate, improving, isMoatStrength, momentum60, netWorth, onChain, plan } from './research.ts';
+import { consensus, deviationFromEstimate, improving, isMoatStrength, momentum60, netWorth, onChain, plan } from '../../../skills/longbridge-research/scripts/research.ts';
 
 it('recomputes the blind consensus case from frozen forecasts without substituting guidance or the median', () => {
   const data = [['2', '1.99'], ['-1', '-0.91'], ['1', '1.08'], ['1.40', undefined]];

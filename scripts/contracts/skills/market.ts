@@ -1,7 +1,7 @@
 import { validateSymbol } from '../../../packages/longbridge-tools/src/validator.ts';
 import { parseQuoteResponse, parseStaticInfoResponse, parseCalcIndexResponse } from '../../../packages/longbridge-tools/src/parser.ts';
-import { premiumPct } from './intel.ts';
-import { ratio } from './series.ts';
+import { premiumPct } from '../../../skills/longbridge-intel/scripts/intel.ts';
+import { ratio } from '../../../skills/series.ts';
 
 export function crossListing(adrUsd: number, underlying: number, fxPerUsd: number, sharesPerAdr: number) {
   const usd = ratio(underlying * sharesPerAdr, fxPerUsd);

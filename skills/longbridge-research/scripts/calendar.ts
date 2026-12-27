@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { CalendarEvent } from '@finagent/core';
 import { calendarDay } from './date.ts';
 
@@ -84,6 +85,8 @@ export function conciseEvent(conclusion: string, locale: string) {
 }
 
 if (import.meta.main) {
-  const input: CalendarInput = await Bun.file(process.argv[2]!).json();
+  const file = process.argv[2];
+  if (!file) throw new Error('Expected a JSON input file or - for stdin');
+  const input: CalendarInput = JSON.parse(readFileSync(file === '-' ? 0 : file, 'utf8'));
   console.log(JSON.stringify(calendarBrief(input), null, 2));
 }

@@ -1,5 +1,5 @@
-import { atExpiry } from './derivatives.ts';
-import { deviation, mean, ratio, returns } from './series.ts';
+import { atExpiry } from '../../longbridge-derivatives/scripts/derivatives.ts';
+import { deviation, mean, ratio, returns } from '../../series.ts';
 
 function split(size: number, fractions: number[]) {
   // Assign whole-share remainders deterministically, preserving the total.

@@ -1,6 +1,6 @@
 /** Offline reconciliation for the innovation brief. Monetary inputs share one currency and scale. */
 import { isCitationUrl, type ToolCallRecord } from '@finagent/core';
-import { ratio } from './series.ts';
+import { ratio } from '../../../skills/series.ts';
 import { accountingLinks, type Accounts } from '../../../skills/longbridge-value-investing/scripts/reconcile.ts';
 
 type Citation = { publisher: string; report: string; year: number; url: string; fetched: string; period: string };

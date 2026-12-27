@@ -1,9 +1,9 @@
 import { expect, it } from 'bun:test';
-import { fitLine } from './series.ts';
+import { fitLine } from '../../../skills/series.ts';
 import {
   blend, comparableDeal, comparableValues, costOfCapital, dcf, equityBridge, historicalCash, perpetuity,
   project, scenarios, sensitivity, transaction, valuationFlags, type Forecast,
-} from './valuation.ts';
+} from '../../../skills/longbridge-fundamentals/scripts/valuation.ts';
 
 const model: Forecast = { fcff: [100, 110], wacc: 0.1, timing: 'midyear', terminal: { growth: 0.02, cap: 0.03 } };
 const bridge = { debt: 300, cash: 100, dilutedShares: 10 };

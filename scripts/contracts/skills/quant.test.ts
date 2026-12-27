@@ -1,7 +1,7 @@
 import { it, expect } from 'bun:test';
 import { scoreSkillCase } from '../../eval/skill-cases.ts';
-import { readConstituents } from './fundamentals.ts';
-import { execution, hedge, protection, volatility, volatilityBand } from './quant.ts';
+import { readConstituents } from '../../../skills/longbridge-fundamentals/scripts/fundamentals.ts';
+import { execution, hedge, protection, volatility, volatilityBand } from '../../../skills/longbridge-quant/scripts/quant.ts';
 
 const order = { size: 30000, price: 20, sigma: .018, k: .012, spreadBps: 3, participation: .1,
   reference: Array.from({ length: 20 }, () => [112500, 375000, 262500]), actual: [65000, 80000, 160000] };

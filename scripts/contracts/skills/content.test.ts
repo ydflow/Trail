@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { scoreSkillCase } from '../../eval/skill-cases.ts';
 import { root } from './cli.ts';
-import { digestIssues, newsBucket, type NewsDigest, webFallback } from './content.ts';
+import { digestIssues, newsBucket, type NewsDigest, webFallback } from '../../../skills/longbridge-content/scripts/content.ts';
 
 const day = 86_400_000;
 const now = Date.parse('2025-12-15T12:00:00+08:00');

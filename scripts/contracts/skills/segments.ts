@@ -1,5 +1,5 @@
 import { validateSymbol } from '../../../packages/longbridge-tools/src/validator.ts';
-import { cagr, ratio } from './series.ts';
+import { cagr, ratio } from '../../../skills/series.ts';
 
 export type Segment = { name: string; value: number; percent?: number; yoy?: number; isNew?: boolean };
 export interface SegmentPeriod {

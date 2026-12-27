@@ -1,5 +1,5 @@
 import { covariance } from './portfolio.ts';
-import { mean } from './series.ts';
+import { mean } from '../../../skills/series.ts';
 
 const total = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const dot = (a: number[], b: number[]) => total(a.map((x, i) => x * b[i]!));

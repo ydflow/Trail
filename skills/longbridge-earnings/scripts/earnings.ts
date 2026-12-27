@@ -1,9 +1,9 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { FinancialReportValue } from '@finagent/core';
-import { ratio } from './series.ts';
+import { ratio } from '../../series.ts';
 
-import { previewIssues, reportName, type FiscalPeriod, type Mode } from '../../../skills/longbridge-earnings/scripts/preview.ts';
+import { previewIssues, reportName, type FiscalPeriod, type Mode } from './preview.ts';
 
 export function reportIssues(period: FiscalPeriod, mode: Mode, files: Record<string, string>, written = true) {
   const issues: string[] = [];
@@ -49,7 +49,7 @@ if (import.meta.main) {
   const [folder, symbol, quarter, year, mode, ...extra] = process.argv.slice(2);
   if (!folder || !symbol || !quarter || !/^[1-4]$/.test(quarter) || !year || !/^\d{4}$/.test(year) ||
       !(mode === 'Update' || mode === 'Preview') || extra.length) {
-    throw new Error('Usage: bun scripts/contracts/skills/earnings.ts <folder> <symbol> <quarter> <year> Update|Preview');
+    throw new Error('Usage: bun skills/longbridge-earnings/scripts/earnings.ts <folder> <symbol> <quarter> <year> Update|Preview');
   }
   const period = { symbol, quarter: Number(quarter) as FiscalPeriod['quarter'], fiscalYear: Number(year) };
   const entries = readdirSync(folder, { withFileTypes: true });

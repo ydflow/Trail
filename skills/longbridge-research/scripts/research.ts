@@ -1,5 +1,5 @@
 import type { EpsForecast } from '@finagent/core';
-import { median, percentile, ratio } from './series.ts';
+import { median, percentile, ratio } from '../../series.ts';
 
 const strengths = ['Wide', 'Narrow', 'None'] as const;
 export function isMoatStrength(value: unknown): value is typeof strengths[number] {

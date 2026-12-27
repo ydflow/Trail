@@ -1,4 +1,4 @@
-import { calendarDay } from './date.ts';
+import { calendarDay } from '../../../skills/longbridge-research/scripts/date.ts';
 import { invocationError } from './cli.ts';
 
 type Listing = { symbol: string; listed?: string; board: 'main' | 'GEM' | 'introduction' | 'SPAC' };

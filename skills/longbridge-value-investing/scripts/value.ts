@@ -1,4 +1,5 @@
 /** Read-only, offline value-screen fixtures. No default weights for undocumented scorecards. */
+import { readFileSync } from 'node:fs';
 import { reconcile, type Financials } from './reconcile.ts';
 
 type Locale = 'zh-CN' | 'zh-TW' | 'en';
@@ -250,6 +251,6 @@ export function report(data: Report, language: Locale) {
 if (import.meta.main) {
   const file = process.argv[2];
   if (!file) throw new Error('Expected a JSON input file or - for stdin');
-  const { data, language } = await (file === '-' ? Bun.stdin : Bun.file(file)).json();
+  const { data, language } = JSON.parse(readFileSync(file === '-' ? 0 : file, 'utf8'));
   console.log(JSON.stringify(report(data, language), null, 2));
 }
