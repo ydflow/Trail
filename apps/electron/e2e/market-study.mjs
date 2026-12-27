@@ -116,7 +116,11 @@ await marketSession(profile, async ctx=>{
   await id('study-policy').click();await shot('12-policy');
   await id('study-trend').click();
   await id('workspace-theme-toggle').click();await resize(900,700);await shot('12-narrow-dark');
-  await id('study-start').nth(1).click();assert.equal(await id('entry-ticker').inputValue(),symbols[1]);
+  await id('study-start').nth(1).click();
+  await id('desktop-welcome').waitFor();
+  await id('disclaimer-accept').press('Space');
+  await id('entry-ticker').waitFor();
+  assert.equal(await id('entry-ticker').inputValue(),symbols[1]);
   assert.match(await id('entry-question').inputValue(),/600519.SH.*300750.SZ/);await shot('02-comparison');
   await id('entry-submit').click();
   await id('plan-start').click();

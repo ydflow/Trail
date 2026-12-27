@@ -103,20 +103,27 @@ it('explains missing data, counts Unicode characters and applies lengths by requ
   }
 });
 
-it('runs the standalone offline table and draft checker, rejecting a web substitution before analysis', () => {
+it('runs the standalone offline table and draft checker, rejecting a web substitution before analysis', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'segments-'));
   try {
     const input = join(dir, 'evidence.json');
-    const run = (payload: unknown) => {
+    const run = async (payload: unknown) => {
       writeFileSync(input, JSON.stringify(payload));
-      return Bun.spawnSync([process.execPath, '--no-env-file', join(import.meta.dir, 'business-report.ts'), input]);
+      const child = Bun.spawn([process.execPath, '--no-env-file', join(import.meta.dir, 'business-report.ts'), input], {
+        stdout: 'pipe', stderr: 'pipe',
+      });
+      const [exitCode, stdout, stderr] = await Promise.all([
+        child.exited, new Response(child.stdout).text(), new Response(child.stderr).text(),
+      ]);
+      return { exitCode, stdout, stderr };
     };
-    const ok = run({ data, draft: valid });
-    expect(ok.exitCode).toBe(0);
-    expect(JSON.parse(ok.stdout.toString()).tables.total).toBe(400);
-    expect(run({ data, draft: { ...valid, body: '' } }).exitCode).toBe(1);
-    const bad = run({ data: { periods: [{ ...periods[0], source: 'web' }] } });
-    expect(bad.exitCode).toBe(2);
+    const ok = await run({ data, draft: valid });
+    expect(ok.exitCode, ok.stderr).toBe(0);
+    expect(JSON.parse(ok.stdout).tables.total).toBe(400);
+    const incomplete = await run({ data, draft: { ...valid, body: '' } });
+    expect(incomplete.exitCode, incomplete.stderr).toBe(1);
+    const bad = await run({ data: { periods: [{ ...periods[0], source: 'web' }] } });
+    expect(bad.exitCode, bad.stderr).toBe(2);
     expect(bad.stdout.length).toBe(0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
