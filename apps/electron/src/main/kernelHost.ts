@@ -1035,11 +1035,13 @@ export class AgentKernelHost {
 
   async studyStatements(input: unknown) {
     const { symbols, period, cutoffMs } = validateStudy(input);
+    const live = typeof input === 'object' && input !== null && 'cutoffMs' in input && input.cutoffMs === 'now';
     const rows = [];
     for (const symbol of symbols) {
       const scope = await this.announcements.trackingIds(symbol);
       const files = await this.filings.trackingSources(symbol, cutoffMs, scope);
-      rows.push({ symbol, series: buildSeries(symbol, files, period) });
+      const row = { symbol, series: buildSeries(symbol, files, period) };
+      rows.push(live ? { ...row, cutoffMs } : row);
     }
     return rows;
   }

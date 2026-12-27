@@ -97,6 +97,20 @@ async function checkFirstUse(app, page) {
   await id('desk-start').waitFor();
   for (const key of ['archive', 'tasks', 'methods', 'portfolio', 'evaluation', 'discover']) await open(key);
   assert.equal(await id('study-result').count(), 0);
+  const period = await id('study-period').inputValue();
+  const study = cutoffMs => page.evaluate(query => window.electronAPI.filings.study(query),
+    { symbols: ['600519.SH', '300750.SZ'], period, cutoffMs });
+  const current = await study('now');
+  assert.equal(current.ok, true);
+  assert.equal(current.data.length, 2);
+  const cutoffMs = current.data[0].cutoffMs;
+  assert.ok(Number.isSafeInteger(cutoffMs) && cutoffMs > 0);
+  assert.equal(current.data[1].cutoffMs, cutoffMs);
+  const explicit = await study(cutoffMs);
+  assert.equal(explicit.ok, true);
+  assert.deepEqual(explicit.data, current.data.map(({ cutoffMs, ...row }) => row));
+  assert.equal((await study(cutoffMs + 86_400_000)).error?.code, 'FILING_INVALID');
+  console.log('PASS same host snapshot for both companies, exact replay and future cutoff rejection');
   await id('study-missing').click();
   assert.equal(await id('study-missing').getAttribute('aria-expanded'), 'true');
   await open('thesis');
