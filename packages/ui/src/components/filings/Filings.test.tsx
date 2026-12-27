@@ -151,6 +151,62 @@ it('requires consent per file, keeps date-only precision, and releases unused gr
   expect(calls.at(-1)).toEqual({ action: 'release', tickets: ['grant-b'] });
 });
 
+const source: FilingResponse = {
+  document: { id: ref.documentId, symbol, name: 'Private.pdf', hash: 'hash', bytes: 3, pageCount: 1,
+    segmentCount: 1, warnings: [], importedAt: 0, source: 'local', access: 'local-only', published: '2026-01-01' },
+  page: 1,
+  segments: [{ id: ref.segmentId, text: 'Private quote', paragraph: 1, kind: 'paragraph', page: 1,
+    bounds: { x: 0, y: 0, width: 1, height: 0.2 } }],
+};
+
+for (const outcome of ['ready', 'blur', 'Escape', 'wrong page', 'rejected', 'revoked']) {
+  it('handles activation during a pending citation read — ' + outcome, async () => {
+    const { createRoot } = await import('react-dom/client');
+    const { FilingReferences } = await import('./FilingReferences');
+    const read = Promise.withResolvers<FilingResponse>();
+    const api = {
+      command: async () => ({ ok: true as const, data: await read.promise }),
+      drop: async () => { throw new Error('Unexpected drop'); },
+    };
+    const container = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(container);
+    const opened: number[] = [];
+    const render = (filings?: typeof api) => act(async () => root.render(withI18n(
+      <FinagentClientProvider client={{ ...fallbackClient, filings }}>
+        <FilingReferences symbol={symbol} context="report" refs={[ref]} open={index => opened.push(index)} />
+      </FinagentClientProvider>,
+    )));
+    try {
+      await render(api);
+      const button = container.querySelector('button')!;
+      expect(button.disabled).toBe(false);
+      expect(button.getAttribute('aria-busy')).toBe('true');
+      await act(async () => { button.focus(); button.click(); button.click(); });
+      expect(opened).toEqual([]);
+      if (outcome === 'blur') button.blur();
+      if (outcome === 'Escape') button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      if (outcome === 'revoked') await render(undefined);
+      await act(async () => {
+        if (outcome === 'rejected') read.reject(new Error('Private path'));
+        else read.resolve(outcome === 'wrong page' ? { ...source, page: 2 } : source);
+      });
+      expect(opened).toEqual(outcome === 'ready' ? [0] : []);
+      expect(button.getAttribute('aria-busy')).toBe('false');
+      if (outcome === 'wrong page' || outcome === 'rejected' || outcome === 'revoked') {
+        expect(button.disabled).toBe(true);
+        expect(button.textContent).not.toContain('Private');
+      } else {
+        expect(button.textContent).toContain('Private quote');
+        await act(async () => button.click());
+        expect(opened).toEqual(outcome === 'ready' ? [0, 0] : [0]);
+      }
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+    }
+  });
+}
+
 it('checks the report cutoff, discards late reads and suppresses inaccessible source text', async () => {
   const { createRoot } = await import('react-dom/client');
   const { FilingReferences } = await import('./FilingReferences');
@@ -167,22 +223,19 @@ it('checks the report cutoff, discards late reads and suppresses inaccessible so
   };
   const container = document.createElement('div');
   const root = createRoot(container);
+  const opened: number[] = [];
   const render = (item: FilingReference) => act(async () => root.render(withI18n(
     <FinagentClientProvider client={{ ...fallbackClient, filings: api }}>
-      <FilingReferences symbol={symbol} context="report" refs={[item]} cutoffMs={100} open={() => {}} />
+      <FilingReferences symbol={symbol} context="report" refs={[item]} cutoffMs={100} open={index => opened.push(index)} />
     </FinagentClientProvider>,
   )));
   try {
     await render(ref);
+    await act(async () => container.querySelector('button')!.click());
     await render(second);
     expect(calls).toEqual([ref, second].map(item => ({ action: 'open', ...item, symbol, cutoffMs: 100 })));
-    await act(async () => resolveLate({
-      document: { id: ref.documentId, symbol, name: 'Private.pdf', hash: 'hash', bytes: 3, pageCount: 1,
-        segmentCount: 1, warnings: [], importedAt: 0, source: 'local', access: 'local-only', published: '2026-01-01' },
-      page: 1,
-      segments: [{ id: ref.segmentId, text: 'Private quote', paragraph: 1, kind: 'paragraph', page: 1,
-        bounds: { x: 0, y: 0, width: 1, height: 0.2 } }],
-    }));
+    await act(async () => resolveLate(source));
+    expect(opened).toEqual([]);
     expect(container.querySelector('button')?.disabled).toBe(true);
     expect(container.querySelector('[data-testid="filing-unavailable"]')).toBeTruthy();
     expect(container.innerHTML).not.toContain('Private');
