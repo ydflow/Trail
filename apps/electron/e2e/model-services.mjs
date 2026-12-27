@@ -60,24 +60,25 @@ const server = createServer(async (req, res) => {
   for await (const part of req) raw += part;
   const body = JSON.parse(raw || '{}');
   const auth = req.headers.authorization ?? req.headers['x-api-key'] ?? req.headers['x-goog-api-key'];
-  requests.push({ path: req.url, method: req.method, model: body.model, stream: body.stream, marker: req.headers['x-qa-marker'] });
+  const [path] = req.url.split('?');
+  requests.push({ path, method: req.method, model: body.model, stream: body.stream, marker: req.headers['x-qa-marker'] });
   res.setHeader('content-type', 'application/json');
   if (auth !== 'Bearer ' + key && auth !== key) return res.writeHead(401).end('{}');
-  if (req.url === '/v1/models') return res.end(JSON.stringify({ data: [...names, names[0], 'text-embedding-3'].map(id => ({ id })) }));
-  if (req.url === '/v1/chat/completions') {
+  if (path === '/v1/models') return res.end(JSON.stringify({ data: [...names, names[0], 'text-embedding-3'].map(id => ({ id })) }));
+  if (path === '/v1/chat/completions') {
     if (!body.stream) return res.end(JSON.stringify({ choices: [{ message: { content: 'OK' } }] }));
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     res.end('data: ' + JSON.stringify({ id: 'r1', model: body.model, object: 'chat.completion.chunk',
       choices: [{ index: 0, delta: { role: 'assistant', content: 'LOCAL_OK' }, finish_reason: 'stop' }] }) + '\n\ndata: [DONE]\n\n');
     return;
   }
-  if (req.url === '/v1/responses' && body.stream) return responsesStream(res, body.model);
-  if (req.url === '/v1/messages' && body.stream) return anthropicStream(res, body.model);
-  if (req.url.startsWith('/v1beta/models/mock-gemini:streamGenerateContent')) {
+  if (path === '/v1/responses' && body.stream) return responsesStream(res, body.model);
+  if (path === '/v1/messages' && body.stream) return anthropicStream(res, body.model);
+  if (path === '/v1beta/models/mock-gemini:streamGenerateContent') {
     return stream(res, [{ candidates: [{ index: 0, content: { role: 'model', parts: [{ text: 'LOCAL_OK' }] },
       finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 } }]);
   }
-  if (req.url === '/v1/messages') return res.end(JSON.stringify({ content: [{ type: 'text', text: 'OK' }] }));
+  if (path === '/v1/messages') return res.end(JSON.stringify({ content: [{ type: 'text', text: 'OK' }] }));
   res.writeHead(404).end('{}');
 });
 server.listen(0, '127.0.0.1');
@@ -280,7 +281,7 @@ try {
       const runs = await invoke('kernel', 'listRuns', session.id);
       const result = runs.find(item => item.id === run.id);
       if (result && result.status !== 'running') {
-        assert.equal(result.status, 'completed', 'Loopback run did not finish: ' + result.error?.code);
+        assert.equal(result.status, 'completed', 'Loopback run did not finish for ' + id + ' on ' + path + ': ' + result.error?.code);
         const { sessions } = await invoke('kernel', 'hydrate');
         if (sessions.some(item => item.id === session.id && item.status === 'idle' && item.messageCount >= 2)) {
           settled = true;
@@ -293,7 +294,7 @@ try {
     const messages = await invoke('kernel', 'getMessages', session.id);
     assert.ok(messages.some(m => m.role === 'assistant' && JSON.stringify(m).includes('LOCAL_OK')),
       'No reply for ' + id + ': ' + JSON.stringify(messages.at(-1))?.slice(0, 350));
-    assert.ok(requests.slice(before).some(r => r.path.startsWith(path) && r.marker === marker
+    assert.ok(requests.slice(before).some(r => r.path === path && r.marker === marker
       && (r.model === id || r.path.includes('/' + id + ':'))), 'check request routing and headers for ' + id);
     console.log('PASS real Pi reply', id);
   }
