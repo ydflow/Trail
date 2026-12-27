@@ -691,13 +691,15 @@ const dividendEvents: ScreeningStrategyDef = {
   capabilityIds: ['company.dividends'],
   compute(ctx) {
     const records = ctx.data.dividends ?? []
-    const horizon = ctx.nowSeconds + DIVIDEND_WINDOW_DAYS * 86_400
+    const utcDay = (seconds: number) => Math.floor(seconds / 86_400)
+    const today = utcDay(ctx.nowSeconds)
+    const horizon = today + DIVIDEND_WINDOW_DAYS
     const upcoming = records
-      .filter((record) => record.exDate >= ctx.nowSeconds && record.exDate <= horizon)
+      .filter((record) => utcDay(record.exDate) >= today && utcDay(record.exDate) <= horizon)
       .sort((a, b) => a.exDate - b.exDate)
     if (upcoming.length === 0) return null
     const next = upcoming[0]
-    const daysUntil = Math.max(0, Math.ceil((next.exDate - ctx.nowSeconds) / 86_400))
+    const daysUntil = utcDay(next.exDate) - today
     return candidate(ctx, {
       score: clamp01(1 - daysUntil / DIVIDEND_WINDOW_DAYS),
       reasons: [`Ex-dividend in ${daysUntil}d (${new Date(next.exDate * 1000).toISOString().slice(0, 10)})`],
