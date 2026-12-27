@@ -98,6 +98,10 @@ export function toFiniteNumber(value: unknown): number | undefined {
   if (trimmed === '') {
     return undefined
   }
+  const grouped = trimmed.replace(/\$/g, '').trim()
+  if (grouped.includes(',') && !/^[+-]?\s*([1-9]\d{0,2}(,\d{3})+|0(,000)+)(\.\d*)?$/.test(grouped)) {
+    return undefined
+  }
   const cleaned = trimmed.replace(/[,$\s]/g, '')
   // Number('') is zero, but formatting alone does not supply a numeric value.
   if (cleaned === '') {
