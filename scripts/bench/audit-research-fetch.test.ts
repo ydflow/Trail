@@ -52,6 +52,7 @@ describe('benchmark evidence validation',()=>{
     const empty={eligiblePairs:0,serialMs:null,parallelMs:null};
     const result=auditFixture('failed',{...empty,reductionOfMediansPct:null});
     expect(result.errors).toEqual([]); expect(result.reductionOfMediansPct).toBeNull();
+    expect(result.failureRuns).toBe(2);
     expect(auditFixture('failed',{...empty,reductionOfMediansPct:99}).errors).toEqual(['summary does not match raw JSONL: reductionOfMediansPct']);
   });
   it('calculates odd/even medians without reordering raw input',()=>{
@@ -150,4 +151,65 @@ describe('benchmark evidence validation',()=>{
     expect(raw.filter(row=>!row.warmup)).toHaveLength(60);
     expect(raw.filter(row=>!row.warmup).reduce((n,row)=>n+row.traces.length,0)).toBe(220);
   });
+});
+
+it('excludes damaged evidence and invalid identities but still measures the next complete pair', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'trail-bench-damage-'));
+  try {
+    const damage = ['hash', 'absent', 'truncated', 'missing file', 'wrong case', 'blank strategy',
+      'bad clock', 'overlap', 'negative duration', 'invalid flag', 'intact'];
+    const digest = (data: string) => createHash('sha256').update(data).digest('hex');
+    writeFileSync(join(dir, 'manifest.json'), JSON.stringify({
+      sourceHashes: {}, protocol: { repeats: damage.length, warmupPairsPerCase: 0,
+        cases: [{ id: 'a', symbol: 'AAPL.US', strategyId: 'value' }] },
+    }));
+    writeFileSync(join(dir, 'summary.json'), JSON.stringify({
+      eligiblePairs: 1, serial: { medianMs: 200 }, parallel: { medianMs: 50 }, reductionOfMediansPct: 75,
+    }));
+    writeFileSync(join(dir, 'ok.json'), '[]');
+    writeFileSync(join(dir, 'broken.json'), '[1,');
+    const lines = damage.flatMap((kind, i) => ['serial', 'parallel'].map(mode => {
+      const data = trial('company.dividends');
+      if (kind === 'wrong case') data.symbol = 'WRONG.US';
+      if (kind === 'blank strategy') data.strategyId = ' ';
+      const defect = mode === 'serial' ? kind : '';
+      const payloadFile = defect === 'absent' ? undefined : defect === 'missing file'
+        ? 'missing.json' : defect === 'truncated' ? 'broken.json' : 'ok.json';
+      return JSON.stringify({
+        ...data, trialId: mode + i, caseId: 'a', round: i + 1, warmup: false, mode,
+        fetchMs: mode === 'parallel' ? 50 : defect === 'bad clock' ? 1 : 200,
+        maxActive: defect === 'overlap' ? 2 : 1,
+        traces: [{ ...data.traces[0], submittedMs: 0, startedMs: defect === 'negative duration' ? 20 : 1,
+          finishedMs: 10, payloadFile, payloadValid: defect !== 'invalid flag',
+          payloadHash: digest(defect === 'truncated' ? '[1,' : defect === 'hash' ? '[1]' : '[]') }],
+      });
+    }));
+    const input = ['{"trialId":', '{"trialId":"without-traces"}', ...lines];
+    writeFileSync(join(dir, 'trials.jsonl'), input.join('\n'));
+    const result = audit(dir);
+    expect(result.measuredRuns).toBe(lines.length);
+    expect(result.unreadableRecords).toBe(2);
+    expect(result.errors).toContain('invalid trial record on line 1');
+    expect(result.errors).toContain('invalid trial record on line 2');
+    expect(result.pairs.map(pair => pair.eligible)).toEqual(damage.map(kind => kind === 'intact'));
+    expect(result.eligiblePairs).toBe(1);
+    expect(result.reductionOfMediansPct).toBe(75);
+    expect(result.errors).toContain('payload hash mismatch: serial0/company.dividends');
+    expect(result.errors.some(error => error.includes('summary does not match'))).toBe(false);
+
+    const manifest = join(dir, 'manifest.json');
+    const protocol = JSON.parse(readFileSync(manifest, 'utf8')).protocol;
+    writeFileSync(manifest, JSON.stringify({ protocol, sourceHashes: { 'required.ts': 'missing' } }));
+    expect(audit(dir).eligiblePairs).toBe(0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it('requires a nonempty instrument and strategy even if both trial rows omit the same field', () => {
+  const sample = trial('company.profile');
+  for (const invalid of [{ ...sample, symbol: '' }, { ...sample, strategyId: ' ' },
+    { ...sample, traces: [{ ...sample.traces[0]!, payloadValid: false }] }]) {
+    expect(eligiblePair(invalid, invalid)).toBe(false);
+  }
 });

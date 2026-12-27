@@ -4,7 +4,7 @@ interface Trial {
   status: string;
   fetchMs: number | null;
   planned: string[];
-  traces: Array<{ capabilityId: string; status: string }>;
+  traces: Array<{ capabilityId: string; status: string; payloadValid?: boolean }>;
   semanticPayloadsValid: boolean;
   sourceAttributionValid: boolean;
   evidenceCount: number;
@@ -12,13 +12,15 @@ interface Trial {
 }
 
 function complete(row: Trial) {
+  if (typeof row.symbol !== 'string' || !row.symbol.trim() ||
+      typeof row.strategyId !== 'string' || !row.strategyId.trim()) return false;
   const plan = new Set(row.planned);
-  const covers = (ids?: string[]) => ids?.length === plan.size && new Set(ids).size === plan.size
+  const covers = (ids?: string[]) => Array.isArray(ids) && ids.length === plan.size && new Set(ids).size === plan.size
     && ids.every(id => plan.has(id));
   return row.status === 'completed' && row.fetchMs !== null && row.fetchMs > 0 && Number.isFinite(row.fetchMs)
     && row.sourceAttributionValid === true && row.semanticPayloadsValid === true
     && plan.size > 0 && plan.size === row.planned.length && row.evidenceCount === plan.size
-    && row.traces.every(t => t.status === 'success') && covers(row.traces.map(t => t.capabilityId))
+    && row.traces.every(t => t.status === 'success' && (t.payloadValid === undefined || t.payloadValid === true)) && covers(row.traces.map(t => t.capabilityId))
     && covers(row.synthesisInput?.plannedCapabilities) && covers(row.synthesisInput?.bundleCapabilityIds);
 }
 
