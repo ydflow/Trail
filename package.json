@@ -14,7 +14,7 @@
     "build:electron": "cd apps/electron && bun run build",
     "typecheck": "bun run --filter './**' typecheck",
     "test:unit": "bun test --isolate",
-    "test:contracts": "bun test --isolate scripts/contracts scripts/stale-claims.test.ts packages/skill-hub packages/pi-extension/src/tools/skillResources.test.ts scripts/eval/skill-cases.test.ts packages/longbridge-tools packages/shared/src/agent/workspace-context.test.ts packages/shared/src/capabilities/phase-two.test.ts packages/shared/src/capabilities/executor.test.ts packages/shared/src/pulse/service.test.ts packages/ui/src/test/rendererImports.test.ts packages/ui/src/atoms/sessionAtoms.test.ts apps/electron/e2e/longbridge-package.test.ts",
+    "test:contracts": "bun test --isolate ./scripts/contracts/tracing.test.ts && bun test --isolate --path-ignore-patterns=scripts/contracts/tracing.test.ts scripts/contracts scripts/stale-claims.test.ts packages/skill-hub packages/pi-extension/src/tools/skillResources.test.ts scripts/eval/skill-cases.test.ts packages/longbridge-tools packages/shared/src/agent/workspace-context.test.ts packages/shared/src/capabilities/phase-two.test.ts packages/shared/src/capabilities/executor.test.ts packages/shared/src/pulse/service.test.ts packages/ui/src/test/rendererImports.test.ts packages/ui/src/atoms/sessionAtoms.test.ts apps/electron/e2e/longbridge-package.test.ts",
     "test:integration": "bun test --isolate && bun run typecheck",
     "eval:smoke": "bun scripts/eval/run.ts --smoke",
     "eval:full": "bun scripts/eval/run.ts",
