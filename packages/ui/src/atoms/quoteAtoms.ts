@@ -3,6 +3,7 @@ import { atomFamily } from 'jotai/utils';
 import { DEFAULT_WATCHLIST_SYMBOLS, isMainlandStockSymbol, type Quote } from '@finagent/core';
 import type { FinagentClient } from '../client';
 import { demoQuote, hasDemoQuote } from '../demo/demoData';
+import { persistedAtom } from '../lib/persistedPrefs';
 
 const CACHE_TTL = 30 * 1000; // 30 seconds
 
@@ -25,7 +26,7 @@ export const mainlandDirectoryRevisionAtom = atom(0);
 export const mainlandSourceRevisionAtom = atom(0);
 
 // Watchlist atoms
-export const watchlistAtom = atom<string[]>([...DEFAULT_WATCHLIST_SYMBOLS]);
+export const watchlistAtom = persistedAtom<string[]>('watchlist', [...DEFAULT_WATCHLIST_SYMBOLS]);
 
 /** Latest provider timestamp (epoch seconds), excluding generated sample quotes. */
 export const watchlistLatestTimestampAtom = atom<number | undefined>((get) => {
