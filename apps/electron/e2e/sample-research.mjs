@@ -98,6 +98,18 @@ await marketSession(profile, async ({ id, nav, page, resize, application, resear
     await resize(width, height);
     for (const [trigger, panel] of [[citation, id('filing-viewer')], [claim, id('evidence-panel')]]) {
       await trigger.press('Enter');
+      if (width === 900 && trigger === citation) {
+        assert.equal(await citation.getAttribute('aria-busy'), 'true');
+        assert.ok(await focused(citation));
+        assert.equal(await panel.count(), 0);
+        const blocked = await application.evaluate(() => {
+          const gate = globalThis.offlineCitationGate;
+          delete globalThis.offlineCitationGate;
+          gate.resolve();
+          return gate.blocked;
+        });
+        assert.ok(blocked, 'Enter arrives while the citation read is pending');
+      }
       await panel.waitFor();
       assert.ok(await focused(panel), 'focus enters source at ' + width);
       if (trigger === citation) {
@@ -124,6 +136,9 @@ await marketSession(profile, async ({ id, nav, page, resize, application, resear
     await page.keyboard.press('Enter');
     await id('filing-location').waitFor();
     assert.equal(await id('filing-viewer').getAttribute('data-segment-id'), segmentId);
+    if (width === 1536) await application.evaluate((_, segmentId) => {
+      globalThis.offlineCitationGate = { segmentId, ...Promise.withResolvers() };
+    }, segmentId);
     await id('checks-back').click();
     assert.equal(await id('research-report').getAttribute('data-report-id'), reportId);
     console.log('PASS source keyboard round trip and verification close/reopen', width);
