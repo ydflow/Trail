@@ -137,3 +137,21 @@ it('limits profile rows to five while retaining full denominators, and treats 15
   const repeated = { ...valid, risks: ['披露日期异常', '披露日期异常'] };
   expect(reviewBusiness(data, repeated).issues).toContain('risks');
 });
+
+it('checks dated sector counts and excludes unversioned or mixed rankings from a time series', () => {
+  for (const [taxonomy, edition, primary, secondary] of [
+    ['GICS', '2023-03-17', 11, 25], ['申万行业', '2021', 31, 134], ['中信行业', '2.0', 30, undefined],
+  ] as const) {
+    const sets = industry.map(s => ({ ...s, taxonomy, edition, counts: { primary, secondary } }));
+    const replay = businessTables({ ...data, industry: sets });
+    expect(replay.rankHistory[0]?.map(row => row.rank)).toEqual([1, 1, 2]);
+    expect(replay.industry[0]?.definition).toMatch(/^https:\/\//);
+    const unversioned = sets.map(({ counts, edition, ...set }) => set);
+    expect(businessTables({ ...data, industry: unversioned }).rankHistory[0]).toBeUndefined();
+    expect(businessTables({ ...data, industry: [unversioned[0]!, ...sets.slice(1)] }).rankHistory[0]).toBeUndefined();
+    for (const change of [{ edition: '' }, { edition: 'unknown' }, { counts: { primary: primary + 1 } },
+      { counts: { primary, secondary: (secondary ?? 1) - 1 } }]) {
+      expect(() => businessTables({ ...data, industry: [{ ...sets[0]!, ...change }] })).toThrow('classification');
+    }
+  }
+});

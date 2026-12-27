@@ -4,7 +4,15 @@ import { innovationBrief, innovationDraftIssues, type Innovation } from './innov
 const source = { publisher: 'Fixture', report: 'Annual', year: 2025,
   fetched: '2026-01-31', period: 'FY25', url: 'https://fixture.invalid/2025' };
 const base = { tam: 10_000, source, share: .15, margin: .2, multiple: 20 };
+const search = {
+  toolName: 'web_search', startedAt: 100, completedAt: 200, status: 'success' as const,
+  result: { results: [{ url: source.url }] },
+};
 const x: Innovation = {
+  searches: {
+    tam: { ...search, id: 'market', args: { query: 'robotics market size' } },
+    learning: { ...search, id: 'curve', args: { query: 'robotics learning rate' } },
+  },
   sector: 'candidate', platform: 'robotics', annualCommercialUsd: 10e6,
   commercialPath18m: false, listedYears: 3, scaleYears: 3, pivot: false, spacMonths: 12,
   reports: { income: source, balance: source, cash: source, quote: source, segments: source },
@@ -119,4 +127,19 @@ it('checks distinct risks, dated observations, conditional implications and cita
     figures: [{ label: 'revenue', source: '估算' }] }, true))
     .toEqual(['risks', 'conditional', 'observation', 'appendix']);
   expect(innovationDraftIssues({ ...draft, risks: draft.risks.slice(1), figures: [] }, false)).toEqual(['risks', 'appendix']);
+});
+
+it('requires successful retrieval records for both market size and learning before modeling', () => {
+  for (const field of ['learning', 'tam'] as const) {
+    for (const bad of [{ toolName: 'quote' }, { id: '' }, { status: 'error' }, { args: {} }, { result: {} },
+      { completedAt: 50 }, { result: { results: [{ url: 'https://unrelated.invalid' }] } }]) {
+      const searches = { ...x.searches, [field]: { ...x.searches[field], ...bad } };
+      expect(innovationBrief({ ...x, searches }).status).toBe('halt');
+    }
+  }
+  const empty = { ...x.searches.learning, toolName: 'WebSearch', result: { results: [] } };
+  expect(innovationBrief({ ...x, learning: null, searches: { ...x.searches, learning: empty } }).status).toBe('modeled');
+  expect(innovationBrief({ ...x, learning: null, searches: { ...x.searches,
+    learning: { ...empty, status: 'error' } } }).status).toBe('halt');
+  expect(JSON.stringify(innovationBrief(x))).not.toContain('robotics learning rate');
 });

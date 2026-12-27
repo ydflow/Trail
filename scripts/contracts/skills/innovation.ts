@@ -1,4 +1,5 @@
 /** Offline reconciliation for the innovation brief. Monetary inputs share one currency and scale. */
+import { isCitationUrl, type ToolCallRecord } from '@finagent/core';
 import { ratio } from './series.ts';
 import { accountingLinks, type Accounts } from '../../../skills/longbridge-value-investing/scripts/reconcile.ts';
 
@@ -8,6 +9,7 @@ type Grade = 'weak' | 'medium' | 'strong';
 const forward = ['consensus', 'runway', 'dilution', 'capacity', 'milestones', 'pipeline', 'readiness'] as const;
 
 export interface Innovation {
+  searches: Record<'tam' | 'learning', ToolCallRecord>;
   sector: 'traditional' | 'disrupted' | 'mature' | 'candidate';
   platform?: 'ai' | 'robotics' | 'storage' | 'multiomics' | 'blockchains';
   annualCommercialUsd: number; commercialPath18m: boolean; listedYears: number; scaleYears: number;
@@ -32,8 +34,21 @@ export interface Innovation {
 function cited(s?: Citation) {
   if (!s?.publisher?.trim() || !s.report?.trim() || !s.period?.trim() || !Number.isFinite(Date.parse(s.fetched))
     || !Number.isInteger(s.year) || s.year > new Date(s.fetched).getUTCFullYear()) return false;
-  const url = URL.parse(s.url);
-  return !!url && /^https?:$/.test(url.protocol) && !url.username && !url.password;
+  return isCitationUrl(s.url);
+}
+
+// Validate the caller's records only. An empty result may justify a disclosed estimate, a failed call cannot.
+function found(call: ToolCallRecord | undefined, sources: (Citation | '估算')[]) {
+  if (!call?.id?.trim() || !['WebSearch', 'web_search'].includes(call.toolName) ||
+      call.status !== 'success' || typeof call.args?.query !== 'string' || !call.args.query.trim() ||
+      !Number.isFinite(call.startedAt) || !Number.isFinite(call.completedAt) || call.completedAt! < call.startedAt) {
+    return false;
+  }
+  const data = call.result;
+  const rows = data && typeof data === 'object' && 'results' in data ? data.results : data;
+  if (!Array.isArray(rows)) return false;
+  const urls = new Set(rows.map(row => row?.url).filter(isCitationUrl));
+  return sources.every(source => source === '估算' || (cited(source) && urls.has(source.url)));
 }
 
 export function innovationBrief(x: Innovation) {
@@ -67,8 +82,9 @@ export function innovationBrief(x: Innovation) {
   const statements = [r.income, r.balance, r.cash, r.segments];
   if (!statements.every(cited) || !cited(r.quote)
     || (!x.lag?.trim() && new Set(statements.map(s => s.period)).size !== 1)) failures.push({ name: 'period' });
-  if (rows.some(s => s?.source !== '估算' && !cited(s?.source))) failures.push({ name: 'tam' });
-  if (x.learning !== null && (!cited(x.learning.source) || !Number.isFinite(x.learning.rate))) {
+  if (!found(x.searches?.tam, rows.map(s => s?.source))) failures.push({ name: 'tam' });
+  if (!found(x.searches?.learning, x.learning ? [x.learning.source] : []) ||
+      (x.learning !== null && !Number.isFinite(x.learning.rate))) {
     failures.push({ name: 'learning' });
   }
   const appendix = { reports: r, lag: x.lag, tam: rows.map(s => s?.source),

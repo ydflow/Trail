@@ -9,8 +9,29 @@ type Mode = keyof typeof lengths;
 type Dimension = 'mix' | 'scale' | 'growth' | 'industry';
 type PeerSet = {
   source: 'company' | 'web'; organization: string; period: number; taxonomy: string;
+  edition?: string;
+  counts?: { primary: number; secondary?: number };
   peers: { symbol: string; amount: number }[]; industryTotal?: number;
 };
+// Historical editions, not a current issuer-to-industry mapping.
+const definitions = [
+  { name: 'GICS', edition: '2023-03-17', primary: 11, secondary: 25,
+    url: 'https://www.msci.com/downloads/documents/indexes/gics/MSCI%20GICS%20Overview.pdf' },
+  { name: '申万行业', edition: '2021', primary: 31, secondary: 134,
+    url: 'https://news.cnstock.com/news%2Cbwkx-202106-4720043.htm' },
+  { name: '中信行业', edition: '2.0', primary: 30,
+    url: 'https://finance.sina.com.cn/stock/stockptd/2021-07-25/doc-ikqcfnca8959940.shtml' },
+];
+
+function classify(set: PeerSet) {
+  const definition = definitions.find(entry => entry.name === set.taxonomy.trim() && entry.edition === set.edition);
+  if (set.counts && (!definition || set.counts.primary !== definition.primary ||
+      (set.counts.secondary !== undefined && set.counts.secondary !== definition.secondary))) {
+    throw new Error('Unverified classification counts');
+  }
+  return { edition: set.edition, definition: definition?.url };
+}
+
 export interface BusinessInput {
   hasProvidedData?: boolean;
   periods: SegmentPeriod[];
@@ -37,14 +58,16 @@ export function businessTables(data: BusinessInput) {
       throw new Error('Incomplete industry evidence');
     }
     return { period: set.period, source: set.source, organization: set.organization, taxonomy: set.taxonomy,
-      ...rankIndustry(set.peers, set.industryTotal) };
+      ...classify(set), ...rankIndustry(set.peers, set.industryTotal) };
   });
   const recentRanks = industry.filter(item => item.period > last.year - 5)
     .map(item => ({ ...item, rank: item.ranking.find(p => p.symbol === last.symbol)!.rank }))
     .sort((a, b) => a.period - b.period);
   const latest = recentRanks.filter(r => r.period === last.year);
   const rankHistory = latest.map(current => {
-    const aligned = recentRanks.filter(r => r.taxonomy === current.taxonomy && r.organization === current.organization);
+    if (!current.edition?.trim() && definitions.some(entry => entry.name === current.taxonomy.trim())) return undefined;
+    const aligned = recentRanks.filter(r => r.taxonomy === current.taxonomy && r.edition === current.edition &&
+      r.organization === current.organization);
     return aligned.length >= 3 && aligned.every((r, i) => !i || r.period === aligned[i - 1]!.period + 1)
       ? aligned.map(r => ({ year: r.period, rank: r.rank })) : undefined;
   });
@@ -93,7 +116,8 @@ export function reviewBusiness(data: BusinessInput, draft: BusinessDraft) {
   if (current.some(r => r.source === 'web') && !/网络公开资料/.test(body)) issues.push('web disclosure');
   if (mode === 'ranking' || mode === 'full' || mode === 'profile') {
     for (const r of current) {
-      if (!body.includes(r.taxonomy) || !body.includes(r.organization)) issues.push('ranking provenance');
+      if (!body.includes(r.taxonomy) || !body.includes(r.organization) ||
+          (r.edition && !body.includes(r.edition))) issues.push('ranking provenance');
       if (mode === 'ranking' && r.ranking.some(p => !body.includes(p.symbol))) issues.push('peer symbols');
     }
     if (mode === 'ranking' && !current.length) issues.push('missing ranking');
