@@ -16,5 +16,4 @@ Arguments:
 
 ```bash
 longbridge margin-ratio <SYMBOL> --format json
-longbridge margin-ratio --help
 ```

@@ -5,8 +5,6 @@ Summarize return patterns using exchange-local trading dates. State the sample s
 ## CLI
 
 ```bash
-longbridge kline --help
-
 # 5-year daily history
 longbridge kline <SYMBOL> --period day --count 1260 --format json
 ```

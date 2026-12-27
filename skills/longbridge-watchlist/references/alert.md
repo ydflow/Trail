@@ -2,7 +2,7 @@
 
 Use the [shared write protocol](../SKILL.md). Ask for both price and direction. For existing alerts, match the symbol and exact terms against the latest list and show the ID. The local convention uses basic login.
 
-| Action                     | CLI invocation (typical shape — verify with `--help` before use)                       |
+| Action                     | CLI invocation                       |
 | -------------------------- | -------------------------------------------------------------------------------------- |
 | List all alerts            | `longbridge alert --format json`                                                       |
 | List alerts for one symbol | `longbridge alert <SYMBOL> --format json`                                              |

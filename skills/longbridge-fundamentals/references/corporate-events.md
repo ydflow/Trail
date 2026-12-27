@@ -18,10 +18,6 @@ Event-driven analysis for a single listed company: identifies, classifies, and s
 ## CLI
 
 ```bash
-# Discover available subcommands and their flags
-longbridge --help
-longbridge <subcommand> --help   # run for each subcommand before use
-
 # Latest news and announcements
 longbridge news AAPL.US --format json
 

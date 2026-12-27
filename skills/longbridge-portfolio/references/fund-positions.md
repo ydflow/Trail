@@ -12,5 +12,4 @@ Usage: longbridge fund-positions [OPTIONS]
 
 ```bash
 longbridge fund-positions --format json
-longbridge fund-positions --help
 ```

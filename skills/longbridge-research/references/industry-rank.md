@@ -40,5 +40,4 @@ Options:
 
 ```bash
 longbridge industry-rank --market US --format json
-longbridge industry-rank --help
 ```

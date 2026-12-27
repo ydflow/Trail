@@ -21,20 +21,14 @@ Agree on the universe and hard thresholds. Distinguish a value screen from a gro
 ## CLI
 
 ```bash
-# Step 0: discover flags
-longbridge calc-index --help
-longbridge operating --help
-longbridge valuation --help
-longbridge dividend --help
-
 # Step 1: get universe (if using an index)
-longbridge constituent 000300.SH --format json   # run --help for available flags
+longbridge constituent 000300.SH --format json
 
 # Step 2: per-symbol data (repeat for each candidate)
 longbridge calc-index 600519.SH --format json      # PE, PB, PS, dividend yield
 # NOTE: `operating` returns data for HK stocks only; for US/A-share use financial-report instead
 longbridge operating 700.HK --format json          # ROE, revenue/profit growth (HK only)
-longbridge financial-report AAPL.US --format json  # US/A-share fallback; run --help for flags
+longbridge financial-report AAPL.US --format json  # US/A-share fallback
 longbridge dividend 600519.SH --format json        # dividend history
 ```
 

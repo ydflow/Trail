@@ -1,14 +1,12 @@
 # longbridge-asset-allocation
 
-Prompt-only analysis skill. Explains major asset-allocation frameworks (MPT efficient frontier, Black-Litterman, risk parity, all-weather) and, when the user is logged in, applies them to their actual Longbridge portfolio data.
+Explains major asset-allocation frameworks (MPT efficient frontier, Black-Litterman, risk parity, all-weather) and, when the user is logged in, applies them to their actual Longbridge portfolio data.
 
 ## Workflow
 
 Choose a framework according to the user's time horizon, constraints and evidence. Use authorized holdings or a supplied list. When both are missing, request symbols. Compare assumptions and sensitivity before explaining hypothetical weights.
 
 ## CLI
-
-Run `longbridge <subcommand> --help` to verify exact flags before calling.
 
 ```bash
 # Current holdings (if user is logged in)

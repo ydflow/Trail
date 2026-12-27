@@ -22,5 +22,4 @@ Options:
 
 ```bash
 longbridge trades <SYMBOL> --format json
-longbridge trades --help
 ```

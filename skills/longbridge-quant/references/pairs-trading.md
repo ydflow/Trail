@@ -11,8 +11,6 @@ Compare the current standardized spread with its history. A half-life estimate n
 ## CLI
 
 ```bash
-longbridge kline --help
-
 longbridge kline <SYMBOL_A> --period day --count 252 --format json
 longbridge kline <SYMBOL_B> --period day --count 252 --format json
 ```

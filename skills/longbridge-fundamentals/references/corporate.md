@@ -6,7 +6,7 @@ Single-symbol corporate profile: who owns the company, who runs it, what corpora
 
 | Capability                   | Returns                                                                                                |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Institutional shareholders   | Name, related ticker, % held, share change, report date. Run `--help` for available filter/sort flags. |
+| Institutional shareholders   | Name, related ticker, % held, share change, report date. |
 | Executives and key personnel | Officers, directors, key roles.                                                                        |
 | Company overview             | Founding date, employees, IPO price, listing date, address, business description.                      |
 | Corporate actions            | Stock splits, dividends, rights issues, bonus issues.                                                  |
@@ -22,11 +22,7 @@ Single-symbol corporate profile: who owns the company, who runs it, what corpora
 ## CLI
 
 ```bash
-# Discover available subcommands and their flags first
-longbridge --help
-longbridge <subcommand> --help   # run for each subcommand before use
-
-longbridge shareholder AAPL.US --format json           # run --help for filter/sort flags
+longbridge shareholder AAPL.US --format json
 longbridge executive 700.HK --format json
 longbridge company NVDA.US --format json
 longbridge corp-action 700.HK --format json

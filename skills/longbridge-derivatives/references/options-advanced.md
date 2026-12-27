@@ -1,10 +1,8 @@
 # longbridge-options-advanced
 
-Prompt-only analysis skill. Covers advanced options and volatility strategies for experienced traders — calendar/diagonal spreads, dynamic delta hedging, vol arbitrage, and skew trading — grounded in live Longbridge data.
+Covers advanced options and volatility strategies for experienced traders — calendar/diagonal spreads, dynamic delta hedging, vol arbitrage, and skew trading — grounded in live Longbridge data.
 
 ## CLI
-
-Run `longbridge <subcommand> --help` to verify exact flags.
 
 ```bash
 # Option chain across expiries — compare IV term structure

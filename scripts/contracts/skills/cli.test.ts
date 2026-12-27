@@ -9,6 +9,8 @@ it('checks shell samples and inline JSON invocations against the saved Longbridg
   const { issues, commands, count } = auditCli();
   expect(issues).toEqual([]);
   expect(count).toBeGreaterThan(250);
+  const known = new Set(Object.keys(snapshot.syntax).map(command => command.split(' ')[0]));
+  expect([...commands].filter(name => !known.has(name))).toEqual([]);
   for (const name of ['filing', 'news', 'topic', 'kline', 'alert', 'watchlist', 'sharelist', 'option', 'quant']) {
     expect(commands.has(name), name).toBe(true);
   }
@@ -152,10 +154,18 @@ it('scopes session flags to candle and intraday pulls, never applying them to qu
 it('keeps shared CLI setup advice in one place and rejects empty reference sections', () => {
   const issues: string[] = [];
   const repeated = new Map<string, string[]>();
+  const reminder = /(?:\brun\s+\x60?(?:longbridge(?: [\w<>-]+)? )?--help|\bverify flags? with \x60?--help|longbridge <subcommand> --help)/i;
   for (const rel of new Bun.Glob('**/*.md').scanSync({ cwd: root })) {
     const lines = readFileSync(join(root, rel), 'utf8').split(/\r?\n/);
     let fence = '';
+    const examples = new Set(exampleCommands(lines.join('\n'))
+      .filter(s => !s.includes('--help'))
+      .map(s => s.split(/\s+/)[1]));
     for (const [i, line] of lines.entries()) {
+      const cmd = line.trim().match(/^longbridge ([\w-]+) --help$/)?.[1];
+      if ((cmd && examples.has(cmd)) || reminder.test(line)) {
+        issues.push(rel + ':' + (i + 1) + ' redundant flag lookup');
+      }
       if (fence) {
         if (line.trim().startsWith(fence)) fence = '';
         continue;
@@ -177,8 +187,8 @@ it('keeps shared CLI setup advice in one place and rejects empty reference secti
           /^\|\s*:?-+:?\s*\|[\s|:-]*$/.test(line) && !lines[i + 1]?.startsWith('|')) {
         issues.push(location + ' empty table');
       }
-      const key = /^> .*longbridge <subcommand> --help/.test(line) ? 'command help'
-        : /^\|[^|]*(?:CLI unavailable|command not found: longbridge)[^|]*\|.*\bMCP\b/i.test(line) ? 'CLI fallback'
+      if (/^Prompt-only (?:analysis )?skill\./i.test(line)) issues.push(location + ' obsolete skill label');
+      const key = /^\|[^|]*(?:CLI unavailable|command not found: longbridge)[^|]*\|.*\bMCP\b/i.test(line) ? 'CLI fallback'
         : /^\|[^|]*not logged in[^|]*\|.*auth login/i.test(line) && !/\b(?:scope|Trade)\b/i.test(line) ? 'CLI login'
         : undefined;
       if (key) {

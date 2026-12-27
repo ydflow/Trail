@@ -29,5 +29,4 @@ Options:
 
 ```bash
 longbridge top-movers --format json
-longbridge top-movers --help
 ```

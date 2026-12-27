@@ -22,10 +22,6 @@ Compare rank correlation over multiple horizons, stability across dates and equa
 ## CLI
 
 ```bash
-longbridge constituent --help
-longbridge calc-index --help
-longbridge kline --help
-
 longbridge constituent <INDEX> --format json
 longbridge calc-index <SYMBOL> --format json
 longbridge kline <SYMBOL> --period day --count 252 --format json

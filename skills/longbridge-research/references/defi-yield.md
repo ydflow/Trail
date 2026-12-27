@@ -30,8 +30,6 @@ longbridge quote ETHUSD.HAS --format json
 longbridge quote SOLUSD.HAS --format json
 ```
 
-> Run `longbridge quote --help` to see supported `.HAS` crypto symbols.
-
 DeFi protocol data is **not available** via the Longbridge CLI. Use WebSearch to retrieve live APY/TVL from DefiLlama, CoinGecko, or protocol dashboards.
 
 ## Output

@@ -26,5 +26,4 @@ Options:
 
 ```bash
 longbridge insider-trades <SYMBOL> --format json
-longbridge insider-trades --help
 ```

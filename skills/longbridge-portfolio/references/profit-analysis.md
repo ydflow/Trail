@@ -7,12 +7,10 @@ Full account P&L analysis — simple return, time-weighted return (TWR), per-sym
 1. Confirm login; if not logged in, tell user to run `longbridge auth login` with Trade scope.
 2. Identify the operation: overall P&L / per-symbol detail / by-market / custom date range.
 3. Extract date range from context if specified; default to YTD if not stated.
-4. Call CLI with `--format json`; run `--help` if unsure about flags.
+4. Call CLI with `--format json`.
 5. Present: overall return %, absolute gain/loss, TWR (note: eliminates cash-flow timing distortion), top contributors, and breakdown table.
 
 ## CLI
-
-Run `longbridge profit-analysis --help` to verify exact flags before use.
 
 ```bash
 # Overall account P&L with TWR (default: YTD or account lifetime)
@@ -26,9 +24,6 @@ longbridge profit-analysis detail TSLA.US --format json
 
 # P&L broken down by market
 longbridge profit-analysis by-market HK --format json
-
-# Check available flags and subcommands
-longbridge profit-analysis --help
 ```
 
 ## Output

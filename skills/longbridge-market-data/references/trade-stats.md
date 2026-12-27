@@ -16,5 +16,4 @@ Arguments:
 
 ```bash
 longbridge trade-stats <SYMBOL> --format json
-longbridge trade-stats --help
 ```

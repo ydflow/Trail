@@ -1,10 +1,8 @@
 # longbridge-options-pnl
 
-Prompt-only analysis skill. Fetches live option quotes, then computes and explains payoff diagrams, breakevens, max profit/loss, and Greeks sensitivities for single-leg and multi-leg option positions.
+Fetches live option quotes, then computes and explains payoff diagrams, breakevens, max profit/loss, and Greeks sensitivities for single-leg and multi-leg option positions.
 
 ## CLI
-
-Run `longbridge <subcommand> --help` to verify exact flags.
 
 ```bash
 # Fetch option quote (IV, Greeks, premium) for a known OCC symbol

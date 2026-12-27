@@ -40,7 +40,7 @@ longbridge company <SYMBOL> --format json
 
 # Recent news + filings — for verifying management innovation vision claims
 longbridge news <SYMBOL> --format json
-longbridge filing <SYMBOL> --format json     # US; for HK use the appropriate filings endpoint per --help
+longbridge filing <SYMBOL> --format json     # US
 
 # Forward consensus + share-count history — REQUIRED in Young-company mode
 longbridge forecast-eps <SYMBOL> --format json   # check available EPS estimates

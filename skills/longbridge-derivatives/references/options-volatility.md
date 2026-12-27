@@ -1,10 +1,8 @@
 # longbridge-options-volatility
 
-Prompt-only analysis skill. Compares implied volatility (IV) against historical volatility (HV), computes IV percentile rank, and surfaces the volatility smile / skew for options strategy guidance.
+Compares implied volatility (IV) against historical volatility (HV), computes IV percentile rank, and surfaces the volatility smile / skew for options strategy guidance.
 
 ## CLI
-
-Run `longbridge <subcommand> --help` to verify exact flags. Primary calls (may be run concurrently):
 
 ```bash
 # 1. Option chain — get IV across strikes for a specific expiry
@@ -15,10 +13,6 @@ longbridge option volume <SYMBOL> --format json
 
 # 3. Daily kline — compute historical volatility (60-day window typical)
 longbridge kline <SYMBOL> --period day --count 60 --format json
-
-# If unsure of exact flags:
-longbridge option --help
-longbridge kline --help
 ```
 
 ## Workflow

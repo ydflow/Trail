@@ -19,8 +19,8 @@ On-chain data analysis framework — MVRV, NVT, SOPR, whale behaviour, TVL, and 
 # Crypto spot quote
 longbridge quote BTCUSD.HAS --format json
 
-# Recent daily price trend (ETH example); run --help for period/count flags
-longbridge kline ETHUSD.HAS --format json   # run --help for available flags
+# Recent daily price trend (ETH example)
+longbridge kline ETHUSD.HAS --format json
 ```
 
 ## Output structure

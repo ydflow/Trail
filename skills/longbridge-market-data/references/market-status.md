@@ -12,5 +12,4 @@ Usage: longbridge market-status [OPTIONS]
 
 ```bash
 longbridge market-status --format json
-longbridge market-status --help
 ```

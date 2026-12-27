@@ -16,5 +16,4 @@ Arguments:
 
 ```bash
 longbridge executive <SYMBOL> --format json
-longbridge executive --help
 ```

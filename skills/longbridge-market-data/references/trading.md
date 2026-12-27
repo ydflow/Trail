@@ -17,5 +17,4 @@ Commands:
 
 ```bash
 longbridge trading session --format json
-longbridge trading --help
 ```

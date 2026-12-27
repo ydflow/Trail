@@ -22,10 +22,6 @@ Compare the portfolio with and without protection under the same shocks. Discuss
 ## CLI
 
 ```bash
-longbridge kline --help
-longbridge option --help
-longbridge positions --help
-
 longbridge kline <SYMBOL> --period day --count 61 --format json
 longbridge option chain <SYMBOL> --format json
 longbridge positions --format json

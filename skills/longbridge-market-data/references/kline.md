@@ -4,8 +4,6 @@ Historical candlesticks and today's intraday curve for Longbridge-supported secu
 
 ## Subcommands
 
-> Run `longbridge kline --help` to confirm current period values, defaults, and aliases.
-
 | CLI command                                                                                        | Use when                                                                           |
 | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `longbridge kline <SYMBOL> --period <P> --count <N> --format json`                                 | Latest N candles. Periods: `1m / 5m / 15m / 30m / 1h / day / week / month / year`. |

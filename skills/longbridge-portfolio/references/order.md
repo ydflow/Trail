@@ -34,7 +34,6 @@ Options:
 
 ```bash
 longbridge order --format json
-longbridge order --help
 ```
 
 > ⚠️ **Mutating command** — `order buy`, `order sell`, `order cancel`, `order replace` modify account state. Always present a preview to the user and wait for explicit confirmation before executing.

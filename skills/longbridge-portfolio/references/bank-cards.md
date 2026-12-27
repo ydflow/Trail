@@ -12,5 +12,4 @@ Usage: longbridge bank-cards [OPTIONS]
 
 ```bash
 longbridge bank-cards --format json
-longbridge bank-cards --help
 ```

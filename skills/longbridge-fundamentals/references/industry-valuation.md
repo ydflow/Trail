@@ -1,10 +1,8 @@
 # longbridge-industry-valuation
 
-Prompt-only analysis skill. Fetches Longbridge industry-valuation data to produce a cross-peer matrix, percentile ranking, and premium/discount analysis for a target stock within its industry.
+Fetches Longbridge industry-valuation data to produce a cross-peer matrix, percentile ranking, and premium/discount analysis for a target stock within its industry.
 
 ## CLI
-
-Run `longbridge industry-valuation --help` to verify exact flags. Call concurrently:
 
 ```bash
 # Peer comparison matrix
@@ -13,13 +11,10 @@ longbridge industry-valuation TSLA.US --format json
 # Percentile distribution in the industry
 longbridge industry-valuation dist TSLA.US --format json
 
-# With explicit currency normalisation (verify flag with --help)
+# With explicit currency normalisation
 longbridge industry-valuation TSLA.US --currency USD --format json
 longbridge industry-valuation 700.HK  --currency HKD --format json
 longbridge industry-valuation 600519.SH --currency CNY --format json
-
-# If unsure about any flag:
-longbridge industry-valuation --help
 ```
 
 ## Workflow

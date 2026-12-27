@@ -35,15 +35,13 @@ recent industry events not yet in the CLI.
 Compare each reported result with management’s prior guidance for that period. Keep consensus separate. Explain changes in operating priorities and capital allocation.
 
 If management gave no quantitative guidance (e.g. exploration-stage companies), use operational
-milestone commitment vs. actual progress instead. Use `longbridge filing --help` to locate prior
-filings; for transcripts not in the CLI, web-search "[company] Q[X] earnings call transcript".
+milestones instead. Use prior filings and a dated call transcript when available.
 
 ### Module B — Recent Events Tracking
 
 Surface events since the prior release relevant to this quarter, categorized by **Macro/policy**,
 **Industry**, **Company**, **Market sentiment**. Each event: timestamp, source, relevance to the
-upcoming earnings. Use `longbridge news --help` and `longbridge institution-rating --help`; web
-search for events not yet indexed.
+upcoming earnings. Check the original source for events not yet indexed.
 
 ### Module C — Prior Earnings Call Q&A Summary
 
@@ -66,15 +64,13 @@ Synthesize A–C into an actionable preview:
 
 Pull 4–8 quarters to establish management's track record: guidance-vs-actual table by quarter;
 bias pattern (consistently conservative or optimistic?); metric reliability (tight vs. wide
-historical deviation); and a **credibility assessment for the current guidance**. Use
-`longbridge financial-report --help`, `longbridge operating --help`, `longbridge consensus --help`.
+historical deviation) and a **credibility assessment for the current guidance**.
 
 ### Module F — Market Consensus vs. Management Guidance
 
 Identify expectation gaps: current consensus for key metrics; comparison with management guidance
 (above / below / within range); historical consensus accuracy; and **expectation-gap alerts**
-flagging significant divergences as upside or downside risk. Use `longbridge consensus --help`
-and `longbridge forecast-eps --help`.
+flagging significant divergences as upside or downside risk.
 
 ## Preview
 

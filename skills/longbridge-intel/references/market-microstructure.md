@@ -7,24 +7,19 @@ Combines orderbook depth, tick-by-tick trades, and capital-flow data to assess b
 ## Workflow
 
 1. Resolve the user's symbol to `<CODE>.<MARKET>` (e.g. `NVDA.US`, `700.HK`, `600519.SH`).
-2. Run `longbridge --help` to see available subcommands; run `longbridge <subcommand> --help` to confirm current flags for each.
-3. Fetch **orderbook depth** using the depth subcommand with `--format json`.
-4. Fetch **recent tick trades** using the trades subcommand with `--format json` (check `--help` for count/range flags).
-5. Fetch **capital-flow distribution** (large / medium / small orders) with `longbridge capital <SYMBOL> --format json`.
-6. For **HK symbols only**, also fetch `longbridge brokers <SYMBOL> --format json` to identify large broker queues (potential institutional blocks).
-7. Show spread relative to midpoint, signed imbalance across all levels and walls relative to pooled mean size. Separate buy-initiated **counts** from large-order net **amounts**. Identify the session and the direction convention for each input. A price uptick alone does not establish the initiating side.
+2. Fetch **orderbook depth** using the depth subcommand with `--format json`.
+3. Fetch **recent tick trades** using the trades subcommand with `--format json`.
+4. Fetch **capital-flow distribution** (large / medium / small orders) with `longbridge capital <SYMBOL> --format json`.
+5. For **HK symbols only**, also fetch `longbridge brokers <SYMBOL> --format json` to identify large broker queues (potential institutional blocks).
+6. Show spread relative to midpoint, signed imbalance across all levels and walls relative to pooled mean size. Separate buy-initiated **counts** from large-order net **amounts**. Identify the session and the direction convention for each input. A price uptick alone does not establish the initiating side.
 
 ## CLI
 
 ```bash
-# Discover available subcommands and their flags first
-longbridge --help
-longbridge <subcommand> --help   # run for each subcommand before use
-
 # Orderbook depth (5/10-level bid/ask)
 longbridge depth NVDA.US --format json
 
-# Recent tick trades (check --help for count/range flags)
+# Recent tick trades
 longbridge trades NVDA.US --format json
 
 # Capital flow (large/medium/small order distribution)

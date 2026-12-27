@@ -16,9 +16,6 @@ longbridge sharelist add <ID> TSLA.US AAPL.US --format json
 longbridge sharelist remove <ID> TSLA.US --format json
 longbridge sharelist delete <ID> --format json
 longbridge sharelist sort <ID> TSLA.US AAPL.US 700.HK --format json
-
-# Always check flags first
-longbridge sharelist --help
 ```
 
 ## Output

@@ -6,8 +6,6 @@ For each loss, show the holding period, gross illustration and possible overlapp
 
 ## CLI
 
-Run `longbridge <subcommand> --help` to verify exact flags before calling.
-
 ```bash
 # Positions with cost basis
 longbridge positions --format json

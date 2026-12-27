@@ -80,10 +80,6 @@ Check `turnover_rate` via `longbridge calc-index <SYMBOL> --format json`. Compar
 ## CLI
 
 ```bash
-longbridge kline --help
-longbridge market-temp --help
-longbridge capital --help
-
 longbridge market-temp --format json
 longbridge kline <SYMBOL> --period day --count 60 --format json
 longbridge capital <SYMBOL> --format json

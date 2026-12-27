@@ -447,22 +447,7 @@ bun run i18n:check
 bun run test:unit
 ```
 
-<details>
-<summary><strong>在本机打包 Windows 正式版</strong></summary>
-
-使用干净的 `v2.0.2-windows` 工作区，在安装依赖后执行以下命令。输出目录为 `dist/windows-v2.0.2`。冒烟测试启动解包后的应用并使用独立测试档案。
-
-```powershell
-$env:TRAIL_DESK_V2 = '1'
-bun run build
-bun run --cwd apps/electron build:extension
-node scripts/package-windows.cjs
-node apps/electron/e2e/windows-package-smoke.mjs "dist/windows-v2.0.2/win-unpacked/Trail 2.exe"
-```
-
-[Windows 构建说明](docs/releases/v2.0.2-windows.md) · [打包脚本](scripts/package-windows.cjs) · [启动与档案配置](scripts/windows-entry.cjs)
-
-</details>
+[复现 Windows 正式版构建与独立档案冒烟测试](docs/releases/v2.0.2-windows.md) · [打包脚本](scripts/package-windows.cjs) · [启动与档案配置](scripts/windows-entry.cjs)
 
 ### 仓库导航
 

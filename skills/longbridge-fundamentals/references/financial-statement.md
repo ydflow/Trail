@@ -27,5 +27,4 @@ Options:
 
 ```bash
 longbridge financial-statement <SYMBOL> --format json
-longbridge financial-statement --help
 ```

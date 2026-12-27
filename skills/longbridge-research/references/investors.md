@@ -1,10 +1,8 @@
 # longbridge-investors
 
-Prompt-only skill. Provides a **fund-manager–centric** view of SEC 13F filings via the Longbridge CLI — who the biggest players are, what a specific manager holds, and how their portfolio changed quarter over quarter.
+Provides a **fund-manager–centric** view of SEC 13F filings via the Longbridge CLI — who the biggest players are, what a specific manager holds, and how their portfolio changed quarter over quarter.
 
 ## CLI
-
-Run `longbridge investors --help` to verify exact flags before use. Common calls:
 
 ```bash
 # Top-50 active fund managers by AUM (includes CIK for each)
@@ -21,9 +19,6 @@ longbridge investors <CIK> --top 20 --format json
 # Quarter-over-quarter holding changes
 longbridge investors changes <CIK> --format json
 longbridge investors changes 0001067983 --format json
-
-# Help
-longbridge investors --help
 ```
 
 Well-known CIKs (verify via the top-50 list first):

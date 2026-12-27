@@ -28,5 +28,4 @@ Options:
 
 ```bash
 longbridge max-qty <SYMBOL> --side buy --format json
-longbridge max-qty --help
 ```

@@ -29,5 +29,4 @@ Options:
 
 ```bash
 longbridge dividend <SYMBOL> --format json
-longbridge dividend --help
 ```

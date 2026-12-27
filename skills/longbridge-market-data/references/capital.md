@@ -4,7 +4,7 @@ Today's capital flow time-series and order-size distribution for a single securi
 
 ## Subcommands
 
-> A single `capital` command handles both modes — distribution snapshot (default) and time-series (`--flow`). Run `longbridge capital --help` to confirm.
+> A single `capital` command handles both modes — distribution snapshot (default) and time-series (`--flow`).
 
 | CLI command                                        | Returns                                                                                |
 | -------------------------------------------------- | -------------------------------------------------------------------------------------- |

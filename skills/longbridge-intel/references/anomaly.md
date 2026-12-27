@@ -26,5 +26,4 @@ Options:
 
 ```bash
 longbridge anomaly --format json
-longbridge anomaly --help
 ```

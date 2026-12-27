@@ -5,7 +5,7 @@ A structured framework for selecting and applying valuation methods to listed co
 ## Workflow
 
 1. Identify the company's industry and growth stage to select the appropriate method.
-2. Fetch current valuation multiples: run `longbridge valuation <SYMBOL> --format json` (verify flags with `--help`).
+2. Fetch current valuation multiples: run `longbridge valuation <SYMBOL> --format json`.
 3. Fetch industry context: run `longbridge industry-valuation <SYMBOL> --format json`.
 4. Fetch income statement for margin/growth inputs: run `longbridge financial-report <SYMBOL> --kind IS --format json`.
 5. Apply the framework table below; explain selected method(s), assumptions, and output.
@@ -33,11 +33,6 @@ Reconcile enterprise value, including debt and minority claims. Comparing gross-
 ## CLI
 
 ```bash
-# Verify available flags first
-longbridge valuation --help
-longbridge industry-valuation --help
-longbridge financial-report --help
-
 # Fetch current multiples
 longbridge valuation <SYMBOL> --format json
 

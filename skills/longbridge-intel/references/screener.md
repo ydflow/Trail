@@ -23,5 +23,4 @@ Commands:
 
 ```bash
 longbridge screener strategies --format json
-longbridge screener --help
 ```

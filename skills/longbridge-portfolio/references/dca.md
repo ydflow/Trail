@@ -8,7 +8,7 @@ For any proposed change, preview the exact action and plan ID where applicable. 
 
 `longbridge dca` carries read modes (no subcommand, plus `history` / `stats` / `calc-date` / `check`) and several mutating subcommands. **Always run `longbridge dca <subcommand> --help` first if you are not 100% sure of the current flag spelling, defaults, or argument order** — this protects against version drift, especially because monetary parameters are involved.
 
-| Action                             | CLI invocation (typical shape — verify with `--help` before use)                                             |
+| Action                             | CLI invocation                                             |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | List all plans                     | `longbridge dca --format json`                                                                               |
 | Filter by status                   | `longbridge dca --status <Active\|Suspended\|Finished> --format json`                                        |

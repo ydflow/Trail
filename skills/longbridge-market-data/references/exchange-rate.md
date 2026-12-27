@@ -12,5 +12,4 @@ Usage: longbridge exchange-rate [OPTIONS]
 
 ```bash
 longbridge exchange-rate --format json
-longbridge exchange-rate --help
 ```

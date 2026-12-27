@@ -2,7 +2,7 @@
 
 Follow the [shared write protocol](../SKILL.md). Resolve exact group names with `longbridge watchlist --format json`. Group writes use the trade scope under this integration's convention.
 
-| Action                      | CLI invocation (typical shape — verify with `--help` before use)            |
+| Action                      | CLI invocation            |
 | --------------------------- | --------------------------------------------------------------------------- |
 | Create a new group          | `longbridge watchlist create "<name>" --format json`                        |
 | Add symbols to a group      | `longbridge watchlist update <group_id> --add <SYMBOL> --format json`    |

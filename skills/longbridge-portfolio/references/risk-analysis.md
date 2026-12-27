@@ -1,6 +1,6 @@
 # longbridge-risk-analysis
 
-Prompt-only analysis skill. Fetches price history and account positions to compute portfolio risk metrics (VaR, CVaR, max drawdown, Sharpe, Calmar) and runs historical scenario stress tests.
+Fetches price history and account positions to compute portfolio risk metrics (VaR, CVaR, max drawdown, Sharpe, Calmar) and runs historical scenario stress tests.
 
 ## Workflow
 
@@ -9,8 +9,6 @@ Prompt-only analysis skill. Fetches price history and account positions to compu
 3. Separate historical tail returns from normal-model estimates and explain the loss sign convention. With short histories, emphasize uncertainty and restrict the analysis to observable risk.
 
 ## CLI
-
-Run `longbridge <subcommand> --help` to verify exact flags before calling.
 
 ```bash
 # Current positions (if logged in)

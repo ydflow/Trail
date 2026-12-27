@@ -18,5 +18,4 @@ Options:
 
 ```bash
 longbridge assets --format json
-longbridge assets --help
 ```

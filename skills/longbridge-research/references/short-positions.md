@@ -28,5 +28,4 @@ Options:
 
 ```bash
 longbridge short-positions <SYMBOL> --format json
-longbridge short-positions --help
 ```

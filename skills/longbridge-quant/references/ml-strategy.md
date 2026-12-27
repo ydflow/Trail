@@ -11,8 +11,6 @@ A trained forest can report impurity importance. If only a logistic model is ava
 ## CLI
 
 ```bash
-longbridge kline --help
-
 longbridge kline <SYMBOL> --period day --count 504 --format json
 ```
 

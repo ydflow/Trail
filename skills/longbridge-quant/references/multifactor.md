@@ -5,10 +5,6 @@ Compare value, momentum, quality and low volatility across a dated universe. Che
 ## CLI
 
 ```bash
-longbridge constituent --help
-longbridge calc-index --help
-longbridge kline --help
-
 longbridge constituent <INDEX>  --format json
 longbridge calc-index <SYMBOL>  --format json
 longbridge kline <SYMBOL> --period day --count 61 --format json

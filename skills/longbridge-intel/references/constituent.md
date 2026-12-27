@@ -36,5 +36,4 @@ Options:
 
 ```bash
 longbridge constituent <INDEX_SYMBOL> --format json
-longbridge constituent --help
 ```

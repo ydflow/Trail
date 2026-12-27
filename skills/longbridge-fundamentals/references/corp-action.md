@@ -20,5 +20,4 @@ Options:
 
 ```bash
 longbridge corp-action <SYMBOL> --format json
-longbridge corp-action --help
 ```

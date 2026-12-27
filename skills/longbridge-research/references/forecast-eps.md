@@ -16,5 +16,4 @@ Arguments:
 
 ```bash
 longbridge forecast-eps <SYMBOL> --format json
-longbridge forecast-eps --help
 ```

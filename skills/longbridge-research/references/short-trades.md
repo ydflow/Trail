@@ -28,5 +28,4 @@ Options:
 
 ```bash
 longbridge short-trades <SYMBOL> --format json
-longbridge short-trades --help
 ```

@@ -42,8 +42,6 @@ longbridge finance-calendar report --format json
 longbridge kline <SYMBOL> --period day --count 60 --format json
 ```
 
-> Run `longbridge news --help`, `longbridge filing --help`, and `longbridge kline --help` to verify flags.
-
 ## Output
 
 For a given symbol and event, produce a structured event brief:

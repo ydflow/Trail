@@ -1,10 +1,8 @@
 # longbridge-valuation-rank
 
-Prompt-only skill. Fetches the **time series of a stock's valuation rank within its industry** — each data point shows where the stock sits among peers (e.g., rank 3 out of 28) for PE, PB, PS, and dividend yield.
+Fetches the **time series of a stock's valuation rank within its industry** — each data point shows where the stock sits among peers (e.g., rank 3 out of 28) for PE, PB, PS, and dividend yield.
 
 ## CLI
-
-Run `longbridge valuation-rank --help` to verify exact flags. Common calls:
 
 ```bash
 # Past 1 year (default) — PE / PB / PS / dividend-yield ranks

@@ -28,5 +28,4 @@ Options:
 
 ```bash
 longbridge business-segments <SYMBOL> --format json
-longbridge business-segments --help
 ```

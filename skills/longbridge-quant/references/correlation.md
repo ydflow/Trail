@@ -9,8 +9,6 @@ Compare two to ten instruments on common dated closes. Preserve the sign when co
 ## CLI
 
 ```bash
-longbridge kline --help
-
 # Repeat for each symbol (2–10)
 longbridge kline <SYMBOL> --period day --count 252 --format json
 ```

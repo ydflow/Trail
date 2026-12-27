@@ -114,7 +114,8 @@ export function auditCli() {
     const text = readFileSync(join(root, rel), 'utf8');
     for (const line of exampleCommands(text)) {
       count++;
-      commands.add(line.split(/\s+/)[1]!);
+      const name = line.split(/\s+/)[1]!;
+      if (/^[a-z][\w-]*$/.test(name) && name !== 'help') commands.add(name);
       const problem = invocationError(line);
       if (problem) issues.push([rel.replaceAll('\\', '/'), problem, line].join(' | '));
     }

@@ -13,8 +13,6 @@ longbridge --help                  # List all available commands
 longbridge <command> --help        # Options and flags for a specific command
 ```
 
-Do not rely on hardcoded documentation for command syntax or flags — use `--help` instead.
-
 ## Installation
 
 ```bash

@@ -6,5 +6,4 @@ Use the account's authorized transaction history. Identify the reporting window 
 
 ```bash
 longbridge cash-flow --format json
-longbridge cash-flow --help
 ```

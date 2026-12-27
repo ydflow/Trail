@@ -1,12 +1,12 @@
 # longbridge-valuation
 
-Prompt-only analysis skill. Orchestrates Longbridge CLI commands to answer _"is X expensive?"_ across three dimensions: current snapshot, historical percentile, industry context.
+Orchestrates Longbridge CLI commands to answer _"is X expensive?"_ across three dimensions: current snapshot, historical percentile, industry context.
 
 ## CLI
 
 Compare a dated snapshot with a consistent history and the industry distribution.
 ```bash
-longbridge valuation TSLA.US --format json   # run --help for available flags and subcommand names
+longbridge valuation TSLA.US --format json
 ```
 
 ## Workflow

@@ -20,5 +20,4 @@ Options:
 
 ```bash
 longbridge operating <SYMBOL> --format json
-longbridge operating --help
 ```

@@ -27,5 +27,4 @@ Options:
 
 ```bash
 longbridge compare <SYMBOL1> <SYMBOL2> --format json
-longbridge compare --help
 ```

@@ -50,5 +50,4 @@ Options:
 
 ```bash
 longbridge shareholder <SYMBOL> --format json
-longbridge shareholder --help
 ```

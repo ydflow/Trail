@@ -40,5 +40,4 @@ Options:
 
 ```bash
 longbridge institution-rating <SYMBOL> --format json
-longbridge institution-rating --help
 ```

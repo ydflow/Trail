@@ -1,20 +1,14 @@
 # longbridge-financial-report
 
-Prompt-only analysis skill. Fetches complete three-statement financials from Longbridge and performs cross-statement reconciliation, DuPont decomposition, and earnings-quality analysis in the LLM.
+Fetches complete three-statement financials from Longbridge and performs cross-statement reconciliation, DuPont decomposition, and earnings-quality analysis in the LLM.
 
 ## CLI
 
-Run `longbridge --help` to see all available subcommands, then `longbridge <subcommand> --help` before calling. Types of data needed:
-
 - Financial statements (income statement, balance sheet, cash flow) — single statement or all three at once
-- Period selection (annual, semi-annual, quarterly — exact flag values differ by CLI version; check `--help`)
+- Period selection (annual, semi-annual or quarterly)
 - Raw line-item access with field-level hierarchy (a separate subcommand may exist for this)
 
 ```bash
-# Always check available flags first:
-longbridge <subcommand> --help
-
-# Then fetch financials — example structure (verify flags with --help):
 longbridge financial-report TSLA.US --format json
 longbridge financial-report 700.HK --format json
 ```

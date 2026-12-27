@@ -16,5 +16,4 @@ Arguments:
 
 ```bash
 longbridge company <SYMBOL> --format json
-longbridge company --help
 ```

@@ -33,7 +33,6 @@ Serial-correlation diagnostics are a prompt to investigate. When reporting boots
 ## CLI
 
 ```bash
-longbridge kline --help
 longbridge kline <SYMBOL> --period day --count 252 --format json
 ```
 

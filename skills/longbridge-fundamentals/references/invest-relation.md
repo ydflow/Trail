@@ -16,5 +16,4 @@ Arguments:
 
 ```bash
 longbridge invest-relation <SYMBOL> --format json
-longbridge invest-relation --help
 ```

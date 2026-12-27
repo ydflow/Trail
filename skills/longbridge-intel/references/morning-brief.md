@@ -28,8 +28,6 @@ longbridge news <SYMBOL> --format json
 longbridge capital <SYMBOL> --format json
 ```
 
-Run `longbridge finance-calendar --help` to see all available subcommands (report / dividend / split / ipo / macrodata / closed).
-
 ## Output
 
 Keep the brief concise.

@@ -29,5 +29,4 @@ Options:
 
 ```bash
 longbridge statement --format json
-longbridge statement --help
 ```

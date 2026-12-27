@@ -20,7 +20,7 @@ Join each source by symbol, preserving unavailable optional values. A missing la
 longbridge quote      NVDA.US --format json
 longbridge quote      NVDA.US 700.HK 600519.SH --format json   # multi-symbol
 longbridge static     600519.SH --format json
-longbridge calc-index NVDA.US --format json   # valuation indices; use --help for index field names
+longbridge calc-index NVDA.US --format json   # valuation indices
 ```
 
 ## Error handling

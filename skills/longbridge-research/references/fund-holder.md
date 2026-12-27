@@ -22,5 +22,4 @@ Options:
 
 ```bash
 longbridge fund-holder <SYMBOL> --format json
-longbridge fund-holder --help
 ```

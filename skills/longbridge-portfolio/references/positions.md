@@ -12,5 +12,4 @@ Usage: longbridge positions [OPTIONS]
 
 ```bash
 longbridge positions --format json
-longbridge positions --help
 ```

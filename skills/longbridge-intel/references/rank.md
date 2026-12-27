@@ -30,5 +30,4 @@ Options:
 
 ```bash
 longbridge rank --format json
-longbridge rank --help
 ```

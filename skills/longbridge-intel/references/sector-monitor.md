@@ -1,6 +1,6 @@
 # longbridge-sector-monitor
 
-Prompt-only analysis skill. Tracks sector rotation over 6–12 months by locating the current economic cycle phase and mapping it to historically favoured sectors. Provides ongoing allocation recommendations rather than a point-in-time snapshot.
+Tracks sector rotation over 6–12 months by locating the current economic cycle phase and mapping it to historically favoured sectors. Provides ongoing allocation recommendations rather than a point-in-time snapshot.
 
 ## Economic cycle framework
 
@@ -13,8 +13,6 @@ Prompt-only analysis skill. Tracks sector rotation over 6–12 months by locatin
 
 ## CLI
 
-Run `longbridge <subcommand> --help` to verify exact flags before use:
-
 ```bash
 # Index constituents to identify sector universe
 longbridge constituent <INDEX> --format json
@@ -24,11 +22,6 @@ longbridge kline <SECTOR_ETF> --period day --count 120 --format json
 
 # Capital flow for individual sector symbols
 longbridge capital <SYMBOL> --flow --format json
-
-# If unsure about flags:
-longbridge constituent --help
-longbridge kline --help
-longbridge capital --help
 ```
 
 ## Workflow

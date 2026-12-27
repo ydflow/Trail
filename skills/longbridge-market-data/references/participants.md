@@ -12,5 +12,4 @@ Usage: longbridge participants [OPTIONS]
 
 ```bash
 longbridge participants --format json
-longbridge participants --help
 ```

@@ -24,5 +24,4 @@ Options:
 
 ```bash
 longbridge industry-peers <INDUSTRY_SYMBOL> --format json
-longbridge industry-peers --help
 ```

@@ -20,5 +20,4 @@ Commands:
 
 ```bash
 longbridge portfolio --format json
-longbridge portfolio --help
 ```

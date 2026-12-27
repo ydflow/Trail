@@ -9,9 +9,6 @@ Use close-to-close log returns on a consistent adjustment basis. Compare short a
 ## CLI
 
 ```bash
-# Run --help first to confirm flag names
-longbridge kline --help
-
 longbridge kline <SYMBOL> --period day --count 253 --format json
 ```
 

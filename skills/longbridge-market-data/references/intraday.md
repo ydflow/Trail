@@ -25,5 +25,4 @@ Options:
 
 ```bash
 longbridge intraday <SYMBOL> --format json
-longbridge intraday --help
 ```

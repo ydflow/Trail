@@ -25,5 +25,4 @@ Commands:
 
 ```bash
 longbridge ipo calendar --format json
-longbridge ipo --help
 ```
