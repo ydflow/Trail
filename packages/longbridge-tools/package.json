@@ -12,6 +12,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@finagent/core": "workspace:*",
     "execa": "^9.5.0"
   },
   "devDependencies": {
