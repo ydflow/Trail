@@ -108,29 +108,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git diff --no-renames --name-only -z "$BASE_SHA...$HEAD_SHA" -- > "$RUNNER_TEMP/pr-changed-files"
-
-          memory=false
-          if grep -zEq '^(scripts/milvus-memory/|start-trail\.cmd$|apps/electron/src/main/mem0-memory\.)' "$RUNNER_TEMP/pr-changed-files"; then
-            memory=true
-          fi
-          echo "memory=$memory" >> "$GITHUB_OUTPUT"
-          windows=false
-          if grep -zEq '^(scripts/(windows-|package-windows|contracts/windows)|apps/electron/e2e/(windows-|filings-fixtures\.|packaged-research\.)|packages/shared/src/(evolution|filings)/|skills/|docs/releases/windows-|\.github/workflows/pr\.yml)' "$RUNNER_TEMP/pr-changed-files"; then
-            windows=true
-          fi
-          echo "windows=$windows" >> "$GITHUB_OUTPUT"
-          docs_only=true
-          while IFS= read -r -d '' path; do
-            case "$path" in
-              *.md|docs/*|artifacts/*) ;;
-              *)
-                docs_only=false
-                break
-                ;;
-            esac
-          done < "$RUNNER_TEMP/pr-changed-files"
-          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+          git diff --no-renames --name-only -z "$BASE_SHA...$HEAD_SHA" -- |
+            python3 -B scripts/contracts/pr_paths.py >> "$GITHUB_OUTPUT"
 
   memory-service:
     name: Milvus persistence and recall
