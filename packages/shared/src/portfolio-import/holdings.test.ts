@@ -1,6 +1,9 @@
 import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseHoldings, valueHoldings, accountHoldings } from './holdings.ts';
 import { HoldingsBook } from './holdings-book.ts';
+import { parseCsv } from './parsers.ts';
 import type { PortfolioSnapshot, Quote } from '@finagent/core';
 
 const now=Date.parse('2026-11-02T16:00:00+08:00');
@@ -96,4 +99,26 @@ test('quote revaluation checks timestamp and identifier, cannot silently fall ba
   s.change({});await run({action:'refresh'});s.advance();
   expect((await run({action:'read'})).current?.issue).toBe('stale');
   expect((await run({action:'snapshot'})).current?.cashWeight).toBe(8);
+});
+test('the documented A-share sample previews at snapshot prices, never at cost, and cancel saves nothing',async()=>{
+  const bytes=readFileSync(join(import.meta.dir,'../../../../docs/samples/a-share-holdings-sample.csv'));
+  const sample=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+  const {snapshot,duplicates}=parseHoldings(sample,now);
+  expect(duplicates).toBe(0);
+  const value=valueHoldings(snapshot,{},false);
+  expect(value).toMatchObject({at:'2026-11-02T15:00',total:186000,cashWeight:0,impliedZeroCash:true});
+  expect(value.issue).toBeUndefined();
+  expect(value.rows).toMatchObject([
+    {symbol:'600519.SH',name:'贵州茅台',currency:'CNY',quantity:100,price:1480,value:148000},
+    {symbol:'300750.SZ',name:'宁德时代',currency:'CNY',quantity:200,price:190,value:38000},
+  ]);
+  expect(parseCsv(sample)).toMatchObject([
+    {symbol:'600519.SH',quantity:100,costPrice:1450,currency:'CNY',issues:[]},
+    {symbol:'300750.SZ',quantity:200,costPrice:180.5,currency:'CNY',issues:[]},
+  ]);
+  const s=setup(), run=s.book.run.bind(s.book);
+  await run({action:'privacy',hidden:false});
+  expect((await run({action:'pick'},async()=>sample)).preview?.total).toBe(186000);
+  expect((await run({action:'cancel'})).preview).toBeUndefined();
+  expect(s.stored()).toBe('');expect(s.reads()).toBe(0);expect(s.requests()).toBe(0);
 });
