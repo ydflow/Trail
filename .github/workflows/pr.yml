@@ -158,6 +158,8 @@ jobs:
       - run: node apps/electron/e2e/interactions.mjs
       - run: node apps/electron/e2e/typed-blocks.mjs
       - run: node apps/electron/e2e/assistant-workspace.mjs
+        env:
+          TRAIL_TEST_OUTPUT: ${{ runner.temp }}/assistant
       - run: node apps/electron/e2e/motion-workbench.mjs
       - run: node apps/electron/e2e/product-flows.mjs
       - name: Verify preview staging without installers
