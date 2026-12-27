@@ -35,69 +35,24 @@ Principles for writing a commit message:
 
 ## 3. What a PR must contain
 
-The PR description must say at least:
- 
-- what you changed;
-- why you changed it;
-- the related issue, if there is one;
-- what you did to verify it;
-- known unfinished items or follow-up work, if any.
+Use the [PR template](../.github/pull_request_template.md). Under 改动说明, explain what changed and why. Link the issue under 关联 Issue and describe any remaining work under Scope / 后续.
 
-If your PR completes only one independent part of a large issue, say so clearly in the scope section. You do not need to widen the change just to "close the whole issue".
- 
-The [PR template](../.github/pull_request_template.md) covers all of this. The guide below provides a guide of the headers in Chinese and what to write under them.
- 
-### 改动说明 (What changed)
- 
-Write what you changed and why.
- 
-### 关联 Issue (Related issue)
- 
-Write the issue your PR is for, for example `Closes #<issue number>` or `Related to #<issue number>`.
- 
-### 测试报告（正式审核前必填）(Test report, required before a formal review)
- 
-Fill in three parts:
- 
-- **环境** (Environment):
-	- your Bun version
-	- your operating system.
-- **实际执行命令与结果** (Commands actually run, and results): the real commands, with pass/fail counts.
-- **已知失败 / Baseline（如有）**(Known failures / baseline, if any): which tests fail, whether they also fail on `main`, and why they are unrelated to your PR.
-
-### UI 截图（仅可见 UI 变化时必填）(UI screenshots, required only for visible UI changes)
- 
-Select the option that matches the visible change. Include the updated screen in the description or a comment. For an existing screen, a before image helps reviewers compare the two versions.
-
-### Scope / 后续 (Scope and follow-up)
- 
-Write what this PR does not cover, if it finishes only part of a larger issue.
+In 测试报告, include your OS, Bun version and the results of the commands you ran. For an existing failure, show a run on the same baseline and explain its relevance.
 
 ## 4. UI changes and screenshots
 
-Show the most important changed states, including loading and error views if relevant. Logic, validation, data binding, tests and refactors that leave the appearance unchanged need no screenshots.
+Use the UI 截图 section to identify visible changes. Attach the updated screen in the PR or a comment. Include loading and error states where relevant. A before image can help reviewers compare an existing screen. Changes with no visible effect need no screenshots.
 
 ## 5. Tests and CI
 
 ### A sample test that runs without a network connection
 
-Install [Bun](https://bun.sh) (CI uses version 1.4.2), then run `bun install` in the top-level folder of the repository, as in [Run from source](../README.en.md#run-from-source) in the README. The build step listed there is not needed for this example.
-
-Then run:
+Install [Bun](https://bun.sh) and dependencies with `bun install --frozen-lockfile` in the repository root.
 ```bash
 bun test packages/shared/src/symbol-validation.test.ts
 ```
 
-It runs five quick checks on how stock codes are validated, and it needs no internet connection once the dependencies are installed.
-
-An example test report:
-
-```text
-Environment: Bun 1.4.2 / Ubuntu 26.04.1 LTS (WSL2 on Windows)
-
-bun test packages/shared/src/symbol-validation.test.ts
-→ 5 passed / 0 failed
-```
+Use the counts from your own run in the test report.
 More commands are listed under [Development commands](../README.en.md#development-commands) in the README.
 
 ### What CI checks
@@ -106,16 +61,7 @@ Merge to `main` through a PR. [PR checks](../.github/workflows/pr.yml) selects j
 
 ### When stronger verification is needed
 
-Provide stronger verification when your change involves:
-
-- financial calculations and data correctness;
-- secrets, privacy or permission boundaries;
-- data migration or persistence;
-- real connection to providers or external APIs;
-- key execution paths of agents, evaluations or tool calling;
-- changes that can lose data or cannot be undone.
-
-These PRs do not necessarily need a large, complete E2E test, but they should include at least a smoke or integration result that exercises the real boundary or the key integration path.
+For calculations, permissions, provider calls, data migration or agent tool use, include an integration test or a smoke check at the affected boundary. Explain which parts used fixtures.
 
 ## 6. Keeping changes easy to merge
 

@@ -125,43 +125,38 @@ Değerleri, sağlayıcıyı, alma zamanını, normalleştirme soy geçmişini ve
 
 ### 1. Menkul kıymetler odaklı bir çalışma alanı
 
-- İzleme listeleri ve menkul kıymet araması; fiyatları, grafikleri, genel bakışı, finansalları ve haberleri birbirine bağlar.
-- Birden fazla grafik dönemi, OHLCV okumaları ve hareketli ortalamalar; kalıcı yenileme, açık/koyu tema ve yardımcı pilot kontrolleri.
-- Araştırma çalışma alanı grafiği, kanıt tablosunu, duruşu, güveni, riskleri ve sonraki eylemleri bir araya getirir.
-- Sağlayıcı kapsamına bağlı olarak 2–4 menkul kıymeti değerleme, büyüme, kârlılık, temettüler, derecelendirmeler ve momentum açısından karşılaştırın.
+- İzleme listenizden fiyatlara, grafiklere, finansal tablolara ve haberlere ulaşın.
+- Hisse, sayfa ve işlem aramak için Ctrl+K (Mac’te ⌘K) kısayolunu kullanın. [Arama kısayolları](docs/command-palette.md#english)
+- Grafik dönemini değiştirin, OHLCV değerlerini ve hareketli ortalamaları inceleyin. Açık veya koyu temayı seçin.
+- Sağlayıcının sunduğu verilere göre 2–4 menkul kıymeti değerleme, büyüme, kârlılık, temettü, derecelendirme ve momentum açısından karşılaştırın.
 
 ### 2. Derin Araştırma: önce olguları toplayın, sonra sentezleyin
 
 - **8 strateji:** kapsamlı, değer, büyüme, teknik, bilanço, olay odaklı, risk incelemesi ve gelir.
-- Strateji ön ayarları tiplenmiş yetenek planları seçer. Sınırlı eşzamanlı veri çekme, zaman aşımı, iptal ve kısmi tamamlanma durumlarıyla ajan sentezini besler.
-- Raporlar duruş, güven, bölüm kararları, boğa/ayı senaryoları, katalizörler, riskler ve yetenek kanıtlarına bağlantılar içerir.
 - Rapor geçmişi ve Araştırma Farkı (Research Diff), sonuçlardaki, değerlemedeki, risklerdeki ve güvendeki değişiklikleri izler. Markdown veya paylaşım kartı dışa aktarın.
-- Dayanıklı kontrol noktaları (checkpoints) planı ve tamamlanan kanıtları kaydeder. Kesintiye uğrayan çalıştırmalar devam ettirilebilir, yeniden başlatılabilir veya atılabilir; devam ettirme kaydedilen sonuçları yeniden kullanır ve belirsiz okuma yeniden deneme ile bütçe kayıtlarını korur. [Kurtarma tasarımı](docs/research-recovery.md)
+- Bir kesintiden sonra kaydedilen verilerle devam edebilir, baştan başlayabilir veya çalışmayı iptal edebilirsiniz.
 
 ### 3. Bağlam farkında bir ajan yardımcı pilotu
 
-- Pi çalışma zamanı kalıcı konuşmaları, akışı, model seçimini, düşünme düzeylerini ve durdurma kontrollerini destekler. Deterministik bir yerel çalışma zamanı geliştirme ve gösterimleri destekler.
-- Etkin menkul kıymet, sayfa ve seçili pozisyon çalışma alanı bağlamını sağlar.
-- Markdown, yapılandırılmış fiyat/portföy kartları, araç ilerlemesi ve çalıştırma izleme; geçersiz yapılandırılmış bloklar metne geri döner.
-- Ana süreç oturumların, mesajların ve çalıştırmaların sahibidir; bunlar yeniden başlatma sonrasında yeniden yüklenebilir. Dahili araştırma sentez oturumları görünür sohbet geçmişinin dışında tutulur.
+- Modeli ve düşünme düzeyini seçin, yanıtı anlık olarak izleyin ve gerekirse işlemi durdurun.
+- Asistan açık sayfayı, menkul kıymeti ve seçili pozisyonu bağlam olarak kullanır.
+- Önceki konuşmaları ve araç sonuçlarını inceleyin. Rapor oluşturmak için kullanılan dahili oturumlar sohbet listesinde görünmez.
 
 ### 4. Alıntılar ve kanıt soy geçmişi
 
-- Sağlayıcılar finansal verileri hem kullanıcı arayüzü hem de ajan araçları tarafından tüketilen paylaşılan bir yetenek sözleşmesine normalleştirir.
-- Alıntılar araç kaynaklarına çözümlenir. Kaynak Denetçisi değerleri, sağlayıcıyı, zaman damgalarını, güncelliği, soy geçmişini ve anlık görüntü özetlerini gösterir.
-- Eksik veriler, başarısız yetenekler ve kısmi raporlar açık kalır; eksik kanıtın olumsuz bir bulgu olarak değerlendirilmesi önlenir.
+- Kaynak Denetçisi’nde her değerin kaynağını, sağlayıcısını ve zaman damgasını kontrol edin.
+- Eksik bir veri, sorgunun başarısız olmasından veya kapsamın sınırlı kalmasından kaynaklanabilir.
 - Harici haberler güvenilmeyen girdi olarak ele alınır. [İstem enjeksiyonu savunmaları ve doğrulama kapsamına](docs/security-prompt-injection.md) bakın.
 
 ### 5. Keşif ve sürekli gözden geçirme
 
-- **17 deterministik tarama görevi** hareket edenleri, temelleri, teknikleri ve olayları kapsar. Adaylar kanıtları araştırmaya, karşılaştırmaya veya izleme listelerine taşır. Kurallar kısıtlamasız piyasa geneli bir tarama değil, seçili menkul kıymet evreni üzerinde çalışır.
-- Bugün görünümü; izleme listesi hareketlerini, piyasa nabzını, portföy dikkatini, uyarıları, olayları, son araştırmaları ve gözden geçirilmesi gereken tezleri bir araya getirir.
+- **17 deterministik tarama görevi** seçtiğiniz menkul kıymetlerde fiyat hareketlerini, temel ve teknik göstergeleri ve olayları tarar. Adayları araştırmaya, karşılaştırmaya veya izleme listesine taşıyın.
+- Bugün ekranında izleme listenizdeki hareketleri, uyarıları ve yaklaşan olayları görün.
 - Raporları düzenlenebilir tezler olarak kaydedin ve yeni verilerle yeniden değerlendirin. Uyarı kuralları fiyat, haberler, bilançolar, derecelendirmeler, temettüler, pozisyon ağırlığı ve düşüşü (drawdown) kapsar.
-- Salt okunur aracı kurum portföy erişimi ve manuel içe aktarmalar; dağılım, yoğunlaşma, büyük pozisyonlar, maruziyet ve risk incelemesini destekler.
+- Aracı kurum portföyünüzü salt okunur olarak bağlayın veya pozisyonlarınızı elle içe aktarın. Dağılımı, yoğunlaşmayı ve riskleri inceleyin.
 
 ### 6. Genişletme ve değerlendirme yüzeyleri
 
-- Tek bir yetenek kayıt defteri sağlayıcıları, ajan araçlarını, araştırma iş akışlarını, kullanıcı arayüzünü ve yetenek hazırlığını birbirine bağlar.
 - Skill Hub yetenek bağımlılıklarını eşler ve becerileri açıp kapatmanızı sağlar. Talimatlar ve referanslar gerektiğinde yüklenir.
 - Değerlendirme Merkezi deneyleri, temel çizgileri, model karşılaştırmalarını, başarısızlık modlarını, vaka ayrıntılarını ve geri bildirimi sunar. `trail-agent-v1` veri kümesi, ayrı bir Derin Araştırma altın veri kümesinin yanında **86 vaka** içerir.
 - Fikstür değerlendirmesi ve canlı model deneyleri ayrı doğrulama modlarıdır. Langfuse / LangSmith izleme isteğe bağlıdır; değerlendirme iş akışları şu anda manuel olarak çalışır. [Değerlendirme](docs/EVALUATION.md) · [Langfuse entegrasyonu](docs/langfuse-tracing.md)
@@ -185,7 +180,7 @@ flowchart TB
   HOST -. Optional tracing .-> OBS[Langfuse / LangSmith]
 ```
 
-**Ana süreç iş durumuna sahiptir; işleyici (renderer) onu sunar.** React/Jotai, izin listeli bir preload köprüsünün arkasında görünüm katmanı olarak görev yapar. Sağlayıcılar, satıcı ayrıntıları bağdaştırıcılar içinde tutularak paylaşılan yetenek sözleşmeleri üzerinden entegre olur. Oturumlar ve araştırmalar yerel dosya kalıcılığı kullanır; kimlik bilgileri ana süreçte Electron `safeStorage` şifrelemesiyle yönetilir. [Mimari](docs/architecture.md)
+[Mimari](docs/architecture.md) · [Araştırma izinleri](apps/electron/src/main/researchAccess.ts)
 
 | Dizin | Sorumluluk |
 | --- | --- |
@@ -273,11 +268,10 @@ Windows başlatıcısı örnek verileri kişisel çalışma alanından ayrı tut
 
 ## Mühendislik ve mevcut sınırlar
 
-- **Yerel öncelikli (Local-first):** oturumlar, mesajlar, raporlar ve kontrol noktaları cihazda yaşar. Yapılandırılmış modeller, piyasa sağlayıcıları ve etkinleştirilmiş izleme yine de kendi isteklerini alır; yerel öncelikli olması tüm işlemlerin çevrimdışı olduğu anlamına gelmez.
-- **Masaüstü yalıtımı:** bağlam yalıtımı, devre dışı bırakılmış Node entegrasyonu, korumalı alan (sandboxing) ve izin listeli bir preload köprüsü. Kimlik bilgileri ana süreçte kalır.
-- **Kurtarılabilir yürütme:** sağlama toplamlı kontrol noktaları, atomik yazmalar, kaydedilmiş kanıt yeniden kullanımı, yapılandırma kimliği denetimleri ve kalıcı bütçeler. Uzak okumalar yeniden denenebilir; ne tam bir kez yürütme ne de her güç kaybı senaryosu garanti edilir.
-- **İncelenebilir çıktı:** araç ilerlemesi, kaynak incelemesi, rapor dışa aktarma ve isteğe bağlı izleme. İzleme varsayılan olarak kapalıdır ve ayrı gizlilik ile kimlik bilgisi ayarlarına sahiptir.
-- **Görünür boşluklar:** canlı araştırma kısmi olabilir. Piyasa öncesi, gecikmeli ve zaman damgasız fiyatlar kaynak bağlamı gerektirir. Model çıktısı yapılandırılmış blok geri dönüşünü tetikleyebilir ve rapor dili model yanıtına bağlıdır.
+- Oturumlar ve raporlar bu cihazda saklanır. İstekler ve gerekli kimlik bilgileri yapılandırdığınız hizmetlere gönderilir. Model listesini almadan veya bir anahtarı denemeden önce hizmet adresini kontrol edin.
+- Çalışmaya devam ettiğinizde tamamlanmamış bir uzak sorgu tekrarlanabilir. İlk deneme bütçeden düşülür.
+- İzleme varsayılan olarak kapalıdır. Açmadan önce gizlilik ayarlarını gözden geçirin.
+- Gecikmeli, piyasa öncesi ve güncel fiyatları karşılaştırırken kaynağı ve zaman damgasını kontrol edin.
 - [Windows için Trail 2.0](docs/releases/v2.0.2-windows.md) · [Ekran görüntüleri](docs/screenshots/README.md)
 
 ## Dokümantasyon ve katkıda bulunma

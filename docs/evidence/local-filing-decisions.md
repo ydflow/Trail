@@ -29,13 +29,18 @@
 
 原表的附注号有助于定位明细。相关性分数不能替代数字复算和因果核验。[检索回归](../../packages/shared/src/retrieval/decision.test.ts)覆盖候选上限、停止条件和离线回看。
 
-桌面构建需设置 TRAIL_DESK_V2=1 并运行 bun run build。用有权读取的本地样本设置 TRAIL_ANNUAL 为 600519 的 2025 年报路径，TRAIL_DECISION_DIR 为上述模型文件夹。运行 node apps/electron/e2e/decision-models.mjs。云端评分和确认使用模拟服务，本机推理使用实际模型。原件、模型、密钥、截图及含原文的输出请留在本机。
+### 本地复验
 
-### 兼容旧版 Python 验收
+在仓库根目录设置 `TRAIL_DESK_V2=1` 后运行 `bun run build`。每次验收使用独立的仓库外空目录 `TRAIL_TEST_OUTPUT`。只用有权读取的原件，原件、模型、截图和含原文的输出保留在本机。
 
-未安装内置模型时仍兼容旧环境。启动前在当前进程设置 TRAIL_DECISION_PYTHON 为可信的解释器绝对路径，TRAIL_DECISION_DIR 为含 tokenizer.json 和 model_quint8_avx2.onnx 的本机目录。旧验收使用 Python 3.13、numpy、onnxruntime 和 tokenizers。普通用户可跳过此项。
+| 环境变量 | 内容 |
+|---|---|
+| `TRAIL_ANNUAL` | 600519 的 2025 年报原件路径 |
+| `TRAIL_FILING_ORIGINALS` | 包含 `600519-2026-Q1.pdf` 和 `600519-2026-Q3.pdf` 的目录 |
+| `TRAIL_DECISION_DIR` | 含 `tokenizer.json` 和 `model_quint8_avx2.onnx` 的模型目录 |
+| `TRAIL_DECISION_PYTHON` | 仅兼容旧环境时使用。指定已安装 numpy、onnxruntime 和 tokenizers 的可信 Python 解释器绝对路径 |
 
-用本机有权读取的样本执行 Windows 验收。先在仓库根目录运行 `bun run build`。设置 TRAIL_FILING_ORIGINALS 为含 600519-2026-Q1.pdf 与 600519-2026-Q3.pdf 的目录，TRAIL_ANNUAL 为 600519 的 2025 年报路径，TRAIL_TEST_OUTPUT 为仓库外新目录。运行 `node apps/electron/e2e/filing-decisions.mjs`。原件、模型、截图及包含原文的测试输出请留在本机。
+[决策模型验收](../../apps/electron/e2e/decision-models.mjs)在本机执行模型推理，模拟云端评分与确认。[财报验收](../../apps/electron/e2e/filing-decisions.mjs)覆盖本机原件与取证路径。
 
 ## 一次性补查和裁决
 
@@ -43,8 +48,14 @@
 
 [Harness² 的任务内调整](https://arxiv.org/html/2610.14224v1)在本版限定为在获准原件中只读检索。识别需求、销量和经销商结算等问题中的证据缺口，纯数值快查不追加。记录首轮原文位置和未决问题。一路核对销售收现，另一路核对经销商条款或营业收入。预算不足以完成两路时保留首轮结果。[补查回归](../../packages/shared/src/research/probe.test.ts)覆盖分支隔离和中断续跑。
 
-在报告中打开「补查对比」，点击任一候选回看原页。对同一出处或相同口径的重复值去重，新增金额按币种、单位、时期重算。条款仅支持原件逐字明确写出经销商预付比例或付款期限前后值的窄范围规则。相关度、条款描述和销售收现都不能证明终端需求走弱。规则没有覆盖的表格或措辞留作线索。
+在「补查对比」点击候选可回看原页。了解付款条件时关注经销商预付比例或付款期限的明确变化。销售收现与条款本身都不足以证明终端需求走弱。
 
-「反证与裁决」可切换分歧，追问本次证据、重复位置、预算和缺口。答案仅从当次核验记录读取。撤回解释或放弃全部补查结果都会复核原件并另存报告版本，旧版可回看。报告内的 probeReview 只保留问题类型、执行结果、采纳数量和撤回状态。原文定位在独立的取证记录中，不参与跨任务学习。
+在「反证与裁决」查看分歧和证据缺口。撤回解释或放弃补查会另存报告版本，旧版仍可回看。
 
-用相同环境运行 `node apps/electron/e2e/filing-decisions.mjs --probe`，使用另一空输出目录。该测试会中断并重启自己创建的隔离进程。
+在上面的复验环境中任选一项运行。补查验收会中断并重启自己创建的隔离进程。
+
+```sh
+node apps/electron/e2e/decision-models.mjs
+node apps/electron/e2e/filing-decisions.mjs
+node apps/electron/e2e/filing-decisions.mjs --probe
+```

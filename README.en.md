@@ -127,43 +127,37 @@ The [October 2026 capture record](docs/screenshots/README.md#classic-interface) 
 
 - Watchlists and security search connect quotes, charts, overview, financials and news.
 - Press Ctrl+K, or ⌘K on a Mac, to search stocks, pages and actions. See the [search shortcuts](docs/command-palette.md#english).
-- Multiple chart periods, OHLCV readouts and moving averages; persistent refresh, light/dark theme and copilot controls.
-- The research workspace brings chart, evidence table, stance, confidence, risks and next actions together.
+- Switch chart periods, inspect OHLCV and moving averages, and choose a light or dark theme.
 - Compare 2–4 securities across valuation, growth, profitability, dividends, ratings and momentum, subject to provider coverage.
 
 ### 2. Deep Research: collect facts, then synthesize
 
 - **8 strategies:** comprehensive, value, growth, technical, earnings, event-driven, risk review and income.
-- Strategy presets select typed capability plans. Bounded concurrent retrieval feeds agent synthesis, with timeout, cancellation and partial-completion states.
-- Reports contain stance, confidence, section verdicts, bull/bear cases, catalysts, risks and links to capability evidence.
 - Report history and Research Diff track changes in conclusions, valuation, risks and confidence. Export Markdown or a share card.
-- Durable checkpoints save the plan and completed evidence. Interrupted runs can resume, restart or be discarded; resume reuses saved results and retains uncertain-read retry and budget records. [Recovery design](docs/research-recovery.md)
+- After an interruption, resume with saved evidence, start over or discard the run.
 
 ### 3. A context-aware agent copilot
 
-- Pi runtime powers persistent conversations, streaming, model selection, thinking levels and stop controls. A deterministic local runtime supports development and demonstrations.
+- Select a model and thinking level, follow streamed answers and stop a run.
 - Optional local research memory with Mem0 and Milvus Lite. Run `start-trail.cmd --milvus` on a trusted, single-user Windows PC to save notes for a security and retrieve them in later Pi chats using local multilingual embeddings. [Setup and storage](docs/mem0-research-memory.md)
-- The active security, page and selected position supply workspace context.
-- Markdown, structured quote/portfolio cards, tool progress and run tracing; invalid structured blocks fall back to text.
-- The main process owns sessions, messages and runs, which can reload after restart. Internal research synthesis sessions stay out of the visible chat history.
+- The assistant uses the current page, security and selected position for context.
+- Reopen conversations and inspect the underlying tool results. Internal report synthesis stays out of the chat list.
 
 ### 4. Citations and evidence lineage
 
-- Providers normalize financial data into a shared capability contract consumed by both UI and agent tools.
-- Citations resolve to tool sources. Source Inspector exposes values, provider, timestamps, freshness, lineage and snapshot hashes.
-- Missing data, failed capabilities and partial reports remain explicit, preventing missing evidence from being treated as a negative finding.
+- Use Source Inspector to check each cited value, its provider and its timestamp.
+- A gap can indicate an unsuccessful lookup or incomplete coverage.
 - External news is treated as untrusted input. See the [prompt injection defenses and verification scope](docs/security-prompt-injection.md).
 
 ### 5. Discovery and ongoing review
 
-- **17 deterministic screening tasks** cover movers, fundamentals, technicals and events. Candidates carry evidence into research, comparison or watchlists. Rules operate on the selected security universe, not an unrestricted market-wide scan.
+- **17 deterministic screening tasks** cover price moves, fundamentals, technicals and events. They use the securities you select. Take a candidate into research, a comparison or a watchlist.
 - Today brings together watchlist moves, market pulse, portfolio attention, alerts, events, recent research and theses due for review.
 - Save reports as editable theses and reassess them with new data. Alert rules cover price, news, earnings, ratings, dividends, position weight and drawdown.
 - Read-only broker portfolio access and manual imports support allocation, concentration, large positions, exposure and risk review.
 
 ### 6. Extension and evaluation surfaces
 
-- A single capability registry connects providers, agent tools, research workflows, UI and skill readiness.
 - Skill Hub maps capability dependencies and lets you turn skills on or off. Instructions and references load on demand.
 - Evaluation Center exposes experiments, baselines, model comparisons, failure modes, case details and feedback. The `trail-agent-v1` dataset contains **86 cases**, alongside a separate Deep Research gold dataset.
 - Fixture evaluation and live-model experiments are separate validation modes. Langfuse / LangSmith tracing is optional; evaluation workflows currently run manually. [Evaluation](docs/EVALUATION.md) · [Langfuse integration](docs/langfuse-tracing.md)
@@ -187,7 +181,7 @@ flowchart TB
   HOST -. Optional tracing .-> OBS[Langfuse / LangSmith]
 ```
 
-**The main process owns business state; the renderer presents it.** React/Jotai acts as the view layer behind an allowlisted preload bridge. Providers integrate through shared capability contracts, with vendor details contained in adapters. Sessions and research use local file persistence; credentials are managed in the main process with Electron `safeStorage` encryption. [Architecture](docs/architecture.md)
+[Architecture](docs/architecture.md) · [Research permissions](apps/electron/src/main/researchAccess.ts)
 
 | Directory | Responsibility |
 | --- | --- |
@@ -287,11 +281,10 @@ Use `bun run typecheck` and `bun run i18n:check` for static verification before 
 
 ## Engineering and current boundaries
 
-- **Local-first:** sessions, messages, reports and checkpoints live on the device. Configured models, market providers and enabled tracing still receive their respective requests; local-first does not mean all processing is offline.
-- **Desktop isolation:** context isolation, disabled Node integration, sandboxing and an allowlisted preload bridge. Credentials stay in the main process.
-- **Recoverable execution:** checksummed checkpoints, atomic writes, saved-evidence reuse, configuration identity checks and persistent budgets. Remote reads may be retried; neither exactly-once execution nor every power-loss scenario is guaranteed.
-- **Inspectable output:** tool progress, source inspection, report export and optional tracing. Tracing defaults off, with separate privacy and credential settings.
-- **Visible gaps:** live research can be partial. Pre-market, delayed and timestamp-free quotes require source context. Model output can trigger structured-block fallback, and report language depends on the model response.
+- Sessions and reports are stored on this device. Configured providers receive requests and credentials for the services you use. Check the service address before fetching models or testing a key.
+- Resuming may repeat an unfinished remote read. The original attempt still counts against the budget.
+- Tracing is off by default. Check its privacy settings before enabling it.
+- Check the source and timestamp before comparing delayed, pre-market and current quotes.
 - [Trail 2.0 for Windows](docs/releases/v2.0.2-windows.md) · [Screenshot record](docs/screenshots/README.md)
 
 ## Documentation and contributing

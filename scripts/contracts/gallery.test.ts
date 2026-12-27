@@ -67,3 +67,11 @@ it('renders working local links, checks PNG chunks and keeps the two classic gal
     if (!['manual', 'unlisted'].includes(file)) for (const links of [zh, en, tr]) expect(links.has(path)).toBe(true);
   }
 });
+
+it('keeps links to contributing guidance, archived evidence and local test entry points valid', () => {
+  for (const pattern of ['*.md', '.github/*.md', 'docs/**/*.md', 'scripts/**/*.md']) {
+    for (const rel of new Bun.Glob(pattern).scanSync({ cwd: repo, onlyFiles: true })) {
+      localLinks(join(repo, rel));
+    }
+  }
+});
