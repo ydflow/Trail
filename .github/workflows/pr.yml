@@ -287,6 +287,7 @@ jobs:
               /^packages\/[^/]+\// { print $1 "/" $2 }
               /^apps\/electron\// { print "apps/electron" }
               /^scripts\/bench\// { print "scripts/bench" }
+              /^scripts\/eval\// { print "scripts/eval" }
             ' /tmp/changed-files.txt | sort -u
           )
 
