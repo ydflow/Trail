@@ -18,6 +18,13 @@ const MAX_TIMESTAMP_SECONDS = 8.64e12;
 const isDisplayableTimestamp = (timestamp: number): boolean =>
   Number.isFinite(timestamp) && timestamp > 0 && timestamp <= MAX_TIMESTAMP_SECONDS;
 
+/**
+ * Publication time to show and sort by. An unverified time is the feed's
+ * fetch time, not the publication time, so it is treated as unknown.
+ */
+const shownTimestamp = (item: NewsItem): number =>
+  item.timestampUnverified ? Number.NaN : item.timestamp;
+
 /** Sort key that keeps unusable publication times after the real ones. */
 const sortKey = (timestamp: number): number =>
   isDisplayableTimestamp(timestamp) ? timestamp : 0;
@@ -69,7 +76,8 @@ export const NewsView: React.FC = () => {
     client.market.getNews(symbol).then((res) => {
       if (cancelled) return;
       if (res.ok) {
-        setNews([...res.data].sort((a, b) => sortKey(b.timestamp) - sortKey(a.timestamp)));
+        setNews([...res.data].sort((a, b) =>
+          sortKey(shownTimestamp(b)) - sortKey(shownTimestamp(a))));
       } else {
         setError(res.error.message);
       }
@@ -133,10 +141,10 @@ export const NewsView: React.FC = () => {
               )}
             </div>
             <time
-              dateTime={displayDate(item.timestamp)?.toISOString()}
-              title={displayDate(item.timestamp)?.toLocaleString() ?? t('common.unknown')}
+              dateTime={displayDate(shownTimestamp(item))?.toISOString()}
+              title={displayDate(shownTimestamp(item))?.toLocaleString() ?? t('common.unknown')}
               className="shrink-0 pt-0.5 text-[11px] tabular-nums text-foreground/42">
-              {relativeTime(item.timestamp, t)}
+              {relativeTime(shownTimestamp(item), t)}
             </time>
           </a>
         </li>

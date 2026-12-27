@@ -68,3 +68,29 @@ it('keeps the other stories when one publication time is out of range', async ()
     expect(times[2]?.getAttribute('dateTime')).toBeNull();
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
+
+it('ranks verified stories first and shows unverified times as unknown', async () => {
+  const store = createStore();
+  store.set(activeSymbolAtom, 'AAPL.US');
+  const now = Math.floor(Date.now() / 1000);
+  const client = { ...fallbackClient, market: { ...fallbackClient.market, getNews: async () => {
+    return { ok: true as const, data: [
+      { id: 'unverified', title: 'Unverified story', summary: '', url: 'https://example.test/unverified', timestamp: now - 60, timestampUnverified: true as const, symbols: [] },
+      { id: 'known', title: 'Known story', summary: '', url: 'https://example.test/known', timestamp: now - 60, symbols: [] },
+      { id: 'older', title: 'Earlier story', summary: '', url: 'https://example.test/older', timestamp: now - 7200, symbols: [] },
+    ] };
+  } } };
+  const container = document.createElement('div'); document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => {
+      root.render(<TestI18n><Provider store={store}><FinagentClientProvider client={client}><NewsView /></FinagentClientProvider></Provider></TestI18n>);
+    });
+    const items = Array.from(container.querySelectorAll('li'));
+    expect(items.map((li) => li.querySelector('div')?.textContent)).toEqual(['Known story', 'Earlier story', 'Unverified story']);
+    const times = Array.from(container.querySelectorAll('li time'));
+    expect(times.map((time) => time.textContent)).toEqual(['1m ago', '2h ago', 'Unknown']);
+    expect(times[2]?.getAttribute('dateTime')).toBeNull();
+    expect(times[2]?.getAttribute('title')).toBe('Unknown');
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});
