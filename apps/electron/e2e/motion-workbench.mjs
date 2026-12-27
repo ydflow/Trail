@@ -51,7 +51,7 @@ async function startFrameTrace(page) {
 const afterReflow = page => page.evaluate(() => new Promise(resolve =>
   requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
-async function checkDialogLayout(page, about, dialog, body, turns, closeDialog) {
+async function checkDialogLayout(page, about, dialog, body, turns, closeDialog, resize) {
   const snapshot = () => body.evaluate(el => {
     const cards = [...el.querySelectorAll('.trail-chat-turn')];
     return {
@@ -60,6 +60,7 @@ async function checkDialogLayout(page, about, dialog, body, turns, closeDialog) 
       reserved: cards.filter(card => card.style.contentVisibility || card.style.containIntrinsicBlockSize).length,
     };
   });
+  if (resize) await body.evaluate(el => { el.scrollTop = Math.floor((el.scrollHeight - el.clientHeight) / 2); });
   await afterReflow(page);
   const before = await snapshot();
   assert.equal(before.visible, turns);
@@ -71,6 +72,12 @@ async function checkDialogLayout(page, about, dialog, body, turns, closeDialog) 
   assert.ok(during.visible > 0 && during.visible < turns, 'Skip offscreen messages behind the dialog');
   assert.equal(during.height, before.height);
   assert.ok(Math.abs(during.position - before.position) <= 1);
+  if (resize) {
+    assert.ok(before.position > 0);
+    await resize(900, 600);
+    assert.equal((await snapshot()).reserved, 0, 'Discard stale heights when the window reflows behind the dialog');
+    await resize(1440, 900);
+  }
   await closeDialog();
   await afterReflow(page);
   assert.deepEqual(await snapshot(), before, 'Closing the dialog restores all turns and the reading position');
@@ -251,13 +258,18 @@ try {
   const paintCount = async () => (await paintStats()).paints;
   const finishTrace = await startFrameTrace(page);
   const output = [];
+  async function resize(width, height) {
+    await app.evaluate(({ BrowserWindow }, options) => {
+      BrowserWindow.fromId(options.id).setContentSize(options.width, options.height);
+    }, { id: windowId, width, height });
+    await page.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [width, height]);
+    await afterReflow(page);
+  }
   for (const [width, height, colorScheme, reducedMotion] of [
     [1440, 900, 'light', 'no-preference'], [900, 600, 'dark', 'no-preference'],
     [1440, 900, 'dark', 'reduce'], [900, 600, 'light', 'reduce'],
   ]) {
-    await app.evaluate(({ BrowserWindow }, options) => {
-      BrowserWindow.fromId(options.id).setContentSize(options.width, options.height);
-    }, { id: windowId, width, height });
+    await resize(width, height);
     await page.emulateMedia({ colorScheme, reducedMotion });
     await page.waitForFunction(dark => document.documentElement.classList.contains('dark') === dark, colorScheme === 'dark');
     await page.locator('.trail-chat-turn').first().waitFor();
@@ -283,7 +295,7 @@ try {
       await dialog.waitFor();
       await closeDialog();
     } else {
-      await checkDialogLayout(page, about, dialog, body, turns, closeDialog);
+      await checkDialogLayout(page, about, dialog, body, turns, closeDialog, output.length === 0 ? resize : undefined);
     }
     const anchor = await body.evaluate(el => {
       el.scrollTop = Math.floor((el.scrollHeight - el.clientHeight) / 2);

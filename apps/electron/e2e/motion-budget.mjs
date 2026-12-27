@@ -42,13 +42,14 @@ export function frameMetrics(times, longTasks, ticks, browserTasks = []) {
   let previous;
   let previousIndex;
   for (const [i, time] of times.entries()) {
+    if (i > 0) assert.ok(time > times[i - 1], 'Repeated or out-of-order rAF timestamp at ' + time);
     const us = Math.round(time * 1000);
     while (ticks[cursor] < us - 200) cursor++;
     const tick = ticks[cursor];
     assert.ok(Number.isSafeInteger(tick) && Math.abs(tick - us) <= 200, 'Missing BeginFrame for rAF at ' + time);
     assert.ok(!(ticks[cursor + 1] <= us + 200), 'Ambiguous BeginFrame');
     if (i > 0) {
-      assert.ok(tick > previous && time > times[i - 1]);
+      assert.ok(tick > previous);
       intervals.push((tick - previous) / 1000);
       if (tick - previous > 25000) {
         slowFrames.push({

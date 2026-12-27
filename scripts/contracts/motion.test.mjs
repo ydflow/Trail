@@ -89,7 +89,9 @@ it('rejects missing, ambiguous or out-of-order frame timestamps', () => {
   for (const ticks of [[0, 16666], [0, 8333, 8334, 16666], [0, 8700, 16666], [0, 16666, 8333]]) {
     expect(() => frameMetrics(times, [], ticks)).toThrow();
   }
-  expect(() => frameMetrics([0, 0, 16.7], [], [0, 8333, 16666])).toThrow();
+  expect(() => frameMetrics([0, 0, 16.7], [], [0, 8333, 16666])).toThrow(/Repeated or out-of-order rAF/);
+  expect(() => frameMetrics([7871.766, 7871.766, 7880.1], [], [7871767, 7880100])).toThrow(/Repeated or out-of-order rAF/);
+  expect(() => frameMetrics([0, 8.3, 16.7], [], [0, 16666])).toThrow(/Missing BeginFrame/);
   expect(() => frameMetrics([0], [], [0])).toThrow();
 });
 

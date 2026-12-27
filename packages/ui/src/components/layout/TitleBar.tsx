@@ -15,7 +15,12 @@ function AboutContent({ opener }: { opener: React.RefObject<HTMLButtonElement> }
     const body = opener.current?.closest('.mac-app-window')?.querySelector<HTMLElement>('.trail-agent-body');
     if (!body || body.clientHeight === 0 || body.scrollHeight <= body.clientHeight) return;
     const { release } = reserveTurnHeights(body);
-    return () => { requestAnimationFrame(release); };
+    // Window resizing can rewrap the chat, invalidating the measured heights.
+    window.addEventListener('resize', release, { once: true });
+    return () => {
+      window.removeEventListener('resize', release);
+      requestAnimationFrame(release);
+    };
   }, [opener]);
   return <AboutView />;
 }
