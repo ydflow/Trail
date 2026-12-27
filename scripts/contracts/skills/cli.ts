@@ -56,7 +56,8 @@ export function invocationError(line: string): string | undefined {
       if (name === 'format' && !['json', 'table'].includes(value)) return 'invalid format';
       if (name === 'count' && !/^(?:[1-9]\d*|<[^>]+>)$/.test(value)) return 'invalid count';
       if (command === 'trades' && name === 'count' && Number(value) > 1000) return 'trade count exceeds 1000';
-      if (name === 'period' && command.startsWith('kline') &&
+      if (name === 'period' && (command.startsWith('kline') || command === 'quant run') &&
+          !(command === 'quant run' && value === '60m') &&
           !/^(?:1m|5m|15m|30m|1h|day|week|month|year|minute|hour|d|1d|w|m|1mo|y|<[^>]+>)$/.test(value)) return 'invalid period ' + value;
       if (name === 'adjust' && !['forward', 'none'].includes(value)) return 'invalid adjustment ' + value;
     } else if (!flags.has(name) || opt[2]) return command + ' rejects ' + part;

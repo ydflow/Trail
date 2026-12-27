@@ -1,0 +1,13 @@
+[package]
+name = "trail-quant-contract"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[[test]]
+name = "quant"
+path = "quant.rs"
+
+[dev-dependencies]
+anyhow = "=1.0.102"
+serde_json = "=1.0.149"

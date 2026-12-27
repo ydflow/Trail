@@ -438,3 +438,10 @@ jobs:
           curl --fail --location --retry 3 --max-time 90 -o "$RUNNER_TEMP/sdk.crate" \
             https://static.crates.io/crates/longbridge/longbridge-4.0.5.crate
           python3 -B scripts/contracts/sdk/check_rust.py "$RUNNER_TEMP/sdk.crate"
+      - name: Check quant arguments and chart requests against the Longbridge v0.30.0 handler
+        run: |
+          export TRAIL_CLI_QUANT_SOURCE="$RUNNER_TEMP/run_script.rs"
+          curl --fail --location --retry 3 --max-time 90 -o "$TRAIL_CLI_QUANT_SOURCE" \
+            https://raw.githubusercontent.com/longbridge/longbridge-terminal/6299784411a1c6ee38a8d3f795b71f47af646ff1/src/cli/run_script.rs
+          echo "5cc178b6ddd09f55fa3db0f2afe945ca688eee81b832eb2ef1c41ca3f0847db5  $TRAIL_CLI_QUANT_SOURCE" | sha256sum -c -
+          cargo test --locked --manifest-path scripts/contracts/quant/terminal/Cargo.toml

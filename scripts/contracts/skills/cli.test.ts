@@ -108,10 +108,10 @@ it('checks trade bounds, single-symbol capital and positional market calendars a
 
 it('allows explicit Navi and Pine syntax and rejects undocumented language and malformed input fallbacks', () => {
   const run = (tail: string) => invocationError('longbridge quant run 600519.SH --start 2026-01-01 --end 2026-02-01 ' + tail);
-  for (const valid of ["--input '[14,2]' --language navi", '--language pine', '--format json', '--input []']) {
+  for (const valid of ["--input '[14,2]' --language navi", '--language pine', '--format json', '--input []', '--period 60m', '--period day']) {
     expect(run(valid)).toBeUndefined();
   }
-  for (const invalid of ['--language unknown', '--input {}', '--input bad']) expect(run(invalid)).toBeTruthy();
+  for (const invalid of ['--language unknown', '--input {}', '--input bad', '--period 2h', '--period daily']) expect(run(invalid)).toBeTruthy();
 });
 
 it('keeps sample windows aligned with the out-of-sample and calendar fixtures', () => {
