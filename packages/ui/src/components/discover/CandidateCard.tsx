@@ -33,15 +33,20 @@ export const CandidateCard: React.FC<CandidateCardProps> = ({ candidate, onActio
   const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
 
   // Close the More menu on outside click or Escape (mirrors ExportMenu).
   useEffect(() => {
     if (!menuOpen) return
+    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
     const onPointerDown = (event: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false)
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false)
+      if (event.key !== 'Escape') return
+      setMenuOpen(false)
+      const active = document.activeElement
+      if (active === document.body || menuRef.current?.contains(active)) triggerRef.current?.focus()
     }
     document.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('keydown', onKeyDown)
@@ -69,6 +74,16 @@ export const CandidateCard: React.FC<CandidateCardProps> = ({ candidate, onActio
   const runSecondary = (action: SecondaryAction): void => {
     setMenuOpen(false)
     onAction(action, candidate)
+  }
+
+  const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (event.key === 'Enter' && event.repeat) event.preventDefault()
+    if (!menuOpen || event.metaKey || event.ctrlKey || event.altKey) return
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    event.preventDefault()
+    const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+    const index = items.indexOf(event.target as HTMLElement)
+    items.at(event.key === 'ArrowDown' ? (index + 1) % items.length : Math.max(index, 0) - 1)?.focus()
   }
 
   return (
@@ -134,8 +149,9 @@ export const CandidateCard: React.FC<CandidateCardProps> = ({ candidate, onActio
           {t('discover.research')}
         </Button>
 
-        <div className="relative" ref={menuRef}>
+        <div className="relative" ref={menuRef} onKeyDown={handleMenuKeyDown}>
           <Button
+            ref={triggerRef}
             variant="ghost"
             size="icon"
             onClick={() => setMenuOpen((value) => !value)}
