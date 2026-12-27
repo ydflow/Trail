@@ -5,7 +5,7 @@ import { resolve, join } from 'node:path';
 import { cpus, platform, release, arch, totalmem } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
-import { eligiblePair } from './trial.ts';
+import { eligiblePair, measureTrial } from './trial.ts';
 import { InstrumentResolver, DEFAULT_INSTRUMENT_CATALOG, type FinanceCapability, type ResearchSynthesisInput, type StrategyId } from '@finagent/core';
 import { createFullRegistry, CapabilityExecutor, type RunOptions, type RunOutcome } from '../../packages/shared/src/capabilities/index.ts';
 import { ResearchRunner } from '../../packages/shared/src/research/runner.ts';
@@ -18,7 +18,10 @@ const root = resolve(import.meta.dir, '../..');
 const args = process.argv.slice(2);
 function arg(name: string, fallback: string) { const i = args.indexOf(name); return i < 0 ? fallback : args[i + 1]!; }
 const out = resolve(root, arg('--out', `artifacts/research-fetch-${new Date().toISOString().replace(/[:.]/g, '-')}`));
-if (existsSync(join(out, 'manifest.json'))) throw new Error('Use a new --out directory; existing evidence is never overwritten.');
+const outputs = ['manifest.json', 'trials.jsonl', 'summary.json', 'source-snapshot', 'payloads'];
+if (outputs.some(name => existsSync(join(out, name)))) {
+  throw new Error('Use a new --out directory; existing evidence is never overwritten.');
+}
 mkdirSync(out, { recursive: true });
 const preflight = args.includes('--preflight');
 const repeats = Number(arg('--repeats', '10'));
@@ -62,7 +65,7 @@ const manifest = {
     caseSelection: 'Before paired measurement: comprehensive NVDA preflight failed market.intraday and research.events. Chose value/risk-review/growth presets using available capabilities; failures remain in separate preflight artifacts. No full-comprehensive or event-driven success claim.',
   },
 };
-writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2));
+writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2), { flag: 'wx' });
 for (const path of sourcePaths) {
   const target = join(out, 'source-snapshot', path);
   mkdirSync(resolve(target, '..'), { recursive: true });
@@ -125,17 +128,16 @@ async function trial(c: typeof cases[number], mode: 'serial' | 'parallel', round
   const resolver = new InstrumentResolver(DEFAULT_INSTRUMENT_CATALOG);
   const registry = createFullRegistry(createRouterFetchers(router, { resolve: (q, opts) => resolver.resolve(q, opts) }));
   const executor = new ObservedExecutor(mode === 'serial');
-  let fetchStart = 0; let fetchEnd = 0; let synthesisInput: ResearchSynthesisInput | undefined;
+  let synthesisInput: ResearchSynthesisInput | undefined;
   const local = new LocalResearchSynthesizer();
   const runner = new ResearchRunner({ registry, executor, synthesizer: { async synthesize(input, signal) {
     synthesisInput = input; return local.synthesize(input, signal);
   } } });
-  const startedAt = new Date().toISOString(); const start = performance.now();
-  let result: Awaited<ReturnType<ResearchRunner['run']>> | undefined; let exception: string | undefined;
-  try { result = await runner.run({ symbol: c.symbol, strategyId: c.strategyId, runId: randomUUID(), locale: 'en-US',
-    onStatus(s) { if (s.status === 'fetching') fetchStart = performance.now(); if (s.status === 'synthesizing') fetchEnd = performance.now(); },
-  }); } catch (e) { exception = e instanceof Error ? e.message : String(e); }
-  const wallMs = performance.now() - start;
+  const startedAt = new Date().toISOString();
+  const { result, exception, wallMs, fetchMs } = await measureTrial(mark => runner.run({
+    symbol: c.symbol, strategyId: c.strategyId, runId: randomUUID(), locale: 'en-US',
+    onStatus(s) { mark(s.status); },
+  }));
   // Disk writes, semantic checks and hashing happen only AFTER the timed runner.
   for (const { trace, data } of executor.payloads) {
     const payload = data === undefined ? undefined : JSON.stringify(stable(data));
@@ -151,7 +153,7 @@ async function trial(c: typeof cases[number], mode: 'serial' | 'parallel', round
   const knownRunIds = new Set(runs.map(r => r.runId));
   const planned = result?.summary.plannedCapabilities ?? [];
   const record = { trialId, startedAt, caseId: c.id, symbol: c.symbol, strategyId: c.strategyId, round, warmup, mode,
-    fetchMs: fetchEnd > fetchStart && fetchStart > 0 ? fetchEnd - fetchStart : null, wallMs, status: result?.summary.status ?? 'exception', exception,
+    fetchMs, wallMs, status: result?.summary.status ?? 'exception', exception,
     planned, completed: result?.summary.completedCapabilities ?? [], failed: result?.summary.failedCapabilities ?? [],
     maxActive: executor.maxActive, traces: executor.traces,
     semanticPayloadsValid: executor.traces.length === planned.length && executor.traces.every(t => t.payloadValid),

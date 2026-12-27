@@ -27,3 +27,27 @@ export function eligiblePair(a?: Trial, b?: Trial): boolean {
     && complete(a) && complete(b) && a.planned.length === b.planned.length
     && a.planned.every((id, i) => id === b.planned[i]);
 }
+
+/** Freeze both clocks at the runner boundary before inspecting or persisting results. */
+export async function measureTrial<T>(
+  run: (mark: (stage: string) => void) => Promise<T>,
+  clock: () => number = () => performance.now(),
+) {
+  let fetchStart: number | undefined;
+  let fetchEnd: number | undefined;
+  let result: T | undefined;
+  let exception: string | undefined;
+  const start = clock();
+  try {
+    result = await run(stage => {
+      if (stage === 'fetching') fetchStart = clock();
+      if (stage === 'synthesizing') fetchEnd = clock();
+    });
+  } catch (error) {
+    exception = error instanceof Error ? error.message : String(error);
+  }
+  const wallMs = clock() - start;
+  const fetchMs = fetchStart !== undefined && fetchEnd !== undefined && fetchEnd > fetchStart
+    ? fetchEnd - fetchStart : null;
+  return { result, exception, fetchMs, wallMs };
+}
