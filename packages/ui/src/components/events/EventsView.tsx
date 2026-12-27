@@ -25,6 +25,12 @@ function formatEventDate(event: UpcomingEventItem): string {
   }).format(event.date * 1000);
 }
 
+function eventTypeKey(type: string): string {
+  if (type === 'report' || type === 'financial') return 'events.earnings';
+  if (type === 'macrodata') return 'events.macroData';
+  return 'events.event';
+}
+
 /** Stitch Events & Catalysts surface, backed only by the optional calendar channel. */
 export const EventsView: React.FC = () => {
   const { t } = useTranslation();
@@ -115,7 +121,7 @@ export const EventsView: React.FC = () => {
                   <div className="trail-event-date tnum">{formatEventDate(event)}</div>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="trail-event-type">{event.type || t('events.event')}</span>
+                      <span className="trail-event-type">{t(eventTypeKey(event.type))}</span>
                       {event.symbol && <span className="trail-event-symbol">{event.symbol}</span>}
                     </div>
                     <h3>{event.name || event.symbol || t('events.marketEvent')}</h3>

@@ -11,6 +11,8 @@ export const events = {
   empty: '暂无可用的即将发生事件。连接行情数据提供商后即可填充此页面。',
   loadError: '暂时无法获取事件。请重试或检查行情数据连接。',
   event: '事件',
+  earnings: '财报',
+  macroData: '宏观数据',
   marketEvent: '市场事件',
   noDescription: '暂无描述。',
   openResearch: '打开 {{symbol}} 的研究',
