@@ -30,6 +30,8 @@ export async function executeLongBridge(
 
 interface ExecaLikeError extends Error {
   code?: string;
+  syscall?: string;
+  path?: string;
   exitCode?: number;
   timedOut?: boolean;
   stderr?: string;
@@ -45,12 +47,22 @@ export function normalizeLongBridgeError(error: unknown): LongBridgeError {
     const execaError = error as ExecaLikeError;
     const details = `${error.message}\n${execaError.stderr ?? ''}\n${execaError.stdout ?? ''}`.toLowerCase();
 
+    // On Windows a missing executable can reach cmd.exe. The program token survives
+    // even when the localized error uses a different encoding from the parent.
+    const windowsMissing = process.platform === 'win32' && execaError.exitCode === 1 &&
+      /^'"?longbridge(?:\.exe)?"?'[ \t]/i.test(execaError.stderr?.trimStart() ?? '');
     if (
-      execaError.code === 'ENOENT' ||
-      details.includes('enoent') ||
-      /\bcommand not found:\s*longbridge(?:\.exe)?\s*$/m.test(details)
+      windowsMissing ||
+      (execaError.code === 'ENOENT' && /^spawn\b/i.test(execaError.syscall ?? '') &&
+        /^(?:.*[\\/])?longbridge(?:\.exe)?$/i.test(execaError.path ?? '')) ||
+      /\bspawn\s+longbridge(?:\.exe)?\s+enoent\b/.test(details) ||
+      /\b(?:command failed with enoent|command not found):[ \t]*longbridge(?:\.exe)?(?:[ \t]|$)/m.test(details) ||
+      /(?:^|:\s+)longbridge(?:\.exe)?:[ \t]*command not found\s*$/m.test(details)
     ) {
-      return new LongBridgeError('LongBridge CLI is not installed or not on PATH. Install the CLI or check PATH.', 'LONGBRIDGE_NOT_INSTALLED');
+      return new LongBridgeError(
+        'LongBridge CLI is not on PATH. Install the CLI or check PATH. If your host has an authorized Longbridge MCP connection, you can use it instead.',
+        'LONGBRIDGE_NOT_INSTALLED'
+      );
     }
     if (execaError.timedOut || details.includes('timed out') || details.includes('timeout')) {
       return new LongBridgeError('LongBridge command timed out', 'LONGBRIDGE_TIMEOUT');

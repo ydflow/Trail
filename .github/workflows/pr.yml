@@ -269,6 +269,7 @@ jobs:
         env:
           TRAIL_DESK_V2: '1'
       - run: bun run --cwd apps/electron build:extension
+      - run: bun test --isolate packages/longbridge-tools/src/cli-discovery.test.ts
       - run: node scripts/contracts/windows-pi.mjs
       - run: node apps/electron/e2e/windows-launcher.mjs
       - run: node apps/electron/e2e/showcase-flow.mjs

@@ -446,6 +446,11 @@ describe('Longbridge CLI diagnostics from skill workflows', () => {
     ['not logged in', 'LONGBRIDGE_NOT_AUTHED'],
     ['Error: NOT LOGGED IN. Run longbridge auth login', 'LONGBRIDGE_NOT_AUTHED'],
     ['zsh: command not found: longbridge', 'LONGBRIDGE_NOT_INSTALLED'],
+    ['bash: line 4: longbridge: command not found', 'LONGBRIDGE_NOT_INSTALLED'],
+    ['spawn longbridge.exe ENOENT', 'LONGBRIDGE_NOT_INSTALLED'],
+    ['Command failed with ENOENT: longbridge auth status', 'LONGBRIDGE_NOT_INSTALLED'],
+    ['ENOENT: no such file or directory, open accounts.csv', 'LONGBRIDGE_UNKNOWN'],
+    ['spawn jq ENOENT', 'LONGBRIDGE_UNKNOWN'],
     ['command not found: jq', 'LONGBRIDGE_UNKNOWN'],
     ['topic command not found: longbridge-extra', 'LONGBRIDGE_UNKNOWN'],
     ['403308: not logged in', 'LONGBRIDGE_PERMISSION_DENIED'],
@@ -458,8 +463,18 @@ describe('Longbridge CLI diagnostics from skill workflows', () => {
       if (!(failure instanceof Error)) throw new TypeError('Expected a LongBridge error');
       expect(failure.message.includes('longbridge auth login')).toBe(code === 'LONGBRIDGE_NOT_AUTHED');
       expect(failure.message.includes('Install the CLI')).toBe(code === 'LONGBRIDGE_NOT_INSTALLED');
+      expect(failure.message.includes('authorized Longbridge MCP')).toBe(code === 'LONGBRIDGE_NOT_INSTALLED');
     });
   }
+
+  it('distinguishes a missing executable from an unavailable input file, without echoing paths', async () => {
+    execaHandler = async () => {
+      throw Object.assign(new Error('open accounts.csv'), { code: 'ENOENT', syscall: 'open', path: 'accounts.csv' });
+    };
+    const failure = await executeLongBridge(['news', '700.HK']).catch(e => e as Error);
+    expect(failure).toMatchObject({ code: 'LONGBRIDGE_UNKNOWN' });
+    expect(String(failure)).not.toContain('accounts.csv');
+  });
 
   it('uses the symbol and count as separate arguments and reads the exchange lot per instrument', async () => {
     execaHandler = async (_binary, args) => {
