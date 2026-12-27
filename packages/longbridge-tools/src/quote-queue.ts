@@ -20,16 +20,18 @@ export class QuoteQueue {
   private active = 0;
   private timer?: ReturnType<typeof setTimeout>;
 
+  constructor(private readonly clock: () => number = () => performance.now()) {}
+
   run(command: string, timeout: number, launch: (budget: number) => Promise<string>): Promise<string> {
     if (!reads.has(command)) return launch(timeout);
-    const now = performance.now();
+    const now = this.clock();
     const deadline = timeout > 0 ? now + timeout : Infinity;
     return new Promise((resolve, reject) => {
       this.waiting.push({
         deadline,
         expire: () => reject(new LongBridgeError('LongBridge quote queue timed out', 'LONGBRIDGE_TIMEOUT')),
         start: async time => {
-          const budget = timeout > 0 ? Math.ceil(deadline - time) : timeout;
+          const budget = timeout > 0 ? Math.ceil(timeout - (time - now)) : timeout;
           try {
             resolve(await launch(budget));
           } catch (error) {
@@ -40,13 +42,12 @@ export class QuoteQueue {
           }
         },
       });
-      this.pump();
+      this.pump(now);
     });
   }
 
-  private pump() {
+  private pump(now = this.clock()) {
     clearTimeout(this.timer);
-    let now = performance.now();
     let wake = Infinity;
     this.waiting = this.waiting.filter(job => {
       if (job.deadline > now) return true;
@@ -67,7 +68,7 @@ export class QuoteQueue {
       this.starts.push(now);
       this.active++;
       job.start(now);
-      now = performance.now();
+      now = this.clock();
     }
     for (const job of this.waiting) wake = Math.min(wake, job.deadline);
     if (Number.isFinite(wake)) this.timer = setTimeout(() => this.pump(), Math.max(1, Math.ceil(wake - now)));

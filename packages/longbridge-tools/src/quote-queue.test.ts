@@ -75,3 +75,25 @@ it('does not queue account, setup or calendar commands behind quote data', async
     await Promise.all(occupied);
   }
 });
+
+it('uses the full budget immediately and deducts only the time spent waiting for a slot', async () => {
+  let now = 1234.25;
+  const queue = new QuoteQueue(() => now++);
+  const budgets: number[] = [];
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const busy = Array.from({ length: 5 }, () => queue.run('depth', 5000, async budget => {
+    budgets.push(budget);
+    await pending;
+    return '';
+  }));
+  const queuedAt = now;
+  const queued = queue.run('quote', 5000, async budget => {
+    budgets.push(budget);
+    return '';
+  });
+  now = queuedAt + 500.5;
+  release();
+  await Promise.all([...busy, queued]);
+  expect(budgets).toEqual([5000, 5000, 5000, 5000, 5000, 4500]);
+});
