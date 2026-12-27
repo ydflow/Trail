@@ -419,13 +419,14 @@ jobs:
         run: |
           cp ../../../skills/longbridge/scripts/examples.go .
           go test -mod=readonly -count=1 -v .
+          go mod verify
           go doc -all github.com/longbridge/openapi-go/trade > "$RUNNER_TEMP/trade.txt"
           grep -q OutsideRTHAny "$RUNNER_TEMP/trade.txt"
           if grep -qi 'OutsideRTH.*Overnight' "$RUNNER_TEMP/trade.txt"; then exit 1; fi
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - name: Check packaged Python samples without running the SDK
+      - name: Check packaged Python samples and Go dependency versions
         run: |
           python -m pip install --only-binary=:all: longbridge==5.8.0 mypy==1.18.2
           python -B scripts/contracts/sdk/check_python.py
