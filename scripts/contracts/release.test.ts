@@ -47,6 +47,14 @@ it('ignores accounts and test profiles and rejects tracked private artifacts', (
   expect(files.filter(f => samples.includes(f) || /(?:^|\/)(?:\.user-data[^/]*\/|\.env(?:\.[^/]+)?$)|\.(?:key|pem|pfx|p12)$/i.test(f))).toEqual([]);
 });
 
+it('tracks the Electron sources and keeps regenerated main and preload bundles out of the index', () => {
+  const sources = ['main/index.ts', 'preload/index.ts'].map(p => 'apps/electron/src/' + p);
+  const outputs = ['main/index.js', 'preload/index.cjs'].map(p => 'apps/electron/src/' + p);
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim().split(/\r?\n/);
+  expect(git('ls-files', '--', ...sources, ...outputs)).toEqual(sources);
+  expect(git('check-ignore', '--', ...outputs)).toEqual(outputs);
+});
+
 it('reports only paths on a high-confidence secret match, including examples and tests', () => {
   const patterns = [
     'ghp_[A-Za-z0-9]{20,}', 'github_pat_[A-Za-z0-9_]{20,}', 'sk-[A-Za-z0-9]{20,}', 'AKIA[0-9A-Z]{16}',
