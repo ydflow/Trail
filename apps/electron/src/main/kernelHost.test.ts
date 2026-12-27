@@ -981,3 +981,38 @@ it('keeps raw provider debug and credentials out of user-visible IPC failures', 
     expect(output).toContain('[REDACTED]');
   }
 });
+
+it('keeps desktop CLI setup, login and throttling actions distinct', async () => {
+  const host = new AgentKernelHost();
+  const probe = spyOn(lastMarketData!, 'getLongBridgeStatus');
+  try {
+    expect((await host.getLongBridgeStatus()).action).toBeUndefined();
+    for (const [status, code, message] of [
+      ['not_installed', 'LONGBRIDGE_NOT_INSTALLED', 'missing'],
+      ['not_authed', 'LONGBRIDGE_NOT_AUTHED', 'login'],
+      ['rate_limited', 'LONGBRIDGE_RATE_LIMITED', 'busy'],
+      ['timeout', 'LONGBRIDGE_TIMEOUT', 'timeout'],
+    ] as const) {
+      const authed = status === 'rate_limited';
+      const result = { status, installed: status !== 'not_installed', available: false,
+        authed, error: { code, message } };
+      probe.mockResolvedValueOnce(result);
+      const actual = await host.getLongBridgeStatus();
+      expect(actual).toMatchObject({ status, code, message, authenticated: authed, available: false });
+      if (status === 'not_installed') expect(actual.action).toMatch(/install/i);
+      if (status === 'not_authed') {
+        expect(actual.action).toContain('longbridge auth login');
+        expect(actual.action).not.toMatch(/install/i);
+      }
+      if (status === 'rate_limited') {
+        expect(actual.action).toMatch(/later/i);
+        expect(actual.action).not.toMatch(/login|install/i);
+      }
+      if (status === 'timeout') expect(actual.action).toBeUndefined();
+    }
+    expect(probe).toHaveBeenCalledTimes(5);
+  } finally {
+    probe.mockRestore();
+    await host.dispose();
+  }
+});
