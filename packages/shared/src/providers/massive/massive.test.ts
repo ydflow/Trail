@@ -268,7 +268,7 @@ describe('MassiveFinancialDataProvider', () => {
     router.setRouting({ primary: 'primary', fallback: 'massive' })
     for (const symbol of ['00700.HK', '600519.SH', '000001.SZ', 'D05.SG']) {
       const result = await router.execute('market.quote', { symbol })
-      expect(result).toMatchObject({ ok: false, error: { code: 'UNSUPPORTED_CAPABILITY', failoverTrail: [
+      expect(result).toMatchObject({ ok: false, error: { code: 'TIMEOUT', failoverTrail: [
         { providerId: 'primary', code: 'TIMEOUT' },
         { providerId: 'massive', code: 'UNSUPPORTED_CAPABILITY' },
       ] } })

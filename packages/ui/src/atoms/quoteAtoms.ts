@@ -11,6 +11,7 @@ interface QuoteCache {
   timestamp: number;
   loading: boolean;
   error: string | null;
+  timedOut?: boolean;
   /** True when `data` is built-in sample data (no live provider available). */
   isDemo: boolean;
 }
@@ -72,10 +73,12 @@ const requestQuoteAtom = atom(
       loading: true,
     }));
 
+    let timedOut = false;
     try {
       const result = await client.market.getQuote(symbol);
       if (superseded()) return null;
       if (!result.ok) {
+        timedOut = result.error.code === 'TIMEOUT';
         throw new Error(result.error.message);
       }
       const quote = result.data;
@@ -85,6 +88,7 @@ const requestQuoteAtom = atom(
         timestamp: Date.now(),
         loading: false,
         error: null,
+        timedOut,
         isDemo: false,
       });
 
@@ -93,9 +97,9 @@ const requestQuoteAtom = atom(
       if (superseded()) return null;
       const errorMessage = error instanceof Error ? error.message : 'Failed to fetch quote';
       set(quoteCacheAtomFamily(symbol), (cache) => {
-        if (cache.data && !(mainland && cache.isDemo)) return { ...cache, loading: false, error: errorMessage };
+        if (cache.data && !(mainland && cache.isDemo)) return { ...cache, loading: false, error: errorMessage, timedOut };
         const demo = !mainland && hasDemoQuote(symbol) ? demoQuote(symbol) : null;
-        return { ...cache, data: demo, isDemo: demo != null, loading: false, error: errorMessage };
+        return { ...cache, data: demo, isDemo: demo != null, loading: false, error: errorMessage, timedOut };
       });
       return null;
     }
