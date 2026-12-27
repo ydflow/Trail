@@ -81,5 +81,4 @@ When no significant events are found, state so explicitly — do not invent sign
 
 | Situation                       | 简体回复                                    | 繁體回復                                    | English reply                                         |
 | ------------------------------- | ------------------------------------------- | ------------------------------------------- | ----------------------------------------------------- |
-| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |
 | No events found | 注明查询窗口和数据缺口 | 說明查詢時段及缺漏 | State the period and source coverage. An empty feed cannot rule out a corporate event. |

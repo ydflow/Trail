@@ -13,8 +13,6 @@ Quarterly / monthly post-investment monitoring — track KPIs, flag deviations, 
 7. Assess price action relative to the fundamental outcome.
 8. Generate monitoring report with action recommendation.
 
-> If unsure of exact flag names, run `longbridge <subcommand> --help` before proceeding.
-
 ## CLI
 
 ```bash
@@ -72,4 +70,3 @@ Next review trigger: ...
 | No recent earnings data         | 暂无最新财报数据，无法完成 KPI 对比。        | 暫無最新財報數據，無法完成 KPI 對比。        | No recent earnings data available — KPI comparison cannot be completed. |
 | Consensus data unavailable      | 分析师预期数据不可用，仅展示实际数据。       | 分析師預期數據不可用，僅展示實際數據。       | Consensus data unavailable — showing actuals only.                      |
 | Symbol not found                | 未找到该代码，请确认市场和格式。             | 找不到該代碼，請確認市場和格式。             | Symbol not found — verify the exchange and ticker.                      |
-| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |

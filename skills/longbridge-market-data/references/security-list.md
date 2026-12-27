@@ -4,8 +4,6 @@ Overnight eligibility by market and the HK broker directory.
 
 ## Subcommands
 
-> Run `longbridge <subcommand> --help` to confirm the current flag spelling and defaults.
-
 | CLI command                              | Returns                                                          |
 | ---------------------------------------- | ---------------------------------------------------------------- |
 | `longbridge security-list --format json` | US overnight-eligible securities `[{symbol, name_en, name_cn}]`. |

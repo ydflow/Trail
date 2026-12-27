@@ -65,10 +65,3 @@ tilt toward growth sectors.
 
 ⚠️ 数据仅供参考，不构成投资建议。/ 數據僅供參考，不構成投資建議。/ For reference only. Not investment advice.
 ```
-
-## Error handling
-
-| Situation                       | 简体                                             | 繁體                                             | English                                                               |
-| ------------------------------- | ------------------------------------------------ | ------------------------------------------------ | --------------------------------------------------------------------- |
-| `command not found: longbridge` | 回退到 MCP；否则告知用户安装 longbridge-terminal | 回退到 MCP；否則告知用戶安裝 longbridge-terminal | Fall back to MCP; otherwise tell user to install longbridge-terminal. |
-| stderr `not logged in`          | 请运行 `longbridge auth login`                   | 請執行 `longbridge auth login`                   | Run `longbridge auth login`.                                          |

@@ -65,6 +65,4 @@ Key field translations (LLM maps JSON keys → user language):
 
 | Situation                       | 简体回复                                    | 繁體回復                                    | English reply                                   |
 | ------------------------------- | ------------------------------------------- | ------------------------------------------- | ----------------------------------------------- |
-| `command not found: longbridge` | 请安装 longbridge-terminal，或使用 MCP 回退 | 請安裝 longbridge-terminal，或使用 MCP 回退 | Install longbridge-terminal or use MCP fallback |
-| stderr `not logged in`          | 请运行 `longbridge auth login`              | 請執行 `longbridge auth login`              | Run `longbridge auth login`                     |
 | `brokers` on non-HK symbol      | 经纪商队列仅支持港股                        | 經紀商隊列僅支援港股                        | Broker queue is HK-only                         |

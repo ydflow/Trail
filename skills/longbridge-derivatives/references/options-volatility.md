@@ -50,5 +50,4 @@ Choose one liquid expiry. Align both sides by strike and report the number of va
 
 | Situation                       | 简体回复                                                | 繁體回復                                                | English reply                                                 |
 | ------------------------------- | ------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------- |
-| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |
 | Sparse history | Skip HV below 20 closes, flag 20–59 as indicative. Omit the smile below five distinct strikes. | — | — |

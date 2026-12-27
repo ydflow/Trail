@@ -27,10 +27,3 @@ longbridge kline <SYMBOL> --period day --count 252 --format json
 | Cluster          | 相关聚类       | 相關聚類       | Correlation cluster        |
 
 Show the observation count, source and material changes. Treat any color scale as a display aid.
-
-## Error handling
-
-| Situation                        | 简体回复                                  | 繁體回復                                  | English reply                                   |
-| -------------------------------- | ----------------------------------------- | ----------------------------------------- | ----------------------------------------------- |
-| `command not found: longbridge`  | 回退到 MCP 或提示安装 longbridge-terminal | 回退到 MCP 或提示安裝 longbridge-terminal | Fall back to MCP or install longbridge-terminal |
-| `not logged in` / `unauthorized` | 请运行 `longbridge auth login`            | 請執行 `longbridge auth login`            | Run `longbridge auth login`                     |

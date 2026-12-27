@@ -103,6 +103,4 @@ Present:
 
 | Situation                       | 简体回复                                           | 繁體回覆                                     | English reply                                                        |
 | ------------------------------- | -------------------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------- |
-| `command not found: longbridge` | 请安装 longbridge-terminal 或检查 MCP 配置。       | 請安裝 longbridge-terminal 或檢查 MCP 配置。 | Install longbridge-terminal or check MCP config.                     |
-| stderr: `not logged in`         | 请运行 `longbridge auth login`。                   | 請執行 `longbridge auth login`。             | Run `longbridge auth login`.                                         |
 | Insufficient price history      | 历史数据不足，无法可靠识别偏差信号，请延长观察期。 | 歷史數據不足，請延長觀察期。                 | Insufficient history to identify bias reliably; extend the lookback. |

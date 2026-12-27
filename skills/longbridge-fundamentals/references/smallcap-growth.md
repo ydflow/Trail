@@ -19,8 +19,6 @@ Ask the user if they want to adjust any threshold before running.
 
 ## CLI
 
-> If you're unsure of exact flag names or defaults, run `longbridge <subcommand> --help` first.
-
 ```bash
 # Small/mid-cap index constituents
 longbridge constituent <INDEX_SYMBOL> --format json
@@ -60,5 +58,4 @@ For each top 5 candidate, include a brief (3–4 sentence) investment thesis:
 
 | Situation                        | Simplified Chinese                           | Traditional Chinese / English                                  |
 | -------------------------------- | -------------------------------------------- | -------------------------------------------------------------- |
-| CLI unavailable | Use a configured read-only MCP equivalent if available. | — |
 | Missing market | 先确认市场，再选市值标准 | 先確認市場 / Ask which market defines the small-cap universe. |

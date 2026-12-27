@@ -105,7 +105,5 @@ longbridge news <SYMBOL> --format json
 
 | Situation                       | 简体回复                                         | 繁體回復                                         | English reply                                                                   |
 | ------------------------------- | ------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------- |
-| `command not found: longbridge` | 切换到 MCP；若不可用，请安装 longbridge-terminal | 切換至 MCP；若不可用，請安裝 longbridge-terminal | Fall back to MCP; if unavailable, install longbridge-terminal                   |
-| stderr `not logged in`          | 请执行 `longbridge auth login`                   | 請執行 `longbridge auth login`                   | Run `longbridge auth login`                                                     |
 | `filing` returns empty          | 暂无 SEC 申报数据；尝试 `longbridge news` 补充   | 暫無 SEC 申報數據；嘗試 `longbridge news` 補充   | No filing data available; try `longbridge news` as supplement                   |
 | Non-US symbol requested         | SEC 申报仅适用于美股；港股/A股请改用相应披露渠道 | SEC 申報僅適用於美股；港股/A股請改用相應披露渠道 | SEC filings are US-listed only; for HK/A-share use relevant disclosure channels |

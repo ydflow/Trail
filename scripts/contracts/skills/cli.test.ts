@@ -148,3 +148,47 @@ it('scopes session flags to candle and intraday pulls, never applying them to qu
   expect(invocationError('longbridge quote TSLA.US --session all')).toBeDefined();
   expect(snapshot.extended).toEqual(['pre_market_quote', 'post_market_quote', 'overnight_quote']);
 });
+
+it('keeps shared CLI setup advice in one place and rejects empty reference sections', () => {
+  const issues: string[] = [];
+  const repeated = new Map<string, string[]>();
+  for (const rel of new Bun.Glob('**/*.md').scanSync({ cwd: root })) {
+    const lines = readFileSync(join(root, rel), 'utf8').split(/\r?\n/);
+    let fence = '';
+    for (const [i, line] of lines.entries()) {
+      if (fence) {
+        if (line.trim().startsWith(fence)) fence = '';
+        continue;
+      }
+      const block = line.match(/^[ ]{0,3}(\x60{3,}|~{3,})/);
+      if (block) {
+        fence = block[1]!;
+        continue;
+      }
+      const location = rel + ':' + (i + 1);
+      const heading = line.match(/^(#{1,6})\s/);
+      if (heading) {
+        const next = lines.slice(i + 1).find(s => s.trim());
+        if (!next || (next.match(/^(#{1,6})\s/)?.[1]?.length ?? Infinity) <= heading[1]!.length) {
+          issues.push(location + ' empty heading');
+        }
+      }
+      if (/^\|\s*Situation\s*\|/i.test(lines[i - 1] ?? '') &&
+          /^\|\s*:?-+:?\s*\|[\s|:-]*$/.test(line) && !lines[i + 1]?.startsWith('|')) {
+        issues.push(location + ' empty table');
+      }
+      const key = /^> .*longbridge <subcommand> --help/.test(line) ? 'command help'
+        : /^\|[^|]*(?:CLI unavailable|command not found: longbridge)[^|]*\|.*\bMCP\b/i.test(line) ? 'CLI fallback'
+        : /^\|[^|]*not logged in[^|]*\|.*auth login/i.test(line) && !/\b(?:scope|Trade)\b/i.test(line) ? 'CLI login'
+        : undefined;
+      if (key) {
+        const paths = repeated.get(key) ?? [];
+        paths.push(location);
+        repeated.set(key, paths);
+      }
+    }
+    if (fence) issues.push(rel + ' unterminated code block');
+  }
+  for (const [key, paths] of repeated) if (paths.length > 1) issues.push(key + ': ' + paths.join(', '));
+  expect(issues).toEqual([]);
+});

@@ -98,7 +98,5 @@ Compare market price with a positive NAV in the same currency. Identify the NAV 
 
 | Situation                       | 简体回复                                         | 繁體回復                                         | English reply                                                 |
 | ------------------------------- | ------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------- |
-| `command not found: longbridge` | 切换到 MCP；若不可用，请安装 longbridge-terminal | 切換至 MCP；若不可用，請安裝 longbridge-terminal | Fall back to MCP; if unavailable, install longbridge-terminal |
-| stderr `not logged in`          | 请执行 `longbridge auth login`                   | 請執行 `longbridge auth login`                   | Run `longbridge auth login`                                   |
 | `constituent` returns empty     | 持仓数据暂不可用，跳过重叠分析                   | 持倉數據暫不可用，跳過重疊分析                   | Constituent data unavailable; skipping overlap analysis       |
 | Benchmark kline unavailable     | 无法计算跟踪误差，仅显示 ETF 本身收益            | 無法計算追蹤誤差，僅顯示 ETF 本身收益            | Cannot compute TE; showing ETF return only                    |

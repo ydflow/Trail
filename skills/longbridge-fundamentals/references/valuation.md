@@ -49,5 +49,4 @@ For cyclical businesses such as shipping and steel, relate PE to normalized earn
 
 | Situation                       | Reply                                                                                |
 | ------------------------------- | ------------------------------------------------------------------------------------ |
-| `command not found: longbridge` | Fall back to MCP; if MCP also unavailable, tell user to install longbridge-terminal. |
 | Valuation data returns empty    | "{symbol} has no valuation data (likely an obscure or newly listed name)."           |

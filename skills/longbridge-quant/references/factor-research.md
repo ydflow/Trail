@@ -46,6 +46,5 @@ Present:
 
 | Situation                       | 简体回复                                               | 繁體回覆                                         | English reply                                                             |
 | ------------------------------- | ------------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------- |
-| `command not found: longbridge` | 请安装 longbridge-terminal 或检查 MCP 配置。           | 請安裝 longbridge-terminal 或檢查 MCP 配置。     | Install longbridge-terminal or check MCP config.                          |
 | Index not found                 | 请检查指数代码格式，如 000300.SH / HSI.HK / SPX.US。   | 請確認指數代碼，如 000300.SH / HSI.HK / SPX.US。 | Check index ticker format, e.g. 000300.SH / HSI.HK / SPX.US.              |
 | Insufficient history            | 该标的历史数据不足以进行回测，请缩短测试期或更换标的。 | 歷史數據不足，請縮短測試期或更換標的。           | Insufficient price history; shorten the test period or change the symbol. |

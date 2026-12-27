@@ -61,5 +61,4 @@ The above is for informational purposes only and does not constitute investment 
 
 | Situation                       | 简体回复                       | 繁體回覆                       | English reply                      |
 | ------------------------------- | ------------------------------ | ------------------------------ | ---------------------------------- |
-| `command not found: longbridge` | 请先安装 longbridge-terminal   | 請先安裝 longbridge-terminal   | Install longbridge-terminal first  |
 | No relevant news found          | 提示近期无相关事件公告         | 提示近期無相關事件公告         | No relevant corporate events found |

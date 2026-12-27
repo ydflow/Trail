@@ -43,6 +43,5 @@ Always include a disclaimer: DCF is highly sensitive to assumptions; treat outpu
 
 | Situation                       | 简体回复                                               | 繁體回覆                                     | English reply                                                                            |
 | ------------------------------- | ------------------------------------------------------ | -------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `command not found: longbridge` | 请安装 longbridge-terminal 或检查 MCP 配置。           | 請安裝 longbridge-terminal 或檢查 MCP 配置。 | Install longbridge-terminal or check MCP config.                                         |
 | No CF data available            | 该标的暂无现金流数据，可能是上市不足三年或非标准财报。 | 該標的暫無現金流數據，可能是上市不足三年。   | No cash flow data; the company may be too recently listed or use non-standard reporting. |
 | Negative FCF history            | 历史 FCF 为负，DCF 模型需用户提供未来盈利假设。        | 歷史 FCF 為負，需用戶提供未來盈利假設。      | Historical FCF is negative; DCF requires user-supplied future profitability assumptions. |

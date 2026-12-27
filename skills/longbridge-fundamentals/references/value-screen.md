@@ -52,7 +52,6 @@ Rank  Symbol      Name         PE    PB    ROE    Div.Yield  Score   Note
 
 | Situation                       | 简体回复                                           | 繁體回復                                           | English reply                                                  |
 | ------------------------------- | -------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------- |
-| `command not found: longbridge` | 回退到 MCP；若也不可用，请安装 longbridge-terminal | 回退到 MCP；若也不可用，請安裝 longbridge-terminal | Fall back to MCP; if unavailable, install longbridge-terminal. |
 | No index specified              | 请告知要筛选的指数，如沪深300、恒生指数、标普500   | 請告知要篩選的指數，如滬深300、恒生指數、標普500   | Please specify an index, e.g. CSI 300, HSI, or S&P 500.        |
 | constituent returns empty       | 未能获取成分股列表，请检查指数代码                 | 未能獲取成分股列表，請檢查指數代碼                 | Cannot fetch constituent list; check index symbol.             |
 | calc-index missing fields       | 跳过该标的，标注数据缺失                           | 略過該標的，標注數據缺失                           | Skip symbol; note data gap.                                    |

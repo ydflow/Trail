@@ -51,7 +51,6 @@ For each test present:
 
 | Situation                             | 简体回复                                              | 繁體回覆                                              | English reply                                                  |
 | ------------------------------------- | ----------------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------------------- |
-| `command not found: longbridge`       | 请安装 longbridge-terminal 或检查 MCP 配置。          | 請安裝 longbridge-terminal 或檢查 MCP 配置。          | Install longbridge-terminal or check MCP config.               |
 | `ModuleNotFoundError: statsmodels`    | 请运行 `pip install statsmodels scipy numpy pandas`。 | 請執行 `pip install statsmodels scipy numpy pandas`。 | Run `pip install statsmodels scipy numpy pandas`.              |
 | Insufficient data (< 30 observations) | 样本量过小，统计结论可靠性有限，建议延长数据期。      | 樣本量過小，建議延長數據期。                          | Sample too small; extend the data period for reliable results. |
 | ARCH module missing for GARCH         | 请运行 `pip install arch` 以使用 GARCH 模型。         | 請執行 `pip install arch` 以使用 GARCH 模型。         | Run `pip install arch` for GARCH modelling.                    |

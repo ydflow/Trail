@@ -76,7 +76,5 @@ ROE {X%} = Net margin {Y%} × Asset turnover {Z×} × Equity multiplier {W×}
 
 | Situation                           | 简体中文回复                                                  | 繁體中文 / English                                                                                                                          |
 | ----------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `command not found: longbridge`     | 回退到 MCP；如 MCP 也不可用，请用户安装 longbridge-terminal。 | 回退到 MCP；如 MCP 也不可用，請安裝 longbridge-terminal。/ Fall back to MCP; if also unavailable, tell user to install longbridge-terminal. |
-| stderr `not logged in`              | 请运行 `longbridge auth login` 登录。                         | 請執行 `longbridge auth login`。/ Run `longbridge auth login`.                                                                              |
 | Returns empty / no data             | "{symbol} 暂无财务报表数据（可能为新上市或未覆盖标的）。"     | "{symbol} 暫無財務報表數據。" / "{symbol} has no financial statement data (newly listed or not covered)."                                   |
 | Only one or two statements returned | 仅展示已返回的报表，注明缺失部分，不做勾稽。                  | 僅展示已返回報表，注明缺失。/ Show available statements only; note missing ones; skip reconciliation.                                       |

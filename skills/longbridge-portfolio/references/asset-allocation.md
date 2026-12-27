@@ -49,5 +49,4 @@ Include data source, currency, dates, explicit risk-free assumption and material
 
 | Situation                         | 简体回复                                           | 繁體回復                                           | English reply                                                  |
 | --------------------------------- | -------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------- |
-| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |
 | stderr `not logged in`            | 未登录时将使用用户指定的标的做示例分析             | 未登入時將使用用戶指定的標的做示例分析             | Not logged in — will analyse user-specified symbols instead.   |

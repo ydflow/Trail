@@ -32,10 +32,3 @@ Report the data source, uncertainty, validation periods and data-snooping risk.
 
 > 以上内容仅供参考，不构成投资建议。投资决策请结合自身风险承受能力独立判断。
 > The above is for reference only and does not constitute investment advice. Investment decisions should be made based on your own risk tolerance.
-
-## Error handling
-
-| Situation                        | 简体回复                                                         | 繁體回復                                  | English reply                                   |
-| -------------------------------- | ---------------------------------------------------------------- | ----------------------------------------- | ----------------------------------------------- |
-| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |
-| `not logged in` / `unauthorized` | 请运行 `longbridge auth login`                                   | 請執行 `longbridge auth login`            | Run `longbridge auth login`                     |

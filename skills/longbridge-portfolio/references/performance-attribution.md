@@ -34,6 +34,5 @@ Include sources and distinguish measured contributions from interpretation.
 
 | Situation                        | 简体回复                                        | 繁體回復                                        | English reply                                   |
 | -------------------------------- | ----------------------------------------------- | ----------------------------------------------- | ----------------------------------------------- |
-| `command not found: longbridge`  | 回退到 MCP 或提示安装 longbridge-terminal       | 回退到 MCP 或提示安裝 longbridge-terminal       | Fall back to MCP or install longbridge-terminal |
 | `not logged in` / `unauthorized` | 请运行 `longbridge auth login`（需 Trade 权限） | 請執行 `longbridge auth login`（需 Trade 權限） | Run `longbridge auth login` with Trade scope    |
 | Empty positions                  | 账户暂无持仓，无法归因                          | 賬戶暫無持倉                                    | No positions found; nothing to attribute        |

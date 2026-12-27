@@ -30,6 +30,5 @@ Use a dated benchmark shock with a comparable sector sensitivity. If a portfolio
 
 | Situation                       | 简体回复                                           | 繁體回復                                           | English reply                                                  |
 | ------------------------------- | -------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------- |
-| `command not found: longbridge` | 回退到 MCP；若也不可用，请安装 longbridge-terminal | 回退到 MCP；若也不可用，請安裝 longbridge-terminal | Fall back to MCP; if unavailable, install longbridge-terminal. |
 | stderr `not logged in`          | 未登录，请提供要分析的标的列表                     | 未登入，請提供要分析的標的列表                     | Not logged in — please provide symbol list to analyse.         |
 | Single-asset portfolio          | 无法计算分散化效益，仅显示单资产指标               | 無法計算分散化效益，僅顯示單資產指標               | Single asset — cannot compute diversification benefit.         |

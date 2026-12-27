@@ -73,10 +73,3 @@ Next likely phase: {phase}  |  Trigger signals to watch: {signals}
 
 ⚠️ 以上分析仅供参考，不构成投资建议。/ 以上分析僅供參考，不構成投資建議。/ For reference only. Not investment advice.
 ```
-
-## Error handling
-
-| Situation                       | 简体中文回复                                              | 繁體中文 / English                                                                                                        |
-| ------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `command not found: longbridge` | 回退到 MCP；如 MCP 也不可用，请安装 longbridge-terminal。 | 回退到 MCP；如也不可用，請安裝 longbridge-terminal。/ Fall back to MCP; if also unavailable, install longbridge-terminal. |
-| stderr `not logged in`          | 请运行 `longbridge auth login` 登录。                     | 請執行 `longbridge auth login`。/ Run `longbridge auth login`.                                                            |

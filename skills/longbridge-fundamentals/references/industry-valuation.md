@@ -72,8 +72,6 @@ Industry: {industry_name}  |  Peers in sample: N  |  Currency: {currency}
 
 | Situation                          | 简体中文回复                                                  | 繁體中文 / English                                                                                                                     |
 | ---------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `command not found: longbridge`    | 回退到 MCP；如 MCP 也不可用，请用户安装 longbridge-terminal。 | 回退到 MCP；如也不可用，請安裝 longbridge-terminal。/ Fall back to MCP; if also unavailable, tell user to install longbridge-terminal. |
-| stderr `not logged in`             | 请运行 `longbridge auth login` 登录。                         | 請執行 `longbridge auth login`。/ Run `longbridge auth login`.                                                                         |
 | `industry-valuation` returns empty | "{symbol} 暂无行业估值数据（可能为新上市或行业覆盖不足）。"   | "{symbol} 暫無行業估值數據。" / "{symbol} has no industry valuation data (newly listed or insufficient coverage)."                     |
 | Small peer sample | 不足五家时不下分位数结论 | 同業不足五家時略去分位結論 / With fewer than five peers, omit percentile conclusions. |
 | Cross-currency peers               | 添加汇率差异提示，不对市值类指标做绝对比较。                  | 添加匯率差異提示。/ Flag FX differences; do not compare market-cap metrics absolutely.                                                 |

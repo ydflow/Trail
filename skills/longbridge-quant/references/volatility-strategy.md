@@ -30,9 +30,3 @@ The JSON array returns rows with fields `time`, `open`, `high`, `low`, `close`, 
 Present results as a compact table followed by a description of the current vol environment and relevant strategy characteristics. Cite data source as **Longbridge Securities** / **数据来源：长桥证券** / **數據來源：長橋證券**.
 
 > 以上内容仅供参考，不构成投资建议。投资决策请结合自身风险承受能力独立判断。/ The above is for reference only and does not constitute investment advice.
-
-## Error handling
-
-| Situation                        | 简体回复                                  | 繁體回復                                  | English reply                                               |
-| -------------------------------- | ----------------------------------------- | ----------------------------------------- | ----------------------------------------------------------- |
-| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |

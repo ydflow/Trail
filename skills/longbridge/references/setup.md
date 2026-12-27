@@ -1,5 +1,7 @@
 # Longbridge Setup & Authentication
 
+Check flags with `longbridge <command> --help`. If the CLI is missing, prefer a configured read-only MCP equivalent. Check the signed-in account with `longbridge auth status` before requesting authorization.
+
 ## CLI Installation
 
 ```bash

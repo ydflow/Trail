@@ -58,6 +58,5 @@ Date: <today>
 
 | Situation                           | 简体回复                                           | 繁體回復                                           | English reply                                                              |
 | ----------------------------------- | -------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------- |
-| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |
 | Empty positions                     | 账户暂无持仓，无法诊断                             | 賬戶暫無持倉，無法診斷                             | No holdings found; cannot run diagnosis.                                   |
 | kline data unavailable for a symbol | 跳过该标的相关性计算，标注数据缺失                 | 略過該標的相關性計算，標注數據缺失                 | Skip correlation for that symbol; note data gap.                           |

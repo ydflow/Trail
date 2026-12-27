@@ -13,8 +13,6 @@ On-chain data analysis framework — MVRV, NVT, SOPR, whale behaviour, TVL, and 
 3. Compare the ratios with a dated, asset-specific history. Explain which sources cover which networks. A high ratio or profitable transfer alone does not establish direction or intent.
 4. Cross-check the price trend and disclose gaps.
 
-> If unsure of exact flag names, run `longbridge <subcommand> --help` before proceeding.
-
 ## CLI
 
 ```bash
@@ -59,4 +57,3 @@ On-chain: <Glassnode | Dune | User-supplied>
 | ------------------------------- | --------------------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------- |
 | Crypto symbol not found         | 请使用 .HAS 后缀格式，如 BTCUSD.HAS。               | 請使用 .HAS 後綴格式，如 BTCUSD.HAS。               | Use the .HAS suffix format, e.g. BTCUSD.HAS.                   |
 | No on-chain data provided       | 链上原始数据请从 Glassnode 或 Dune 获取后提供给我。 | 鏈上原始數據請從 Glassnode 或 Dune 取得後提供給我。 | Please provide on-chain data from Glassnode or Dune Analytics. |
-| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |

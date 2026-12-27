@@ -39,4 +39,3 @@ Compare the current portfolio with alternatives at similar risk. Give the sample
 | Not logged in                      | 请运行 `longbridge auth login` 并授予 Trade 权限。 | 請執行 `longbridge auth login` 並授予 Trade 權限。 | Run `longbridge auth login` with Trade scope.               |
 | Short history | State the missing dates. Do not quietly substitute a proxy. | — | — |
 | Empty portfolio                    | 账户暂无持仓。                                     | 賬戶暫無持倉。                                     | No positions found in the account.                          |
-| `command not found: longbridge`    | 请安装 longbridge-terminal 或通过 MCP 连接。       | 請安裝 longbridge-terminal 或透過 MCP 連線。       | Install longbridge-terminal or connect via MCP.             |

@@ -16,8 +16,6 @@ Generates a concise equity research snapshot for a single stock by aggregating a
 
 ## CLI
 
-> If you're unsure of exact flag names or defaults, run `longbridge <subcommand> --help` first.
-
 ```bash
 # Analyst consensus (target price, EPS estimates, rating distribution)
 longbridge consensus <SYMBOL> --format json
@@ -46,9 +44,3 @@ Structure the response as a research brief with these sections:
 5. **Price performance** — 60-day return, high/low range
 6. **Key news** — top 3–5 items with date and one-line summary
 7. **Investment considerations** — balanced bull/bear summary (2–3 points each)
-
-## Error handling
-
-| Situation                        | Simplified Chinese                               | Traditional Chinese / English                                                                |
-| -------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| CLI unavailable | Use a configured read-only MCP equivalent if available. | — |

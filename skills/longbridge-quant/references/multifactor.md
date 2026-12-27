@@ -28,9 +28,3 @@ Supported index examples: `HSI.HK`, `SPX.US`, `IXIC.US`, `DJI.US`, `000300.SH`.
 | Signal          | 信号            | 訊號            | Signal           |
 
 Compare the two ends of the ranking with component scores, data source and coverage limitations. Treat ranks as relative descriptions, not trade instructions.
-
-## Error handling
-
-| Situation                        | 简体回复                                  | 繁體回復                                  | English reply                                   |
-| -------------------------------- | ----------------------------------------- | ----------------------------------------- | ----------------------------------------------- |
-| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |

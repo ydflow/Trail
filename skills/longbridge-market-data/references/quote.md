@@ -28,5 +28,4 @@ longbridge calc-index NVDA.US --format json   # valuation indices; use --help fo
 | Situation                                         | LLM response                                                                                                                                              |
 | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Missing CLI | Use an authorized provider if configured, or identify the unavailable data. |
-| stderr contains `not logged in` / `unauthorized`  | Tell the user to run `longbridge auth login`.                                                                                                             |
 | stderr contains `param_error` or "invalid symbol" | Re-check the `<CODE>.<MARKET>` format with the user.                                                                                                      |

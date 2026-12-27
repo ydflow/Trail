@@ -34,6 +34,5 @@ Report source, portfolio value, currency, current and target weights, signed dri
 
 | Situation                       | 简体回复                                           | 繁體回復                                           | English reply                                                     |
 | ------------------------------- | -------------------------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------- |
-| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |
 | No target weights provided      | 请告知目标配置，例如：AAPL 30%、TSLA 20%、现金 50% | 請告知目標配置，例如：AAPL 30%、TSLA 20%、現金 50% | Please provide target weights, e.g. AAPL 30%, TSLA 20%, cash 50%. |
 | Quote unavailable for a symbol  | 跳过该标的，标注价格数据缺失                       | 略過該標的，標注價格數據缺失                       | Skip that symbol; note price data is unavailable.                 |

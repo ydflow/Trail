@@ -27,5 +27,4 @@ Output: one table per effect (Month / DOW / Holiday / Earnings), then a "Top Pat
 
 | Situation                        | 简体回复                                     | 繁體回復                                  | English reply                                                   |
 | -------------------------------- | -------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------- |
-| `command not found: longbridge`  | 回退到 MCP 或提示安装 longbridge-terminal    | 回退到 MCP 或提示安裝 longbridge-terminal | Fall back to MCP or install longbridge-terminal                 |
 | Fewer than 250 candles returned  | 数据不足以计算季节性，建议选择历史更长的标的 | 數據不足，建議選擇歷史更長的標的          | Insufficient data; choose a more liquid / longer-history symbol |

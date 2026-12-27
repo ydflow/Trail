@@ -51,6 +51,4 @@ Report the data date, universe size, pass count and ranked components. Identify 
 
 | Situation                       | 简体                                         | 繁體                                         | English                                                               |
 | ------------------------------- | -------------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------- |
-| `command not found: longbridge` | 回退到 MCP；否则告知安装 longbridge-terminal | 回退到 MCP；否則告知安裝 longbridge-terminal | Fall back to MCP; otherwise tell user to install longbridge-terminal. |
-| stderr `not logged in`          | 请运行 `longbridge auth login`               | 請執行 `longbridge auth login`               | Run `longbridge auth login`.                                          |
 | `calc-index` returns empty      | 该标的无估值数据，跳过或标注 N/A             | 該標的無估值數據，跳過或標注 N/A             | No valuation data; skip or mark N/A.                                  |

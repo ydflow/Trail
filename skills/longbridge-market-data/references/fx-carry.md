@@ -12,8 +12,6 @@ FX carry-trade analysis — evaluate interest-rate differential, historical carr
 | TRY/USD | TRY                   | USD                  | High-risk EM    |
 | BRL/JPY | BRL                   | JPY                  | EM carry        |
 
-> If unsure of exact flag names, run `longbridge <subcommand> --help` before proceeding.
-
 ## Workflow
 
 1. Identify the carry pair(s) from the user's prompt; default to AUD/JPY, NZD/USD, MXN/JPY if unspecified.
@@ -39,5 +37,3 @@ Report the pair, observation dates, rate difference, volatility window and limit
 | ------------------------------- | -------------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------- |
 | FX pair not supported           | 该货币对暂不支持，请尝试其他主要货币对。     | 該貨幣對暫不支援，請嘗試其他主要貨幣對。     | This FX pair is not supported — try a major currency pair.            |
 | Historical FX data unavailable  | 历史汇率数据不可用，仅提供当前利差分析。     | 歷史匯率數據不可用，僅提供當前利差分析。     | Historical FX data unavailable — providing current differential only. |
-| `command not found: longbridge` | 请安装 longbridge-terminal 或通过 MCP 连接。 | 請安裝 longbridge-terminal 或透過 MCP 連線。 | Install longbridge-terminal or connect via MCP.                       |
-| `not logged in`                 | 请运行 `longbridge auth login`。             | 請執行 `longbridge auth login`。             | Run `longbridge auth login`.                                          |

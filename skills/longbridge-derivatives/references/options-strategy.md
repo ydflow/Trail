@@ -76,6 +76,5 @@ Why this fits: {2-sentence rationale linking market view + IV}
 
 | Situation                       | 简体回复                                         | 繁體回復                                         | English reply                                                 |
 | ------------------------------- | ------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------- |
-| CLI unavailable | Use a configured read-only MCP equivalent if available. | — | — |
 | No liquid options (HK stock)    | 流动性不足，建议仅使用备兑或保护性看跌           | 流動性不足，建議僅使用備兌或保護性看跌           | Low liquidity — consider covered call or protective put only  |
 | User view unclear               | 请说明看涨、看跌还是中性                         | 請說明看漲、看跌還是中性                         | Please clarify: bullish, bearish, or neutral?                 |

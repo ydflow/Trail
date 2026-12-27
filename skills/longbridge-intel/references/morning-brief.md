@@ -12,8 +12,6 @@ Produces a structured daily morning briefing (晨会纪要) covering overnight m
 
 ## CLI
 
-> If you're unsure of exact flag names or defaults, run `longbridge <subcommand> --help` first.
-
 ```bash
 # Current quotes for watchlist symbols (can pass multiple)
 longbridge quote <SYMBOL1> <SYMBOL2> --format json
@@ -68,5 +66,4 @@ Close with: _Data sourced from Longbridge Securities / 数据来源：长桥证�
 
 | Situation                        | Simplified Chinese                           | Traditional Chinese / English                                  |
 | -------------------------------- | -------------------------------------------- | -------------------------------------------------------------- |
-| `command not found: longbridge`  | 回退到 MCP；否则提示安装 longbridge-terminal | 回退到 MCP；否則提示安裝 / Fall back to MCP; prompt to install |
 | No symbols provided              | 请告知您的自选股或关注标的                   | 請告知您的自選股 / Please provide your watchlist symbols       |
