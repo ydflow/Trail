@@ -7,7 +7,7 @@
 
 ```toml
 [dependencies]
-longbridge = "4.0.5"
+longbridge = { version = "=4.0.5", features = ["blocking"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 rust_decimal = "1"
 time = "0.3"
@@ -32,7 +32,7 @@ use longbridge::{
 
 ```rust
 use longbridge::{Config, QuoteContext};
-use longbridge_oauth::OAuthBuilder;  // in oauth crate
+use longbridge::oauth::OAuthBuilder;
 
 // Token cached at ~/.longbridge/openapi/tokens/<client_id>
 let oauth = OAuthBuilder::new("your-client-id")
@@ -55,65 +55,9 @@ let config = Arc::new(
 );
 ```
 
-## Creating Contexts
+## Contexts and pushes
 
-The Rust SDK is **async-only** (tokio). Both contexts return a channel receiver for push events.
-
-```rust
-use std::sync::Arc;
-use longbridge::{Config, QuoteContext, TradeContext};
-
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    let oauth = OAuthBuilder::new("your-client-id")
-        .build(|url| println!("Open URL to authorize: {url}"))
-        .await?;
-    let config = Arc::new(Config::from_oauth(oauth));
-
-    // Returns (context, push_receiver)
-    let (quote_ctx, mut push_rx) = QuoteContext::new(config.clone());
-    let (trade_ctx, mut order_rx) = TradeContext::new(config);
-
-    // Spawn push handler
-    tokio::spawn(async move {
-        while let Some(event) = push_rx.recv().await {
-            println!("Push: {:?}", event);
-        }
-    });
-
-    Ok(())
-}
-```
-
-## Push Event Handling
-
-`QuoteContext::new` returns `mpsc::UnboundedReceiver<PushEvent>`.
-
-```rust
-use longbridge::quote::PushEvent;
-
-while let Some(event) = push_rx.recv().await {
-    match event {
-        PushEvent::Quote(e)       => println!("{}: last={}", e.symbol, e.last_done),
-        PushEvent::Depth(e)       => println!("{}: {} asks", e.symbol, e.asks.len()),
-        PushEvent::Brokers(e)     => println!("brokers: {}", e.symbol),
-        PushEvent::Trade(e)       => println!("trade: {}", e.symbol),
-        PushEvent::Candlestick(e) => println!("candle: {}", e.symbol),
-    }
-}
-```
-
-`TradeContext::new` returns `mpsc::UnboundedReceiver<longbridge::trade::PushEvent>`.
-
-```rust
-use longbridge::trade::PushEvent as TradePushEvent;
-
-while let Some(event) = order_rx.recv().await {
-    match event {
-        TradePushEvent::OrderChanged(o) => println!("Order {} -> {:?}", o.order_id, o.status),
-    }
-}
-```
+[Compiled examples](../../scripts/examples.rs) show Tokio receivers and the optional `blocking` interface. Match quote updates on the event detail and use the outer symbol. Keep receivers alive during the subscription.
 
 ## Error Handling
 

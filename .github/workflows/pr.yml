@@ -404,3 +404,29 @@ jobs:
           echo "a788c207fcdd3e37c23d027fa064e9551de8717a4e58fee657d3019d37b18bcf  $RUNNER_TEMP/navi.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/navi.tar.gz" -C "$RUNNER_TEMP" navi
           python -B scripts/contracts/quant/check_navi.py "$RUNNER_TEMP/navi"
+
+  sdk-contracts:
+    name: Longbridge examples against pinned SDKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: scripts/contracts/sdk/go.mod
+          cache-dependency-path: scripts/contracts/sdk/go.sum
+      - name: Check Go signatures and deliver initial events to fake subscribers
+        working-directory: scripts/contracts/sdk
+        run: |
+          cp ../../../skills/longbridge/scripts/examples.go .
+          go test -mod=readonly -count=1 -v .
+          go doc -all github.com/longbridge/openapi-go/trade > "$RUNNER_TEMP/trade.txt"
+          grep -q OutsideRTHAny "$RUNNER_TEMP/trade.txt"
+          if grep -qi 'OutsideRTH.*Overnight' "$RUNNER_TEMP/trade.txt"; then exit 1; fi
+      - name: Typecheck the Rust example with the upstream lockfile
+        run: |
+          curl --fail --location --retry 3 --max-time 90 -o "$RUNNER_TEMP/sdk.crate" \
+            https://static.crates.io/crates/longbridge/longbridge-4.0.5.crate
+          python3 -B scripts/contracts/sdk/check_rust.py "$RUNNER_TEMP/sdk.crate"

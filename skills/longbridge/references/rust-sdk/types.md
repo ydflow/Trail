@@ -143,28 +143,9 @@ CalcIndex::Gamma             CalcIndex::Theta             CalcIndex::Vega
 // ... see Python types.md for full list
 ```
 
-## Push Events
+## Push events
 
-### QuoteContext push
-
-```rust
-use longbridge::quote::PushEvent;
-
-PushEvent::Quote(PushQuote)          // last_done, open, high, low, volume, turnover
-PushEvent::Depth(PushDepth)          // asks: Vec<Depth>, bids: Vec<Depth>
-PushEvent::Brokers(PushBrokers)      // ask_brokers, bid_brokers
-PushEvent::Trade(PushTrades)         // trades: Vec<Trade>
-PushEvent::Candlestick(PushCandlestick)  // candlestick, period
-```
-
-### TradeContext push
-
-```rust
-use longbridge::trade::PushEvent;
-
-PushEvent::OrderChanged(PushOrderChanged)
-// Fields: order_id, symbol, status, side, filled_qty, price, msg
-```
+[Typed receivers and event matching](../../scripts/examples.rs)
 
 ## Language
 

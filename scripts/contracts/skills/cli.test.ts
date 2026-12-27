@@ -75,7 +75,7 @@ it('resolves packaged relative Markdown links and rejects instructions to relay 
     const doc = readFileSync(join(root, rel), 'utf8');
     expect(doc, rel).not.toMatch(/\b(?:yes|echo\s+['"]?y(?:es)?['"]?)\s*\|\s*longbridge\s+(?:watchlist|alert|sharelist)\b/i);
     expect(doc, rel).not.toMatch(/(?:stderr|(?:relay|surface) (?:any )?error).*(?:verbatim|原[样樣]|原始错)/i);
-    for (const [, target] of doc.matchAll(/\]\(([^ )]+\.md)(?:#[^)]*)?\)/g)) {
+    for (const [, target] of doc.matchAll(/\]\(([^ )]+\.(?:md|go|rs|ts|py))(?:#[^)]*)?\)/g)) {
       if (/^https?:/.test(target!)) continue;
       const path = join(root, rel, '..', target!);
       expect(readFileSync(path, 'utf8').trim().length, rel).toBeGreaterThan(0);
