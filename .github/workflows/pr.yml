@@ -303,7 +303,7 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Run full unit suite
-        run: bun test --isolate
+        run: bash scripts/test-unit-ci.sh
 
   full-unit-main:
     name: Full unit tests
@@ -321,7 +321,7 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Run full unit suite
-        run: bun test --isolate
+        run: bash scripts/test-unit-ci.sh
 
   secret-scan:
     name: Secret scan
