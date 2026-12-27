@@ -44,6 +44,19 @@ it('bounds concurrent quote launches across commands, releases slots and never s
   expect(called).not.toContain('quote expired');
 });
 
+it('rejects pre-cancelled and rate-limited reads without consuming a launch', async () => {
+  const queue = new QuoteQueue();
+  let started = 0;
+  const run = (signal?: AbortSignal) => queue.run('quote', 5000, async () => String(++started), signal);
+  await expect(run(AbortSignal.abort())).rejects.toMatchObject({ code: 'LONGBRIDGE_ABORTED' });
+  await Promise.all(Array.from({ length: 10 }, () => run()));
+  const controller = new AbortController();
+  const queued = run(controller.signal);
+  controller.abort();
+  await expect(queued).rejects.toMatchObject({ code: 'LONGBRIDGE_ABORTED' });
+  expect(started).toBe(10);
+});
+
 it('paces a burst across a rolling second in FIFO order, including failed launches and mixed verbs', async () => {
   const queue = new QuoteQueue();
   const started: number[] = [];

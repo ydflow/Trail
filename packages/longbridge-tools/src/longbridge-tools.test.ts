@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
+import { QuoteQueue } from './quote-queue.ts';
 import { LongBridgeError } from './errors.ts';
 
 type ExecaResult = { stdout: string };
@@ -124,10 +125,17 @@ const longBridgeKlineJson = JSON.stringify([
   },
 ]);
 
+let restoreQueue: () => void;
 beforeEach(() => {
+  // Exact CLI timeout assertions must not inherit a previous test's rolling rate limit.
+  const run = QuoteQueue.prototype.run.bind(new QuoteQueue());
+  const queue = spyOn(QuoteQueue.prototype, 'run').mockImplementation(run);
+  restoreQueue = () => queue.mockRestore();
   execaMock.mockClear();
   execaHandler = async () => ({ stdout: '' });
 });
+
+afterEach(() => restoreQueue());
 
 describe('LongBridge command execution', () => {
   it('rejects non-argv input before execa can treat it as options', async () => {

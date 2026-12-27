@@ -1,4 +1,4 @@
-import { executeLongBridge } from '../executor.ts';
+import { executeLongBridge, type ExecutorOptions } from '../executor.ts';
 import { LongBridgeError } from '../errors.ts';
 import { validateSymbolOrThrow } from '../validator.ts';
 import { parseKlineResponse, parseIntradayResponse } from '../parser.ts';
@@ -15,7 +15,7 @@ export interface GetKlineOptions {
   limit?: number;
 }
 
-export async function getKline(options: GetKlineOptions): Promise<Kline[]> {
+export async function getKline(options: GetKlineOptions, exec: ExecutorOptions = {}): Promise<Kline[]> {
   const { symbol, period = '1d', start, end, limit = 100 } = options;
   validateSymbolOrThrow(symbol);
 
@@ -35,7 +35,7 @@ export async function getKline(options: GetKlineOptions): Promise<Kline[]> {
     args.push('--count', String(limit));
   }
   args.push('--format', 'json');
-  const output = await executeLongBridge(args);
+  const output = await executeLongBridge(args, exec);
   return parseKlineResponse(output, symbol).slice(-limit);
 }
 
@@ -52,8 +52,8 @@ export interface GetIntradayOptions {
   symbol: string;
 }
 
-export async function getIntraday(symbol: string): Promise<IntradayData[]> {
+export async function getIntraday(symbol: string, exec: ExecutorOptions = {}): Promise<IntradayData[]> {
   validateSymbolOrThrow(symbol);
-  const output = await executeLongBridge(['intraday', symbol, '--format', 'json']);
+  const output = await executeLongBridge(['intraday', symbol, '--format', 'json'], exec);
   return parseIntradayResponse(output, symbol);
 }

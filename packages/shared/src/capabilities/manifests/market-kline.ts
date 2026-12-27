@@ -37,7 +37,7 @@ export function createMarketKlineCapability(
     inputSchema: Type.Object({
       symbol: Type.String({ description: 'Stock symbol, e.g. 600519.SH', examples: ['600519.SH'] }),
       period: Type.Optional(KlinePeriod),
-      limit: Type.Optional(Type.Number({ default: 100, minimum: 1, maximum: 1000 })),
+      limit: Type.Optional(Type.Integer({ default: 100, minimum: 1, maximum: 1000 })),
     }),
     async execute(input, ctx, reportProvider) {
       const symbol = normalizeSymbol(input.symbol);

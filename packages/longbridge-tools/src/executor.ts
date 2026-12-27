@@ -6,6 +6,8 @@ const quotes = new QuoteQueue();
 
 export interface ExecutorOptions {
   timeout?: number;
+  /** Cancels a pending market read before the CLI launches. */
+  signal?: AbortSignal;
 }
 
 export async function executeLongBridge(
@@ -22,7 +24,7 @@ export async function executeLongBridge(
     return await quotes.run(request[0] ?? '', timeout, async budget => {
       const { stdout } = await execa('longbridge', request, { shell: false, timeout: budget });
       return stdout;
-    });
+    }, options.signal);
   } catch (error) {
     throw normalizeLongBridgeError(error);
   }

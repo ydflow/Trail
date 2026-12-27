@@ -57,6 +57,24 @@ function fetchers(overrides: Partial<CapabilityFetchers> = {}): CapabilityFetche
   };
 }
 
+it('market.kline rejects fractional counts before routing and keeps valid windows intact', async () => {
+  const counts: (number | undefined)[] = [];
+  const cap = createMarketKlineCapability(fetchers({
+    getKline: async ({ limit }) => {
+      counts.push(limit);
+      return [];
+    },
+  }));
+  for (const limit of [2.5, 0, 1001]) {
+    await expect(cap.execute({ symbol: 'AAPL.US', limit }, {})).rejects.toMatchObject({
+      code: 'CAPABILITY_INPUT_INVALID',
+    });
+  }
+  await cap.execute({ symbol: 'AAPL.US' }, {});
+  for (const limit of [1, 253, 500, 1000]) await cap.execute({ symbol: 'AAPL.US', limit }, {});
+  expect(counts).toEqual([100, 1, 253, 500, 1000]);
+});
+
 describe('market.quote manifest', () => {
   it('marks an unknown source time without emitting a false 1970 market date', async () => {
     const result = await createMarketQuoteCapability(fetchers({ getQuote: async () => ({ ...quote, timestamp: 0 }) })).execute({ symbol: 'AAPL.US' }, {});

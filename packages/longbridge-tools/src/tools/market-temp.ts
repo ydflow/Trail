@@ -1,4 +1,4 @@
-import { executeLongBridge } from '../executor.ts';
+import { executeLongBridge, type ExecutorOptions } from '../executor.ts';
 import { LongBridgeError } from '../errors.ts';
 import { parseMarketTemperatureResponse } from '../parser.ts';
 import type { MarketTemperature } from '../types.ts';
@@ -21,8 +21,8 @@ function normalizeMarket(market: string): string {
  * Market sentiment temperature index for a market. The CLI takes a market
  * (`US`/`HK`/`CN`/`SG`), not a symbol.
  */
-export async function getMarketTemperature(market = 'CN'): Promise<MarketTemperature> {
+export async function getMarketTemperature(market = 'CN', exec: ExecutorOptions = {}): Promise<MarketTemperature> {
   const normalized = normalizeMarket(market);
-  const output = await executeLongBridge(['market-temp', normalized, '--format', 'json']);
+  const output = await executeLongBridge(['market-temp', normalized, '--format', 'json'], exec);
   return parseMarketTemperatureResponse(output, normalized, { requireScore: true });
 }
