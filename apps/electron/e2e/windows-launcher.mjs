@@ -1,6 +1,7 @@
 // Exercise the two Windows source-launcher choices without using the operator's profile.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, unlinkSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,8 +18,37 @@ mkdirSync(output, { recursive: true });
 const env = {
   ...Object.fromEntries(['SystemRoot', 'SystemDrive', 'WINDIR', 'COMSPEC', 'PATHEXT'].map(k => [k, process.env[k]])),
   TEMP: home, TMP: home, HOME: home, APPDATA: home, LOCALAPPDATA: home, USERPROFILE: home, PATH: home,
-  FINAGENT_E2E_HIDDEN: '1', FINAGENT_ENV_FILE: join(home, 'not-a-profile.env'), DEEPSEEK_API_KEY: 'synthetic',
+  FINAGENT_AGENT_PROVIDER: 'local', FINAGENT_E2E_HIDDEN: '1', FINAGENT_ENV_FILE: join(home, 'not-a-profile.env'), DEEPSEEK_API_KEY: 'synthetic',
 };
+// Verify the batch file's handoff without opening an interactive desktop.
+if (process.platform === 'win32') {
+  const dir = join(home, 'batch fixture');
+  const target = join(dir, 'apps/electron');
+  const exe = join(target, 'node_modules/electron/dist/electron.exe');
+  for (const sub of ['dist/renderer', 'launcher', 'node_modules/electron/dist']) {
+    mkdirSync(join(target, sub), { recursive: true });
+  }
+  copyFileSync(join(root, 'start-trail.cmd'), join(dir, 'start-trail.cmd'));
+  const run = (...args) => spawnSync(process.env.COMSPEC, ['/d', '/c', 'start-trail.cmd', ...args],
+    { cwd: dir, encoding: 'utf8', env, windowsHide: true, timeout: 15000 });
+  assert.equal(run().status, 1);
+  writeFileSync(join(target, 'dist/renderer/index.html'), '');
+  assert.equal(run().status, 1);
+  // The temporary Node binary records the arguments that would reach the real launcher.
+  writeFileSync(join(target, 'launcher/start.cjs'),
+    'console.log(JSON.stringify({args:process.argv.slice(2),prod:process.env.FINAGENT_FORCE_PROD_LOAD}))');
+  copyFileSync(process.execPath, exe);
+  try {
+    for (const args of [[], ['--workspace'], ['--trail-showcase']]) {
+      const result = run(...args);
+      assert.equal(result.status, 0, result.stderr);
+      assert.deepEqual(JSON.parse(result.stdout), { args, prod: '1' });
+    }
+  } finally {
+    unlinkSync(exe);
+  }
+  console.log('PASS batch checks for missing build, missing Electron and both source launch modes');
+}
 const launch = args => _electron.launch({
   executablePath: resolveElectronBinary(desktop, root), cwd: root, env,
   args: [...args, '--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND',

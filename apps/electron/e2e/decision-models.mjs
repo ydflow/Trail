@@ -3,11 +3,13 @@
 import assert from 'node:assert/strict';
 import { dirname, join, resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
+import { filingOutput } from './filing-output.mjs';
 import { launchOffline, closeOffline, researchControls, testProfile } from './offline-harness.mjs';
 
+const output = process.env.TRAIL_TEST_OUTPUT ? filingOutput(process.env.TRAIL_TEST_OUTPUT) : undefined;
 const profile = testProfile();
 const { application, page } = await launchOffline(profile);
-const { research, resize, capture } = researchControls(application, page, process.env.TRAIL_TEST_OUTPUT || dirname(profile));
+const { research, resize, capture } = researchControls(application, page, output ?? dirname(profile));
 const id = key => page.getByTestId(key);
 const symbol = '600519.SH';
 const question = '合同负债下降能说明需求走弱吗？经销商付款条件是否变更？';

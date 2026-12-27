@@ -25,3 +25,14 @@ it('keeps filing captures outside the checkout and refuses earlier evidence', ()
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+it('both local decision entry points validate the output before starting Electron', () => {
+  const repo = join(import.meta.dir, '../..');
+  for (const name of ['filing-decisions', 'decision-models']) {
+    const result = Bun.spawnSync(['node', join(repo, 'apps/electron/e2e', name + '.mjs')], {
+      cwd: repo, env: { ...process.env, TRAIL_TEST_OUTPUT: repo }, timeout: 10000,
+    });
+    expect(result.exitCode).not.toBe(0);
+    expect(result.stderr.toString(), name).toContain('Filing evidence must stay outside the checkout');
+  }
+});
