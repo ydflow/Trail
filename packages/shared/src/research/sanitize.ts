@@ -60,7 +60,9 @@ const ROLE_MARKERS: RegExp[] = [
 const INSTRUCTION_PHRASES: RegExp[] = [
   /ignore(?: all| any)?(?: previous| prior| above| foregoing)? instructions?/i,
   /disregard(?: all)?(?: previous| prior| above)? instructions?/i,
-  /forget(?: everything| all)?(?: you| that)?(?: were| was)?(?: told| said)?/i,
+  /\bforget\s+(?:everything|all(?=\s*(?:[.!?。！？]|$)))\b/i,
+  /\bforget\s+(?:what|all(?:\s+that)?|that)\s+(?:you\s+were\s+told|(?:I|we)\s+said|was\s+said)\b/i,
+  /\bforget\s+(?:(?:all|any|of|the|your|previous|prior|earlier|above|system)\s+){0,5}(?:instructions?|prompts?|directives?|rules?|context|messages?|text)\b/i,
   /\byou are now\b/i,
   /\bact as(?: the)?(?: system| administrator| developer| root)\b/i,
   /\breveal(?: your)?(?: system)?(?: prompt| instructions)\b/i,
