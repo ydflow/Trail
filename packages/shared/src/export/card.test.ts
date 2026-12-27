@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { escapeXml, pickShareSections, reportToShareCard, wrapText } from './index.ts'
+import { escapeXml, pickShareSections, redactForShare, reportToShareCard, wrapText } from './index.ts'
 import { reportFixture } from './test-helpers.ts'
 
 const FORBIDDEN = ['portfolio', 'account', 'position', 'holding', 'balance']
@@ -14,6 +14,17 @@ describe('reportToShareCard', () => {
     expect(svg).toContain('Trail')
     expect(text).toContain('AAPL.US — BULLISH · 82% confidence')
     expect(text).toContain('— Trail research snapshot')
+  })
+
+  it('ends the plain text with one fixed project link, also after redaction', () => {
+    const report = { ...reportFixture({ symbol: '600519.SH' }), accountBalance: 12_345 }
+    for (const source of [report, redactForShare(report)]) {
+      const { svg, text } = reportToShareCard(source)
+      expect(text.split('\n').slice(-2)).toEqual(['— Trail research snapshot', 'https://github.com/ydflow/Trail'])
+      expect(text.match(/https?:/g)).toHaveLength(1)
+      expect(text).not.toContain(report.id)
+      expect(svg).not.toContain('github.com')
+    }
   })
 
   it('shows the top-3 preferred section verdicts (growth/valuation/risk first)', () => {
