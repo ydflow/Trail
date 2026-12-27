@@ -41,7 +41,7 @@ function daySummary(days: number[], t: TFunc): string {
   // Arbitrary weekday subset — locale-aware short names via a reference Sunday.
   const names = days.map(
     (day) =>
-      new Intl.DateTimeFormat(i18nCurrentLocale(), { weekday: 'short' }).format(
+      new Intl.DateTimeFormat(i18nCurrentLocale(), { weekday: 'short', timeZone: 'UTC' }).format(
         new Date(Date.UTC(2026, 0, 4 + day))
       )
   )
