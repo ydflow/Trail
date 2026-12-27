@@ -64,4 +64,6 @@ export const diagnostics = {
   piDegraded: '观测降级',
   restartRuntime: '重启运行时',
   restarting: '重启中…',
+  restartFailed: '重启运行时失败，请稍后重试。',
+  restartUnsupported: '当前环境不支持重启运行时。',
 } satisfies SameKeysAs<typeof enDiagnostics>;
