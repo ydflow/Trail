@@ -181,6 +181,34 @@ describe('new_news', () => {
     const r = rule({}, { symbol: 'NVDA.US', type: 'new_news' });
     expect(await evaluateRule(r, registry, { now })).toBeNull();
   });
+
+  const firstCheck = { createdAt: NOW_MS };
+  it.each([
+    ['first check only counts items published after creation', firstCheck, [-1, 0, 1], 1],
+    ['first check ignores items published before creation', firstCheck, [-1], null],
+    ['later checks count items after lastCheckedAt', { ...firstCheck, lastCheckedAt: NOW_MS + 1_000 }, [1, 2], 2],
+    ['lastTriggeredAt is the cursor without lastCheckedAt', { ...firstCheck, lastTriggeredAt: NOW_MS + 1_000 }, [1, 2], 2],
+  ] as Array<[string, Partial<AlertRuleBase>, number[], number | null]>)('%s', async (_name, fields, offsets, expected) => {
+    const registry = makeRegistry({
+      'research.news': offsets.map((offset) => ({
+        id: `news${offset}`,
+        title: `Headline ${offset}`,
+        summary: '',
+        url: '',
+        timestamp: NOW_S + offset,
+        symbols: ['600519.SH'],
+      })),
+    });
+    const r = rule(fields, { symbol: '600519.SH', type: 'new_news' });
+    const event = await evaluateRule(r, registry, { now: () => NOW_MS + 60_000 });
+    if (expected === null) {
+      expect(event).toBeNull();
+      return;
+    }
+    expect(event?.title).toBe('600519.SH: 1 new headline');
+    expect(event?.message).toBe(`Headline ${expected}`);
+    expect(event?.payload).toEqual({ items: [{ id: `news${expected}`, title: `Headline ${expected}` }] });
+  });
 });
 
 describe('earnings', () => {
