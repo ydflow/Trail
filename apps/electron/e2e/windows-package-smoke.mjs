@@ -1,11 +1,39 @@
 // Usage: node e2e/windows-package-smoke.mjs <installed or unpacked Trail.exe>
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { _electron as electron } from 'playwright-core';
 import { checkLab, findExample, importExample } from './packaged-research.mjs';
 import { assertNoBundledLongBridge } from './longbridge-package.mjs';
+
+async function checkPackagedSkills(invoke) {
+  const root = resolve(import.meta.dirname, '../../../skills');
+  const catalog = JSON.parse(readFileSync(join(root, 'index.json'), 'utf8'));
+  const ids = catalog.skills.map(s => s.name).sort();
+  const skills = await invoke('skills', 'list');
+  assert.deepEqual(skills.map(s => s.name).sort(), ids);
+  assert.deepEqual(skills.filter(s => s.enabled).map(s => s.id).sort(), ids);
+  const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
+    .split('\0').filter(path => path && !/\.test\./.test(path));
+  let checked = 0;
+  for (const id of ids) {
+    const expected = files.filter(path => path.startsWith(id + '/')).map(path => path.slice(id.length + 1));
+    assert.ok(expected.includes('SKILL.md'), id);
+    const entries = await invoke('skills', 'listResources', id);
+    assert.deepEqual(entries.map(entry => entry.path).sort(), expected.sort(), id);
+    for (const { path, size, skillId } of entries) {
+      assert.equal(skillId, id);
+      const source = readFileSync(join(root, id, path));
+      assert.equal(size, source.length, id + '/' + path);
+      const content = await invoke('skills', 'readResource', id, path);
+      assert.ok(Buffer.from(content).equals(source), id + '/' + path);
+      checked++;
+    }
+  }
+  console.log('PASS packaged skills via IPC', ids.length, checked);
+}
 
 if (process.platform !== 'win32' || !/\.exe$/i.test(process.argv[2] ?? '')) {
   throw new Error('Expected a Windows installed or unpacked Trail executable.');
@@ -42,13 +70,17 @@ for (const restart of [false, true]) {
     assert.ok(state.packaged && state.root.endsWith('app.asar') && page.url().startsWith('file:'));
     assert.equal(state.arch, 'x64');
     assert.equal(state.resources, join(dirname(executablePath), 'resources'));
-    const invoke = async (group, method, input) => {
-      const reply = await page.evaluate(([g, m, arg]) => window.electronAPI[g][m](arg), [group, method, input]);
+    const invoke = async (group, method, ...inputs) => {
+      const reply = await page.evaluate(([g, m, args]) => window.electronAPI[g][m](...args), [group, method, inputs]);
       assert.equal(reply.ok, true, group + '.' + method);
       return reply.data;
     };
     const info = await invoke('about', 'get');
     assert.match(info.build, /^[a-f0-9]{40}$/);
+    if (process.env.TRAIL_EXPECT_BUILD) {
+      assert.equal(info.build, process.env.TRAIL_EXPECT_BUILD, 'Unexpected packaged build');
+      if (!restart) await checkPackagedSkills(invoke);
+    }
     if (state.name === 'trail-desktop-v2' || state.name === 'Trail 2') {
       assert.equal(info.channel, 'stable');
       assert.equal(info.version, JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
@@ -81,7 +113,6 @@ for (const restart of [false, true]) {
     if (process.env.TRAIL_EXPECT_BUILD) {
       assert.ok(preview);
       assert.equal(info.version, '2.0.0-internal.1');
-      assert.equal(info.build, process.env.TRAIL_EXPECT_BUILD);
     }
     console.log('PASS installed main, preload and renderer', info);
     if (preview && process.env.TRAIL_EXPECT_BUILD) {
@@ -98,10 +129,6 @@ for (const restart of [false, true]) {
       await page.locator('[data-testid="finance-workspace"],[data-testid="onboarding-wizard"]').first().waitFor();
       const skills = await invoke('skills', 'list');
       assert.ok(Array.isArray(skills) && skills.length >= 10);
-      if (process.env.TRAIL_EXPECT_BUILD) {
-        const catalog = JSON.parse(readFileSync(new URL('../../../skills/index.json', import.meta.url), 'utf8'));
-        assert.deepEqual(skills.map(s => s.name).sort(), catalog.skills.map(s => s.name).sort());
-      }
       const tools = await invoke('agent', 'getTools');
       const names = (tools.data ?? tools).map(tool => tool.name);
       for (const name of ['get_quote', 'get_portfolio', 'get_market_depth', 'get_financials', 'get_calendar_events']) {
