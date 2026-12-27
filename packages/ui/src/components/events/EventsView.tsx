@@ -49,8 +49,8 @@ export const EventsView: React.FC = () => {
     }
     try {
       const result = await calendar.getCalendarEvents({ eventType: 'financial' });
-      if (!result.ok || result.data.length === 0) {
-        // Provider error or genuinely empty calendar: badged sample events.
+      if (!result.ok) {
+        // Provider error: badged sample events.
         setIsDemo(true);
         setEvents(mapUpcomingEvents(demoCalendarEvents(t)));
       } else {
