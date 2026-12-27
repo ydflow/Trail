@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import type { ResearchReport } from '@finagent/core'
 import { escapeXml, pickShareSections, reportToShareCard, wrapText } from './index.ts'
 import { reportFixture } from './test-helpers.ts'
 
@@ -83,6 +84,106 @@ describe('reportToShareCard', () => {
     const second = reportToShareCard(report)
     expect(first.svg).toBe(second.svg)
     expect(first.text).toBe(second.text)
+  })
+
+  it('exports svg and text when generatedAt is invalid', () => {
+    for (const generatedAt of [1e16, -1e16, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const { svg, text } = reportToShareCard(reportFixture({ generatedAt }))
+      expect(svg).toContain('AAPL.US')
+      expect(text).toContain('AAPL.US')
+      expect(svg).toContain('BULLISH')
+      expect(svg).toContain('82% confidence')
+      expect(text).toContain('AAPL.US — BULLISH · 82% confidence')
+      expect(svg).toContain('Valuation remains expensive; any growth hiccup')
+      expect(text).toContain('Key risk: Valuation remains expensive; any growth hiccup hits the multiple.')
+      expect(svg).not.toContain('Invalid Date')
+      expect(text).not.toContain('Invalid Date')
+      expect(svg).not.toMatch(/ · \s*$/m)
+      expect(text).not.toMatch(/ · \s*$/m)
+      expect(text).not.toContain('Growth ·')
+      expect(text).not.toContain('Generated')
+      expect(svg).not.toContain('y="96"')
+    }
+  })
+
+  it('exports svg and text when plan.cutoffMs is invalid', () => {
+    for (const cutoffMs of [1e16, -1e16, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const plan = {
+        request: { allowedSources: ['market'], timeZone: 'UTC' },
+        cutoffMs,
+      } as ResearchReport['plan']
+      const { svg, text } = reportToShareCard(reportFixture({ plan }))
+      expect(svg).toContain('AAPL.US')
+      expect(text).toContain('AAPL.US')
+      expect(svg).toContain('LOCAL FACTS')
+      expect(text).toContain('LOCAL FACTS')
+      expect(svg).toContain('Valuation remains expensive; any growth hiccup')
+      expect(text).toContain('Key risk: Valuation remains expensive; any growth hiccup hits the multiple.')
+      expect(svg).toContain('Unknown')
+      expect(text).toContain('Unknown')
+      expect(svg).not.toContain('Invalid Date')
+      expect(text).not.toContain('Invalid Date')
+      expect(svg).not.toContain('Current sources')
+      expect(text).not.toContain('Current sources')
+    }
+  })
+
+  it('does not substitute the current time for invalid timestamps', () => {
+    const now = new Date()
+    const today = now.toISOString().slice(0, 10)
+    const fullIso = now.toISOString()
+    const invalidGenerated = reportFixture({ generatedAt: 1e16 })
+    const firstGenerated = reportToShareCard(invalidGenerated)
+    const secondGenerated = reportToShareCard(invalidGenerated)
+    expect(firstGenerated.svg).toBe(secondGenerated.svg)
+    expect(firstGenerated.text).toBe(secondGenerated.text)
+    expect(firstGenerated.svg).not.toContain(today)
+    expect(firstGenerated.text).not.toContain(today)
+    expect(firstGenerated.svg).not.toContain(fullIso)
+    expect(firstGenerated.text).not.toContain(fullIso)
+
+    const plan = {
+      request: { allowedSources: ['market'], timeZone: 'UTC' },
+      cutoffMs: 1e16,
+    } as ResearchReport['plan']
+    const invalidCutoff = reportFixture({ plan })
+    const firstCutoff = reportToShareCard(invalidCutoff)
+    const secondCutoff = reportToShareCard(invalidCutoff)
+    expect(firstCutoff.svg).toBe(secondCutoff.svg)
+    expect(firstCutoff.text).toBe(secondCutoff.text)
+    expect(firstCutoff.svg).not.toContain(today)
+    expect(firstCutoff.text).not.toContain(today)
+    expect(firstCutoff.svg).not.toContain(fullIso)
+    expect(firstCutoff.text).not.toContain(fullIso)
+  })
+
+  it('keeps valid epoch timestamps, omitted cutoff, and the default fixture output', () => {
+    const epochGenerated = reportToShareCard(reportFixture({ generatedAt: 0 }))
+    expect(epochGenerated.svg).toContain('1970-01-01T00:00:00.000Z')
+    expect(epochGenerated.text).toContain('Generated 1970-01-01T00:00:00.000Z')
+
+    const epochPlan = {
+      request: { allowedSources: ['market'], timeZone: 'UTC' },
+      cutoffMs: 0,
+    } as ResearchReport['plan']
+    const epochCutoff = reportToShareCard(reportFixture({ plan: epochPlan }))
+    expect(epochCutoff.svg).toContain('1970-01-01T00:00:00.000Z')
+    expect(epochCutoff.text).toContain('1970-01-01T00:00:00.000Z')
+    expect(epochCutoff.svg).not.toContain('Current sources')
+    expect(epochCutoff.text).not.toContain('Current sources')
+
+    const omittedPlan = {
+      request: { allowedSources: ['market'], timeZone: 'UTC' },
+    } as ResearchReport['plan']
+    const omittedCutoff = reportToShareCard(reportFixture({ plan: omittedPlan }))
+    expect(omittedCutoff.svg).toContain('Current sources')
+    expect(omittedCutoff.text).toContain('Current sources')
+
+    const normal = reportToShareCard(reportFixture())
+    const generated = new Date(reportFixture().generatedAt).toISOString()
+    expect(normal.svg).toContain(generated)
+    expect(normal.text).toContain(`Growth · Generated ${generated}`)
+    expect(normal.text).toContain('AAPL.US — BULLISH · 82% confidence')
   })
 })
 

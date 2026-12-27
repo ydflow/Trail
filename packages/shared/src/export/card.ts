@@ -100,6 +100,12 @@ export function wrapText(text: string, maxChars: number): string[] {
   return lines
 }
 
+/** UTC ISO string, or undefined when `ms` is not a representable Date. */
+function utcIso(ms: number): string | undefined {
+  const date = new Date(ms)
+  return Number.isFinite(date.getTime()) ? date.toISOString() : undefined
+}
+
 /** The first risk bullet, trimmed to at most two card lines. */
 function keyRiskLines(report: ResearchReport): string[] {
   const risk = report.risks[0]
@@ -113,10 +119,10 @@ function keyRiskLines(report: ResearchReport): string[] {
 export function reportToShareCard(report: ResearchReport): ShareCard {
   const sections = pickShareSections(report)
   const strategy = strategyName(report.strategyId)
-  const generated = new Date(report.generatedAt).toISOString()
+  const generated = utcIso(report.generatedAt)
   const label = report.plan ? 'LOCAL FACTS' : STANCE_LABEL[report.stance]
   const detail = report.plan
-    ? (report.plan.cutoffMs == null ? 'Current sources' : new Date(report.plan.cutoffMs).toISOString())
+    ? (report.plan.cutoffMs == null ? 'Current sources' : (utcIso(report.plan.cutoffMs) ?? 'Unknown'))
     : Math.round(report.confidence * 100) + '% confidence'
   const riskLines = keyRiskLines(report)
 
@@ -133,7 +139,9 @@ export function reportToShareCard(report: ResearchReport): ShareCard {
   const strategyLine = strategy
     ? `<text x="32" y="92" font-size="13" fill="#8b93a1" font-family="${FONT_FAMILY}">${escapeXml(strategy)}</text>`
     : ''
-  const dateLine = `<text x="608" y="96" text-anchor="end" font-size="12" fill="#6b7480" font-family="${FONT_FAMILY}">${escapeXml(generated)}</text>`
+  const dateLine = generated
+    ? `<text x="608" y="96" text-anchor="end" font-size="12" fill="#6b7480" font-family="${FONT_FAMILY}">${escapeXml(generated)}</text>`
+    : ''
 
   const riskBlock =
     riskLines.length === 0
@@ -167,9 +175,10 @@ export function reportToShareCard(report: ResearchReport): ShareCard {
   const textLines: string[] = [
     `${report.symbol} — ${label} · ${detail}`,
   ]
-  const meta: string[] = [`Generated ${generated}`]
-  if (strategy) meta.unshift(strategy)
-  textLines.push(meta.join(' · '))
+  const meta: string[] = []
+  if (strategy) meta.push(strategy)
+  if (generated) meta.push(`Generated ${generated}`)
+  if (meta.length > 0) textLines.push(meta.join(' · '))
   for (const section of sections) {
     textLines.push(`${section.title}: ${VERDICT_LABEL[section.verdict]}`)
   }
