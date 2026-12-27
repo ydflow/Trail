@@ -11,21 +11,56 @@ function sha256(file: string) {
 }
 
 // The checksum file is supplied by the caller. This checks integrity, not publisher identity.
-export function verifyWindowsSums(manifest: string) {
-  const files = new Set<string>();
+function windowsFiles(manifest: string) {
+  const files = new Map<string, { name: string; digest: string }>();
   const lines = readFileSync(manifest, 'utf8').replace(/^\uFEFF/, '').trimEnd().split(/\r?\n/);
   for (const line of lines) {
     const match = /^([a-f\d]{64})[ \t]+\*?([A-Za-z0-9][A-Za-z0-9_.-]*[A-Za-z0-9])$/i.exec(line);
     assert(match, 'Invalid digest or filename');
     const [, digest, name] = match;
     assert(!files.has(name.toLowerCase()), 'Duplicate filename');
-    assert.equal(sha256(join(dirname(manifest), name)), digest.toLowerCase(), name);
-    files.add(name.toLowerCase());
+    files.set(name.toLowerCase(), { name, digest: digest.toLowerCase() });
   }
-  const setup = [...files].filter(s => /^trail-(?:preview-)?\d+\.\d+\.\d+[\w.-]*-windows-x64-setup\.exe$/.test(s));
+  const setup = [...files.keys()].filter(s => /^trail-(?:preview-)?\d+\.\d+\.\d+[\w.-]*-windows-x64-setup\.exe$/.test(s));
   assert.equal(setup.length, 1, 'Expected one setup executable');
   assert(files.has(setup[0].replace(/-setup\.exe$/, '-portable.exe')), 'Missing matching portable executable');
+  assert.equal([...files.keys()].filter(name => name.endsWith('.exe')).length, 2, 'Unexpected executable');
+  return files;
+}
+
+export function verifyWindowsSums(manifest: string) {
+  const files = windowsFiles(manifest);
+  for (const { name, digest } of files.values()) {
+    assert.equal(sha256(join(dirname(manifest), name)), digest, name);
+  }
   return files.size;
+}
+
+// Records-only mode never reports the actual installers as verified.
+export function verifyWindowsRecord(manifest: string) {
+  const files = windowsFiles(manifest);
+  const info = files.get('buildinfo.json');
+  assert(info, 'Missing BUILDINFO.json');
+  const path = join(dirname(manifest), info.name);
+  assert.equal(sha256(path), info.digest, 'BUILDINFO.json');
+  const record = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+  const { version, artifacts, validation } = record;
+  assert(typeof version === 'string' && /^\d+\.\d+\.\d+[\w.-]*$/.test(version));
+  assert(record.arch === 'x64' && ['windows', 'win32'].includes(record.platform));
+  const legacy = 'sourceTag' in record;
+  const tag = legacy ? record.sourceTag : record.tag;
+  const commit = legacy ? record.sourceCommit : record.commit;
+  assert.equal(tag, 'v' + version + (legacy ? '' : '-windows'));
+  assert(typeof commit === 'string' && /^[0-9a-f]{40}$/i.test(commit));
+  if (legacy) assert(typeof validation?.localSmoke === 'string' && validation.localSmoke.trim());
+  const required = new Set(['setup', 'portable'].map(kind => 'Trail-' + version + '-windows-x64-' + kind + '.exe'));
+  assert(Array.isArray(artifacts) && artifacts.length === 2);
+  for (const row of artifacts) {
+    assert(required.delete(row.name), 'Unexpected or duplicate artifact');
+    const entry = files.get(row.name.toLowerCase());
+    assert(entry && entry.digest === row.sha256, 'Inconsistent artifact digest');
+  }
+  return { version, tag, commit };
 }
 
 export function checkPreviewPi(args: string[]) {
@@ -82,10 +117,11 @@ function checkPreview() {
 if (import.meta.main) {
   const [mode, manifest, ...rest] = process.argv.slice(2);
   if (mode === '--verify' && manifest && !rest.length) console.log('PASS checked files', verifyWindowsSums(manifest));
+  else if (mode === '--record' && manifest && !rest.length) console.log('PASS build record only', verifyWindowsRecord(manifest));
   else if (mode === '--preview' && !manifest) checkPreview();
   else if (mode === '--preview-pi' && !manifest) {
     assert(process.env.FINAGENT_PI_ARGS?.trim(), 'Missing explicit FINAGENT_PI_ARGS');
     const { readDefaultPiArgs } = await import('../../packages/shared/src/agent/pi-rpc-client');
     checkPreviewPi(readDefaultPiArgs());
-  } else throw new Error('Expected --preview, --preview-pi or --verify path/to/SHA256SUMS.txt');
+  } else throw new Error('Expected --preview, --preview-pi or --record/--verify path/to/SHA256SUMS.txt');
 }
