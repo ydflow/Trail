@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { _electron as electron } from 'playwright-core';
+import { checkLab, findExample, importExample } from './packaged-research.mjs';
 import { assertNoBundledLongBridge } from './longbridge-package.mjs';
 
 if (process.platform !== 'win32' || !/\.exe$/i.test(process.argv[2] ?? '')) {
@@ -27,7 +28,7 @@ const env = {
 };
 const args = ['--disable-background-networking', '--disable-background-timer-throttling',
   '--disable-renderer-backgrounding', '--host-resolver-rules=MAP * ~NOTFOUND', '--proxy-server=http://127.0.0.1:1'];
-let sessionId, runId;
+let sessionId, runId, lab, documentId;
 for (const restart of [false, true]) {
   const application = await electron.launch({ executablePath, args, cwd: home, env, timeout: 30000 });
   try {
@@ -83,6 +84,16 @@ for (const restart of [false, true]) {
       assert.equal(info.build, process.env.TRAIL_EXPECT_BUILD);
     }
     console.log('PASS installed main, preload and renderer', info);
+    if (preview && process.env.TRAIL_EXPECT_BUILD) {
+      if (!restart) documentId = await importExample(application, invoke, home);
+      await findExample(invoke, documentId);
+      if (!restart) lab = await checkLab(invoke, page);
+      else {
+        const { run } = await invoke('evaluation', 'tuning', { ...lab.params, action: 'load' });
+        assert.deepEqual(run, lab.result);
+        console.log('PASS reopened packaged optimization journal');
+      }
+    }
     if (!restart) {
       await page.locator('[data-testid="finance-workspace"],[data-testid="onboarding-wizard"]').first().waitFor();
       const skills = await invoke('skills', 'list');

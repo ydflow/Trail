@@ -161,7 +161,7 @@ jobs:
           fi
           echo "memory=$memory" >> "$GITHUB_OUTPUT"
           windows=false
-          if grep -zEq '^(scripts/(windows-|package-windows|contracts/windows)|apps/electron/e2e/windows-|skills/|docs/releases/windows-|\.github/workflows/pr\.yml)' "$RUNNER_TEMP/pr-changed-files"; then
+          if grep -zEq '^(scripts/(windows-|package-windows|contracts/windows)|apps/electron/e2e/(windows-|filings-fixtures\.|packaged-research\.)|packages/shared/src/(evolution|filings)/|skills/|docs/releases/windows-|\.github/workflows/pr\.yml)' "$RUNNER_TEMP/pr-changed-files"; then
             windows=true
           fi
           echo "windows=$windows" >> "$GITHUB_OUTPUT"
