@@ -194,3 +194,44 @@ it('leaves the ordinary local and offline sample plans unchanged', async () => {
     container.remove();
   }
 });
+
+it('preselects multi-hop only for new plans with originals and a usable preference', async () => {
+  const { withDecisionDefault } = await import('../filings/DecisionPicker');
+  const route = { provider: 'custom', model: 'test', revision: 'rev1', origin: 'https://example.invalid' };
+  let preferred = route.provider;
+  let reads = 0;
+  const client: FinagentClient = { ...fallbackClient, filings: {
+    ...fallbackClient.filings!,
+    decisions: async command => {
+      expect(command).toEqual({ action: 'status' });
+      reads++;
+      return { ok: true, data: {
+        preferred, local: 'ready', percent: 100, secure: true,
+        routes: [{ ...route, protocol: 'rerank', endpoint: route.origin + '/private/path' }],
+      } };
+    },
+  } };
+  const draft: ResearchRequestV1 = { ...initial.request,
+    filingRefs: [{ documentId: '00000000-0000-4000-8000-000000000001', segmentId: 'p1-s1' }],
+  };
+  const explicit = { ...draft, options: { ...draft.options, decision: 'single' as const } };
+  expect(await withDecisionDefault(client, initial.request)).toBe(initial.request);
+  expect(await withDecisionDefault(client, explicit)).toBe(explicit);
+  expect(reads).toBe(0);
+
+  const plan = await withDecisionDefault(client, draft);
+  expect(plan.options).toEqual({ ...draft.options, decision: 'multi', decisionRoute: route });
+  expect(plan.budget).toEqual({ ...draft.budget, modelCalls: 4 });
+  expect(plan.permissions.externalModel).toBe(false);
+  expect(await withDecisionDefault(client, plan)).toBe(plan);
+  expect(reads).toBe(1);
+  preferred = 'local';
+  const local = await withDecisionDefault(client, draft);
+  expect(local.options).toEqual({ ...draft.options, decision: 'multi' });
+  expect(local.budget).toEqual(plan.budget);
+  for (preferred of ['keyword', 'removed-provider']) {
+    expect(await withDecisionDefault(client, draft)).toBe(draft);
+  }
+  expect(draft.budget.modelCalls).toBe(1);
+  expect(draft.options?.decision).toBeUndefined();
+});
