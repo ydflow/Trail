@@ -50,7 +50,7 @@ async function render(
   await act(async () => {
     root.render(
       withI18n(
-        <ImportDraftReview draft={d} onConfirm={onConfirm} onCancel={onCancel} />
+        <ImportDraftReview draft={d} onBack={() => {}} onConfirm={onConfirm} onCancel={onCancel} />
       )
     );
   });

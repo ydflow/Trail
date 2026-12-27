@@ -2535,6 +2535,13 @@ export class AgentKernelHost {
     if (rows.length === 0) {
       throw createCodeError('IMPORT_EMPTY', 'Nothing to import — the draft has no rows.');
     }
+    const unterminated = rows.find((row) => row.unterminatedQuoteLine !== undefined);
+    if (unterminated) {
+      throw createCodeError(
+        'IMPORT_UNTERMINATED_QUOTE',
+        `The record starting at line ${unterminated.unterminatedQuoteLine} has an unclosed quote. Fix the file and import it again.`
+      );
+    }
     const holdings: Holding[] = rows
       .filter((row) => row.symbol && row.issues.length === 0)
       .map((row) => ({

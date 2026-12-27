@@ -185,6 +185,7 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ open, onClose, onImp
       {step === 'review' && draft && (
         <ImportDraftReview
           draft={draft}
+          onBack={reset}
           onCancel={handleClose}
           onConfirm={(name) => void handleConfirm(name)}
           confirming={confirming}

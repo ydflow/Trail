@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:te
 import { join } from 'node:path';
 import type { AgentEvent, AutomationRule, WorkspaceContext } from '@finagent/core';
 import type { AnyProvider, ConnectionState } from '@finagent/shared';
+import { createDraft, parseCsv, type ManualPortfolioInput } from '@finagent/shared/portfolio-import';
 import { buildDiff } from '@finagent/shared/research-diff';
 import { MarketDataService as RealMarketDataService } from '../../../../packages/shared/src/agent/market-data-service.ts';
 import type { LoginOutcome, StartLoginOptions } from '../../../../packages/shared/src/providers/longbridge/auth.ts';
@@ -22,6 +23,7 @@ let startedContexts: (WorkspaceContext | undefined)[] = [];
 let recallRequests: Array<(() => Promise<string[]>) | undefined> = [];
 let storedReports: TestReport[] = [];
 let savedThesisSources: TestReport[] = [];
+let savedPortfolios: ManualPortfolioInput[] = [];
 let cachedDiff: ReturnType<typeof buildDiff> | undefined;
 const routerFetchers = { getQuote: async () => ({ symbol: 'AAPL.US' }) };
 
@@ -272,11 +274,11 @@ mock.module('@finagent/shared', () => ({
   },
   ManualPortfolioRepository: class {
     list = async () => [];
-    create = async () => undefined;
+    create = async (input: ManualPortfolioInput) => { savedPortfolios.push(input); };
   },
   buildDiff,
-  createDraft: () => ({ rows: [], warnings: [] }),
-  parseCsv: () => [],
+  createDraft,
+  parseCsv,
   parsePaste: () => [],
   isRecord: (value: unknown) => typeof value === 'object' && value !== null,
   PulseService: class {
@@ -417,6 +419,7 @@ beforeEach(() => {
   storedReports = [];
   cachedDiff = undefined;
   savedThesisSources = [];
+  savedPortfolios = [];
   lastKernelOptions = null;
   lastMarketData = null;
   lastAutomationContext = null;
@@ -511,6 +514,31 @@ describe('AgentKernelHost', () => {
       await expect(host.thesisSaveFromReport({ symbol: 'AAPL.US', reportId: 'missing' }))
         .rejects.toMatchObject({ code: 'REPORT_NOT_FOUND' });
       expect(savedThesisSources.map((source) => source.id)).toEqual(['R1', 'R2']);
+    } finally { await host.dispose(); }
+  });
+
+  it('refuses to save a CSV draft with an unclosed quote and saves every row once it is fixed', async () => {
+    const host = new AgentKernelHost();
+    const header = 'Symbol,Quantity,Cost,Name\n';
+    const broken = `${header}600519.SH,100,1450,贵州茅台\n300750.SZ,200,180.50,"宁德时代\n600276.SH,100,45,恒瑞医药\n`;
+    const confirm = async (text: string) =>
+      host.importConfirm({ draft: await host.importParse({ source: 'csv', text }), name: '自选' });
+    try {
+      for (const text of [
+        broken,
+        `${header}300750.SZ,200,180.50,"宁德时代\n600276.SH,100,45,恒瑞医药\n`,
+        broken.replace('贵州茅台', '"贵州茅台'),
+      ]) {
+        await expect(confirm(text)).rejects.toMatchObject({ code: 'IMPORT_UNTERMINATED_QUOTE' });
+      }
+      expect(savedPortfolios).toEqual([]);
+
+      await confirm(broken.replace('"宁德时代', '"宁德时代"'));
+      await confirm(`${header}300750.SZ,200,180.50,"宁德\n时代"\n600276.SH,100,45,"恒瑞""医药"""\n`);
+      expect(savedPortfolios.map(({ holdings }) => holdings.map(({ symbol, name }) => [symbol, name]))).toEqual([
+        [['600519.SH', '贵州茅台'], ['300750.SZ', '宁德时代'], ['600276.SH', '恒瑞医药']],
+        [['300750.SZ', '宁德\n时代'], ['600276.SH', '恒瑞"医药"']],
+      ]);
     } finally { await host.dispose(); }
   });
 
