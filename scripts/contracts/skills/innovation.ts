@@ -1,5 +1,6 @@
 /** Offline reconciliation for the innovation brief. Monetary inputs share one currency and scale. */
 import { ratio } from './series.ts';
+import { accountingLinks, type Accounts } from '../../../skills/longbridge-value-investing/scripts/reconcile.ts';
 
 type Citation = { publisher: string; report: string; year: number; url: string; fetched: string; period: string };
 type Scenario = { tam: number; source: Citation | '估算'; share: number; margin: number; multiple: number };
@@ -13,15 +14,9 @@ export interface Innovation {
   pivot: boolean; spacMonths?: number; horizonYears?: number;
   reports: { income: Citation; balance: Citation; cash: Citation; quote: Citation; segments: Citation };
   lag?: string;
-  accounts: {
-    income: number; dividends: number; otherRetained: number; retainedChange: number;
-    nonCash: number; workingCapitalIncrease: number; operating: number;
-    cashBefore: number; cash: number; cashMovement: number;
+  accounts: Accounts & {
     revenue: number; segments: { revenue: number; innovation: boolean }[];
     innovationRatio: number; research: number; researchRatio: number;
-    receivables: number; inventory: number; otherCA: number; currentAssets: number;
-    shortDebt: number; longDebt: number; otherLiabilities: number; liabilities: number;
-    price: number; shares: number; cap: number;
   };
   learning: { rate: number; source: Citation } | null;
   assumptions: Record<'bear' | 'base' | 'bull', Scenario>;
@@ -64,17 +59,11 @@ export function innovationBrief(x: Innovation) {
       failures.push({ name, gap: Number.isFinite(gap) ? gap : undefined });
     }
   };
-  // Positive dividend payments and increases in working capital are outflows.
-  check('retained', a.retainedChange + a.dividends - a.otherRetained, a.income, .03);
-  check('operating', a.income + a.nonCash - a.workingCapitalIncrease, a.operating, .05);
-  check('cash', a.cashMovement, a.cash - a.cashBefore, .01);
+  for (const [key, actual, expected, tolerance] of accountingLinks(a)) check(key, actual, expected, tolerance);
   check('segments', a.segments.reduce((sum, s) => sum + s.revenue, 0), a.revenue, .02);
   check('innovation', ratio(a.segments.reduce((sum, s) => sum + (s.innovation ? s.revenue : 0), 0),
     a.revenue), a.innovationRatio, 0);
   check('research', ratio(a.research, a.revenue), a.researchRatio, 0);
-  check('assets', a.cash + a.receivables + a.inventory + a.otherCA, a.currentAssets, .02);
-  check('liabilities', a.shortDebt + a.longDebt + a.otherLiabilities, a.liabilities, .02);
-  check('capitalization', a.price * a.shares, a.cap, .02);
   const statements = [r.income, r.balance, r.cash, r.segments];
   if (!statements.every(cited) || !cited(r.quote)
     || (!x.lag?.trim() && new Set(statements.map(s => s.period)).size !== 1)) failures.push({ name: 'period' });
