@@ -39,6 +39,7 @@ export const OnboardingWizard: React.FC<{ onComplete: () => void }> = ({ onCompl
   const [entries, setEntries] = useState<ConnectionEntry[]>([]);
   const [report, setReport] = useState<HealthCheckReport | null>(null);
   const [healthLoading, setHealthLoading] = useState(true);
+  const [localMode, setLocalMode] = useState(false);
 
   // Keep the current step in sync if the sequence shrinks (e.g. AI configured): move on to
   // the step that follows the removed one rather than back to the start.
@@ -47,15 +48,33 @@ export const OnboardingWizard: React.FC<{ onComplete: () => void }> = ({ onCompl
   }, [steps, current]);
 
   const refresh = useCallback(async () => {
-    const [conns, health] = await Promise.all([loadConnections(client), loadHealthCheck(client)]);
-    setEntries(conns);
-    setReport(health);
-    setHealthLoading(false);
+    setEntries(await loadConnections(client));
   }, [client]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    void client.llm
+      .getState()
+      .then((result) => setLocalMode(!result.ok && result.error.code === 'LLM_UNAVAILABLE'))
+      .catch(() => undefined);
+  }, [client]);
+
+  useEffect(() => {
+    if (current !== 'environment') return;
+    let active = true;
+    setHealthLoading(true);
+    void loadHealthCheck(client).then((health) => {
+      if (!active) return;
+      setReport(health);
+      setHealthLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [client, current]);
 
   const longbridge = entries.find((entry) => entry.providerId === 'longbridge') ?? null;
 
@@ -65,7 +84,7 @@ export const OnboardingWizard: React.FC<{ onComplete: () => void }> = ({ onCompl
   }, [complete, onComplete]);
 
   const canContinue =
-    current === 'welcome' ? disclaimersAccepted : current === 'connect-ai' ? llmConfigured : true;
+    current === 'welcome' ? disclaimersAccepted : current === 'connect-ai' ? llmConfigured || localMode : true;
 
   const index = stepIndex(steps, current);
   const isLast = index === steps.length - 1;
@@ -106,7 +125,7 @@ export const OnboardingWizard: React.FC<{ onComplete: () => void }> = ({ onCompl
 
       <div className="flex-1 overflow-y-auto bg-background px-6 py-5">
         {current === 'welcome' && <WelcomeStep />}
-        {current === 'connect-ai' && <ConnectAiStep />}
+        {current === 'connect-ai' && <ConnectAiStep localMode={localMode} />}
         {current === 'connect-data' && (
           <ProviderConnectStep
             title={t('onboarding.connectData.title')}

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 import { join } from 'node:path';
-import type { AgentEvent, AutomationRule, WorkspaceContext } from '@finagent/core';
+import type { AgentEvent, AutomationRule, CustomProviderConfig, WorkspaceContext } from '@finagent/core';
 import type { AnyProvider, ConnectionState } from '@finagent/shared';
 import { buildDiff } from '@finagent/shared/research-diff';
 import { MarketDataService as RealMarketDataService } from '../../../../packages/shared/src/agent/market-data-service.ts';
@@ -26,6 +26,7 @@ let savedThesisSources: TestReport[] = [];
 let cachedDiff: ReturnType<typeof buildDiff> | undefined;
 const routerFetchers = { getQuote: async () => ({ symbol: 'AAPL.US' }) };
 
+let llmApi: Record<string, unknown> | undefined;
 let onMarketClear: () => void = () => undefined;
 let storedConfigs: Record<string, Record<string, unknown>> = {};
 let storedRouting: { primary: string; fallback?: string } | undefined;
@@ -92,6 +93,7 @@ const fakeRuns = {
     return { id: 'r1', sessionId, status: 'running', input: content, startedAt: 1 };
   },
   cancelRun: async () => undefined,
+  isRunning: () => false,
   replayStream: (_runId: string, _lastSequence: number) => ({ recoverable: false, events: [], atEnd: true }),
 };
 
@@ -104,7 +106,7 @@ class FakeAgentKernel {
   }
 
   getTools = async () => ({ ok: true, data: [{ name: 'get_quote' }] });
-  getLlmApi = () => undefined;
+  getLlmApi = () => llmApi;
   dispose = async () => undefined;
 }
 
@@ -167,6 +169,7 @@ mock.module('@finagent/shared', () => ({
     command() { throw new Error('Unexpected decision write during host test'); }
   },
   ResearchService: class {
+    hasActiveRuns = () => false;
     control = async (id: string, command: unknown) => ({ id, command });
     start = async () => undefined;
     cancel = async () => undefined;
@@ -425,6 +428,7 @@ beforeEach(() => {
   connectionUpdates = [];
   listedProviders = [];
   storedConnection = undefined;
+  llmApi = undefined;
   onMarketClear = () => undefined;
   storedConfigs = {};
   storedRouting = undefined;
@@ -956,6 +960,128 @@ describe('AgentKernelHost', () => {
       request.mockRestore();
       host.dispose();
     }
+  });
+
+  describe('AI item of the environment check', () => {
+    const pi = (id?: string) => ({ runtimeProvider: 'pi-runtime', model: id && { provider: 'demo', id, name: id } });
+    let state: Record<string, unknown>;
+    let accepted: boolean;
+    let probes: string[];
+    const original = process.env.FINAGENT_AGENT_PROVIDER;
+
+    beforeEach(() => {
+      process.env.FINAGENT_AGENT_PROVIDER = 'pi-runtime';
+      state = pi('m1');
+      accepted = false;
+      probes = [];
+      llmApi = {
+        getState: async () => state,
+        restart: async () => undefined,
+        testProvider: async (provider: string, modelId: string) => {
+          probes.push(modelId);
+          return { ok: accepted, message: accepted ? 'OK' : '401 invalid key', provider, modelId };
+        },
+      };
+    });
+
+    afterEach(() => {
+      if (original === undefined) delete process.env.FINAGENT_AGENT_PROVIDER;
+      else process.env.FINAGENT_AGENT_PROVIDER = original;
+    });
+
+    it('separates a selected model, a missing model and local mode without probing a model', async () => {
+      const host = new AgentKernelHost();
+      try {
+        expect((await host.checkHealth()).ai).toEqual({ status: 'unverified', ok: true, detail: 'demo · m1', error: null });
+        state = pi();
+        expect((await host.checkHealth()).ai).toMatchObject({ status: 'unconfigured', ok: false, error: { code: 'LLM_NO_MODEL' } });
+        state = { runtimeProvider: 'local' };
+        expect((await host.checkHealth()).ai).toMatchObject({ status: 'local', ok: true, error: null });
+        llmApi = undefined;
+        expect((await host.checkHealth()).ai).toMatchObject({ status: 'unavailable', ok: false, error: { code: 'LLM_UNAVAILABLE' } });
+        expect(probes).toEqual([]);
+      } finally { await host.dispose(); }
+    });
+
+    it('reports the local runtime as usable although it has no model control', async () => {
+      process.env.FINAGENT_AGENT_PROVIDER = 'local';
+      llmApi = undefined;
+      const { toIpcResult } = await import('./kernelHost.ts');
+      const host = new AgentKernelHost();
+      try {
+        expect(await toIpcResult(() => host.getLlmState())).toMatchObject({ ok: false, error: { code: 'LLM_UNAVAILABLE' } });
+        expect((await host.checkHealth()).ai).toMatchObject({ status: 'local', ok: true, error: null });
+      } finally { await host.dispose(); }
+    });
+
+    it('keeps the result of a manual test only for the tested model and key', async () => {
+      const host = new AgentKernelHost();
+      const saved = { provider: 'demo', configured: true, updatedAt: 1 };
+      const credentials = spyOn(host, 'listCredentials').mockImplementation(async () => [{ ...saved }]);
+      const ai = async () => (await host.checkHealth()).ai;
+      try {
+        await host.testProvider({ provider: 'demo', modelId: 'm1' });
+        expect(await ai()).toEqual({ status: 'failed', ok: false, detail: 'demo · m1',
+          error: { code: 'LLM_TEST_FAILED', message: 'Connection test failed' } });
+        accepted = true;
+        await host.testProvider({ provider: 'demo', modelId: 'm1' });
+        expect(await ai()).toEqual({ status: 'verified', ok: true, detail: 'demo · m1', error: null });
+        state = pi('m2');
+        expect(await ai()).toMatchObject({ status: 'unverified', ok: true, detail: 'demo · m2' });
+        state = pi('m1');
+        saved.updatedAt = 2;
+        expect(await ai()).toMatchObject({ status: 'unverified', ok: true });
+        expect(probes).toEqual(['m1', 'm1']);
+      } finally {
+        credentials.mockRestore();
+        await host.dispose();
+      }
+    });
+
+    it('uses a test from the model editor once the same settings are saved', async () => {
+      const { CredentialStore } = await import('./credentialStore.ts');
+      const requests: string[] = [];
+      const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) {
+        const { model } = await request.json() as { model: string };
+        const key = request.headers.get('Authorization') ?? '';
+        requests.push(model + ' ' + key);
+        return key === 'Bearer good-key'
+          ? Response.json({ choices: [{ message: { content: 'OK' }, finish_reason: 'stop' }] })
+          : Response.json({ error: { message: 'invalid key' } }, { status: 401 });
+      } });
+      const draft = { name: 'demo', baseUrl: server.url.origin, api: 'openai-completions' as const };
+      const models = ['m1', 'm2'].map(id => ({ id, name: id }));
+      let saved: CustomProviderConfig | undefined;
+      const stored = spyOn(CredentialStore.prototype, 'getCustomProvider').mockImplementation(async () => saved);
+      const host = new AgentKernelHost();
+      const ai = async () => (await host.checkHealth()).ai;
+      const save = (apiKey: string) => { saved = { ...draft, displayName: 'Demo', baseUrl: draft.baseUrl + '/v1', apiKey, models }; };
+      const test = (apiKey: string) => host.checkProvider({ ...draft, apiKey, action: 'test', modelId: 'm1' });
+      try {
+        await test('good-key');
+        save('good-key');
+        expect(await ai()).toMatchObject({ status: 'verified', ok: true });
+        await test('bad-key');
+        expect(await ai()).toMatchObject({ status: 'verified', ok: true });
+        save('bad-key');
+        expect(await ai()).toMatchObject({ status: 'failed', ok: false });
+        save('good-key');
+        saved!.baseUrl = 'https://other.example/v1';
+        expect(await ai()).toMatchObject({ status: 'unverified', ok: true });
+        save('good-key');
+        state = pi('m2');
+        expect(await ai()).toMatchObject({ status: 'unverified', ok: true });
+        expect(requests).toEqual(['m1 Bearer good-key', 'm1 Bearer bad-key']);
+        await host.checkProvider({ ...draft, apiKey: 'good-key', action: 'detect', modelId: 'm2' });
+        expect(await ai()).toMatchObject({ status: 'verified', ok: true });
+        saved!.api = 'openai-responses';
+        expect(await ai()).toMatchObject({ status: 'failed', ok: false });
+      } finally {
+        stored.mockRestore();
+        server.stop(true);
+        await host.dispose();
+      }
+    });
   });
 
   it('uses the provider-router fetchers for renderer market data', () => {

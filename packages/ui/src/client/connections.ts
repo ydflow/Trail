@@ -70,8 +70,12 @@ export interface HealthCheckItem {
   error: ConnectionError | null;
 }
 
+export interface AiHealthCheckItem extends HealthCheckItem {
+  status: 'local' | 'unconfigured' | 'unverified' | 'verified' | 'failed' | 'unavailable';
+}
+
 export interface HealthCheckReport {
-  ai: HealthCheckItem;
+  ai: AiHealthCheckItem;
   marketData: HealthCheckItem;
   skills: HealthCheckItem;
   agentRuntime: HealthCheckItem;
