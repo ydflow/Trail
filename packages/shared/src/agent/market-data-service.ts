@@ -49,6 +49,7 @@ import {
   type GetKlineOptions,
   type LongBridgeStatus,
 } from '@finagent/longbridge-tools';
+import type { CapabilityFetchResult } from '../capabilities/fetchers.ts';
 
 export interface MarketDataServiceOptions {
   quoteTTL?: number;
@@ -62,6 +63,7 @@ export interface MarketDataServiceOptions {
 
 export interface MarketDataFetchers {
   getQuote: (symbol: string) => Promise<Quote>;
+  getQuoteResult?: (symbol: string) => Promise<CapabilityFetchResult<Quote>>;
   getKline: (options: GetKlineOptions) => Promise<Kline[]>;
   getIntraday: (symbol: string) => Promise<IntradayData[]>;
   getPortfolio: () => Promise<PortfolioSnapshot>;
@@ -139,7 +141,11 @@ export class MarketDataService {
   }
 
   getQuote(symbol: string) {
-    return this.cached(`quote:${symbol}`, this.quoteTTL, () => this.fetchers.getQuote(symbol));
+    return this.cached(`quote:${symbol}`, this.quoteTTL, async () => {
+      if (!this.fetchers.getQuoteResult) return this.fetchers.getQuote(symbol);
+      const { data, provenance } = await this.fetchers.getQuoteResult(symbol);
+      return { ...data, provenance };
+    });
   }
 
   getKline(options: GetKlineOptions) {
