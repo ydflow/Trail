@@ -36,7 +36,6 @@ longbridge quote <SYMBOL> --format json
 ### Dynamic Delta hedging (动态 Delta 对冲 / 動態 Delta 對沖)
 
 - Hold option position; hedge Delta with underlying shares or futures.
-- Re-hedge when Delta drifts beyond a threshold (e.g. ±0.05) or on a time schedule.
 - **Gamma scalping**: long gamma + delta-neutral → profit from re-hedging realised vol > IV paid.
 - **Short gamma**: short options + hedged → profit if realised vol < IV collected.
 
@@ -51,7 +50,6 @@ longbridge quote <SYMBOL> --format json
 - Compare the put and call IVs at matched absolute delta and expiry.
 - **Fade skew**: sell OTM puts, buy OTM calls (risk-reversal) when skew excessive.
 - **Follow skew**: buy OTM puts when tail risk underpriced.
-- Measure: compare 25-delta put IV vs 25-delta call IV from the chain.
 
 ### SABR model (conceptual)
 
@@ -97,4 +95,3 @@ Re-hedge trigger (if delta-hedged): Delta drift ±{threshold}
 | ------------------------------- | ------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------- |
 | `command not found: longbridge` | 切换到 MCP；若不可用，请安装 longbridge-terminal | 切換至 MCP；若不可用，請安裝 longbridge-terminal | Fall back to MCP; if unavailable, install longbridge-terminal |
 | Only one expiry available       | 无法构建日历价差，仅有单一到期日                 | 無法構建日曆價差，僅有單一到期日                 | Cannot build calendar spread — only one expiry available      |
-| Kline < 60 bars                 | HV 样本不足，波动率比较仅供参考                  | HV 樣本不足，波動率比較僅供參考                  | HV sample insufficient; vol comparison is indicative only     |

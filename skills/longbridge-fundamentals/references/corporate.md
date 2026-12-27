@@ -55,5 +55,5 @@ Render results in the user's language. Suggested layouts:
 | ------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | Shell `command not found: longbridge`       | Fall back to MCP if configured; otherwise tell the user to install longbridge-terminal.       |
 | stderr `not logged in` / `unauthorized`     | These subcommands are public quote scope; if auth is requested, hint `longbridge auth login`. |
-| Empty result (no shareholders / no actions) | State explicitly: _"No data for this symbol."_ Do not invent.                                 |
+| Empty result | Explain what the source did not cover. Distinguish a missing record from a confirmed absence of corporate actions. |
 | Symbol mapping fails                        | Ask the user for the `<CODE>.<MARKET>` form.                                                  |

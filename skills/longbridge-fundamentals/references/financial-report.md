@@ -21,20 +21,15 @@ longbridge financial-report 700.HK --format json
 
 ## Workflow
 
-1. **Resolve symbol** to `<CODE>.<MARKET>` format (e.g. `TSLA.US`, `700.HK`, `600519.SH`).
-2. **Determine scope** from user intent:
-   - Single statement requested → fetch that kind only.
-   - Reconciliation / DuPont / earnings quality → fetch all three statements (use `--help` to find the flag that requests all statements at once).
-3. **Call CLI** (or MCP fallback). If `longbridge` not installed, fall back to MCP.
-4. **In-LLM analysis** per requested depth:
+Fetch the statement requested. Reconciliation, DuPont and earnings quality need all three.
 
-   | Analysis                                      | Method                                                                                                                                      |
-   | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-   | Cross-statement checks | Reconcile retained earnings after dividends and adjustments, operating cash after non-cash items and working capital, and the change in cash against the balance sheet. |
-   | DuPont | Explain whether the change in ROE comes from margin, asset turnover or leverage. |
-   | Earnings quality | Compare net income with operating cash on an average-asset basis. Investigate material accruals. |
+| Analysis                                      | Method                                                                                                                                      |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cross-statement checks | Reconcile retained earnings after dividends and adjustments, operating cash after non-cash items and working capital, and the change in cash against the balance sheet. |
+| DuPont | Explain whether the change in ROE comes from margin, asset turnover or leverage. |
+| Earnings quality | Compare net income with operating cash on an average-asset basis. Investigate material accruals. |
 
-5. Output structured report; cite **Longbridge Securities**; end with disclaimer.
+Cite the provider and reporting period.
 
 ## Output template
 

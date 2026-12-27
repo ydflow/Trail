@@ -1,22 +1,28 @@
 import { expect, it } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseFinancialReportResponse } from '../../../packages/longbridge-tools/src/parser.ts';
-import { guidance, previewHeadings, reportIssues, reportName, reportingPeriod, revision } from './earnings.ts';
-import { root } from './cli.ts';
+import { guidance, previewHeadings, reportName } from '../../../skills/longbridge-earnings/scripts/preview.ts';
+import { reportIssues, reportingPeriod, revision } from './earnings.ts';
 
 const period = { symbol: '600519.SH', quarter: 1, fiscalYear: 2026 } as const;
-const dir = join(root, 'longbridge-earnings/references');
-const preview = readFileSync(join(dir, 'pre-earnings.md'), 'utf8').split('\x60\x60\x60').find(s => s.includes('【八】'))!;
 const previewFile = reportName(period, 'Preview');
 
 it('validates the shipped eight-section preview and rejects template drift, empty output and unsolicited files', () => {
   expect(previewFile).toBe('600519.SH_Q1_2026_Earnings_Preview.md');
   const lint = (s: string) => reportIssues(period, 'Preview', { [previewFile]: s });
-  expect(lint(preview)).toEqual([]);
+  expect(previewHeadings).toEqual([
+    '【一】上期业绩指引回顾', '【二】管理层展望要点', '【三】上期电话会 | 分析师核心 Q&A',
+    '【四】近期重要事件', '【五】历史指引兑现规律', '【六】市场一致预期 vs 管理层指引',
+    '【七】本次财报核心关注点', '【八】风险提示',
+  ]);
   const sample = previewHeadings.map((title, i) => title + '\n' + (i ? '暂无材料，跳过' : '指引中值 100，实际 102')).join('\n');
   expect(lint(sample)).toEqual([]);
+  for (const placeholder of ['...', '…', '▸ ...', '指引 {区间/中值} → 实际 {值}']) {
+    expect(lint(sample.replace('指引中值 100，实际 102', placeholder))).toContain('placeholder');
+  }
+  expect(lint(sample + '\n## Appendix')).toContain('section order');
   expect(lint(sample.replace('指引中值 100，实际 102', ''))).toContain('empty section');
   expect(lint(sample.replace('指引中值 100，实际 102', '暂无材料'))).toContain('no evidence');
   for (const bad of [sample.replace('【一】', '【二】'), sample.replace('风险提示', '风险'),
@@ -88,5 +94,7 @@ it('distinguishes revisions from guidance midpoints, favorable costs and zero or
   expect(guidance(80, 90, 110).fraction).toBe(-0.2);
   expect(guidance(0, -1, 1)).toMatchObject({ direction: 'inline', fraction: undefined });
   expect(guidance(-2, -4)).toMatchObject({ direction: 'beat', fraction: undefined });
+  expect(guidance(Number.MAX_VALUE, Number.MAX_VALUE).change).toBe(0);
+  expect(() => guidance(Number.MAX_VALUE, -Number.MAX_VALUE)).toThrow();
   expect(() => guidance(5, 10, 1)).toThrow();
 });

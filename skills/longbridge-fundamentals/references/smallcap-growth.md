@@ -61,4 +61,4 @@ For each top 5 candidate, include a brief (3–4 sentence) investment thesis:
 | Situation                        | Simplified Chinese                           | Traditional Chinese / English                                  |
 | -------------------------------- | -------------------------------------------- | -------------------------------------------------------------- |
 | CLI unavailable | Use a configured read-only MCP equivalent if available. | — |
-| No market specified              | 请告知目标市场（美股/港股/A股）              | 請告知目標市場 / Please specify market (US/HK/A-share)         |
+| Missing market | 先确认市场，再选市值标准 | 先確認市場 / Ask which market defines the small-cap universe. |
