@@ -1,12 +1,6 @@
 # Rust SDK — QuoteContext
 
-All methods are `async` and return `Result<T>`.
-
-## Creation
-
-```rust
-let (ctx, push_rx) = QuoteContext::new(Arc::new(config));
-```
+See the [context and push examples](../../scripts/examples.rs) for initialization.
 
 ## Subscriptions
 
@@ -86,9 +80,7 @@ let participants = ctx.participants().await?;  // Vec<ParticipantInfo> (HK only)
 
 ### trades
 
-```rust
-let trades = ctx.trades("700.HK", 50).await?;  // Vec<Trade>, max 1000
-```
+See `channels` in the [typed example](../../scripts/examples.rs) for a recent-trades query.
 
 ### intraday
 

@@ -54,6 +54,13 @@ export const activeMessagesAtom = atom((get) => {
 
 export const loadedSessionIdsAtom = atom<Set<string>>(new Set<string>());
 
+function withoutSession(ids: Set<string>, id: string) {
+  if (!ids.has(id)) return ids;
+  const next = new Set(ids);
+  next.delete(id);
+  return next;
+}
+
 /** Internal synthesis sessions are implementation details, not user chats. */
 function isInternalSession(title: string): boolean {
   return title === 'Research' || title.startsWith('__trail_internal_');
@@ -79,24 +86,23 @@ export const loadMessagesAtom = atom(
     // live turn until the saved answer (including its evidence) is available.
     // Ordinary hydration remains a single read; only completion refreshes poll.
     const attempts = minimumCount > 0 ? 8 : 1;
+    const messages = messagesAtomFamily(sessionId);
     for (let attempt = 0; attempt < attempts; attempt += 1) {
       const result = await client.kernel.getMessages(sessionId).catch(() => null);
+      // Deletion invalidates the old cache even if the kernel replies later.
+      if (messagesAtomFamily(sessionId) !== messages) return;
       if (!result?.ok) {
         if (!minimumCount) set(failedHistoryAtom, ids => new Set(ids).add(sessionId));
         return;
       }
-      if (get(failedHistoryAtom).has(sessionId)) set(failedHistoryAtom, ids => {
-        const next = new Set(ids);
-        next.delete(sessionId);
-        return next;
-      });
-      const previous = get(messagesAtomFamily(sessionId));
+      set(failedHistoryAtom, ids => withoutSession(ids, sessionId));
+      const previous = get(messages);
       const persisted = result.data;
       const persistedIds = new Set(persisted.map(({ id }) => id));
       // The kernel publishes the saved message's ID with the live answer.
       // A persisted entry supersedes its live copy even if their text differs.
       const pending = previous.filter(({ id }) => !persistedIds.has(id));
-      set(messagesAtomFamily(sessionId), [...persisted, ...pending]);
+      set(messages, [...persisted, ...pending]);
       set(loadedSessionIdsAtom, (loaded) => loaded.has(sessionId) ? loaded : new Set([...loaded, sessionId]));
       if (pending.length === 0 && persisted.length >= minimumCount) return;
       if (attempt + 1 < attempts) await new Promise((resolve) => setTimeout(resolve, 75));
@@ -143,6 +149,8 @@ export const deleteSessionAtom = atom(
     sessionScrollAtomFamily.remove(sessionId);
     messagesAtomFamily.remove(sessionId);
     answerExpansionAtomFamily.remove(sessionId);
+    set(loadedSessionIdsAtom, ids => withoutSession(ids, sessionId));
+    set(failedHistoryAtom, ids => withoutSession(ids, sessionId));
     if (_get(activeSessionIdAtom) === sessionId) {
       const remaining = _get(sessionsAtom);
       set(activeSessionIdAtom, remaining.length > 0 ? remaining[0].id : null);

@@ -22,6 +22,7 @@ describe('eval-nightly workflow', () => {
   it('requires an explicit live model and judge model', () => {
     expect(workflow).toContain('--model ');
     expect(workflow).toContain('--judge-model ');
+    expect(workflow).toContain('--judge-model "${FINAGENT_JUDGE_MODEL:?');
   });
 
   it('still uploads the JSON and log artifacts on failure', () => {

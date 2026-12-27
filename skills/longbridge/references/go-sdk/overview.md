@@ -6,24 +6,10 @@
 ## Install
 
 ```bash
-go get github.com/longbridge/openapi-go
-go get github.com/shopspring/decimal   # price fields use shopspring/decimal (quantities are uint64)
+go get github.com/longbridge/openapi-go@v0.21.0
 ```
 
-## Config
-
-```go
-import "github.com/longbridge/openapi-go/config"
-
-// From env: LONGBRIDGE_APP_KEY / LONGBRIDGE_APP_SECRET / LONGBRIDGE_ACCESS_TOKEN
-cfg, err := config.New()
-
-// Or set manually
-cfg, _ := config.New()
-cfg.AppKey = "xxx"
-cfg.AppSecret = "xxx"
-cfg.AccessToken = "xxx"
-```
+For credentials configured locally, see the read-only example below.
 
 ### OAuth 2.0 (recommended)
 
@@ -40,50 +26,9 @@ if err := o.Build(context.Background()); err != nil { log.Fatal(err) }
 cfg, err := config.New(config.WithOAuthClient(o))
 ```
 
-## Creating Contexts
+## Contexts
 
-Every API call takes a `context.Context` as the first argument. Always `Close()` the context when done.
-
-```go
-import (
-    "github.com/longbridge/openapi-go/quote"
-    "github.com/longbridge/openapi-go/trade"
-)
-
-quoteCtx, err := quote.NewFromCfg(cfg)
-defer quoteCtx.Close()
-
-tradeCtx, err := trade.NewFromCfg(cfg)
-defer tradeCtx.Close()
-```
-
-## Push Callbacks
-
-Unlike the Rust SDK (channel-based), the Go SDK registers callbacks via `On*` handlers. Register the handler, then subscribe.
-
-```go
-quoteCtx.OnQuote(func(e *quote.PushQuote) {
-    fmt.Printf("%s last=%v\n", e.Symbol, e.LastDone)
-})
-quoteCtx.Subscribe(context.Background(),
-    []string{"700.HK", "AAPL.US"},
-    []quote.SubType{quote.SubTypeQuote, quote.SubTypeDepth},
-    true) // isFirstPush: push current snapshot immediately
-```
-
-Other quote handlers: `OnDepth`, `OnTrade`, `OnBrokers`.
-Trade order updates: `tradeCtx.OnTrade(func(e *trade.PushEvent){...})` after `tradeCtx.Subscribe(ctx, []string{"private"})`.
-
-## Error Handling
-
-Methods return idiomatic Go `(result, error)`. API errors carry a code:
-
-```go
-quotes, err := quoteCtx.Quote(context.Background(), []string{"INVALID.XX"})
-if err != nil {
-    log.Printf("quote failed: %v", err)
-}
-```
+See [typed requests and subscriptions](../../scripts/examples.go) for request fields, callback registration and result forms. Close each successfully created quote or trade context when done.
 
 ## Quick Example
 

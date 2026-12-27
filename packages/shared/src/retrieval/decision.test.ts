@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { FilingSource } from '../filings/facts.ts';
 import { decisionScores } from './decisions.ts';
+import { rank } from './search.ts';
 import { retrieve, type Ledger } from './path.ts';
 
 const scope = { symbol: '600519.SH', documentIds: ['a'], query: '合同负债是否证明需求走弱', decision: 'multi' as const };
@@ -72,4 +73,69 @@ test('no new evidence, scope limits, single pass, interruption and cancellation 
   const resumed = await retrieve(scope, [file], { ledger, decide: async () => { calls++; return []; } });
   expect(resumed.path?.stop).toBe('interrupted');
   expect(calls).toBe(0);
+});
+
+test.each(['single', 'multi'] as const)('limits %s scoring batches even with a saturated document', async decision => {
+  const many = pdf('a', Array.from({ length: 50 }, (_, n) => '合同负债实际收到经销商预付款项' + n + '万元'));
+  const batches: number[] = [];
+  const result = await retrieve({ ...scope, decision }, [many], {
+    decide: async (q, rows) => {
+      batches.push(rows.length);
+      return judge(q, rows);
+    },
+  });
+  expect(batches[0]).toBe(6);
+  expect(batches.every(size => size > 0 && size <= 6)).toBe(true);
+  expect(batches.length).toBeLessThanOrEqual(decision === 'single' ? 1 : 3);
+  expect(result.path?.calls).toBe(batches.length);
+  expect(result.hits.length).toBeLessThanOrEqual(6);
+});
+
+test('high scores cannot promote bare table labels, numbered headings or a total to a detail row', async () => {
+  const rows = ['合同负债', '1、合同负债', '合计 · 200', '合同负债 · 150'];
+  const result = await retrieve({ ...scope, decision: 'single' }, [file], {
+    decide: judge,
+    fixtureRank(request, files) {
+      const batch = rank(request, files);
+      const base = batch.hits[0];
+      return { ...batch, hits: rows.map((excerpt, i) => ({ ...base, excerpt, table: i === 1 ? undefined : 1,
+        ref: { ...base.ref, segmentId: 'row-' + i } })) };
+    },
+  });
+  expect(result.hits.map(hit => hit.excerpt)).toEqual(['合同负债 · 150']);
+  expect(result.path?.rounds[0].choices.filter(choice => choice.reason === 'below')).toHaveLength(3);
+});
+
+test('ignores relative, remote and incomplete manual model installations', async () => {
+  const { localDecision } = await import('./decisions');
+  const fs = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const root = fs.mkdtempSync(join(tmpdir(), 'model-root-'));
+  const keys = ['TRAIL_DECISION_PYTHON', 'TRAIL_DECISION_DIR'];
+  const before = keys.map(k => process.env[k]);
+  try {
+    // This interpreter is just a sentinel file. No subprocess is started.
+    process.env.TRAIL_DECISION_PYTHON = process.execPath;
+    process.env.TRAIL_DECISION_DIR = root;
+    expect(localDecision()).toBeNull();
+    fs.writeFileSync(join(root, 'tokenizer.json'), '{}');
+    expect(localDecision()).toBeNull();
+    fs.writeFileSync(join(root, 'model_quint8_avx2.onnx'), 'placeholder');
+    expect(typeof localDecision()).toBe('function');
+    for (const key of keys) {
+      const valid = process.env[key];
+      for (const bad of ['', 'relative', '//remote/share', '\\\\server\\model']) {
+        process.env[key] = bad;
+        expect(localDecision()).toBeNull();
+      }
+      process.env[key] = valid;
+    }
+  } finally {
+    for (const [i, k] of keys.entries()) {
+      if (before[i] === undefined) delete process.env[k];
+      else process.env[k] = before[i];
+    }
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

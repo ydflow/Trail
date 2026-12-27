@@ -4,13 +4,7 @@ Screens for overlooked small/mid-cap high-growth stocks across US, HK, and A-sha
 
 ## Default screening criteria
 
-| Criterion               | Default threshold      | User-adjustable |
-| ----------------------- | ---------------------- | --------------- |
-| Market cap (US/HK)      | < USD 10B              | Yes             |
-| Market cap (A-share)    | < CNY 50B              | Yes             |
-| Revenue YoY growth      | > 30%                  | Yes             |
-| ROE                     | > 15%                  | Yes             |
-| Institutional ownership | Low (qualitative flag) | Note only       |
+Disclose the screening assumptions and any user overrides. The example uses caps below USD 10 billion for US or Hong Kong listings after conversion, or CNY 50 billion for mainland listings, revenue growth above 30% and ROE above 15%. Treat ownership as context.
 
 Ask the user if they want to adjust any threshold before running.
 
@@ -24,8 +18,6 @@ Ask the user if they want to adjust any threshold before running.
 6. Return the top 10 candidates ranked by revenue growth rate, with a brief profile for each.
 
 ## CLI
-
-> If you're unsure of exact flag names or defaults, run `longbridge <subcommand> --help` first.
 
 ```bash
 # Small/mid-cap index constituents
@@ -66,7 +58,4 @@ For each top 5 candidate, include a brief (3–4 sentence) investment thesis:
 
 | Situation                        | Simplified Chinese                           | Traditional Chinese / English                                  |
 | -------------------------------- | -------------------------------------------- | -------------------------------------------------------------- |
-| `command not found: longbridge`  | 回退到 MCP；否则提示安装 longbridge-terminal | 回退到 MCP；否則提示安裝 / Fall back to MCP; prompt to install |
-| `not logged in` / `unauthorized` | 请运行 `longbridge auth login`               | 請運行 `longbridge auth login` / Run `longbridge auth login`   |
-| No market specified              | 请告知目标市场（美股/港股/A股）              | 請告知目標市場 / Please specify market (US/HK/A-share)         |
-| Other stderr                     | 原样展示错误，不重试                         | 原樣展示，不重試 / Surface verbatim, no silent retry           |
+| Missing market | 先确认市场，再选市值标准 | 先確認市場 / Ask which market defines the small-cap universe. |

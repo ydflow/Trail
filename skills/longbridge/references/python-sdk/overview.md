@@ -5,7 +5,7 @@
 ## Install
 
 ```bash
-pip install longbridge
+pip install longbridge==5.8.0
 ```
 
 > **Note:** The package was previously named `longport`. If upgrading, run `pip uninstall longport` first.
@@ -26,16 +26,7 @@ from longbridge.openapi import (
 
 ### OAuth 2.0 (Recommended)
 
-Token cached at `~/.longbridge/openapi/tokens/<client_id>`. Re-runs browser auth only when token is expired.
-
-**Register once:**
-
-```bash
-curl -X POST https://openapi.longbridge.com/oauth2/register \
-  -H "Content-Type: application/json" \
-  -d '{"client_name":"My App","redirect_uris":["http://localhost:60355/callback"],"grant_types":["authorization_code","refresh_token"],"response_types":["code"]}'
-# Response: {"client_id": "your-client-id", ...}
-```
+Register a client using the [SDK authorization guide](https://pypi.org/project/longbridge/5.8.0/) and supply its client ID locally.
 
 **Sync:**
 
@@ -79,20 +70,9 @@ Config.from_oauth(
 )
 ```
 
-## Environment Variables
+## Configuration
 
-| Variable                           | Description               | Default                                 |
-| ---------------------------------- | ------------------------- | --------------------------------------- |
-| `LONGBRIDGE_LANGUAGE`              | `zh-CN`, `zh-HK`, `en`    | `en`                                    |
-| `LONGBRIDGE_HTTP_URL`              | HTTP endpoint             | `https://openapi.longbridge.com`        |
-| `LONGBRIDGE_QUOTE_WS_URL`          | Quote WebSocket           | `wss://openapi-quote.longbridge.com/v2` |
-| `LONGBRIDGE_TRADE_WS_URL`          | Trade WebSocket           | `wss://openapi-trade.longbridge.com/v2` |
-| `LONGBRIDGE_ENABLE_OVERNIGHT`      | Enable overnight quotes   | `false`                                 |
-| `LONGBRIDGE_PUSH_CANDLESTICK_MODE` | `realtime` or `confirmed` | `realtime`                              |
-| `LONGBRIDGE_PRINT_QUOTE_PACKAGES`  | Print packages on connect | `true`                                  |
-| `LONGBRIDGE_LOG_PATH`              | Log file directory        | (no logs)                               |
-
-**China Mainland:** SDK auto-selects `.cn` endpoints. To force: `LONGBRIDGE_REGION=cn` or `LONGBRIDGE_REGION=hk`.
+Check the installed version's [environment variables](https://pypi.org/project/longbridge/5.8.0/). Region and explicit endpoint overrides can change the selected host.
 
 ## HttpClient (Raw HTTP)
 
@@ -108,12 +88,6 @@ http_cli = HttpClient.from_oauth(oauth)
 resp = http_cli.request("get", "/v1/trade/execution/today")
 print(resp)  # parsed JSON dict/list
 
-# Sync POST
-resp = http_cli.request("post", "/v1/trade/order",
-    body={"symbol": "700.HK", "order_type": "LO", "side": "Buy",
-          "submitted_quantity": "100", "time_in_force": "Day",
-          "submitted_price": "50.00"})
-
 # Async GET
 resp = await http_cli.request_async("get", "/v1/trade/execution/today")
 
@@ -121,7 +95,6 @@ resp = await http_cli.request_async("get", "/v1/trade/execution/today")
 resp = http_cli.request("get", "/v1/some/endpoint",
     headers={"X-Custom-Header": "value"})
 ```
-
 
 ## Sync vs Async
 
@@ -134,7 +107,7 @@ resp = http_cli.request("get", "/v1/some/endpoint",
 | `ContentContext`      | Sync            | Fetch news and discussion topics           |
 | `AsyncContentContext` | Async (asyncio) | Async news/topics fetching                 |
 
-Both variants share identical method signatures — async versions return awaitables instead of values.
+Use the asynchronous factory in the corresponding context guide. Callback setters are synchronous.
 
 ## Error Handling
 

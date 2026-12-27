@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 import { join } from 'node:path';
 import type { AgentEvent, AutomationRule, WorkspaceContext } from '@finagent/core';
 import type { AnyProvider, ConnectionState } from '@finagent/shared';
@@ -19,6 +19,7 @@ type TestReport = {
   evidence?: { runId: string; capabilityId: string; claim: string }[];
 };
 let startedContexts: (WorkspaceContext | undefined)[] = [];
+let recallRequests: Array<(() => Promise<string[]>) | undefined> = [];
 let storedReports: TestReport[] = [];
 let savedThesisSources: TestReport[] = [];
 let cachedDiff: ReturnType<typeof buildDiff> | undefined;
@@ -83,8 +84,10 @@ const fakeSessions = {
 const fakeRuns = {
   subscribe: (_listener: (event: AgentEvent) => void) => () => undefined,
   subscribeStream: (_listener: (sessionId: string, event: unknown) => void) => () => undefined,
-  startRun: async (sessionId: string, content: string, workspace?: WorkspaceContext) => {
+  startRun: async (sessionId: string, content: string, workspace?: WorkspaceContext,
+    _locale?: string, _budget?: unknown, recall?: () => Promise<string[]>) => {
     startedContexts.push(workspace);
+    recallRequests.push(recall);
     return { id: 'r1', sessionId, status: 'running', input: content, startedAt: 1 };
   },
   cancelRun: async () => undefined,
@@ -410,6 +413,7 @@ const originalPiExtension = process.env.FINAGENT_PI_EXTENSION;
 
 beforeEach(() => {
   startedContexts = [];
+  recallRequests = [];
   storedReports = [];
   cachedDiff = undefined;
   savedThesisSources = [];
@@ -612,6 +616,37 @@ describe('AgentKernelHost', () => {
     host.dispose();
   });
 
+  it('defers to a stored model or explicit clear, and only uses startup defaults without custom arguments', async () => {
+    const { CredentialStore } = await import('./credentialStore.ts');
+    const keys = ['FINAGENT_PI_PROVIDER', 'FINAGENT_PI_MODEL', 'FINAGENT_PI_ARGS'];
+    const original = keys.map(key => process.env[key]);
+    const getDefault = spyOn(CredentialStore.prototype, 'getDefaultModel').mockResolvedValue(undefined);
+    const host = new AgentKernelHost();
+    try {
+      const { preferredModel } = lastKernelOptions!.rpc as { preferredModel: () => Promise<unknown> };
+      process.env.FINAGENT_PI_PROVIDER = 'fixture-service';
+      process.env.FINAGENT_PI_MODEL = 'fixture-model';
+      delete process.env.FINAGENT_PI_ARGS;
+      expect(await preferredModel()).toEqual({ provider: 'fixture-service', id: 'fixture-model' });
+      process.env.FINAGENT_PI_ARGS = '["--mode","rpc"]';
+      expect(await preferredModel()).toBeUndefined();
+      delete process.env.FINAGENT_PI_ARGS;
+      const choice = { provider: 'saved', id: 'chosen' };
+      getDefault.mockResolvedValue(choice);
+      spyOn(host, 'listCredentials').mockResolvedValue([]);
+      expect(await preferredModel()).toEqual(choice);
+      getDefault.mockResolvedValue(null);
+      expect(await preferredModel()).toBeNull();
+    } finally {
+      getDefault.mockRestore();
+      keys.forEach((key, i) => {
+        if (original[i] === undefined) delete process.env[key];
+        else process.env[key] = original[i];
+      });
+      await host.dispose();
+    }
+  });
+
   it('hydrates sessions from the kernel', async () => {
     const host = new AgentKernelHost();
 
@@ -629,6 +664,55 @@ describe('AgentKernelHost', () => {
       title: 'My Session',
     });
     host.dispose();
+  });
+
+  it('only offers scoped recall for ordinary Pi requests with a symbol and a configured local service', async () => {
+    const keys = ['FINAGENT_AGENT_PROVIDER', 'TRAIL_MEM0_URL', 'TRAIL_MEM0_API_KEY'];
+    const original = keys.map(key => process.env[key]);
+    const queries: { query: string; top_k: number }[] = [];
+    const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) {
+      if (new URL(request.url).pathname !== '/search' || request.headers.get('X-API-Key') !== 'fixture') {
+        return new Response(null, { status: 403 });
+      }
+      const body = await request.json() as { filters: { user_id: string }; query: string; top_k: number };
+      queries.push({ query: body.query, top_k: body.top_k });
+      return Response.json({ results: [{ user_id: body.filters.user_id, id: 'a', memory: 'fixture note' }] });
+    } });
+    const symbol = 'AAPL.US';
+    const content = 'Which filings?';
+    try {
+      process.env.TRAIL_MEM0_API_KEY = 'fixture';
+      for (const mode of ['disabled', 'local', 'pi-runtime']) {
+        process.env.FINAGENT_AGENT_PROVIDER = mode === 'local' ? mode : 'pi-runtime';
+        if (mode === 'disabled') delete process.env.TRAIL_MEM0_URL;
+        else process.env.TRAIL_MEM0_URL = server.url.origin;
+        const host = new AgentKernelHost();
+        try {
+          const start = (workspaceContext?: WorkspaceContext) =>
+            host.startRun({ sessionId: 's1', content, workspaceContext });
+          await start({ activeSymbol: symbol });
+          if (mode !== 'pi-runtime') {
+            expect(recallRequests.at(-1)).toBeUndefined();
+            continue;
+          }
+          const recall = recallRequests.at(-1);
+          expect(queries).toEqual([]);
+          expect(await recall!()).toEqual(['fixture note']);
+          await start();
+          expect(recallRequests.at(-1)).toBeUndefined();
+          storedReports = [{ id: 'B', symbol, generatedAt: 2 }];
+          await start({ activeSymbol: symbol, research: { runId: 'run-B' } });
+          expect(recallRequests.at(-1)).toBeUndefined();
+        } finally { await host.dispose(); }
+      }
+      expect(queries).toEqual([{ query: content, top_k: 3 }]);
+    } finally {
+      keys.forEach((key, i) => {
+        if (original[i] === undefined) delete process.env[key];
+        else process.env[key] = original[i];
+      });
+      server.stop(true);
+    }
   });
 
   it('passes only verified research references to the assistant and clears them on the next turn', async () => {
@@ -878,4 +962,57 @@ describe('AgentKernelHost', () => {
     });
     host.dispose();
   });
+});
+
+it('keeps raw provider debug and credentials out of user-visible IPC failures', async () => {
+  const { toIpcError } = await import('./kernelHost.ts');
+  const key = 'sk-' + 'privateexample'.repeat(3);
+  const bearer = 'fixture.secret-123456789_test';
+  for (const failure of [
+    Object.assign(new Error('bad key ' + key), { code: 'LONGBRIDGE_PARSE_FAILURE', debug: 'private CLI output',
+      action: 'Retry with Bearer ' + bearer }),
+    new Error('Authorization: Bearer ' + bearer),
+    'HTTP failure ' + key,
+  ]) {
+    const output = JSON.stringify(toIpcError(failure));
+    expect(output).not.toContain('private CLI output');
+    expect(output).not.toContain(key);
+    expect(output).not.toContain(bearer);
+    expect(output).toContain('[REDACTED]');
+  }
+});
+
+it('keeps desktop CLI setup, login and throttling actions distinct', async () => {
+  const host = new AgentKernelHost();
+  const probe = spyOn(lastMarketData!, 'getLongBridgeStatus');
+  try {
+    expect((await host.getLongBridgeStatus()).action).toBeUndefined();
+    for (const [status, code, message] of [
+      ['not_installed', 'LONGBRIDGE_NOT_INSTALLED', 'missing'],
+      ['not_authed', 'LONGBRIDGE_NOT_AUTHED', 'login'],
+      ['rate_limited', 'LONGBRIDGE_RATE_LIMITED', 'busy'],
+      ['timeout', 'LONGBRIDGE_TIMEOUT', 'timeout'],
+    ] as const) {
+      const authed = status === 'rate_limited';
+      const result = { status, installed: status !== 'not_installed', available: false,
+        authed, error: { code, message } };
+      probe.mockResolvedValueOnce(result);
+      const actual = await host.getLongBridgeStatus();
+      expect(actual).toMatchObject({ status, code, message, authenticated: authed, available: false });
+      if (status === 'not_installed') expect(actual.action).toMatch(/install/i);
+      if (status === 'not_authed') {
+        expect(actual.action).toContain('longbridge auth login');
+        expect(actual.action).not.toMatch(/install/i);
+      }
+      if (status === 'rate_limited') {
+        expect(actual.action).toMatch(/later/i);
+        expect(actual.action).not.toMatch(/login|install/i);
+      }
+      if (status === 'timeout') expect(actual.action).toBeUndefined();
+    }
+    expect(probe).toHaveBeenCalledTimes(5);
+  } finally {
+    probe.mockRestore();
+    await host.dispose();
+  }
 });

@@ -41,6 +41,7 @@ interface RawQuoteResponse {
   symbol: string;
   last?: number | string;
   last_price?: number | string;
+  last_done?: number | string;
   change?: number | string;
   change_ratio?: number | string;
   volume?: number | string;
@@ -72,7 +73,7 @@ export function parseQuoteResponse(output: string): Quote {
       throw new Error('Quote response is empty');
     }
 
-    const lastPrice = toNumber(data.last_price ?? data.last, 'last price');
+    const lastPrice = toNumber(data.last_price ?? data.last ?? data.last_done, 'last price');
     const prevClose = toNumber(data.prev_close, 'previous close');
     const change = toOptionalNumber(data.change) ?? (lastPrice - prevClose);
     const changeRatio =
@@ -388,7 +389,9 @@ export function parseDepthResponse(output: string): Depth {
 }
 
 interface RawTradeTick {
-  time: string;
+  time?: number | string;
+  timestamp?: number | string;
+  trade_type?: string;
   price: number | string;
   volume: number | string;
   direction?: string;
@@ -401,13 +404,16 @@ export function parseTradesResponse(output: string): TradeTick[] {
     if (!Array.isArray(data)) {
       throw new Error('Trades response is not an array');
     }
-    return data.map((t) => ({
-      timestamp: toEpochSeconds(t.time) ?? 0,
-      price: toNumber(t.price, 'price'),
-      volume: toNumber(t.volume, 'volume'),
-      direction: t.direction ?? '',
-      type: t.type ?? '',
-    }));
+    return data.map((t) => {
+      const epoch = toEpochSeconds(t.time) ?? toEpochSeconds(t.timestamp) ?? 0;
+      return {
+        timestamp: epoch >= 1e12 ? Math.floor(epoch / 1000) : epoch,
+        price: toNumber(t.price, 'price'),
+        volume: toNumber(t.volume, 'volume'),
+        direction: t.direction ?? '',
+        type: t.type || t.trade_type || '',
+      };
+    });
   } catch (e) {
     throw parseFailure('trades', output);
   }
@@ -453,16 +459,22 @@ interface RawMarketTemperatureItem {
   value: string;
 }
 
-export function parseMarketTemperatureResponse(output: string, requestedMarket = 'CN'): MarketTemperature {
+export function parseMarketTemperatureResponse(
+  output: string, requestedMarket = 'CN', options: { requireScore?: boolean } = {}
+): MarketTemperature {
   try {
     const items: RawMarketTemperatureItem[] = JSON.parse(output);
     if (!Array.isArray(items)) {
       throw new Error('Market temperature response is not an array');
     }
     const field = (name: string) => items.find((i) => i.field === name)?.value ?? '';
+    const score = toOptionalNumber(field('Temperature'));
+    if (options.requireScore && (score === undefined || score < 0 || score > 100)) {
+      throw new Error('Missing or invalid market temperature');
+    }
     return {
       market: field('Market') || requestedMarket,
-      temperature: toOptionalNumber(field('Temperature')) ?? 0,
+      temperature: score ?? 0,
       description: field('Description'),
       valuation: toOptionalNumber(field('Valuation')) ?? 0,
       sentiment: toOptionalNumber(field('Sentiment')) ?? 0,
@@ -683,10 +695,12 @@ export function parseEpsForecastResponse(output: string): EpsForecast[] {
     if (!Array.isArray(items)) {
       throw new Error('Forecast EPS response is not an array');
     }
-    return items.map((f): EpsForecast => ({
+    // A median alone cannot stand in for the mean. Preserve genuine zero forecasts.
+    const available = items.filter(f => f.forecast_eps_mean != null && String(f.forecast_eps_mean).trim() !== '');
+    return available.map((f): EpsForecast => ({
       endDate: toEpochSeconds(f.forecast_end_date) ?? 0,
       startDate: toEpochSeconds(f.forecast_start_date) ?? 0,
-      epsMean: toNumber(f.forecast_eps_mean ?? 0, 'forecast_eps_mean'),
+      epsMean: toNumber(f.forecast_eps_mean, 'forecast_eps_mean'),
       epsMedian: toOptionalNumber(f.forecast_eps_median),
       epsHighest: toOptionalNumber(f.forecast_eps_highest),
       epsLowest: toOptionalNumber(f.forecast_eps_lowest),

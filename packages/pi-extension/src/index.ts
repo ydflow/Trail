@@ -47,7 +47,7 @@ interface AgentApi {
 
 import { createCapabilityTools as buildCapabilityTools, fullCapabilities, isPublicMarketTool } from '@finagent/shared/capabilities';
 import { isPortfolioToolName } from '@finagent/shared';
-import type { PrivacyLevel } from '@finagent/core';
+import { isCitationSourceId, type PrivacyLevel } from '@finagent/core';
 import { listSkillResourcesTool, readSkillResourceTool } from './tools/skillResources.ts';
 
 /** Privacy level for Pi tool output, fixed once at module load (spec §60). */
@@ -101,12 +101,13 @@ function wrapPortfolioExecute(
       content: result.content.map((block) => {
         if (block.type !== 'text') return block;
         const marker = block.text.indexOf(DATA_MARKER);
-        // Keep only the summary; drop everything after the DATA marker (or the
-        // whole payload if the marker is missing) — never leak raw values.
         const summary = marker >= 0 ? block.text.slice(0, marker) : '';
+        // Reconstruct only a matching call reference, never copy any bytes from the private tail.
+        const footer = '\n\nEVIDENCE: ' + toolCallId;
+        const citation = isCitationSourceId(toolCallId) && block.text.endsWith(footer) ? footer : '';
         return {
           ...block,
-          text: `${summary}\n\n[Finagent privacy level ${level}: portfolio details redacted]`,
+          text: `${summary}\n\n[Finagent privacy level ${level}: portfolio details redacted]${citation}`,
         };
       }),
     };
@@ -222,12 +223,14 @@ export function registerProviderOverrides(agent: AgentApi) {
   for (const entry of overrides) {
     const config: ProviderConfig = {};
     if (entry.baseUrl !== undefined) config.baseUrl = entry.baseUrl;
-    // Pi interprets config values as env names or shell commands. Bind every
-    // secret to a generated variable, even if its literal value looks special.
+    // Packaged Pi expands $NAME. Legacy Pi looks up the entire string as the variable name.
+    // Bind both lookups so the actual credential is never interpreted as a template or command.
     const bind = (value: string, suffix: string) => {
       const key = 'TRAIL_MODEL_' + overrides.indexOf(entry) + '_' + suffix;
+      const reference = '$' + key;
       process.env[key] = value;
-      return key;
+      process.env[reference] = value;
+      return reference;
     };
     if (entry.apiKey !== undefined) config.apiKey = bind(entry.apiKey, 'KEY');
     if (entry.headers) config.headers = Object.fromEntries(

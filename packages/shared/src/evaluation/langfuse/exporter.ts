@@ -65,7 +65,8 @@ export function buildAgentTraceBatch(
   privacyLevel: PrivacyLevel = 'standard'
 ): BuiltTraceBatch {
   const redactor = new EvaluationRedactor(privacyLevel);
-  const traceId = snapshot.trailRunId.startsWith('lf-') ? snapshot.trailRunId : snapshot.trailRunId;
+  const traceId = snapshot.trailRunId;
+  const failure = snapshot.error && redactor.redactAnswer(`${snapshot.error.code}: ${snapshot.error.message}`);
   const events: LangfuseIngestionEvent[] = [];
   const started = isoFromEpoch(snapshot.startedAt);
   const ended = isoFromEpoch(snapshot.completedAt);
@@ -127,7 +128,7 @@ export function buildAgentTraceBatch(
           : undefined,
         metadata: { provider: snapshot.provider },
         level: snapshot.error ? 'ERROR' : 'DEFAULT',
-        statusMessage: snapshot.error ? `${snapshot.error.code}: ${snapshot.error.message}` : undefined,
+        statusMessage: failure,
       })
     );
   }
@@ -141,7 +142,7 @@ export function buildAgentTraceBatch(
         startTime: ended,
         endTime: ended,
         level: 'ERROR',
-        statusMessage: `${snapshot.error.code}: ${snapshot.error.message}`,
+        statusMessage: failure,
         metadata: { code: snapshot.error.code },
       })
     );
@@ -170,7 +171,7 @@ export function buildResearchTraceBatch(
         bullCase: snapshot.report.bullCase.map((item) => redactor.redactAnswer(item)),
         bearCase: snapshot.report.bearCase.map((item) => redactor.redactAnswer(item)),
       })
-    : payload(privacyLevel, snapshot.error);
+    : redactor.redactAnswer(snapshot.error);
 
   events.push(
     event('trace-create', started, {
@@ -209,9 +210,9 @@ export function buildResearchTraceBatch(
         startTime: start,
         endTime: end,
         input: payload(privacyLevel, { symbol: snapshot.symbol, capabilityId: capability.capabilityId }),
-        output: payload(privacyLevel, capability.summary ?? capability.error),
+        output: redactor.redactAnswer(capability.summary ?? capability.error),
         level: failed ? 'ERROR' : 'DEFAULT',
-        statusMessage: capability.error,
+        statusMessage: redactor.redactAnswer(capability.error),
         metadata: {
           capabilityId: capability.capabilityId,
           status: capability.status,
@@ -237,7 +238,7 @@ export function buildResearchTraceBatch(
       output: reportOut,
       metadata: { provider: snapshot.provider, stance: snapshot.report?.stance },
       level: snapshot.error ? 'ERROR' : 'DEFAULT',
-      statusMessage: snapshot.error,
+      statusMessage: redactor.redactAnswer(snapshot.error),
     })
   );
 

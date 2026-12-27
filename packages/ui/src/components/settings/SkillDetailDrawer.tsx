@@ -1,3 +1,4 @@
+import { readSkill } from './skillRead';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -106,6 +107,9 @@ export const SkillDetailDrawer: React.FC<SkillDetailDrawerProps> = ({
     let cancelled = false;
     const load = async () => {
       if (!skill.enabled) {
+        setAdvancedDocs({});
+        setAdvancedOpen(false);
+        loadedAdvancedRef.current = new Set();
         setResources([]);
         setResourcesLoading(false);
         setResourcesError(null);
@@ -117,7 +121,7 @@ export const SkillDetailDrawer: React.FC<SkillDetailDrawerProps> = ({
       }
       setResourcesLoading(true);
       setResourcesError(null);
-      const result = await client.skills.listResources(skill.id);
+      const result = await readSkill(() => client.skills.listResources(skill.id), t('settings.skills.unavailable'));
       if (cancelled) return;
       setResourcesLoading(false);
       if (result.ok) {
@@ -130,14 +134,14 @@ export const SkillDetailDrawer: React.FC<SkillDetailDrawerProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [client, skill.id, skill.enabled]);
+  }, [client, skill.id, skill.enabled, t]);
 
-  //changes
   const referenceRequestRef = useRef(0);
 
   useEffect(() => {
     return () => {
       referenceRequestRef.current += 1;
+      loadedAdvancedRef.current = new Set();
     };
   }, [client, skill.id, skill.enabled]);
 
@@ -147,7 +151,7 @@ export const SkillDetailDrawer: React.FC<SkillDetailDrawerProps> = ({
     setContentLoading(true);
     setContentError(null);
     setContent(null);
-    const result = await client.skills.readResource(skill.id, path);
+    const result = await readSkill(() => client.skills.readResource(skill.id, path), t('settings.skills.unavailable'));
     if (requestId !== referenceRequestRef.current) return;
     setContentLoading(false);
     if (result.ok) {
@@ -158,16 +162,19 @@ export const SkillDetailDrawer: React.FC<SkillDetailDrawerProps> = ({
   };
 
   const loadAdvanced = async () => {
+    const active = loadedAdvancedRef.current;
     const targets = resources.filter(
       (resource) =>
         resource.kind === 'skill' ||
         (resource.kind === 'reference' && resource.path.toLowerCase().endsWith('.md'))
     );
     for (const resource of targets) {
-      if (loadedAdvancedRef.current.has(resource.path)) continue;
-      loadedAdvancedRef.current.add(resource.path);
+      if (active.has(resource.path)) continue;
+      active.add(resource.path);
       setAdvancedDocs((prev) => ({ ...prev, [resource.path]: { status: 'loading' } }));
-      const result = await client.skills.readResource(skill.id, resource.path);
+      const result = await readSkill(() => client.skills.readResource(skill.id, resource.path), t('settings.skills.unavailable'));
+      if (active !== loadedAdvancedRef.current) return;
+      if (!result.ok) active.delete(resource.path);
       setAdvancedDocs((prev) => ({
         ...prev,
         [resource.path]: result.ok

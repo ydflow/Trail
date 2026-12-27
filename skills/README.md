@@ -1,18 +1,3 @@
-# Longbridge Official Skills
+# Longbridge skills for Trail
 
-Vendored from https://github.com/longbridge/skills (MIT License, © 2026 Longbridge Inc.).
-
-- `index.json` — metadata index shipped by the upstream repo.
-- Each `<name>/` directory is a skill package: `SKILL.md` + `references/` (+ optional `scripts/`, `assets/`).
-- Skills are loaded by `@finagent/skill-hub` (SkillHub V2) and consumed progressively by the agent.
-
-## Update procedure
-
-```bash
-rm -rf skills/*
-git clone --depth 1 https://github.com/longbridge/skills /tmp/lb-skills
-cp -r /tmp/lb-skills/skills/* skills/
-cp /tmp/lb-skills/index.json /tmp/lb-skills/LICENSE skills/
-```
-
-Upstream version: cloned 2026-08-13 from `main`.
+Adapted from [Longbridge Skills](https://github.com/longbridge/skills), © 2026 Longbridge Inc. [MIT license](LICENSE). The local catalog retains upstream locations. The entry files supply metadata and links to reference material. Availability depends on the [registered capabilities](../packages/skill-hub/src/capability-map.ts).

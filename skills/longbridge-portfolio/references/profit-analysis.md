@@ -7,12 +7,10 @@ Full account P&L analysis — simple return, time-weighted return (TWR), per-sym
 1. Confirm login; if not logged in, tell user to run `longbridge auth login` with Trade scope.
 2. Identify the operation: overall P&L / per-symbol detail / by-market / custom date range.
 3. Extract date range from context if specified; default to YTD if not stated.
-4. Call CLI with `--format json`; run `--help` if unsure about flags.
+4. Call CLI with `--format json`.
 5. Present: overall return %, absolute gain/loss, TWR (note: eliminates cash-flow timing distortion), top contributors, and breakdown table.
 
 ## CLI
-
-Run `longbridge profit-analysis --help` to verify exact flags before use.
 
 ```bash
 # Overall account P&L with TWR (default: YTD or account lifetime)
@@ -25,10 +23,7 @@ longbridge profit-analysis --start 2026-01-01 --end 2026-04-30 --format json
 longbridge profit-analysis detail TSLA.US --format json
 
 # P&L broken down by market
-longbridge profit-analysis by-market --market HK --format json
-
-# Check available flags and subcommands
-longbridge profit-analysis --help
+longbridge profit-analysis by-market HK --format json
 ```
 
 ## Output
@@ -62,8 +57,5 @@ End every response with:
 
 | Situation                        | 简体                                              | 繁體                                              | English                                                                   |
 | -------------------------------- | ------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------- |
-| `command not found: longbridge`  | 退回 MCP；如未配置，提示安装 longbridge-terminal  | 退回 MCP；如未設定，提示安裝 longbridge-terminal  | Fall back to MCP; if unavailable, ask user to install longbridge-terminal |
 | `not logged in` / `unauthorized` | 请运行 `longbridge auth login`（需要 Trade 权限） | 請執行 `longbridge auth login`（需要 Trade 權限） | Run `longbridge auth login` with Trade scope                              |
 | Empty result (no trade history)  | 账户暂无交易记录，无法计算盈亏                    | 賬戶暫無交易記錄，無法計算盈虧                    | No trade history found — cannot compute P&L                               |
-| Invalid date range               | 日期格式须为 YYYY-MM-DD，开始日期须早于结束日期   | 日期格式須為 YYYY-MM-DD，開始日期須早於結束日期   | Date must be YYYY-MM-DD; start must precede end                           |
-| Other stderr                     | 原文转达，不做静默重试                            | 原文轉達，不作靜默重試                            | Relay verbatim; never retry silently                                      |

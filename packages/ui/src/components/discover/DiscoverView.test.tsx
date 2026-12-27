@@ -135,6 +135,7 @@ describe('DiscoverView', () => {
     const { container } = await renderDiscoverView(client)
 
     // Browse: catalog present.
+    expect(container.querySelector('[data-testid="subtle-dot-field"]')).toBeNull()
     expect(container.querySelector('[data-testid="discover-family-fundamental"]')).not.toBeNull()
 
     click(container, 'discover-run-strong-momentum')
@@ -144,6 +145,9 @@ describe('DiscoverView', () => {
     expect(container.querySelector('[data-testid="discover-family-fundamental"]')).toBeNull()
     expect(container.querySelector('[data-testid="discover-back"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="discover-running-skeleton"]')).not.toBeNull()
+    const field = container.querySelector('[data-testid="discover-running"] [data-testid="subtle-dot-field"]')
+    expect(field?.getAttribute('aria-hidden')).toBe('true')
+    expect(field?.querySelectorAll('.trail-motion-dot-field__dot')).toHaveLength(32)
 
     await act(async () => {
       pending.resolve({ ok: true, data: RUN })
@@ -151,6 +155,9 @@ describe('DiscoverView', () => {
     await flushAsync()
 
     // Results: dedicated result view, no catalog above.
+    expect(container.querySelector('[data-testid="subtle-dot-field"]')).toBeNull()
+    expect(container.querySelectorAll('.trail-motion-content-reveal')).toHaveLength(1)
+    expect(container.querySelector('.trail-motion-content-reveal [data-testid="candidate-MSFT.US"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="discover-results"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="discover-family-fundamental"]')).toBeNull()
     expect(container.querySelector('[data-testid="candidate-MSFT.US"]')).not.toBeNull()
@@ -374,3 +381,75 @@ describe('DiscoverView', () => {
     expect(container.querySelector('[data-testid="discover-goto-connections"]')?.textContent).toContain('前往连接设置')
   })
 })
+
+for (const order of ['refresh-first', 'remount-first'] as const) {
+  it('shows refreshed history when a screening completes across remounts: ' + order, async () => {
+    const run = deferred<ApiResult<ScreeningRun>>()
+    const remount = deferred<ApiResult<ScreeningRun[]>>()
+    const refresh = deferred<ApiResult<ScreeningRun[]>>()
+    let reads = 0
+    const client = clientWithScreening({
+      run: () => run.promise,
+      listRuns: async () => {
+        if (++reads === 1) return { ok: true, data: [] }
+        return reads === 2 ? remount.promise : refresh.promise
+      },
+    })
+    const first = await renderDiscoverView(client)
+    click(first.container, 'discover-run-strong-momentum')
+    act(() => first.root.unmount())
+    first.container.remove()
+    const { container, root } = await renderDiscoverView(client)
+    try {
+      await act(async () => { run.resolve({ ok: true, data: RUN }) })
+      expect(reads).toBe(3)
+      click(container, 'discover-back')
+      const finishRemount = () => act(async () => { remount.resolve({ ok: true, data: [] }) })
+      if (order === 'remount-first') await finishRemount()
+      await act(async () => { refresh.resolve({ ok: true, data: [RUN] }) })
+      if (order === 'refresh-first') await finishRemount()
+      expect(store.get(screeningRunsAtom)).toEqual([RUN])
+      expect(container.querySelector(`[data-testid="discover-reopen-${RUN.id}"]`)).not.toBeNull()
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  })
+}
+
+for (const order of ['old-first', 'new-first', 'old-failed', 'leave'] as const) {
+  it('keeps the selected screening when a previous run completes: ' + order, async () => {
+    const a = deferred<ApiResult<ScreeningRun>>()
+    const b = deferred<ApiResult<ScreeningRun>>()
+    const pending = [a, b]
+    const { container, root } = await renderDiscoverView(clientWithScreening({ run: () => pending.shift()!.promise }))
+    const store = getDefaultStore()
+    try {
+      click(container, 'discover-run-strong-momentum')
+      click(container, 'discover-back')
+      if (order !== 'leave') click(container, 'discover-run-strong-momentum')
+      const finishA = () => act(async () => {
+        if (order === 'old-failed') a.resolve({ ok: false, error: { code: 'FAILED', message: 'old' } })
+        else a.resolve({ ok: true, data: RUN })
+      })
+      if (order === 'leave') {
+        await finishA()
+        expect(store.get(screeningLastRunAtom)).toBeNull()
+        expect(container.querySelector('[data-testid="discover-results"]')).toBeNull()
+        return
+      }
+      if (order === 'old-first') {
+        await finishA()
+        expect(store.get(screeningRunningStrategyAtom)).toBe('strong-momentum')
+      }
+      await act(async () => { b.resolve({ ok: true, data: { ...RUN, id: 'selected-B', candidates: [] } }) })
+      if (order !== 'old-first') await finishA()
+      expect(store.get(screeningLastRunAtom)?.id).toBe('selected-B')
+      expect(store.get(screeningResultsAtom)).toEqual([])
+      expect(store.get(screeningErrorAtom)).toBeNull()
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  })
+}

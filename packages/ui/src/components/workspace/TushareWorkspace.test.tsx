@@ -2,10 +2,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import React, { act } from 'react';
 import { createStore, Provider } from 'jotai';
 import type { FinancialReport } from '@finagent/core/market-data';
-import { activeSymbolAtom, workspaceRefreshAtom } from '../../atoms';
+import { activeSymbolAtom, watchlistAtom, workspaceRefreshAtom } from '../../atoms';
 import { fallbackClient, FinagentClientProvider, type FinagentClient } from '../../client';
 import { installHappyDom } from '../../test/setupHappyDom';
 import { withI18n } from '../../test/i18n';
+import { Watchlist } from '../stock/Watchlist';
 import { FinancialsView } from './FinancialsView';
 import { SecurityHeader } from './SecurityHeader';
 import { OverviewView } from './OverviewView';
@@ -249,4 +250,51 @@ describe('Tushare Pro security workspace', () => {
       expect(ui.container.textContent).not.toContain('Tushare Pro');
     } finally { await ui.cleanup(); }
   });
+});
+
+it('uses the current listing currency across header, overview, annual range and watchlist', async () => {
+  const listings = [
+    ['600519.SH', 'CNY', '¥'], ['0700.HK', 'HKD', 'HK$'], ['D05.SG', 'SGD', 'S$'], ['9988.HK', '', 'HK$'],
+    ['AAPL.US', 'USD', '$'], ['TEST.XX', '', ''], ['USD.HK', 'usd', '$'], ['NOV.XX', 'EUR', 'EUR '],
+  ];
+  const ui = await mount({}, <>
+    <section id="header"><SecurityHeader /></section>
+    <section id="overview"><OverviewView /></section>
+    <Watchlist showHeader={false} />
+  </>, {
+    getStaticInfo: async ticker => ok({ symbol: ticker, name: ticker, currency: listings.find(([s]) => s === ticker)?.[1] }),
+    getQuote: async ticker => ok({ ...bar, source: undefined, symbol: ticker, prevClose: 10, lastPrice: 11, change: 1, changePercent: 10 }),
+    getKline: async ({ symbol }) => ok([{ ...bar, source: undefined, symbol }]),
+  });
+  try {
+    await act(async () => { ui.store.set(watchlistAtom, listings.map(([symbol]) => symbol!)); });
+    for (const [ticker, , prefix] of listings) {
+      await act(async () => { ui.store.set(activeSymbolAtom, ticker!); });
+      for (const selector of ['#header', '#overview', '[data-testid="watchlist-row-' + ticker + '"]']) {
+        const text = ui.container.querySelector(selector)?.textContent?.replaceAll(ticker!, '');
+        expect(text, ticker + ' ' + selector).toContain(prefix + '11.00');
+        if (prefix !== '$') expect(text).not.toMatch(/(^|[^SK])\$11\.00/);
+        if (prefix === '$') expect(text).not.toContain('HK$');
+        if (selector === '#overview') expect(text).toContain(prefix + '11.00 – ' + prefix + '11.00');
+      }
+    }
+  } finally { await ui.cleanup(); }
+});
+
+it('hides the previous valuation immediately and rejects the late second symbol', async () => {
+  const pending = Promise.withResolvers<Awaited<ReturnType<FinagentClient['market']['getCalcIndex']>>>();
+  const ui = await mount({}, <FinancialsView />, {
+    getCalcIndex: async ticker => ticker === '0700.HK' ? pending.promise
+      : ok({ symbol: ticker, timestamp, pe: ticker === symbol ? 123.45 : 567.89 }),
+  });
+  try {
+    expect(ui.container.textContent).toContain('123.45');
+    await act(async () => { ui.store.set(activeSymbolAtom, '0700.HK'); });
+    expect(ui.container.textContent).not.toContain('123.45');
+    await act(async () => { ui.store.set(activeSymbolAtom, '300750.SZ'); });
+    expect(ui.container.textContent).toContain('567.89');
+    await act(async () => pending.resolve(ok({ symbol: '0700.HK', timestamp, pe: 999.99 })));
+    expect(ui.container.textContent).not.toContain('999.99');
+    expect(ui.container.textContent).toContain('567.89');
+  } finally { await ui.cleanup(); }
 });

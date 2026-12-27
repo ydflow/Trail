@@ -56,7 +56,7 @@
 
 **C01 和 C03 只差一个选择。** 同样遇到渠道归因问题，C01 补查经销商结算条款，在三道题中全部命中（**3/3**）。C03 改查营业收入，命中 **0/3**。这三道题要核实的是付款约定，营收数字无法替代它。
 
-### 判对 7 道题，为何保留原方法？
+### 历史实验 #389 为何保留原方法？
 
 [![8 道独立回归题的逐题结果。关闭经验、当前版和候选版分别答对 4、5、7 题。](docs/assets/readme-v2/trail.svg)](docs/assets/readme-v2/trail.svg)
 
@@ -244,11 +244,10 @@ Windows 上使用当前主线的 2.0 构建时，双击 `start-trail.cmd`，选�
 
 ### 一次研究如何执行
 
-1. **把问题转成计划。** [规划器](packages/shared/src/research/planner.ts)把策略映射到技能和取数能力。快查最多选三项，标准研究按策略展开，争议深研适合分别核对几种解释。开始前可以调整资料范围、时间、检索次数和分析预算。
-2. **按时点取数。** [数据路由](packages/shared/src/providers/router.ts)按能力选择可用来源。[时点过滤](packages/shared/src/research/as-of.ts)检查资料当时是否已经公开。指定历史时点后，无法核实时间的材料会被排除。
-3. **查原文并找反证。** 默认用 SQLite FTS5 和 BM25 检索本地财报。选用决策模型后可做单轮或[多跳检索](packages/shared/src/retrieval/path.ts)。每轮最多取 6 个候选，多跳最多打分 3 次。
-4. **复算可验证的数字。** [复算器](packages/shared/src/research/recalculation.ts)使用 BigInt 定点计算，统一元、千元、万元和亿元。计算变动率前先核对标的、币种、指标、期间和口径。分母为零或资料不全时，明确标为证据不足。
-5. **保存结果与分歧。** [研究服务](packages/shared/src/research/service.ts)记录工具执行结果、来源和报告。进入[判断复核](packages/shared/src/research/review.ts)后，研究者可以保留原判断或形成新版本，回看每一次修改的理由。
+1. 在[计划](packages/shared/src/research/planner.ts)里选择策略，调整资料范围、截止时间和预算。
+2. 通过[来源](packages/shared/src/providers/router.ts)核对数据。回看历史时，[时点过滤](packages/shared/src/research/as-of.ts)会排除当时尚未公开或时间不明的材料。
+3. 用[财报检索](packages/shared/src/retrieval/path.ts)和[数字复算](packages/shared/src/research/recalculation.ts)回到原件。遇到口径不一致或缺少数据，先看证据缺口。
+4. 通过[判断复核](packages/shared/src/research/review.ts)保留原判断或生成新版本，回看修改的依据。
 
 <details>
 <summary><strong>展开看一次补查如何工作</strong></summary>
@@ -258,27 +257,18 @@ Windows 上使用当前主线的 2.0 构建时，双击 `start-trail.cmd`，选�
 - **路径 A 核对销售收现。** 回到现金流量表，比对本期与上年同期的数字、单位和期间。公司整体收现只能说明总量变化，具体经销商的付款情况仍待核实。
 - **路径 B 核对付款条件。** 查找经销商预付比例或付款期限的前后变化。原文没有明确说明变化时，保留这一缺口。如果问题不涉及条款缺口，这一路改查营收。
 
-两路独立读取原件，共享同一份时间和调用预算。预算不足以完成两路时保留首轮结果。可在「补查对比」返回原页，在「反证与裁决」查看分歧、撤回解释或放弃补查结果。变更另存报告版本。
+两路共享时间和调用预算。预算不足时仍可查看首轮结果。在「补查对比」返回原页，在「反证与裁决」查看分歧、撤回解释或放弃补查结果。
 
 [决策模型配置与复现步骤](docs/evidence/local-filing-decisions.md) · [原件解析](packages/shared/src/filings/pdf.ts) · [数字核验](packages/shared/src/research/verification.ts)
 
 </details>
 
-<details>
-<summary><strong>展开看 Agent、研究策略与工具如何协作</strong></summary>
-
-[AgentKernelHost](apps/electron/src/main/kernelHost.ts)连接桌面、会话内核和研究服务。Windows 正式版内置 Pi，通过 [RPC 适配器](packages/shared/src/agent/pi-runtime-adapter.ts)传递会话事件与工具调用。进入 Pi 报告综合阶段时，[扩展](packages/pi-extension/)关闭工具，使用已经保存的事实生成报告。
-
-[8 种研究策略](packages/core/src/strategy.ts)包括全面、价值投资、成长、技术面、财报、事件驱动、风险复核和稳健收益。策略决定查什么，[13 项长桥技能](skills/index.json)描述分析方法，[能力接口](packages/core/src/capability.ts)规定工具可以返回什么。实际可取的资料取决于数据源和账户权限。
-
-</details>
+[研究策略](packages/core/src/strategy.ts)决定查什么，[技能目录](skills/index.json)提供分析方法。实际可用的[数据能力](packages/core/src/capability.ts)取决于来源和账户权限。
 
 <details>
 <summary><strong>展开看研究中断后的恢复机制</strong></summary>
 
-[检查点](packages/shared/src/research/checkpoint.ts)保存任务 ID、计划、配置指纹、执行结果和已用预算。内容通过 SHA-256 校验，先写临时文件，再[原子替换](packages/shared/src/storage/atomic-replace.ts)。
-
-重新启动后可继续、重新开始或放弃。继续时沿用原任务 ID 和已经保存的结果，并复核提供商、模型与配置。中断前已经发出但没来得及保存结果的读取可能重试，原尝试仍计入预算。主动取消的任务不会自动恢复。
+重新启动后可以继续、重新开始或放弃。继续时会复用已经保存的结果。中断前已发出但尚未保存的请求可能重试，原尝试仍计入预算。主动取消后需要重新发起。
 
 [恢复协议](docs/research-recovery.md) · [进程级验证记录](docs/research-recovery-test-report.md) · [恢复测试](packages/shared/src/research/recovery.test.ts)
 
@@ -302,9 +292,9 @@ Windows 上使用当前主线的 2.0 构建时，双击 `start-trail.cmd`，选�
 - **调用外部模型。** 研究计划可以为财务分析、行情核对、公告与事件、报告分析分别选择本地规则或兼容模型。点「预览发送内容」，确认本次发送的问题全文、标的、时点和公开资料片段。**插入问题的附件文字也会发送。** 日常助手对话使用外部模型时，请同样在提问前移除敏感信息。
 - **启用追踪与记忆服务。** [Langfuse](docs/langfuse-tracing.zh-CN.md) 默认关闭。[研究记忆服务](docs/mem0-research-memory.md)需单独配置。启用前检查服务地址、隐私级别和保存策略。
 
-[研究角色](packages/shared/src/research/roles.ts)之间不共享草稿，也不会自动附上持仓或个人笔记。没有可核对的公开事实时会跳过模型调用，返回的证据编号须与本次资料对应。
+[研究角色](packages/shared/src/research/roles.ts)不会自动附上持仓或个人笔记。
 
-桌面端开启上下文隔离与沙盒，关闭渲染进程的 Node.js 集成。页面通过[预加载桥](apps/electron/src/preload/index.ts)调用获准接口。可进一步检查[主进程配置](apps/electron/src/main/index.ts)、[研究权限](apps/electron/src/main/researchAccess.ts)和[外部内容的提示注入防护](docs/security-prompt-injection.md)。
+[桌面权限配置](apps/electron/src/main/index.ts) · [预加载桥](apps/electron/src/preload/index.ts) · [研究权限](apps/electron/src/main/researchAccess.ts) · [外部内容的提示注入防护](docs/security-prompt-injection.md)
 
 ## 评测与验证
 
@@ -317,7 +307,7 @@ Windows 上使用当前主线的 2.0 构建时，双击 `start-trail.cmd`，选�
 <details>
 <summary><strong>查看四组调参结果与候选准入标准</strong></summary>
 
-[参数实验](packages/shared/src/evolution/objective.ts)固定检索流程，使用种子 `17`、`61`、`103`。每组运行 3 个种子 × 3 代 × 4 个采样点 × 8 道题 × 2 次回放，共 576 次研究。下表统计所有采样点的平均补查召回率，标准差按三个种子的均值计算。
+[参数实验](packages/shared/src/evolution/objective.test.ts)固定检索流程。下表是 #391 各方案的平均补查召回率，标准差按三个种子的均值计算。
 
 | 参数方案 | 平均召回率 | 标准差（百分点） |
 | --- | ---: | ---: |
@@ -327,14 +317,6 @@ Windows 上使用当前主线的 2.0 构建时，双击 `start-trail.cmd`，选�
 | 完整协方差 | 93.52% | 6.99 |
 
 [经验对照实验](packages/shared/src/evaluation/method-replay.ts)使用单独的[评分规则](packages/shared/src/evaluation/drill-score.ts)。开发集与独立回归集按公司、披露时间、事件、问题模板和近重复文本隔离。候选生成器只能读取开发集汇总反馈。
-
-| 检查项 | 候选方法需达到的标准 |
-| --- | --- |
-| 找回必要证据 | 补查召回率较当前版提高至少 5 个百分点 |
-| 保留正确结论 | 有直接证据的题全部判对，引用和判定正确率均不下降 |
-| 控制误判 | 每项归因都有依据，误拦和漏查次数均不增加 |
-| 运行稳定性 | 三组运行完整，每题的两次结果一致 |
-| 成本与延迟 | 外部调用费用不增加，P95 耗时不超过当前版的 1.2 倍 |
 
 [隔离发布演练](packages/shared/src/evolution/release.ts)将方法、模型、样本与评分器绑定到冻结版本。人工批准后只向有限数量的演练任务分配该版本。暂停或回退改变后续分配，已归档报告保留当时使用的版本。
 
@@ -353,7 +335,7 @@ bun scripts/bench/run-evolution.ts 20261217 --combinations
 bun scripts/bench/verify-rollout.ts
 ```
 
-[候选搜索脚本](scripts/bench/run-evolution.ts)会打印本轮输出目录。不指定目录时，每次实验都使用新的临时目录。第一条命令应产生 112 次研究运行，第二条产生 144 次。各次实验独立编号，比较时请同时核对实验类型和方法配置。
+[候选搜索脚本](scripts/bench/run-evolution.ts)会打印本轮输出目录。各次实验独立编号，比较时请同时核对实验类型和方法配置。
 
 <details>
 <summary><strong>复现 8 道独立回归题的逐题结果</strong></summary>
@@ -371,7 +353,7 @@ console.log(result.checks)
 '@ | bun run -
 ```
 
-依次检查 `correct` 是否为 4、5、7，`recalled` 是否为 0、1、3，以及 `keep` 是否为 `false`。延迟以本机实测为准。
+当前版本已能引用第 6 题的营收原文，结果会与 #389 的归档图不同。延迟以本机实测为准。
 
 [逐题校验测试](packages/shared/src/evaluation/method-replay.test.ts) · [调参脚本](scripts/bench/run-tuning.ts) · [审批与回退脚本](scripts/bench/verify-rollout.ts)
 
@@ -398,15 +380,9 @@ console.log(result.checks)
 <details>
 <summary><strong>小范围试用时可以怎样验收？</strong></summary>
 
-先用虚构样本和有权使用的公开文件，按内部数据政策逐项开放外部服务。以下是建议的试用步骤。
+先用虚构样本和有权使用的公开文件试用，按内部数据政策逐项开放外部服务。导出报告后，请另一位研究者对照原件重算一个数字，记录口径差异和待核实项。
 
-| 场景 | 操作与预期结果 |
-| --- | --- |
-| 首次使用 | 在没有模型密钥的空白档案中打开离线案例。核对两期金额、同比公式和 v2 与 v3 的差异。 |
-| 历史研究 | 对同一份原件分别选择披露前、披露后的截止时刻。前一次不能引用该文件，后一次可核对原页。 |
-| 资料外发 | 先用本地规则，再给一个角色选择外部模型。预览将要发送的内容，拒绝授权后确认可以返回修改计划。 |
-| 任务连续性 | 在取数过程中刷新研究窗口。核对任务 ID、已完成项目和已用预算，确认没有创建第二个任务。 |
-| 交付复核 | 导出一份报告，请另一位研究者按原始披露材料重算其中一个数字，记录不同口径和待核实项。 |
+可复跑[离线案例](packages/ui/src/components/layout/desktop/showcase/review.test.tsx)、[披露日期边界](packages/shared/src/filings/store.test.ts)、[外发授权](packages/shared/src/research/roles.test.ts)和[任务恢复](packages/shared/src/research/recovery.test.ts)测试。
 
 </details>
 
@@ -465,22 +441,7 @@ bun run i18n:check
 bun run test:unit
 ```
 
-<details>
-<summary><strong>在本机打包 Windows 正式版</strong></summary>
-
-使用干净的 `v2.0.2-windows` 工作区，在安装依赖后执行以下命令。输出目录为 `dist/windows-v2.0.2`。冒烟测试启动解包后的应用并使用独立测试档案。
-
-```powershell
-$env:TRAIL_DESK_V2 = '1'
-bun run build
-bun run --cwd apps/electron build:extension
-node scripts/package-windows.cjs
-node apps/electron/e2e/windows-package-smoke.mjs "dist/windows-v2.0.2/win-unpacked/Trail 2.exe"
-```
-
-[Windows 构建说明](docs/releases/v2.0.2-windows.md) · [打包脚本](scripts/package-windows.cjs) · [启动与档案配置](scripts/windows-entry.cjs)
-
-</details>
+[复现 Windows 正式版构建与独立档案冒烟测试](docs/releases/v2.0.2-windows.md) · [打包脚本](scripts/package-windows.cjs) · [启动与档案配置](scripts/windows-entry.cjs)
 
 ### 仓库导航
 
@@ -489,7 +450,7 @@ node apps/electron/e2e/windows-package-smoke.mjs "dist/windows-v2.0.2/win-unpack
 | 研究台、报告与图表 | [桌面界面](packages/ui/src/components/layout/desktop/) · [语言资源](packages/i18n/) | [界面规范](docs/UI-SYSTEM.zh-CN.md) · [国际化](docs/I18N.md) |
 | 模型接入与切换 | [供应商设置](packages/ui/src/components/settings/ModelsTab.tsx) · [协议与目录](apps/electron/src/main/modelApi.ts) · [凭据存储](apps/electron/src/main/credentialStore.ts) | [接入指南](docs/model-services.zh-CN.md) · [四种协议的桌面测试](apps/electron/e2e/model-services.mjs) |
 | 进程通信与会话 | [Electron](apps/electron/src/) · [内核](packages/shared/src/kernel/) | [中文架构说明](docs/architecture.zh-CN.md) · [API](docs/api-reference.md) |
-| 数据接入与工具扩展 | [数据源](packages/shared/src/providers/) · [Pi 扩展](packages/pi-extension/) · [技能管理](packages/skill-hub/) | [长桥技能接入](docs/longbridge-skill-setup.zh-CN.md) · [能力覆盖矩阵](docs/provider-coverage-matrix.md) |
+| 数据接入与工具扩展 | [数据源](packages/shared/src/providers/) · [Pi 扩展](packages/pi-extension/) · [技能管理](packages/skill-hub/) | [连接长桥](docs/longbridge-skill-setup.zh-CN.md) · [能力覆盖矩阵](docs/provider-coverage-matrix.md) |
 | 财报取证与研究执行 | [财报](packages/shared/src/filings/) · [检索](packages/shared/src/retrieval/) · [研究](packages/shared/src/research/) | [本机取证](docs/evidence/local-filing-decisions.md) · [任务恢复](docs/research-recovery.md) |
 | RSI 与研究质量 | [方法评测](packages/shared/src/evaluation/) · [实验室](packages/shared/src/evolution/) | [RSI 研究讨论](https://github.com/ydflow/Trail/discussions/42) · [Agent 评测](docs/EVALUATION.md) · [基准集](docs/EVALUATION-BENCHMARK.md) |
 

@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
-import type { DecisionLedger, FilingQuery, KeywordSearch } from '@finagent/core';
+import type { DecisionLedger, FilingQuery, KeywordSearch, ResearchReport } from '@finagent/core';
+import type { ResearchReportRepository } from './repository.ts';
+import { bodyDigest, searchStored } from './verification.ts';
 import type { FilingSource } from '../filings/facts.ts';
 import { retrieve } from '../retrieval/path.ts';
 import { observation } from './disclosures.ts';
@@ -15,6 +17,46 @@ const file = { document: { id: 'a', hash: 'a', symbol: scope.symbol, access: 'lo
   { id: 's5', kind: 'cell', page: 2, table: 1, row: 2, column: 2, text: '435,000.00', unit: '元' },
 ] } as FilingSource;
 const judge = async (_q: string, lines: string[]) => lines.map(() => .7);
+
+test('replays saved scores only for the original question and still-authorized snapshot', async () => {
+  const { ledger, base } = await start();
+  const reportId = 'stored';
+  const input = { reportId, query: scope.query };
+  const saved = {
+    id: reportId, symbol: scope.symbol, generatedAt: Date.now(),
+    plan: { request: { symbol: scope.symbol, allowedSources: ['company'], question: input.query,
+      filingRefs: [{ documentId: 'a', segmentId: 's1' }], options: { decision: 'single' } } },
+    retrieval: { decisions: ledger },
+    verification: { version: 1, runId: 'run', sources: [{ documentId: 'a', version: file.version }] },
+  } as unknown as ResearchReport;
+  saved.verification!.body = bodyDigest(saved);
+  const checkpoint = structuredClone(saved);
+  const repository = {
+    getReport: async (id: string) => id === reportId ? saved : undefined,
+    getCheckpoint: async (id: string) => id === 'run' ? { report: checkpoint } : undefined,
+  } as unknown as ResearchReportRepository;
+  const read = async () => [file];
+  const replay = await searchStored(repository, read, input);
+  expect(replay.path?.method).toBe('single');
+  expect(replay.path).toEqual(base.path);
+  expect(replay.hits).toEqual(base.hits);
+  expect(saved).toEqual(checkpoint);
+  const changed = await searchStored(repository, read, { ...input, query: '预收货款' });
+  expect(changed.path).toBeUndefined();
+  expect(changed.hits.length).toBeGreaterThan(0);
+  const earlier = await searchStored(repository, read, { ...input, cutoffMs: Date.parse('2026-03-31') });
+  expect(earlier.path).toBeUndefined();
+  expect(earlier.hits).toEqual([]);
+  const replacement = await searchStored(repository, async () => [{ ...file, version: 'replaced' }], input);
+  expect(replacement.hits).toEqual([]);
+  let reads = 0;
+  await expect(searchStored(repository, async () => ++reads === 1 ? [file] : [], input))
+    .rejects.toMatchObject({ code: 'REPORT_BLOCKED' });
+  expect(reads).toBe(2);
+  checkpoint.retrieval!.decisions!.steps.length = 0;
+  await expect(searchStored(repository, read, input)).rejects.toMatchObject({ code: 'REPORT_BLOCKED' });
+});
+
 async function start() {
   const ledger: DecisionLedger = { steps: [] };
   const base = await retrieve({ ...scope, decision: 'single' }, [file], { decide: judge, ledger });

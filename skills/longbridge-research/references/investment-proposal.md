@@ -4,7 +4,7 @@ Generate a structured investment proposal for a single stock opportunity.
 
 ## Workflow
 
-1. Extract the target symbol; normalise to `<CODE>.<MARKET>`.
+1. Confirm which listing and investment horizon the proposal covers.
 2. Gather data in parallel:
    - Company profile (name, business, employees, founding, IPO date)
    - Latest financials (revenue, net income, EPS, ROE, gross margin, FCF)
@@ -13,8 +13,6 @@ Generate a structured investment proposal for a single stock opportunity.
    - Recent news and catalysts
 3. Synthesise into the proposal structure below.
 4. Flag data gaps explicitly rather than fabricating figures.
-
-> If unsure of exact flag names, run `longbridge <subcommand> --help` before proceeding.
 
 ## CLI
 
@@ -91,5 +89,3 @@ Suggested entry range, position size, stop-loss level, review trigger.
 | ------------------------------- | -------------------------------------------- | -------------------------------------------- | --------------------------------------------------------- |
 | Symbol not found                | 未找到该代码，请确认市场和代码格式。         | 找不到該代碼，請確認市場和代碼格式。         | Symbol not found — verify the exchange and ticker.        |
 | Financials unavailable          | 财务数据暂不可用，提案中该部分留空。         | 財務數據暫不可用，提案中該部分留空。         | Financials unavailable — that section will be left blank. |
-| `command not found: longbridge` | 请安装 longbridge-terminal 或通过 MCP 连接。 | 請安裝 longbridge-terminal 或透過 MCP 連線。 | Install longbridge-terminal or connect via MCP.           |
-| `not logged in`                 | 请运行 `longbridge auth login`。             | 請執行 `longbridge auth login`。             | Run `longbridge auth login`.                              |

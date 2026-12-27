@@ -3,7 +3,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Provider, createStore } from 'jotai';
 import type { Comparison } from '@finagent/core';
-import { compareSymbolsAtom } from '../../atoms/compareAtoms';
+import { compareSymbolsAtom, withComparisonSymbols } from '../../atoms/compareAtoms';
 import { installHappyDom } from '../../test/setupHappyDom';
 import { TestI18n } from '../../test/testI18n';
 import { CompareWorkspace } from './CompareWorkspace';
@@ -11,6 +11,17 @@ import { CompareWorkspace } from './CompareWorkspace';
 let restore: () => void;
 beforeAll(() => { restore = installHappyDom().restore; });
 afterAll(() => restore());
+
+it('caps comparison at four distinct selections, including keyboard additions', () => {
+  const quartet = ['600519.SH', '000858.SZ', '600036.SH', '601398.SH'];
+  const add = (current: string[], symbol: string) => withComparisonSymbols(current, symbol, true);
+  const current = quartet.reduce(add, [] as string[]);
+  expect(current).toEqual(quartet);
+  expect(add(current, '600000.SH')).toBe(current);
+  const trio = withComparisonSymbols(current, quartet[0], false);
+  expect(add(trio, trio[1])).toBe(trio);
+  expect(add(trio, '600000.SH')).toEqual([...quartet.slice(1), '600000.SH']);
+});
 
 it('only shows results for the current selection, including after retry and removal', async () => {
   const store = createStore();

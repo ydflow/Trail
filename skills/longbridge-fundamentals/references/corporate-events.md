@@ -7,36 +7,31 @@ Event-driven analysis for a single listed company: identifies, classifies, and s
 ## Workflow
 
 1. Resolve the user's symbol to `<CODE>.<MARKET>` (e.g. `AAPL.US`, `700.HK`, `600519.SH`).
-2. Run `longbridge --help` to see available subcommands; run `longbridge <subcommand> --help` to confirm current flags for each.
-3. Fetch **latest news and announcements** using the news subcommand with `--format json`.
-4. Fetch **regulatory filings** using the filings subcommand with `--format json`.
-5. Fetch **corporate actions** (dividends, splits, rights, buyback notices) using the corporate-actions subcommand with `--format json`.
-6. Fetch **major shareholder changes** using the shareholder subcommand with `--format json`.
-7. Optionally fetch **earnings / event calendar** using the finance-calendar subcommand with `--format json` to surface upcoming catalysts.
-8. Classify each event into one of the standard types (see Output), assess sentiment (+/−/neutral), and estimate the expected price-impact window.
-9. Output the event ledger and a summary directional signal.
+2. Fetch **latest news and announcements** using the news subcommand with `--format json`.
+3. Fetch **regulatory filings** using the filing command with `--format json`.
+4. Fetch **corporate actions** (dividends, splits, rights, buyback notices) using the corporate-actions subcommand with `--format json`.
+5. Fetch **major shareholder changes** using the shareholder subcommand with `--format json`.
+6. Optionally fetch **earnings / event calendar** using the finance-calendar subcommand with `--format json` to surface upcoming catalysts.
+7. Classify each event into one of the standard types (see Output), assess sentiment (+/−/neutral), and estimate the expected price-impact window.
+8. Output the event ledger and a summary directional signal.
 
 ## CLI
 
 ```bash
-# Discover available subcommands and their flags
-longbridge --help
-longbridge <subcommand> --help   # run for each subcommand before use
-
 # Latest news and announcements
-longbridge <news-subcommand> AAPL.US --format json
+longbridge news AAPL.US --format json
 
 # Regulatory filings (SEC 8-K, HKEx announcements, CSRC disclosures)
-longbridge <filing-subcommand> AAPL.US --format json
+longbridge filing AAPL.US --format json
 
 # Corporate actions (dividends, splits, rights, buybacks)
-longbridge <corp-action-subcommand> AAPL.US --format json
+longbridge corp-action AAPL.US --format json
 
 # Major shareholder changes
-longbridge <shareholder-subcommand> AAPL.US --format json
+longbridge shareholder AAPL.US --format json
 
 # Upcoming earnings / event calendar
-longbridge <finance-calendar-subcommand> --format json
+longbridge finance-calendar report --symbol AAPL.US --format json
 ```
 
 ## Output
@@ -82,8 +77,4 @@ When no significant events are found, state so explicitly — do not invent sign
 
 | Situation                       | 简体回复                                    | 繁體回復                                    | English reply                                         |
 | ------------------------------- | ------------------------------------------- | ------------------------------------------- | ----------------------------------------------------- |
-| `command not found: longbridge` | 请安装 longbridge-terminal，或使用 MCP 回退 | 請安裝 longbridge-terminal，或使用 MCP 回退 | Install longbridge-terminal or use MCP fallback       |
-| stderr `not logged in`          | 请运行 `longbridge auth login`              | 請執行 `longbridge auth login`              | Run `longbridge auth login`                           |
-| No events found                 | 所查时段内无重大公司事件                    | 所查時段內無重大公司事件                    | No significant corporate events in the queried period |
-| Symbol mapping fails            | 请提供 `代码.市场` 格式，如 AAPL.US         | 請提供 `代碼.市場` 格式，如 AAPL.US         | Provide `<CODE>.<MARKET>`, e.g. AAPL.US               |
-| Other stderr                    | 原样转述，不静默重试                        | 原樣轉述，不靜默重試                        | Relay verbatim, no silent retry                       |
+| No events found | 注明查询窗口和数据缺口 | 說明查詢時段及缺漏 | State the period and source coverage. An empty feed cannot rule out a corporate event. |

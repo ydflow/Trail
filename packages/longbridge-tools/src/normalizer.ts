@@ -114,6 +114,7 @@ export interface RawAssetsResponse {
 }
 
 export interface RawCashFlowRecord {
+  business_time?: unknown;
   balance?: unknown;
   business_type?: unknown;
   currency?: unknown;
@@ -329,8 +330,9 @@ export function normalizeCashFlow(raw: unknown): CashFlowRecord[] {
     .map((entry): CashFlowRecord | undefined => {
       const r = entry as RawCashFlowRecord | undefined;
       if (!r || typeof r !== 'object') return undefined;
+      const epoch = toEpochSeconds(r.time) ?? toEpochSeconds(r.business_time);
       return {
-        timestamp: toEpochSeconds(r.time),
+        timestamp: epoch !== undefined && epoch >= 1e12 ? Math.floor(epoch / 1000) : epoch,
         currency: toCode(r.currency),
         amount: toFiniteNumber(r.balance),
         businessType: toText(r.business_type),

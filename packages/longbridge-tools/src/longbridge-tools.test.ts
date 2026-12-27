@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
+import { QuoteQueue } from './quote-queue.ts';
 import { LongBridgeError } from './errors.ts';
 
 type ExecaResult = { stdout: string };
@@ -18,6 +19,7 @@ mock.module('execa', () => ({
   execa: execaMock,
 }));
 
+const tools = await import('./index');
 const {
   executeLongBridge,
   getLongBridgeStatus,
@@ -30,7 +32,7 @@ const {
   parseNewsResponse,
   parseQuoteResponse,
   parseStaticInfoResponse,
-} = await import('./index');
+} = tools;
 
 const quoteJson = JSON.stringify({
   symbol: 'AAPL.US',
@@ -123,19 +125,43 @@ const longBridgeKlineJson = JSON.stringify([
   },
 ]);
 
+let restoreQueue: () => void;
 beforeEach(() => {
+  // Exact CLI timeout assertions must not inherit a previous test's rolling rate limit.
+  const run = QuoteQueue.prototype.run.bind(new QuoteQueue());
+  const queue = spyOn(QuoteQueue.prototype, 'run').mockImplementation(run);
+  restoreQueue = () => queue.mockRestore();
   execaMock.mockClear();
   execaHandler = async () => ({ stdout: '' });
 });
 
+afterEach(() => restoreQueue());
+
 describe('LongBridge command execution', () => {
+  it('rejects non-argv input before execa can treat it as options', async () => {
+    for (const args of ['quote 600519.SH', { shell: true }, ['quote', 600519]]) {
+      // @ts-expect-error Exercise the public entry point from an untyped caller.
+      await expect(executeLongBridge(args)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    }
+    expect(execaMock).not.toHaveBeenCalled();
+  });
+
+  it('passes each A-share symbol as a distinct argument with no shell', async () => {
+    const symbols = ['600519.SH', '000001.SZ'];
+    execaHandler = async () => ({ stdout: '[]' });
+    await tools.getQuotes(symbols);
+    expect(execaMock).toHaveBeenCalledWith('longbridge', ['quote', ...symbols, '--format', 'json'], {
+      timeout: 30000, shell: false,
+    });
+  });
+
   it('passes quote command arguments as an execa args array', async () => {
     execaHandler = async () => ({ stdout: quoteJson });
 
     await getQuote('AAPL.US');
 
     expect(execaMock).toHaveBeenCalledWith('longbridge', ['quote', 'AAPL.US', '--format', 'json'], {
-      timeout: 30000,
+      timeout: 30000, shell: false,
     });
   });
 
@@ -145,22 +171,77 @@ describe('LongBridge command execution', () => {
     await getPortfolio();
 
     expect(execaMock).toHaveBeenCalledWith('longbridge', ['portfolio', '--format', 'json'], {
-      timeout: 30000,
+      timeout: 30000, shell: false,
     });
   });
 
-  it('does not pass unsupported limit arguments to the kline command', async () => {
+  it('asks for the full daily history beyond the CLI default and preserves shorter provider histories', async () => {
+    execaHandler = async (_, args) => {
+      const index = args.indexOf('--count');
+      const n = Math.min(270, index === -1 ? 100 : Number(args[index + 1]));
+      return { stdout: JSON.stringify(Array.from({ length: n }, (_, i) => ({
+        timestamp: 1700000000 + i * 86400, open: 10, high: 11, low: 9, close: 10, volume: 10,
+      }))) };
+    };
+    for (const [limit, size] of [[252, 252], [253, 253], [500, 270]]) {
+      const data = await getKline({ symbol: '600519.SH', period: '1d', limit });
+      expect(data).toHaveLength(size);
+      expect(data.at(-1)?.symbol).toBe('600519.SH');
+    }
+  });
+
+  it('routes paired epoch dates through history and uses the supported weekly spelling', async () => {
+    execaHandler = async () => ({ stdout: klineJson });
+    await getKline({ symbol: '600519.SH', period: '1w', limit: 10,
+      start: Date.parse('2026-02-01T16:00Z') / 1000, end: Date.parse('2026-03-01T16:00Z') / 1000 });
+    expect(execaMock).toHaveBeenCalledWith('longbridge', ['kline', 'history', '600519.SH', '--period', 'week',
+      '--start', '2026-02-02', '--end', '2026-03-02', '--format', 'json'], { timeout: 30000, shell: false });
+    await getKline({ symbol: 'AAPL.US', start: Date.parse('2026-06-02T00:00Z'),
+      end: Date.parse('2026-06-04T00:00Z') });
+    expect(execaMock).toHaveBeenCalledWith('longbridge', ['kline', 'history', 'AAPL.US', '--period', '1d',
+      '--start', '2026-06-01', '--end', '2026-06-03', '--format', 'json'], expect.any(Object));
+  });
+
+  it('rejects partial, reversed or impossible date ranges and invalid candle counts before the CLI', async () => {
+    for (const invalid of [{ start: 1 }, { end: 1 }, { start: 5, end: 1 }, { start: NaN, end: 10 },
+      { start: 1, end: Infinity }, { limit: NaN }, { limit: 0 }, { limit: 5.2 }]) {
+      await expect(getKline({ symbol: '600519.SH', ...invalid })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    }
+    expect(execaMock).not.toHaveBeenCalled();
+  });
+
+  it('uses the supported count flag instead of an unsupported limit argument', async () => {
     execaHandler = async () => ({ stdout: klineJson });
 
     await getKline({ symbol: 'AAPL.US', period: '1d', limit: 5 });
 
-    expect(execaMock).toHaveBeenCalledWith('longbridge', ['kline', 'AAPL.US', '--period', '1d', '--format', 'json'], {
-      timeout: 30000,
+    expect(execaMock).toHaveBeenCalledWith('longbridge', ['kline', 'AAPL.US', '--period', '1d', '--count', '5', '--format', 'json'], {
+      timeout: 30000, shell: false,
     });
   });
 });
 
 describe('LongBridge errors', () => {
+  for (const [name, call] of Object.entries({
+    getKline: (symbol: string) => getKline({ symbol }),
+    getQuotes: (symbol: string) => tools.getQuotes(['600519.SH', symbol]),
+    getIntraday: tools.getIntraday,
+    getCalcIndex: tools.getCalcIndex,
+    getStaticInfo: tools.getStaticInfo,
+    getNews: tools.getNews,
+    getCapitalFlow: tools.getCapitalFlow,
+    getTrades: tools.getTrades,
+    getDividends: tools.getDividends,
+    getEpsForecasts: tools.getEpsForecasts,
+    getInstitutionRating: tools.getInstitutionRating,
+    getFinancialReport: tools.getFinancialReport,
+  })) {
+    it(`${name} rejects invalid symbols before invoking the CLI`, async () => {
+      await expect(call('--format')).rejects.toMatchObject({ code: 'INVALID_SYMBOL' });
+      expect(execaMock).not.toHaveBeenCalled();
+    });
+  }
+
   it('normalizes invalid symbols into LongBridgeError', async () => {
     await expect(getQuote('AAPL; rm -rf /')).rejects.toMatchObject({
       name: 'LongBridgeError',
@@ -310,9 +391,9 @@ describe('LongBridge status', () => {
       available: true,
       status: 'available',
     });
-    expect(execaMock).toHaveBeenNthCalledWith(1, 'longbridge', ['--version'], { timeout: 5000 });
+    expect(execaMock).toHaveBeenNthCalledWith(1, 'longbridge', ['--version'], { timeout: 5000, shell: false });
     expect(execaMock).toHaveBeenNthCalledWith(2, 'longbridge', ['quote', '600519.SH', '--format', 'json'], {
-      timeout: 5000,
+      timeout: 5000, shell: false,
     });
   });
 
@@ -366,4 +447,77 @@ describe('LongBridge status', () => {
       error: { code: 'LONGBRIDGE_RATE_LIMITED' },
     });
   });
+});
+
+describe('Longbridge CLI diagnostics from skill workflows', () => {
+  for (const [stderr, code] of [
+    ['not logged in', 'LONGBRIDGE_NOT_AUTHED'],
+    ['Error: NOT LOGGED IN. Run longbridge auth login', 'LONGBRIDGE_NOT_AUTHED'],
+    ['zsh: command not found: longbridge', 'LONGBRIDGE_NOT_INSTALLED'],
+    ['bash: line 4: longbridge: command not found', 'LONGBRIDGE_NOT_INSTALLED'],
+    ['spawn longbridge.exe ENOENT', 'LONGBRIDGE_NOT_INSTALLED'],
+    ['Command failed with ENOENT: longbridge auth status', 'LONGBRIDGE_NOT_INSTALLED'],
+    ['ENOENT: no such file or directory, open accounts.csv', 'LONGBRIDGE_UNKNOWN'],
+    ['spawn jq ENOENT', 'LONGBRIDGE_UNKNOWN'],
+    ['command not found: jq', 'LONGBRIDGE_UNKNOWN'],
+    ['topic command not found: longbridge-extra', 'LONGBRIDGE_UNKNOWN'],
+    ['403308: not logged in', 'LONGBRIDGE_PERMISSION_DENIED'],
+    ['429002: not logged in', 'LONGBRIDGE_RATE_LIMITED'],
+  ]) {
+    it('classifies ' + stderr, async () => {
+      execaHandler = async () => { throw Object.assign(new Error('Command failed'), { stderr }); };
+      const failure: unknown = await tools.getNews('600519.SH').catch(error => error);
+      expect(failure).toMatchObject({ code });
+      if (!(failure instanceof Error)) throw new TypeError('Expected a LongBridge error');
+      expect(failure.message.includes('longbridge auth login')).toBe(code === 'LONGBRIDGE_NOT_AUTHED');
+      expect(failure.message.includes('Install the CLI')).toBe(code === 'LONGBRIDGE_NOT_INSTALLED');
+      expect(failure.message.includes('authorized Longbridge MCP')).toBe(code === 'LONGBRIDGE_NOT_INSTALLED');
+    });
+  }
+
+  it('distinguishes a missing executable from an unavailable input file, without echoing paths', async () => {
+    execaHandler = async () => {
+      throw Object.assign(new Error('open accounts.csv'), { code: 'ENOENT', syscall: 'open', path: 'accounts.csv' });
+    };
+    const failure = await executeLongBridge(['news', '700.HK']).catch(e => e as Error);
+    expect(failure).toMatchObject({ code: 'LONGBRIDGE_UNKNOWN' });
+    expect(String(failure)).not.toContain('accounts.csv');
+  });
+
+  it('uses the symbol and count as separate arguments and reads the exchange lot per instrument', async () => {
+    execaHandler = async (_binary, args) => {
+      if (args[0] === 'news') {
+        expect(args).toEqual(['news', '600519.SH', '--count', '3', '--format', 'json']);
+        return { stdout: '[]' };
+      }
+      expect(args).toEqual(['static', '700.HK', '--format', 'json']);
+      return { stdout: JSON.stringify([{ symbol: '700.HK', lot_size: '500' }]) };
+    };
+    expect(await tools.getNews('600519.SH', 3)).toEqual([]);
+    expect((await tools.getStaticInfo('700.HK')).lotSize).toBe(500);
+  });
+});
+
+it('reports an unknown CLI exit without relaying raw output or implicitly retrying the command', async () => {
+  const marker = 'synthetic-private-record';
+  execaHandler = async () => {
+    throw Object.assign(new Error('command failed: ' + marker), {
+      exitCode: 17, stderr: 'stderr ' + marker, stdout: 'profile ' + marker,
+    });
+  };
+  const error: unknown = await tools.getNews('600519.SH').catch(e => e);
+  expect(execaMock).toHaveBeenCalledTimes(1);
+  expect(error).toMatchObject({ code: 'LONGBRIDGE_UNKNOWN' });
+  expect(String(error)).not.toContain(marker);
+  expect(String(error)).toContain('17');
+  const status = await getLongBridgeStatus();
+  expect(execaMock).toHaveBeenCalledTimes(2);
+  expect(status.status).toBe('unknown');
+  expect(JSON.stringify(status)).not.toContain(marker);
+});
+
+it('keeps diagnostics out of a successful JSON response', async () => {
+  execaHandler = async () => ({ stdout: '[]', stderr: 'non-JSON version notice' });
+  expect(await tools.getNews('600519.SH')).toEqual([]);
+  expect(execaMock).toHaveBeenCalledTimes(1);
 });

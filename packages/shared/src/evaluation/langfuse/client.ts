@@ -3,6 +3,7 @@
 // Every method swallows network/HTTP errors and returns a status object.
 // Observability must never break Agent / Deep Research (spec §87).
 import type { FetchLike } from '../backend.ts';
+import { redact } from '../../diagnostics/redact.ts';
 import { normalizeLangfuseHost, type LangfuseCredentials } from './metadata.ts';
 import type { LangfuseIngestionEvent, LangfuseIngestionResult, LangfuseScoreInput } from './protocol.ts';
 
@@ -66,8 +67,10 @@ export class LangfuseClient {
       return { ok: false, error: result.error };
     }
     const ingestErrors = result.data?.errors ?? [];
-    if (ingestErrors.length > 0) {
-      const message = ingestErrors.map((entry) => entry.message ?? 'ingest error').join('; ');
+    if (!Array.isArray(ingestErrors) || ingestErrors.length > 0) {
+      const message = Array.isArray(ingestErrors)
+        ? this.safeDetail(ingestErrors.map(entry => typeof entry?.message === 'string' ? entry.message : 'ingest error').join('; '))
+        : 'Invalid Langfuse ingestion response.';
       this.lastError = message;
       return { ok: false, error: message };
     }
@@ -78,7 +81,7 @@ export class LangfuseClient {
 
   async addScores(traceId: string, scores: LangfuseScoreInput[]): Promise<LangfuseIngestionResult> {
     if (!traceId || scores.length === 0) return { ok: true, traceId };
-    const events: LangfuseIngestionEvent[] = scores.map((score) => ({
+    const events: LangfuseIngestionEvent[] = scores.filter(score => Number.isFinite(score.value)).map((score) => ({
       id: crypto.randomUUID(),
       type: 'score-create',
       timestamp: new Date().toISOString(),
@@ -88,7 +91,7 @@ export class LangfuseClient {
         name: score.name,
         value: score.value,
         dataType: score.dataType ?? 'NUMERIC',
-        comment: score.comment,
+        comment: score.comment && redact(score.comment),
       },
     }));
     return this.ingest(events);
@@ -124,6 +127,14 @@ export class LangfuseClient {
     return `Basic ${token}`;
   }
 
+  private safeDetail(message: string): string {
+    // Never return credentials echoed by a proxy, even if it returns the encoded header.
+    for (const token of [this.authHeader().slice('Basic '.length), this.secretKey, this.publicKey]) {
+      if (token) message = message.replaceAll(token, '[REDACTED]');
+    }
+    return redact(message).slice(0, 240);
+  }
+
   private async requestJson<T>(path: string, init: { method: string; body?: Record<string, unknown> }): Promise<RequestResult<T>> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -143,7 +154,7 @@ export class LangfuseClient {
         return {
           ok: false,
           status: response.status,
-          error: `Langfuse API ${response.status} ${response.statusText}${text ? `: ${text.slice(0, 240)}` : ''}`,
+          error: `Langfuse API ${response.status} ${this.safeDetail(response.statusText + (text ? ': ' + text : ''))}`,
         };
       }
       if (response.status === 204) return { ok: true, status: 204 };
@@ -151,7 +162,7 @@ export class LangfuseClient {
       return { ok: true, status: response.status, data };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      return { ok: false, error: message === 'This operation was aborted' ? 'Langfuse request timed out.' : message };
+      return { ok: false, error: controller.signal.aborted ? 'Langfuse request timed out.' : this.safeDetail(message) };
     } finally {
       clearTimeout(timeout);
     }

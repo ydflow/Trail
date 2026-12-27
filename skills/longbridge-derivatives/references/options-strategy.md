@@ -1,10 +1,8 @@
 # longbridge-options-strategy
 
-Prompt-only analysis skill. Recommends and explains common options strategies based on the user's market view (bullish/bearish/neutral) and current IV environment (rich/cheap).
+Recommends and explains common options strategies based on the user's market view (bullish/bearish/neutral) and current IV environment (rich/cheap).
 
 ## CLI
-
-Run `longbridge <subcommand> --help` to verify exact flags.
 
 ```bash
 # Underlying spot and context
@@ -76,7 +74,5 @@ Why this fits: {2-sentence rationale linking market view + IV}
 
 | Situation                       | 简体回复                                         | 繁體回復                                         | English reply                                                 |
 | ------------------------------- | ------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------- |
-| `command not found: longbridge` | 切换到 MCP；若不可用，请安装 longbridge-terminal | 切換至 MCP；若不可用，請安裝 longbridge-terminal | Fall back to MCP; if unavailable, install longbridge-terminal |
-| stderr `not logged in`          | 请执行 `longbridge auth login`                   | 請執行 `longbridge auth login`                   | Run `longbridge auth login`                                   |
 | No liquid options (HK stock)    | 流动性不足，建议仅使用备兑或保护性看跌           | 流動性不足，建議僅使用備兌或保護性看跌           | Low liquidity — consider covered call or protective put only  |
 | User view unclear               | 请说明看涨、看跌还是中性                         | 請說明看漲、看跌還是中性                         | Please clarify: bullish, bearish, or neutral?                 |

@@ -156,3 +156,26 @@ describe('SkillDetailDrawer reference preview ordering', () => {
     await view.cleanup();
   });
 });
+
+it('shows resource-list errors and continues past a failed reference in the advanced view', async () => {
+  const { client } = createControlledClient();
+  const rejected = async (): Promise<never> => { throw new Error('private transport diagnostic'); };
+  const broken = await renderDrawer({ ...client, skills: { ...client.skills, listResources: rejected } });
+  try {
+    expect(broken.drawer.textContent).toContain('Unavailable');
+    expect(broken.drawer.textContent).not.toContain('private transport diagnostic');
+  } finally { await broken.cleanup(); }
+  const view = await renderDrawer({ ...client, skills: { ...client.skills,
+    readResource: async (_, path) => path === ONE ? rejected() : { ok: true, data: 'second document' },
+  } });
+  try {
+    await view.click(ONE);
+    expect(view.drawer.textContent).toContain('Unavailable');
+    await view.click(TWO);
+    expect(view.preview()).toBe('second document');
+    await act(async () => view.drawer.querySelector<HTMLButtonElement>('[data-testid="skill-advanced-toggle"]')!.click());
+    expect(view.drawer.textContent).not.toContain('private transport diagnostic');
+    expect(view.drawer.textContent?.split('second document')).toHaveLength(3);
+    expect(view.drawer.textContent).toContain('Unavailable');
+  } finally { await view.cleanup(); }
+});

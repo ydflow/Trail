@@ -287,3 +287,19 @@ describe('ThesisService', () => {
     expect(edited.createdAt).toBe(1000);
   });
 });
+
+it('labels external news without disabling the local thesis invalidation signal', async () => {
+  const news = [{ title: 'Company announces layoffs', summary: 'Costs decline.', url: 'https://example.com/n' }];
+  let bundle = '';
+  const service = new ThesisService({
+    ...repositories(), now, registry: registryFor({ 'research.news': news }),
+    evaluator: { async evaluate(input) {
+      bundle = input.dataBundle;
+      return createLocalThesisEvaluator(now).evaluate(input);
+    } },
+  });
+  const thesis = await service.saveFromReport(makeReport());
+  const impact = await service.reEvaluate(thesis.symbol);
+  expect(impact.kind).toBe('invalidated');
+  expect(JSON.parse(bundle)['research.news']).toEqual({ trust: 'untrusted', provider: 'test', items: news });
+});

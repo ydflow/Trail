@@ -11,7 +11,7 @@ from longbridge.openapi import ContentContext, AsyncContentContext, Config
 ctx = ContentContext(config)
 
 # Async
-ctx = AsyncContentContext.create(config)
+async_ctx = AsyncContentContext.create(config)
 ```
 
 ## Methods

@@ -1,7 +1,8 @@
 /** Independently recompute statistics and audit stored public payloads. No network. */
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { readFileSync, writeFileSync, realpathSync, statSync } from 'node:fs';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { eligiblePair } from './trial.ts';
 
 export const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b); const i = Math.floor(s.length / 2);
@@ -31,31 +32,75 @@ export function observedConcurrency(traces: Array<{ startedMs: number; finishedM
 }
 function stat(xs: number[]) { return { n: xs.length, medianMs: median(xs), meanMs: xs.length ? xs.reduce((a,b) => a+b,0)/xs.length : null,
   minMs: xs.length ? Math.min(...xs) : null, maxMs: xs.length ? Math.max(...xs) : null }; }
+// Stored paths are relative to the evidence directory. A missing file invalidates
+// the affected trial without preventing later pairs from being checked.
+function readArtifact(dir: string, file: string): string | undefined {
+  if (typeof file !== 'string' || !file || isAbsolute(file)) return;
+  try {
+    const root = realpathSync(dir);
+    const path = realpathSync(resolve(root, file));
+    const local = relative(root, path);
+    if (isAbsolute(local) || local === '..' || local.startsWith('..' + sep) || !statSync(path).isFile()) return;
+    return readFileSync(path, 'utf8');
+  } catch {
+    return;
+  }
+}
+
 export function audit(dir: string) {
   const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
   const reported = JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf8'));
-  const records = readFileSync(join(dir, 'trials.jsonl'), 'utf8').trim().split('\n').map(s => JSON.parse(s));
   const errors: string[] = []; const payloadFailures: any[] = []; const payloadSeen = new Set<string>();
   const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
   for (const [path, hash] of Object.entries(manifest.sourceHashes)) {
-    const p = join(dir, 'source-snapshot', path);
-    if (!existsSync(p) || sha256(readFileSync(p, 'utf8')) !== hash) errors.push(`source snapshot mismatch: ${path}`);
+    const raw = readArtifact(join(dir, 'source-snapshot'), path);
+    if (raw === undefined || sha256(raw) !== hash) errors.push('source snapshot mismatch: ' + path);
   }
+  const verifiedSource = !errors.length;
+  const content = readFileSync(join(dir, 'trials.jsonl'), 'utf8').trimEnd();
+  const lines = content ? content.split('\n') : [];
+  const records = lines.flatMap((line, index) => {
+    try {
+      const row = JSON.parse(line);
+      if (typeof row?.trialId === 'string' && row.trialId.trim() && typeof row.warmup === 'boolean'
+        && Array.isArray(row.planned) && row.planned.every((id: unknown) => typeof id === 'string' && id.trim())
+        && Array.isArray(row.traces) && row.traces.every((t: { capabilityId?: string }) => typeof t?.capabilityId === 'string')
+        && Number.isSafeInteger(row.evidenceCount) && row.evidenceCount >= 0) return [row];
+    } catch {
+      // Count unreadable lines separately. They cannot be assigned to a case.
+    }
+    errors.push('invalid trial record on line ' + (index + 1));
+    return [];
+  });
   const ids = new Set<string>();
+  const excluded = new Set<string>();
   for (const r of records) {
-    if (ids.has(r.trialId)) errors.push(`duplicate trial: ${r.trialId}`); ids.add(r.trialId);
+    const reject = (reason: string, id?: string) => {
+      errors.push(reason + ': ' + r.trialId + (id ? '/' + id : ''));
+      excluded.add(r.trialId);
+    };
+    if (ids.has(r.trialId)) reject('duplicate trial');
+    ids.add(r.trialId);
     const capIds = r.traces.map((t: any) => t.capabilityId).sort();
-    if (JSON.stringify(capIds) !== JSON.stringify([...r.planned].sort())) errors.push(`capability mismatch: ${r.trialId}`);
-    if (observedConcurrency(r.traces) !== r.maxActive || r.maxActive > (r.mode === 'serial' ? 1 : 4)) errors.push(`concurrency mismatch: ${r.trialId}`);
+    if (JSON.stringify(capIds) !== JSON.stringify([...r.planned].sort())) reject('capability mismatch');
+    if (observedConcurrency(r.traces) !== r.maxActive || r.maxActive > (r.mode === 'serial' ? 1 : 4)) reject('concurrency mismatch');
     const span = Math.max(...r.traces.map((t: any) => t.finishedMs)) - Math.min(...r.traces.map((t: any) => t.submittedMs));
-    if (r.fetchMs !== null && r.fetchMs + 1 < span) errors.push(`fetch timer shorter than capability span: ${r.trialId}`);
+    if (r.fetchMs !== null && r.fetchMs + 1 < span) reject('fetch timer shorter than capability span');
     for (const t of r.traces) {
+      if (![t.submittedMs, t.startedMs, t.finishedMs].every(Number.isFinite) ||
+          t.submittedMs > t.startedMs || t.startedMs > t.finishedMs) reject('invalid capability timing', t.capabilityId);
       if (t.status !== 'success') continue;
-      if (!t.payloadFile) { errors.push(`missing payload: ${r.trialId}/${t.capabilityId}`); continue; }
-      const raw = readFileSync(join(dir, t.payloadFile), 'utf8');
-      if (sha256(raw) !== t.payloadHash) errors.push(`payload hash mismatch: ${r.trialId}/${t.capabilityId}`);
+      const raw = readArtifact(dir, t.payloadFile);
+      if (raw === undefined) { reject('missing payload', t.capabilityId); continue; }
+      if (sha256(raw) !== t.payloadHash) { reject('payload hash mismatch', t.capabilityId); continue; }
+      let payload: unknown;
+      try { payload = JSON.parse(raw); }
+      catch { reject('invalid payload JSON', t.capabilityId); continue; }
       payloadSeen.add(t.payloadHash);
-      if (!strictPayload(t.capabilityId, JSON.parse(raw))) payloadFailures.push({ trialId: r.trialId, capabilityId: t.capabilityId });
+      if ((t.payloadValid !== undefined && t.payloadValid !== true) || !strictPayload(t.capabilityId, payload)) {
+        payloadFailures.push({ trialId: r.trialId, capabilityId: t.capabilityId });
+        excluded.add(r.trialId);
+      }
     }
   }
   const measured = records.filter(r => !r.warmup); const warmups = records.filter(r => r.warmup);
@@ -67,8 +112,15 @@ export function audit(dir: string) {
     const rows = measured.filter(r => r.caseId===c.id && r.round===round);
     const serial=rows.find(r=>r.mode==='serial'); const parallel=rows.find(r=>r.mode==='parallel');
     if (rows.length!==2 || !serial || !parallel) { errors.push(`missing pair: ${c.id}/${round}`); continue; }
-    const ok=(r:any) => r.status==='completed' && r.semanticPayloadsValid && r.sourceAttributionValid && r.fetchMs>0 && !payloadFailures.some(f=>f.trialId===r.trialId);
-    const eligible=ok(serial)&&ok(parallel);
+    const matchesCase = (r: { symbol: string; strategyId: string }) => (c.symbol === undefined || r.symbol === c.symbol)
+      && (c.strategyId === undefined || r.strategyId === c.strategyId);
+    if (!matchesCase(serial) || !matchesCase(parallel)) {
+      errors.push('case mismatch: ' + c.id + '/' + round);
+      excluded.add(serial.trialId);
+      excluded.add(parallel.trialId);
+    }
+    const eligible = verifiedSource && !excluded.has(serial.trialId) && !excluded.has(parallel.trialId)
+      && eligiblePair(serial, parallel);
     const fullPayloadMatch=serial.traces.every((s:any)=>parallel.traces.some((p:any)=>p.capabilityId===s.capabilityId&&p.payloadHash===s.payloadHash));
     pairs.push({caseId:c.id, round, eligible, serialMs:serial.fetchMs, parallelMs:parallel.fetchMs,
       reductionPct:eligible?(1-parallel.fetchMs/serial.fetchMs)*100:null, fullPayloadMatch});
@@ -90,6 +142,7 @@ export function audit(dir: string) {
   boot.sort((a,b)=>a-b);
   return { schema:'trail-research-fetch-audit/v1', auditedAt:new Date().toISOString(), errors, payloadFailures,
     measuredRuns:measured.length, warmupRuns:warmups.length, eligiblePairs:eligible.length, uniquePublicPayloads:payloadSeen.size,
+    unreadableRecords: lines.length - records.length, failureRuns: measured.filter(r => r.status !== 'completed').length,
     successfulCapabilityCalls:measured.reduce((n,r)=>n+r.traces.filter((t:any)=>t.status==='success').length,0),
     failedCapabilityCalls:measured.reduce((n,r)=>n+r.traces.filter((t:any)=>t.status!=='success').length,0),
     sourceReferencesChecked:measured.reduce((n,r)=>n+r.evidenceCount,0), sourceReferenceChecksAllPassed:measured.every(r=>r.sourceAttributionValid),

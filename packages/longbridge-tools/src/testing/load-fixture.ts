@@ -30,6 +30,7 @@ export function assertSafeFixtureName(name: string): string {
 /** Resolve the absolute path of a fixture file for the given extension. */
 export function fixturePath(name: string, ext = 'json'): string {
   const safe = assertSafeFixtureName(name);
+  assertSafeFixtureName(ext);
   return join(FIXTURES_DIR, `${safe}.${ext}`);
 }
 

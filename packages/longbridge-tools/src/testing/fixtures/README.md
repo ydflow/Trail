@@ -28,9 +28,6 @@ Run directly against the tracked fixtures from the repo root (no broker CLI requ
 bun -e "import { loadFixture } from './packages/longbridge-tools/src/testing/load-fixture.ts'; console.log(loadFixture('depth').symbol, loadFixture('portfolio.sample').holdings.length)"
 ```
 
-`loadFixture(name)` is path-safe: it rejects traversal, separators, and absolute paths.
-Fixture names match `/^[A-Za-z0-9][A-Za-z0-9._-]*$/`.
-
 ## Coverage
 
 Entries marked `(gitignored)` are local account captures listed in `.gitignore` and are

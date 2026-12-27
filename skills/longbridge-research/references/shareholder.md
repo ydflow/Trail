@@ -22,51 +22,32 @@ Options:
 
       --range <RANGE>
           Filter by change direction: all | inc (increase) | dec (decrease)
-          
+
           [default: all]
 
       --sort <SORT>
           Sort field: chg (change) | owned (holdings) | time (report date)
-          
+
           [default: chg]
 
       --order <ORDER>
           Sort order: desc | asc
-          
+
           [default: desc]
 
       --count <COUNT>
           Max number of institutions to show (default mode)
-          
+
           [default: 50]
 
       --periods <PERIODS>
           Number of reporting periods to show with --top (default: 1 = Latest only)
-          
+
           [default: 1]
-
-      --format <FORMAT>
-          Output format: 'pretty' for human-readable, 'json' for AI agents and scripting
-          
-          [default: pretty]
-          [possible values: table, json]
-
-  -v, --verbose
-          Print verbose request info (host, elapsed) to stderr, prefixed with `*` like curl -v
-
-      --lang <LANG>
-          Language for content fetched from longbridge.com: zh-CN or en. Defaults to system LANG env var, then en
-
-  -h, --help
-          Print help (see a summary with '-h')
 ```
 
 ## Usage
 
 ```bash
-# Run with JSON output for AI agents
-longbridge shareholder --format json
-
-# See all options
-longbridge shareholder --help
+longbridge shareholder <SYMBOL> --format json
 ```

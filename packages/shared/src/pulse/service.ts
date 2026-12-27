@@ -245,7 +245,7 @@ export function impactSign(changePercent: number | undefined): ImpactSign {
 export function mapTemperature(value: unknown): MarketPulseTemperature | null {
   if (!isRecord(value)) return null
   const score = toFiniteNumber(value.temperature)
-  if (score === undefined) return null
+  if (score === undefined || score < 0 || score > 100) return null
   const market = typeof value.market === 'string' && value.market.trim() !== '' ? value.market.trim() : undefined
   const label =
     typeof value.description === 'string' && value.description.trim() !== ''

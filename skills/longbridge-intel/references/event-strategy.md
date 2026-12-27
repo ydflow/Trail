@@ -22,7 +22,7 @@ Analyse the news/filing content for event type and directional sentiment:
 
 ### Step 3 — Historical price reaction
 
-Run `longbridge kline` (daily, 60 days around prior similar events) to measure the historical price reaction window (T-5 to T+20).
+Anchor each comparable window to the event trading day. Exclude incomplete windows and report the sample size.
 
 ### Step 4 — Historical reaction summary
 
@@ -36,13 +36,11 @@ longbridge news <SYMBOL> --format json
 longbridge filing <SYMBOL> --format json
 
 # Upcoming events calendar (earnings, dividends, index reviews)
-longbridge finance-calendar --format json
+longbridge finance-calendar report --format json
 
 # Historical daily candlestick for price-reaction analysis
 longbridge kline <SYMBOL> --period day --count 60 --format json
 ```
-
-> Run `longbridge news --help`, `longbridge filing --help`, and `longbridge kline --help` to verify flags.
 
 ## Output
 
@@ -61,7 +59,4 @@ The above is for informational purposes only and does not constitute investment 
 
 | Situation                       | 简体回复                       | 繁體回覆                       | English reply                      |
 | ------------------------------- | ------------------------------ | ------------------------------ | ---------------------------------- |
-| `command not found: longbridge` | 请先安装 longbridge-terminal   | 請先安裝 longbridge-terminal   | Install longbridge-terminal first  |
-| `not logged in`                 | 请运行 `longbridge auth login` | 請執行 `longbridge auth login` | Run `longbridge auth login`        |
 | No relevant news found          | 提示近期无相关事件公告         | 提示近期無相關事件公告         | No relevant corporate events found |
-| Other stderr                    | 原样展示，不重试               | 原樣展示，不重試               | Surface verbatim, do not retry     |

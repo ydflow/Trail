@@ -4,12 +4,23 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { audit, median, observedConcurrency, strictPayload } from './audit-research-fetch.ts';
+import { eligiblePair } from './trial.ts';
+
+const trial = (id: string) => ({
+  symbol: 'AAPL.US', strategyId: 'value', status: 'completed', fetchMs: 100, planned: [id],
+  evidenceCount: 1, semanticPayloadsValid: true, sourceAttributionValid: true,
+  synthesisInput: { plannedCapabilities: [id], bundleCapabilityIds: [id] },
+  traces: [{ capabilityId: id, status: 'success' }],
+});
 // One serial/parallel pair: 200 ms -> 50 ms, a 75% reduction. A non-completed status leaves no eligible pair.
 function auditFixture(status:string,summary:{eligiblePairs:number;serialMs:number|null;parallelMs:number|null;reductionOfMediansPct:number|null}){
   const dir=mkdtempSync(join(tmpdir(),'research-audit-'));
   try {
-    const row=(mode:string,fetchMs:number)=>JSON.stringify({trialId:mode,caseId:'a',round:1,warmup:false,mode,fetchMs,status,
-      semanticPayloadsValid:true,sourceAttributionValid:true,evidenceCount:0,planned:[],traces:[],maxActive:0});
+    const data = trial('company.dividends');
+    writeFileSync(join(dir,'data.json'),'[]');
+    const row=(mode:string,fetchMs:number)=>JSON.stringify({...data,trialId:mode,caseId:'a',round:1,warmup:false,mode,fetchMs,status,
+      traces:[{...data.traces[0],submittedMs:0,startedMs:0,finishedMs:1,payloadFile:'data.json',
+        payloadHash:createHash('sha256').update('[]').digest('hex')}],maxActive:1});
     writeFileSync(join(dir,'manifest.json'),JSON.stringify({sourceHashes:{},protocol:{repeats:1,warmupPairsPerCase:0,cases:[{id:'a'}]}}));
     writeFileSync(join(dir,'trials.jsonl'),[row('serial',200),row('parallel',50)].join('\n'));
     writeFileSync(join(dir,'summary.json'),JSON.stringify({eligiblePairs:summary.eligiblePairs,serial:{medianMs:summary.serialMs},
@@ -18,6 +29,17 @@ function auditFixture(status:string,summary:{eligiblePairs:number;serialMs:numbe
   } finally { rmSync(dir,{recursive:true,force:true}); }
 }
 describe('benchmark evidence validation',()=>{
+  it('excludes mismatched plans, incomplete synthesis input and failures even with optimistic flags', () => {
+    const a = trial('company.profile');
+    expect(eligiblePair(a, a)).toBe(true);
+    expect(eligiblePair(a, trial('company.earnings'))).toBe(false);
+    expect(eligiblePair(a, { ...a, symbol: 'NVDA.US' })).toBe(false);
+    expect(eligiblePair(a, { ...a, strategyId: 'growth' })).toBe(false);
+    expect(eligiblePair(a, { ...a, synthesisInput: { ...a.synthesisInput, bundleCapabilityIds: [] } })).toBe(false);
+    expect(eligiblePair(a, { ...a, traces: [{ capabilityId: 'company.profile', status: 'failed' }] })).toBe(false);
+    expect(eligiblePair(a, { ...a, evidenceCount: 0 })).toBe(false);
+    expect(eligiblePair(a, { ...a, fetchMs: Infinity })).toBe(false);
+  });
   it('accepts a summary whose reduction matches the raw records',()=>{
     const result=auditFixture('completed',{eligiblePairs:1,serialMs:200,parallelMs:50,reductionOfMediansPct:75});
     expect(result.errors).toEqual([]); expect(result.reductionOfMediansPct).toBe(75);
@@ -30,6 +52,7 @@ describe('benchmark evidence validation',()=>{
     const empty={eligiblePairs:0,serialMs:null,parallelMs:null};
     const result=auditFixture('failed',{...empty,reductionOfMediansPct:null});
     expect(result.errors).toEqual([]); expect(result.reductionOfMediansPct).toBeNull();
+    expect(result.failureRuns).toBe(2);
     expect(auditFixture('failed',{...empty,reductionOfMediansPct:99}).errors).toEqual(['summary does not match raw JSONL: reductionOfMediansPct']);
   });
   it('calculates odd/even medians without reordering raw input',()=>{
@@ -79,9 +102,8 @@ describe('benchmark evidence validation',()=>{
         const raw = JSON.stringify(invalid ? [null] : [{ title: 'Example', timestamp: 0 }]);
         writeFileSync(join(dir, payloadFile), raw);
         return JSON.stringify({
-          trialId, caseId: 'a', round, warmup: false, mode, status: 'completed',
-          fetchMs: mode === 'serial' ? 200 : 50, maxActive: 1, evidenceCount: 0,
-          sourceAttributionValid: true, semanticPayloadsValid: true, planned: [capabilityId],
+          trialId, caseId: 'a', round, warmup: false, mode, maxActive: 1,
+          ...trial(capabilityId), fetchMs: mode === 'serial' ? 200 : 50,
           traces: [{
             capabilityId, status: 'success', payloadFile,
             payloadHash: createHash('sha256').update(raw).digest('hex'),
@@ -129,8 +151,65 @@ describe('benchmark evidence validation',()=>{
     expect(raw.filter(row=>!row.warmup)).toHaveLength(60);
     expect(raw.filter(row=>!row.warmup).reduce((n,row)=>n+row.traces.length,0)).toBe(220);
   });
-  it('keeps the complete original evidence archive byte-identical',()=>{
-    const path=resolve(import.meta.dir,'../../docs/benchmarks/evidence/2026-10-19/Trail-20261019-evidence.zip');
-    expect(createHash('sha256').update(readFileSync(path)).digest('hex')).toBe('911cad12785451b02016d7c9d4adaf3f44471a421702b6ccd42c74ee5e2ae437');
-  });
+});
+
+it('excludes damaged evidence and invalid identities but still measures the next complete pair', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'trail-bench-damage-'));
+  try {
+    const damage = ['hash', 'absent', 'truncated', 'missing file', 'wrong case', 'blank strategy',
+      'bad clock', 'overlap', 'negative duration', 'invalid flag', 'intact'];
+    const digest = (data: string) => createHash('sha256').update(data).digest('hex');
+    writeFileSync(join(dir, 'manifest.json'), JSON.stringify({
+      sourceHashes: {}, protocol: { repeats: damage.length, warmupPairsPerCase: 0,
+        cases: [{ id: 'a', symbol: 'AAPL.US', strategyId: 'value' }] },
+    }));
+    writeFileSync(join(dir, 'summary.json'), JSON.stringify({
+      eligiblePairs: 1, serial: { medianMs: 200 }, parallel: { medianMs: 50 }, reductionOfMediansPct: 75,
+    }));
+    writeFileSync(join(dir, 'ok.json'), '[]');
+    writeFileSync(join(dir, 'broken.json'), '[1,');
+    const lines = damage.flatMap((kind, i) => ['serial', 'parallel'].map(mode => {
+      const data = trial('company.dividends');
+      if (kind === 'wrong case') data.symbol = 'WRONG.US';
+      if (kind === 'blank strategy') data.strategyId = ' ';
+      const defect = mode === 'serial' ? kind : '';
+      const payloadFile = defect === 'absent' ? undefined : defect === 'missing file'
+        ? 'missing.json' : defect === 'truncated' ? 'broken.json' : 'ok.json';
+      return JSON.stringify({
+        ...data, trialId: mode + i, caseId: 'a', round: i + 1, warmup: false, mode,
+        fetchMs: mode === 'parallel' ? 50 : defect === 'bad clock' ? 1 : 200,
+        maxActive: defect === 'overlap' ? 2 : 1,
+        traces: [{ ...data.traces[0], submittedMs: 0, startedMs: defect === 'negative duration' ? 20 : 1,
+          finishedMs: 10, payloadFile, payloadValid: defect !== 'invalid flag',
+          payloadHash: digest(defect === 'truncated' ? '[1,' : defect === 'hash' ? '[1]' : '[]') }],
+      });
+    }));
+    const input = ['{"trialId":', '{"trialId":"without-traces"}', ...lines];
+    writeFileSync(join(dir, 'trials.jsonl'), input.join('\n'));
+    const result = audit(dir);
+    expect(result.measuredRuns).toBe(lines.length);
+    expect(result.unreadableRecords).toBe(2);
+    expect(result.errors).toContain('invalid trial record on line 1');
+    expect(result.errors).toContain('invalid trial record on line 2');
+    expect(result.pairs.map(pair => pair.eligible)).toEqual(damage.map(kind => kind === 'intact'));
+    expect(result.eligiblePairs).toBe(1);
+    expect(result.reductionOfMediansPct).toBe(75);
+    expect(result.errors).toContain('payload hash mismatch: serial0/company.dividends');
+    expect(result.errors.some(error => error.includes('summary does not match'))).toBe(false);
+
+    const manifest = join(dir, 'manifest.json');
+    const protocol = JSON.parse(readFileSync(manifest, 'utf8')).protocol;
+    writeFileSync(manifest, JSON.stringify({ protocol, sourceHashes: { 'required.ts': 'missing' } }));
+    expect(audit(dir).eligiblePairs).toBe(0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it('requires a nonempty instrument and strategy even if both trial rows omit the same field', () => {
+  const sample = trial('company.profile');
+  for (const invalid of [{ ...sample, symbol: '' }, { ...sample, strategyId: ' ' },
+    { ...sample, traces: [{ ...sample.traces[0]!, payloadValid: false }] }]) {
+    expect(eligiblePair(invalid, invalid)).toBe(false);
+  }
 });

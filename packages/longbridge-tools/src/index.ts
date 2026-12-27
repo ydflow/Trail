@@ -84,7 +84,7 @@ export { getDividends } from './tools/dividend.ts';
 
 export { getEpsForecasts } from './tools/forecast-eps.ts';
 
-export { getCalendarEvents } from './tools/calendar.ts';
+export { CALENDAR_EVENT_TYPES, CALENDAR_SYMBOL_LIMIT, calendarRangeError, getCalendarEvents } from './tools/calendar.ts';
 export type { CalendarEventType, GetCalendarEventsOptions } from './tools/calendar.ts';
 
 export { getAccountPositions } from './tools/positions.ts';

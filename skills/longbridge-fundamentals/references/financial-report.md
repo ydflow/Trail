@@ -1,40 +1,29 @@
 # longbridge-financial-report
 
-Prompt-only analysis skill. Fetches complete three-statement financials from Longbridge and performs cross-statement reconciliation, DuPont decomposition, and earnings-quality analysis in the LLM.
+Fetches complete three-statement financials from Longbridge and performs cross-statement reconciliation, DuPont decomposition, and earnings-quality analysis in the LLM.
 
 ## CLI
 
-Run `longbridge --help` to see all available subcommands, then `longbridge <subcommand> --help` before calling. Types of data needed:
-
 - Financial statements (income statement, balance sheet, cash flow) — single statement or all three at once
-- Period selection (annual, semi-annual, quarterly — exact flag values differ by CLI version; check `--help`)
+- Period selection (annual, semi-annual or quarterly)
 - Raw line-item access with field-level hierarchy (a separate subcommand may exist for this)
 
 ```bash
-# Always check available flags first:
-longbridge <subcommand> --help
-
-# Then fetch financials — example structure (verify flags with --help):
-longbridge <subcommand> TSLA.US --format json
-longbridge <subcommand> 700.HK --format json
+longbridge financial-report TSLA.US --format json
+longbridge financial-report 700.HK --format json
 ```
 
 ## Workflow
 
-1. **Resolve symbol** to `<CODE>.<MARKET>` format (e.g. `TSLA.US`, `700.HK`, `600519.SH`).
-2. **Determine scope** from user intent:
-   - Single statement requested → fetch that kind only.
-   - Reconciliation / DuPont / earnings quality → fetch all three statements (use `--help` to find the flag that requests all statements at once).
-3. **Call CLI** (or MCP fallback). If `longbridge` not installed, fall back to MCP.
-4. **In-LLM analysis** per requested depth:
+Fetch the statement requested. Reconciliation, DuPont and earnings quality need all three.
 
-   | Analysis                                      | Method                                                                                                                                      |
-   | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-   | **三表勾稽 / Cross-statement reconciliation** | Verify: net income (IS) ≈ change in retained earnings (BS); net income + non-cash items ≈ operating cash flow (CF); ΔCash (CF) = ΔCash (BS) |
-   | **杜邦分解 / DuPont decomposition**           | ROE = Net Margin × Asset Turnover × Equity Multiplier                                                                                       |
-   | **盈利质量 / Earnings quality**               | Accrual ratio = (Net Income − Operating CF) / Avg Total Assets; high positive ratio → earnings less cash-backed                             |
+| Analysis                                      | Method                                                                                                                                      |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cross-statement checks | Reconcile retained earnings after dividends and adjustments, operating cash after non-cash items and working capital, and the change in cash against the balance sheet. |
+| DuPont | Explain whether the change in ROE comes from margin, asset turnover or leverage. |
+| Earnings quality | Compare net income with operating cash on an average-asset basis. Investigate material accruals. |
 
-5. Output structured report; cite **Longbridge Securities**; end with disclaimer.
+Cite the provider and reporting period.
 
 ## Output template
 
@@ -81,8 +70,5 @@ ROE {X%} = Net margin {Y%} × Asset turnover {Z×} × Equity multiplier {W×}
 
 | Situation                           | 简体中文回复                                                  | 繁體中文 / English                                                                                                                          |
 | ----------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `command not found: longbridge`     | 回退到 MCP；如 MCP 也不可用，请用户安装 longbridge-terminal。 | 回退到 MCP；如 MCP 也不可用，請安裝 longbridge-terminal。/ Fall back to MCP; if also unavailable, tell user to install longbridge-terminal. |
-| stderr `not logged in`              | 请运行 `longbridge auth login` 登录。                         | 請執行 `longbridge auth login`。/ Run `longbridge auth login`.                                                                              |
 | Returns empty / no data             | "{symbol} 暂无财务报表数据（可能为新上市或未覆盖标的）。"     | "{symbol} 暫無財務報表數據。" / "{symbol} has no financial statement data (newly listed or not covered)."                                   |
 | Only one or two statements returned | 仅展示已返回的报表，注明缺失部分，不做勾稽。                  | 僅展示已返回報表，注明缺失。/ Show available statements only; note missing ones; skip reconciliation.                                       |
-| Other stderr                        | 直接显示原始错误，不静默重试。                                | 顯示原始錯誤。/ Surface verbatim — do not retry silently.                                                                                   |

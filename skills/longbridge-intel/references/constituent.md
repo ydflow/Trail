@@ -16,43 +16,24 @@ Arguments:
 Options:
       --limit <LIMIT>
           Number of results to return (0 = all, for ETF SEC holdings)
-          
+
           [default: 50]
 
       --sort <SORT>
           Sort indicator
-          
+
           [default: change]
           [possible values: change, price, turnover, inflow, turnover-rate, market-cap]
 
       --order <ORDER>
           Sort order
-          
+
           [default: desc]
           [possible values: desc, asc]
-
-      --format <FORMAT>
-          Output format: 'pretty' for human-readable, 'json' for AI agents and scripting
-          
-          [default: pretty]
-          [possible values: table, json]
-
-  -v, --verbose
-          Print verbose request info (host, elapsed) to stderr, prefixed with `*` like curl -v
-
-      --lang <LANG>
-          Language for content fetched from longbridge.com: zh-CN or en. Defaults to system LANG env var, then en
-
-  -h, --help
-          Print help (see a summary with '-h')
 ```
 
 ## Usage
 
 ```bash
-# Run with JSON output for AI agents
-longbridge constituent --format json
-
-# See all options
-longbridge constituent --help
+longbridge constituent <INDEX_SYMBOL> --format json
 ```

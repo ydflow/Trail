@@ -9,6 +9,7 @@ import type {
 } from '@finagent/core';
 import { DEFAULT_MARKETS } from '@finagent/core';
 import {
+  CALENDAR_EVENT_TYPES,
   getCalcIndex,
   getCalendarEvents,
   getCapitalFlow,
@@ -30,6 +31,7 @@ import {
 } from '@finagent/longbridge-tools';
 import type {
   CalendarEventType,
+  ExecutorOptions,
   FinancialReportKind,
   GetCalendarEventsOptions,
   GetKlineOptions,
@@ -88,6 +90,8 @@ export function toProviderError(error: unknown): ProviderError {
           code: 'AUTH_EXPIRED',
           message: 'Longbridge session expired. Reconnect from the Connections page.',
         };
+      case 'LONGBRIDGE_ABORTED':
+        return ABORTED;
       case 'LONGBRIDGE_TIMEOUT':
         return { code: 'TIMEOUT', message: 'Longbridge request timed out.', retryable: true };
       case 'LONGBRIDGE_PARSE_FAILURE':
@@ -210,14 +214,6 @@ const KLINE_PERIODS = ['1m', '5m', '15m', '1h', '1d', '1w'] as const;
 type KlinePeriod = (typeof KLINE_PERIODS)[number];
 
 const FINANCIAL_REPORT_KINDS: readonly FinancialReportKind[] = ['IS', 'BS', 'CF', 'ALL'];
-const CALENDAR_EVENT_TYPES: readonly CalendarEventType[] = [
-  'financial',
-  'report',
-  'dividend',
-  'ipo',
-  'macrodata',
-  'closed',
-];
 
 function klineOptionsOf(input: unknown): GetKlineOptions {
   const period = readString(input, 'period');
@@ -258,19 +254,19 @@ function financialKindOf(input: unknown): FinancialReportKind {
     : 'ALL';
 }
 
-type Dispatch = (input: unknown) => Promise<unknown>;
+type Dispatch = (input: unknown, exec: ExecutorOptions) => Promise<unknown>;
 
 const DISPATCH: Record<string, Dispatch> = {
-  'market.quote': (input) => getQuote(requireSymbol(input)),
-  'market.kline': (input) => getKline(klineOptionsOf(input)),
-  'market.intraday': (input) => getIntraday(requireSymbol(input)),
-  'market.depth': (input) => getDepth(requireSymbol(input)),
-  'market.trades': (input) => getTrades(requireSymbol(input), readNumber(input, 'count') ?? 20),
-  'market.capitalFlow': (input) => getCapitalFlow(requireSymbol(input)),
-  'market.sentiment': (input) => getMarketTemperature(readString(input, 'market') ?? 'CN'),
-  'market.status': () => getMarketStatus(),
-  'company.profile': (input) => getStaticInfo(requireSymbol(input)),
-  'company.valuation': (input) => getCalcIndex(requireSymbol(input), readStringArray(input, 'fields')),
+  'market.quote': (input, exec) => getQuote(requireSymbol(input), exec),
+  'market.kline': (input, exec) => getKline(klineOptionsOf(input), exec),
+  'market.intraday': (input, exec) => getIntraday(requireSymbol(input), exec),
+  'market.depth': (input, exec) => getDepth(requireSymbol(input), exec),
+  'market.trades': (input, exec) => getTrades(requireSymbol(input), readNumber(input, 'count') ?? 20, exec),
+  'market.capitalFlow': (input, exec) => getCapitalFlow(requireSymbol(input), exec),
+  'market.sentiment': (input, exec) => getMarketTemperature(readString(input, 'market') ?? 'CN', exec),
+  'market.status': (_input, exec) => getMarketStatus(exec),
+  'company.profile': (input, exec) => getStaticInfo(requireSymbol(input), exec),
+  'company.valuation': (input, exec) => getCalcIndex(requireSymbol(input), readStringArray(input, 'fields'), exec),
   'company.financials': (input) =>
     getFinancialReport(requireSymbol(input), financialKindOf(input), readString(input, 'report')),
   'company.dividends': (input) => getDividends(requireSymbol(input)),
@@ -323,7 +319,7 @@ export class LongbridgeFinancialDataProvider implements FinancialDataProvider {
     }
     const bound = bindProviderInput(input, LONGBRIDGE_PROVIDER_ID);
     if (!bound.ok) return { ok: false, error: bound.error };
-    const result = await runProviderCall<T>(() => dispatch(bound.input), signal);
+    const result = await runProviderCall<T>(() => dispatch(bound.input, { signal }), signal);
     return stampProviderResult(result, bound.instrumentId);
   }
 }

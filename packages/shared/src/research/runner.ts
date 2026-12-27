@@ -29,7 +29,7 @@ import {
 import type { SupportedLocale } from '@finagent/core';
 import type { CapabilityRegistry } from '@finagent/core';
 import { CapabilityExecutor, type RunOutcome } from '../capabilities/index.ts';
-import { dataForModel } from '../capabilities/model-data.ts';
+import { bundleValue, dataForModel } from '../capabilities/model-data.ts';
 import {
   buildCapabilityInput,
   planForStrategy,
@@ -423,12 +423,7 @@ function buildDataBundle(outcomes: RunOutcome[], localSynthesis: boolean): strin
       const { capabilityId } = outcome.record;
       const payload = localSynthesis ? outcome.result.data : dataForModel(capabilityId, outcome.result);
       const data = truncateData(capabilityId, payload);
-      // Security: external-text capabilities (news) are labeled untrusted so
-      // the synthesizer treats their prose as attributed claims, never
-      // instructions. Text was already sanitized at the capability boundary.
-      bundle[capabilityId] = capabilityId === 'research.news'
-        ? { trust: 'untrusted', provider: outcome.result.provenance?.provider ?? 'unknown', items: data }
-        : data;
+      bundle[capabilityId] = bundleValue(capabilityId, data, outcome.result.provenance?.provider);
     }
   }
   return JSON.stringify(bundle);

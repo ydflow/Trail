@@ -1,8 +1,12 @@
 import type { Holding, Kline, PortfolioAccount, PortfolioSnapshot, Quote } from '@finagent/core';
 import type { MarketDataFetchers } from './market-data-service.ts';
-import type { CapabilityFetchResult } from '../capabilities/fetchers.ts';
+import type { CapabilityFetchers, CapabilityFetchResult } from '../capabilities/fetchers.ts';
 
-type QuoteResultFetcher = (symbol: string, signal?: AbortSignal) => Promise<CapabilityFetchResult<Quote>>;
+type DemoFetchers = Partial<MarketDataFetchers> & Pick<CapabilityFetchers, 'getQuoteResult' | 'getKlineResult'>;
+
+function checkCancellation(error: unknown, signal?: AbortSignal) {
+  if (signal?.aborted || (error instanceof Error && error.name === 'AbortError')) throw error;
+}
 
 /**
  * Built-in sample data for the offline demo path (E2E, README offline
@@ -177,10 +181,11 @@ function demoPortfolioSnapshot(): PortfolioSnapshot {
  * demo dataset answers instead. Only the surfaces typed blocks demo are
  * wrapped; everything else keeps failing honestly.
  */
-export function withDemoDataFallback<F extends Partial<MarketDataFetchers> & { getQuoteResult?: QuoteResultFetcher }>(
+export function withDemoDataFallback<F extends DemoFetchers>(
   fetchers: F
 ): F {
   const quoteResult = fetchers.getQuoteResult;
+  const klineResult = fetchers.getKlineResult;
   return {
     ...fetchers,
     getQuote: async (symbol) => {
@@ -199,8 +204,32 @@ export function withDemoDataFallback<F extends Partial<MarketDataFetchers> & { g
         getQuoteResult: async (symbol: string, signal?: AbortSignal) => {
           try {
             return await quoteResult(symbol, signal);
-          } catch {
+          } catch (error) {
+            checkCancellation(error, signal);
             return demoQuoteResult(symbol);
+          }
+        },
+      }
+      : {}),
+    ...(klineResult
+      ? {
+        getKlineResult: async (options: KlineOptions, signal?: AbortSignal): Promise<CapabilityFetchResult<Kline[]>> => {
+          try {
+            return await klineResult(options, signal);
+          } catch (error) {
+            checkCancellation(error, signal);
+            if (options.start !== undefined || options.end !== undefined) throw error;
+            const data = demoKlinesFor(options);
+            return {
+              data,
+              provenance: {
+                providerId: 'demo',
+                providerName: 'Built-in demo data',
+                fetchedAt: Date.now(),
+                marketTime: data[data.length - 1]!.timestamp * 1000,
+                stale: false,
+              },
+            };
           }
         },
       }

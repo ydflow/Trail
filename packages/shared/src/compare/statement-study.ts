@@ -9,13 +9,16 @@ import { calculate, type Operand } from '../research/recalculation.ts';
 const query = Type.Object({
   symbols: Type.Array(stock, { minItems: 1, maxItems: 50, uniqueItems: true }),
   period: Type.String({ pattern: '^20[0-9]{2}-(03-31|06-30|09-30|12-31)$' }),
-  cutoffMs: Type.Integer({ minimum: 1 }),
+  cutoffMs: Type.Union([Type.Integer({ minimum: 1 }), Type.Literal('now')]),
 }, { additionalProperties: false });
 
 export function validateStudy(input: unknown): StudyQuery {
-  if (!Value.Check(query,input) || input.cutoffMs > Date.now() ||
-      input.cutoffMs < Date.parse(input.period+'T00:00:00+08:00')) reject();
-  return input;
+  if (!Value.Check(query, input)) reject();
+  // Renderer and main-process clocks can disagree even on the same machine.
+  const now = Date.now();
+  const cutoffMs = input.cutoffMs === 'now' ? now : input.cutoffMs;
+  if (cutoffMs > now || cutoffMs < Date.parse(input.period+'T00:00:00+08:00')) reject();
+  return { ...input, cutoffMs };
 }
 
 const fields: Record<StudyField,[string,string]> = {

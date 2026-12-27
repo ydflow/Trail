@@ -142,6 +142,15 @@ describe('phase-2 parser normalization', () => {
     expect(forecasts[0].endDate).toBeGreaterThan(1_700_000_000);
   });
 
+  it('never invents a zero EPS mean for unavailable forecasts', () => {
+    const parse = (...values: unknown[]) => parseEpsForecastResponse(JSON.stringify({
+      items: values.map(forecast_eps_mean => ({ forecast_eps_mean, forecast_eps_median: '3' })),
+    }));
+    expect(parse(undefined, null)).toEqual([]);
+    expect(parse(' ', 0, '-1.25').map(f => f.epsMean)).toEqual([0, -1.25]);
+    expect(() => parse('oops')).toThrow();
+  });
+
   it('parses calendar-events fixture', () => {
     const events = parseCalendarResponse(JSON.stringify(loadFixture('finance-calendar-events')));
     expect(events.length).toBeGreaterThan(0);
@@ -189,6 +198,36 @@ describe('phase-2 argv construction', () => {
     );
   });
 
+  it('rejects noninteger or out of range trade counts before a subprocess and accepts both endpoints', async () => {
+    execaHandler = async () => ({ stdout: '[]' });
+    for (const n of [-1, 0, 1.2, 1001, Infinity, NaN]) {
+      await expect(getTrades('600519.SH', n)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    }
+    expect(execaMock).not.toHaveBeenCalled();
+    for (const n of [1, 1000]) await getTrades('600519.SH', n);
+    expect(execaMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the type and timestamp from either tick field convention including zero', () => {
+    const common = { price: '1.2', volume: '5', direction: 'Neutral' };
+    const ticks = parseTradesResponse(JSON.stringify([
+      { ...common, timestamp: 1710000000000, trade_type: 'block' },
+      { ...common, time: '2025-06-05T15:00:00+08:00', type: 'I' },
+      { ...common, timestamp: 0 },
+    ]));
+    expect(ticks.map(t => [t.timestamp, t.type])).toEqual([
+      [1710000000, 'block'], [Date.parse('2025-06-05T07:00:00Z') / 1000, 'I'], [0, ''],
+    ]);
+  });
+
+  it('requests capital for one symbol as JSON without historical parameters', async () => {
+    execaHandler = async () => ({ stdout: JSON.stringify(loadFixture('capital')) });
+    await getCapitalFlow('NVDA.US');
+    expect(execaMock).toHaveBeenCalledWith('longbridge', ['capital', 'NVDA.US', '--format', 'json'], expect.any(Object));
+    await expect(getCapitalFlow('NVDA.US AAPL.US')).rejects.toMatchObject({ code: 'INVALID_SYMBOL' });
+    expect(execaMock).toHaveBeenCalledTimes(1);
+  });
+
   it('getTrades passes --count', async () => {
     execaHandler = async () => ({ stdout: JSON.stringify(loadFixture('trades')) });
     await getTrades('NVDA.US', 50);
@@ -214,6 +253,18 @@ describe('phase-2 argv construction', () => {
     expect((await getMarketTemperature()).market).toBe('CN');
     expect(execaMock).toHaveBeenCalledWith('longbridge', ['market-temp', 'CN', '--format', 'json'], expect.any(Object));
     expect((await getMarketTemperature('HK')).market).toBe('HK');
+  });
+
+  it('distinguishes absent or out of bounds temperature from a genuine zero on the live read path', async () => {
+    for (const value of ['0', '100']) {
+      execaHandler = async () => ({ stdout: JSON.stringify([{ field: 'Temperature', value }]) });
+      expect((await getMarketTemperature('SH')).temperature).toBe(Number(value));
+    }
+    for (const value of ['-1', '100.01', '-', '', undefined]) {
+      execaHandler = async () => ({ stdout: JSON.stringify(value ? [{ field: 'Temperature', value }] : []) });
+      await expect(getMarketTemperature()).rejects.toMatchObject({ code: 'LONGBRIDGE_PARSE_FAILURE' });
+    }
+    await expect(getMarketTemperature('700.HK')).rejects.toMatchObject({ code: 'INVALID_SYMBOL' });
   });
 
   it('getMarketTemperature takes a market, not a symbol', async () => {
@@ -263,15 +314,30 @@ describe('phase-2 argv construction', () => {
     );
   });
 
-  it.skipIf(!hasAccountFixture('positions'))('getAccountPositions takes no symbol', async () => {
-    execaHandler = async () => ({ stdout: JSON.stringify(loadFixture('positions')) });
-    await getAccountPositions();
+  it('rejects invalid calendar dates and more than ten symbols before CLI execution', async () => {
+    execaHandler = async () => ({ stdout: '{"list":[]}' });
+    for (const query of [{ start: '2026-02-29' }, { end: '2024-02-30' }, { start: '2026-06-02', end: '2026-06-01' },
+      { symbols: Array(11).fill('600519.SH') }]) {
+      await expect(getCalendarEvents({ eventType: 'report', ...query })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    }
+    expect(execaMock).not.toHaveBeenCalled();
+    await getCalendarEvents({ eventType: 'report', start: '2024-02-29', end: '2024-02-29' });
+    expect(execaMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('getAccountPositions takes no symbol', async () => {
+    execaHandler = async () => ({ stdout: JSON.stringify([
+      { symbol: '600519.SH', currency: 'CNY', quantity: '100', cost_price: '1400' },
+    ]) });
+    expect(await getAccountPositions()).toMatchObject([{ symbol: '600519.SH', quantity: 100, costPrice: 1400 }]);
     expect(execaMock).toHaveBeenCalledWith('longbridge', ['positions', '--format', 'json'], expect.any(Object));
   });
 
-  it.skipIf(!hasAccountFixture('assets'))('getAssets forwards optional currency', async () => {
-    execaHandler = async () => ({ stdout: JSON.stringify(loadFixture('assets')) });
-    await getAssets('HKD');
+  it('getAssets forwards optional currency', async () => {
+    execaHandler = async () => ({ stdout: JSON.stringify([
+      { currency: 'HKD', net_assets: '1230', cash_infos: [{ currency: 'HKD', available_cash: '20' }] },
+    ]) });
+    expect(await getAssets('HKD')).toMatchObject([{ netAssets: 1230, cashInfos: [{ availableCash: 20 }] }]);
     expect(execaMock).toHaveBeenCalledWith(
       'longbridge',
       ['assets', '--currency', 'HKD', '--format', 'json'],
@@ -279,9 +345,18 @@ describe('phase-2 argv construction', () => {
     );
   });
 
-  it.skipIf(!hasAccountFixture('cash-flow'))('getCashFlow forwards date range', async () => {
-    execaHandler = async () => ({ stdout: JSON.stringify(loadFixture('cash-flow')) });
-    await getCashFlow({ start: '2026-01-01', end: '2026-03-31' });
+  it('getCashFlow forwards date range and normalizes both timestamp fields without account fixtures', async () => {
+    const entry = { symbol: '600519.SH', business_type: 'settlement', flow_name: 'test',
+      currency: 'CNY', balance: '-12.34', description: 'synthetic', business_time: '2026-02-01T09:00:00+08:00' };
+    execaHandler = async () => ({ stdout: JSON.stringify([
+      entry, { ...entry, time: 1769907600 }, { ...entry, business_time: 1769907600000 },
+    ]) });
+    const flows = await getCashFlow({ start: '2026-01-01', end: '2026-03-31' });
+    expect(flows).toHaveLength(3);
+    for (const flow of flows) expect(flow).toEqual({
+      timestamp: Date.parse('2026-02-01T01:00:00Z') / 1000, currency: 'CNY', amount: -12.34,
+      symbol: '600519.SH', description: 'synthetic', flowName: 'test', businessType: 'settlement',
+    });
     expect(execaMock).toHaveBeenCalledWith(
       'longbridge',
       ['cash-flow', '--start', '2026-01-01', '--end', '2026-03-31', '--format', 'json'],

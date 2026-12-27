@@ -9,14 +9,14 @@
 ctx = TradeContext(config)
 
 # Async
-ctx = AsyncTradeContext.create(config)
+async_ctx = AsyncTradeContext.create(config)
 ```
 
 ## Order Push
 
 ```python
 def on_order_changed(event: PushOrderChanged):
-    print(event.symbol, event.status, event.filled_qty)
+    print(event.symbol, event.status, event.executed_quantity)
 
 ctx.set_on_order_changed(on_order_changed)
 ctx.subscribe([TopicType.Private])    # start receiving push
@@ -29,42 +29,25 @@ ctx.unsubscribe([TopicType.Private])
 from decimal import Decimal
 from longbridge.openapi import TradeContext, Config, OrderSide, OrderType, TimeInForceType
 
-ctx = TradeContext(config)
-
-resp = ctx.submit_order(
-    symbol="700.HK",
-    order_type=OrderType.LO,
-    side=OrderSide.Buy,
-    submitted_quantity=Decimal(200),
-    time_in_force=TimeInForceType.Day,
-    submitted_price=Decimal("50.00"),  # required for LO/ELO/ALO/ODD
-    remark="my order",                 # optional, max 64 chars
-)
-# resp.order_id: str
+def limit_example(ctx: TradeContext) -> str:
+    response = ctx.submit_order(
+        symbol="700.HK", order_type=OrderType.LO, side=OrderSide.Buy,
+        submitted_quantity=Decimal(200), time_in_force=TimeInForceType.Day,
+        submitted_price=Decimal("50.00"),
+    )
+    return response.order_id
 ```
 
-**Optional parameters by order type:**
-
-| Parameter | Required for |
-|-----------|-------------|
-| `submitted_price` | LO, ELO, ALO, ODD, LIT |
-| `trigger_price` | LIT, MIT |
-| `limit_offset` | TSLPAMT, TSLPPCT |
-| `trailing_amount` | TSLPAMT |
-| `trailing_percent` | TSLPPCT |
-| `expire_date` | GTD time_in_force |
-| `outside_rth` | US only: `OutsideRTH.RTHOnly / AnyTime / Overnight` |
+Check the [conditional fields](../../scripts/sdk_fields.py) for the sample order type. Confirm venue and session eligibility separately using the [current order specification](https://open.longbridge.com/docs/trade/order/submit).
 
 ## Replace / Cancel Order
 
 ```python
-ctx.replace_order(
-    order_id="709043056541253632",
-    quantity=Decimal(100),
-    price=Decimal("100.00"),
-)
+def replace_example(ctx: TradeContext, order_id: str) -> None:
+    ctx.replace_order(order_id=order_id, quantity=Decimal(100), price=Decimal("100.00"))
 
-ctx.cancel_order("709043056541253632")
+def cancel_example(ctx: TradeContext, order_id: str) -> None:
+    ctx.cancel_order(order_id)
 ```
 
 ## Query Orders
@@ -92,10 +75,6 @@ orders = ctx.history_orders(
 # Order detail (includes charge breakdown)
 detail = ctx.order_detail("701276261045858304")  # OrderDetail
 ```
-
-**Order fields:** `order_id`, `symbol`, `order_type`, `side`, `status`, `submitted_quantity`,
-`submitted_price`, `executed_qty`, `executed_price`, `submitted_at`, `updated_at`, `tag`,
-`time_in_force`, `expire_date`, `outside_rth`, `remark`
 
 ## Executions
 
@@ -126,14 +105,14 @@ balances = ctx.account_balance("HKD")        # filter by currency
 ## Cash Flow
 
 ```python
-flows = ctx.cash_flow(
+flows: list[CashFlow] = ctx.cash_flow(
     start_at=datetime(2024, 1, 1),
     end_at=datetime(2024, 12, 31),
     business_type=BalanceType.Cash,  # optional: Cash | Stock | Fund
     symbol="700.HK",                 # optional
     page=1,                          # optional, default 1
     size=50,                         # optional, default 50
-)  # List[CashFlow]
+)
 ```
 
 ## Positions
@@ -169,29 +148,14 @@ est = ctx.estimate_max_purchase_quantity(
 # Fields: cash_max_qty, margin_max_qty
 ```
 
-## Async Example (FastAPI / asyncio)
+## Async example
 
 ```python
-import asyncio
-from decimal import Decimal
-from longbridge.openapi import OAuthBuilder, Config, AsyncTradeContext, OrderSide, OrderType, TimeInForceType
-
-async def main():
-    oauth = await OAuthBuilder("your-client-id").build_async(
-        lambda url: print("Visit:", url)
-    )
-    config = Config.from_oauth(oauth)
-    ctx = AsyncTradeContext.create(config)
-
-    resp = await ctx.submit_order(
-        symbol="700.HK",
-        order_type=OrderType.LO,
-        side=OrderSide.Buy,
-        submitted_quantity=Decimal(100),
-        time_in_force=TimeInForceType.Day,
+async def limit_async(ctx: AsyncTradeContext) -> str:
+    response = await ctx.submit_order(
+        symbol="700.HK", order_type=OrderType.LO, side=OrderSide.Buy,
+        submitted_quantity=Decimal(100), time_in_force=TimeInForceType.Day,
         submitted_price=Decimal("50.00"),
     )
-    print(resp.order_id)
-
-asyncio.run(main())
+    return response.order_id
 ```

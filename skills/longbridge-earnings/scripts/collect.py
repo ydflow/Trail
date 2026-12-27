@@ -45,35 +45,24 @@ def fetch(out_dir, name, args):
             ["longbridge", *args, "--format", "json"],
             capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT,
         )
-        ok = proc.returncode == 0 and proc.stdout.strip()
-    except (subprocess.TimeoutExpired, OSError) as e:
-        (out_dir / f"{name}.err").write_text(str(e), encoding="utf-8")
-        return
-    if ok:
-        (out_dir / f"{name}.json").write_text(proc.stdout, encoding="utf-8")
-    else:
-        err = (proc.stderr or proc.stdout or "empty response").strip()
-        (out_dir / f"{name}.err").write_text(err, encoding="utf-8")
-
-
-# ── Trimming helpers (jq replacements) ───────────────────────────────
-
-_NUM_RE = re.compile(r"^-?[0-9]+\.[0-9]+$")
-
-
-def slim(node):
-    """Cut numeric-string precision: big numbers -> integers, ratios -> 2dp."""
-    if isinstance(node, dict):
-        return {k: slim(v) for k, v in node.items()}
-    if isinstance(node, list):
-        return [slim(v) for v in node]
-    if isinstance(node, str) and _NUM_RE.match(node):
-        n = float(node)
-        if abs(n) > 1_000_000:
-            return str(round(n))
-        r = round(n * 100) / 100
-        return str(int(r)) if r == int(r) else str(r)
-    return node
+        if proc.returncode != 0:
+            reason = f"CLI exit {proc.returncode}"
+        elif not proc.stdout.strip():
+            reason = "empty response"
+        else:
+            data = json.loads(proc.stdout)
+            if not isinstance(data, (dict, list)):
+                raise ValueError("unexpected JSON")
+            (out_dir / f"{name}.json").write_text(proc.stdout, encoding="utf-8")
+            return
+    except subprocess.TimeoutExpired:
+        reason = "CLI timeout"
+    except ValueError:
+        reason = "invalid CLI JSON"
+    except OSError:
+        reason = "CLI or file unavailable"
+    # Exceptions, stderr and command strings can contain account data.
+    (out_dir / f"{name}.err").write_text(reason, encoding="utf-8")
 
 
 def drop_empty(node):
@@ -114,7 +103,7 @@ def trim_statement(data):  # is_qf / bs_qf / cf_qf
                 "title": ind.get("title"),
                 "accounts": [{
                     "name": a.get("name"), "field": a.get("field"),
-                    "values": [pick(v, "period", "value", "yoy")
+                    "values": [pick(v, "period", "year", "fp_end", "value", "yoy")
                                for v in (a.get("values") or [])[:8]],
                 } for a in ind.get("accounts") or []],
             })
@@ -126,7 +115,7 @@ def trim_consensus(data):
         "currency": data.get("currency"),
         "current_period": data.get("current_period"),
         "periods": [{
-            **pick(p, "fiscal_year", "fiscal_period", "period_text"),
+            **pick(p, "fp_end", "fiscal_year", "fiscal_period", "period_text"),
             "details": [pick(d, "key", "name", "estimate", "actual", "comp")
                         for d in p.get("details") or []],
         } for p in (data.get("list") or [])[:6]],
@@ -177,13 +166,13 @@ def section(out_dir, title, name, trim=None):
     print(f"===== {title} =====")
     raw = out_dir / f"{name}.json"
     err = out_dir / f"{name}.err"
-    if raw.exists():
+    if raw.exists() and not err.exists():
         try:
             data = json.loads(raw.read_text(encoding="utf-8"))
-            trimmed = slim(trim(data) if trim else data)
+            trimmed = trim(data) if trim else data
             print(json.dumps(trimmed, ensure_ascii=False, separators=(",", ":")))
-        except (ValueError, KeyError, TypeError) as e:
-            print(f"N/A (trim failed: {e}; raw: {raw})")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
+            print("N/A (unexpected response format)")
     elif err.exists():
         msg = err.read_text(encoding="utf-8")[:200].replace("\n", " ")
         print(f"N/A ({msg})")
@@ -202,15 +191,17 @@ def main():
         die("usage: collect.py <SYMBOL> [--full]", 2)
     symbol = args[0].strip()
 
+    if not re.fullmatch(r"[A-Za-z0-9.][A-Za-z0-9.-]*\.[A-Za-z]{2,5}", symbol) or ".." in symbol:
+        die("Expected a symbol such as 600519.SH", 2)
     if not shutil.which("longbridge"):
-        die("ERROR: longbridge CLI not found. See SKILL.md 'Fallbacks'.", 3)
+        die("ERROR: longbridge CLI not found. Check installation and PATH.", 3)
 
     # HK symbols: leading zeros can cause empty results (09988.HK -> 9988.HK).
     if symbol.upper().endswith(".HK"):
         symbol = symbol.lstrip("0") if symbol.rstrip(".HKhk").strip("0") else symbol
 
-    out_dir = Path(tempfile.gettempdir()) / f"lb_earnings_{symbol.lower().replace('.', '_')}"
-    out_dir.mkdir(parents=True, exist_ok=True)
+    # The printed RAW_DIR is reusable, but a new collection must never read last run's files.
+    out_dir = Path(tempfile.mkdtemp(prefix="lb_earnings_"))
 
     jobs = {
         "snapshot":     ["financial-report", "snapshot", symbol],
@@ -235,24 +226,31 @@ def main():
         })
 
     with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
-        for name, cli_args in jobs.items():
-            pool.submit(fetch, out_dir, name, cli_args)
+        jobs_done = [pool.submit(fetch, out_dir, name, cli_args) for name, cli_args in jobs.items()]
+        for job in jobs_done:
+            job.result()
 
-    # Quarterly statement may be empty for semi-annual reporters: retry saf.
+    # Try the alternate reporting period only for a valid, empty quarterly dataset.
+    label = "last 8 quarters"
+    income = "is_qf"
     is_file = out_dir / "is_qf.json"
-    try:
-        empty = not trim_statement(json.loads(is_file.read_text(encoding="utf-8")))
-    except (OSError, ValueError):
-        empty = True
-    if empty:
-        fetch(out_dir, "is_qf", ["financial-report", symbol, "--kind", "IS", "--report", "saf"])
+    if is_file.is_file():
+        data = json.loads(is_file.read_text(encoding="utf-8"))
+        listing = data.get("list") if isinstance(data, dict) else None
+        empty = listing == [] or (isinstance(listing, dict) and all(
+            isinstance(v, dict) and v.get("indicators") == [] for v in listing.values()
+        ))
+        if empty:
+            label = "semiannual fallback"
+            income = "is_saf"
+            fetch(out_dir, income, ["financial-report", symbol, "--kind", "IS", "--report", "saf"])
 
     print(f"SYMBOL: {symbol}")
     print(f"COLLECTED_AT: {datetime.now(timezone.utc).astimezone().strftime('%Y-%m-%d %H:%M %Z')}")
     print(f"RAW_DIR: {out_dir}  (full statements/filings live here — reuse, do not re-fetch)")
 
     section(out_dir, "SNAPSHOT (latest period)", "snapshot", drop_empty)
-    section(out_dir, "INCOME_STATEMENT (last 8 quarters)", "is_qf", trim_statement)
+    section(out_dir, f"INCOME_STATEMENT ({label})", income, trim_statement)
     section(out_dir, "CONSENSUS (estimate vs actual, recent periods)", "consensus", trim_consensus)
     section(out_dir, "FORECAST_EPS (annual consensus range, latest 3 windows)", "forecast_eps", trim_forecast_eps)
     section(out_dir, "QUOTE", "quote")

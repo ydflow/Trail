@@ -28,8 +28,6 @@ longbridge industry-valuation <SYMBOL> --format json
 longbridge news <SYMBOL> --format json
 ```
 
-> If you're unsure of exact flag names or defaults, run `longbridge <subcommand> --help` first.
-
 ## Symbol format
 
 `<CODE>.<MARKET>` — e.g. `NVDA.US`, `700.HK`, `600519.SH`. If the market is ambiguous, ask the user.
@@ -70,7 +68,4 @@ Structure the output as a formatted research report with clearly labelled sectio
 
 | Situation                         | Simplified Chinese                           | Traditional Chinese / English                                                      |
 | --------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `command not found: longbridge`   | 回退到 MCP；否则提示安装 longbridge-terminal | 回退到 MCP；否則提示安裝 / Fall back to MCP; prompt to install longbridge-terminal |
-| `not logged in` / `unauthorized`  | 请运行 `longbridge auth login`               | 請運行 `longbridge auth login` / Run `longbridge auth login`                       |
 | `company` subcommand missing data | 从其他子命令补充可用信息，标注缺失字段       | 從其他命令補充，標注缺失 / Supplement from other commands, flag missing fields     |
-| Other stderr                      | 原样展示错误，不重试                         | 原樣展示，不重試 / Surface verbatim, no silent retry                               |

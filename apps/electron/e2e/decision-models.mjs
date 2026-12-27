@@ -3,11 +3,14 @@
 import assert from 'node:assert/strict';
 import { dirname, join, resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
+import { annualOriginal, checkOriginal, filingOutput } from './filing-output.mjs';
 import { launchOffline, closeOffline, researchControls, testProfile } from './offline-harness.mjs';
 
+const output = process.env.TRAIL_TEST_OUTPUT ? filingOutput(process.env.TRAIL_TEST_OUTPUT) : undefined;
+checkOriginal({ ...annualOriginal, file: process.env.TRAIL_ANNUAL });
 const profile = testProfile();
 const { application, page } = await launchOffline(profile);
-const { research, resize, capture } = researchControls(application, page, process.env.TRAIL_TEST_OUTPUT || dirname(profile));
+const { research, resize, capture } = researchControls(application, page, output ?? dirname(profile));
 const id = key => page.getByTestId(key);
 const symbol = '600519.SH';
 const question = '合同负债下降能说明需求走弱吗？经销商付款条件是否变更？';
@@ -19,13 +22,18 @@ const api = async (method, input) => {
 const audit = () => application.evaluate(() => globalThis.decisionAudit);
 try {
   await resize(1420, 940);
-  await application.evaluate(({ net, dialog }, [root, pdf]) => {
+  await application.evaluate(({ net, dialog }, [root, pdf, expectedQuestion]) => {
     const fs = process.getBuiltinModule('fs');
     const path = process.getBuiltinModule('path');
     const calls = globalThis.decisionAudit = { downloads: 0, batches: 0, confirmations: 0, allow: false };
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [pdf] });
     dialog.showMessageBox = async (_, options) => {
-      if (options.detail?.split('\n')[1] !== 'https://api.zleap.com') return { response: 0 };
+      const lines = options.detail?.split('\n') ?? [];
+      if (!lines.some(line => line === 'https://api.zleap.com')) return { response: 0 };
+      const budget = calls.confirmations < 2 ? 3 : 1;
+      if (!lines.includes(expectedQuestion) || !lines.includes('600519.SH') || !lines.includes('Zleap · Zev-1')
+        || !options.detail.includes('最多 ' + budget + ' 次') || !options.detail.includes('1 份原件')
+        || options.defaultId !== 0 || options.cancelId !== 0) throw Error('Incomplete or unsafe consent prompt');
       calls.confirmations++;
       return { response: calls.allow ? 1 : 0 };
     };
@@ -43,7 +51,7 @@ try {
       const questions = JSON.parse(init.body).questions;
       return Response.json({ answers: Object.fromEntries(Object.keys(questions).map(name => [name, { type: 'noul', noul: .85 }])) });
     };
-  }, [resolve(process.env.TRAIL_DECISION_DIR), resolve(process.env.TRAIL_ANNUAL)]);
+  }, [resolve(process.env.TRAIL_DECISION_DIR), resolve(process.env.TRAIL_ANNUAL), question]);
   if (!await id('desktop').count()) {
     await page.locator('[data-testid="desktop"],[data-testid="enable-trail-desktop"]').first().waitFor();
     if (!await id('desktop').count()) await id('enable-trail-desktop').click();
@@ -87,7 +95,7 @@ try {
     document = data.documents.find(d => d.id === current.documentId);
     if (!document) await page.waitForTimeout(150);
   }
-  assert.equal(document?.hash, '474905deeaf0f875fc0a1b097a626c0c7852c427faadc5d7fc7816cbf45ea288');
+  assert.equal(document?.hash, annualOriginal.hash);
   await id('desktop-nav-entry').click();
   await id('entry-ticker').fill(symbol);
   await id('entry-question').fill(question);

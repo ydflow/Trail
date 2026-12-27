@@ -14,12 +14,12 @@ SubType.Trade    # Tick-by-tick trades
 ## Period — Candlestick periods
 
 ```python
-Period.Min_1    Period.Min_2    Period.Min_3
-Period.Min_5    Period.Min_10   Period.Min_15
-Period.Min_20   Period.Min_30   Period.Min_45
-Period.Min_60   Period.Min_120  Period.Min_180   Period.Min_240
-Period.Day      Period.Week     Period.Month
-Period.Quarter  Period.Year
+Period.Min_1, Period.Min_2, Period.Min_3
+Period.Min_5, Period.Min_10, Period.Min_15
+Period.Min_20, Period.Min_30, Period.Min_45
+Period.Min_60, Period.Min_120, Period.Min_180, Period.Min_240
+Period.Day, Period.Week, Period.Month
+Period.Quarter, Period.Year
 ```
 
 ## AdjustType
@@ -115,27 +115,27 @@ TopicType.Private   # Order change notifications
 
 ```python
 # Price & volume
-CalcIndex.LastDone           CalcIndex.ChangeValue       CalcIndex.ChangeRate
-CalcIndex.Volume             CalcIndex.Turnover          CalcIndex.Amplitude
-CalcIndex.VolumeRatio        CalcIndex.TurnoverRate      CalcIndex.TotalMarketValue
-CalcIndex.CapitalFlow        CalcIndex.YtdChangeRate
+CalcIndex.LastDone, CalcIndex.ChangeValue, CalcIndex.ChangeRate
+CalcIndex.Volume, CalcIndex.Turnover, CalcIndex.Amplitude
+CalcIndex.VolumeRatio, CalcIndex.TurnoverRate, CalcIndex.TotalMarketValue
+CalcIndex.CapitalFlow, CalcIndex.YtdChangeRate
 
 # Period returns
-CalcIndex.FiveDayChangeRate  CalcIndex.TenDayChangeRate
-CalcIndex.HalfYearChangeRate CalcIndex.FiveMinutesChangeRate
+CalcIndex.FiveDayChangeRate, CalcIndex.TenDayChangeRate
+CalcIndex.HalfYearChangeRate, CalcIndex.FiveMinutesChangeRate
 
 # Valuation
-CalcIndex.PeTtmRatio         CalcIndex.PbRatio           CalcIndex.DividendRatioTtm
+CalcIndex.PeTtmRatio, CalcIndex.PbRatio, CalcIndex.DividendRatioTtm
 
 # Options / Warrants
-CalcIndex.ExpiryDate         CalcIndex.StrikePrice       CalcIndex.UpperStrikePrice
-CalcIndex.LowerStrikePrice   CalcIndex.OutstandingQty    CalcIndex.OutstandingRatio
-CalcIndex.Premium            CalcIndex.ItmOtm            CalcIndex.ImpliedVolatility
-CalcIndex.WarrantDelta       CalcIndex.CallPrice         CalcIndex.ToCallPrice
-CalcIndex.EffectiveLeverage  CalcIndex.LeverageRatio     CalcIndex.ConversionRatio
-CalcIndex.BalancePoint       CalcIndex.OpenInterest
-CalcIndex.Delta              CalcIndex.Gamma             CalcIndex.Theta
-CalcIndex.Vega               CalcIndex.Rho
+CalcIndex.ExpiryDate, CalcIndex.StrikePrice, CalcIndex.UpperStrikePrice
+CalcIndex.LowerStrikePrice, CalcIndex.OutstandingQty, CalcIndex.OutstandingRatio
+CalcIndex.Premium, CalcIndex.ItmOtm, CalcIndex.ImpliedVolatility
+CalcIndex.WarrantDelta, CalcIndex.CallPrice, CalcIndex.ToCallPrice
+CalcIndex.EffectiveLeverage, CalcIndex.LeverageRatio, CalcIndex.ConversionRatio
+CalcIndex.BalancePoint, CalcIndex.OpenInterest
+CalcIndex.Delta, CalcIndex.Gamma, CalcIndex.Theta
+CalcIndex.Vega, CalcIndex.Rho
 ```
 
 ## SecuritiesUpdateMode (watchlist)
@@ -163,8 +163,8 @@ BalanceType.Fund   # Fund transactions
 ## WarrantSortBy / SortOrderType
 
 ```python
-WarrantSortBy.LastDone   WarrantSortBy.ChangeRate  WarrantSortBy.Volume
-WarrantSortBy.Price      WarrantSortBy.Premium     WarrantSortBy.Leverage
+WarrantSortBy.LastDone, WarrantSortBy.ChangeRate, WarrantSortBy.Volume
+WarrantSortBy.StrikePrice, WarrantSortBy.Premium, WarrantSortBy.LeverageRatio
 # ... and more
 
 SortOrderType.Ascending
@@ -180,7 +180,7 @@ SortOrderType.Descending
 | `PushBrokers` | `set_on_brokers` | `ask_brokers: List[Brokers]`, `bid_brokers: List[Brokers]` |
 | `PushTrades` | `set_on_trades` | `trades: List[Trade]` |
 | `PushCandlestick` | `set_on_candlestick` | `candlestick: Candlestick`, `period: Period` |
-| `PushOrderChanged` | `set_on_order_changed` | `order_id`, `symbol`, `status`, `side`, `filled_qty`, `price`, `msg` |
+| `PushOrderChanged` | `set_on_order_changed` | `order_id`, `symbol`, `status`, `side`, `executed_quantity`, `submitted_price`, `msg` |
 
 ## Error Handling
 
@@ -191,7 +191,7 @@ try:
     resp = ctx.quote(["INVALID.XX"])
 except OpenApiException as e:
     print(e.kind)       # ErrorKind.Http | ErrorKind.OpenApi | ErrorKind.Other
-    print(e.code)       # API error code (int)
+    print(e.code)       # Optional[int]
     print(e.message)    # Human-readable message
-    print(e.trace_id)   # Request trace ID for support
+    print(e.trace_id)   # Optional[str]
 ```

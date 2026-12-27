@@ -108,7 +108,8 @@ describe('demoCalendarEvents', () => {
   it('returns future-only localized events', () => {
     const events = demoCalendarEvents(t, NOW);
     expect(events.map(event => event.symbol).filter(Boolean)).toEqual(['600519.SH']);
-    expect(events.length).toBeGreaterThanOrEqual(3);
+    expect(events).toHaveLength(3);
+    expect(events.map(event => event.id)).toContain('demo-event-lpr');
     const nowSeconds = Math.floor(NOW / 1000);
     for (const event of events) {
       expect(event.date).toBeGreaterThan(nowSeconds);

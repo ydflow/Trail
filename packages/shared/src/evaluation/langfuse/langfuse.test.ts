@@ -332,6 +332,8 @@ describe('langfuse backend', () => {
     const scoreNames = (second.batch ?? []).filter((event) => event.type === 'score-create').map((event) => event.body.name);
     expect(scoreNames).toContain('groundedness');
     expect(scoreNames).toContain('citation_coverage');
+    expect(second.batch?.every(event => event.body.traceId === ref.traceId)).toBe(true);
+    expect(scoreNames).not.toContain('human');
     const matches = await backend.findTraces({ sessionId: undefined, startedAfter: 1_700_000_000_000 - 1000 });
     expect(matches.some((match) => match.traceId === ref.traceId)).toBe(true);
     const health = await backend.status();
@@ -420,5 +422,116 @@ describe('langfuse backend', () => {
 
     const localClient = new LangfuseClient({ publicKey: 'pk', secretKey: 'sk', host: 'http://localhost:3000/' });
     expect(localClient.traceUrl('abc')).toBe('http://localhost:3000/trace/abc');
+  });
+});
+
+describe('trace and score contracts', () => {
+  const credentials = { publicKey: 'fixture-public', secretKey: 'fixture-secret' };
+
+  it('preserves one root, run metadata and one linked event per call including retries', () => {
+    const agent = agentSnapshot();
+    agent.toolCalls.push({ ...agent.toolCalls[0], id: 'retry' });
+    const research = researchSnapshot();
+    research.capabilities.push({ ...research.capabilities[0], status: 'failed' });
+    for (const [batch, snapshot] of [
+      [buildAgentTraceBatch(agent), agent], [buildResearchTraceBatch(research), research],
+    ] as const) {
+      const roots = batch.events.filter(e => e.type === 'trace-create');
+      expect(roots).toHaveLength(1);
+      expect(roots[0].body.id).toBe(snapshot.trailRunId);
+      expect(roots[0].body.metadata).toMatchObject(snapshot.metadata);
+      const children = batch.events.filter(e => e.type !== 'trace-create');
+      expect(children.every(e => e.body.traceId === snapshot.trailRunId)).toBe(true);
+      expect(new Set(children.map(e => e.body.id)).size).toBe(children.length);
+      const names = children.map(e => e.body.name);
+      if ('toolCalls' in snapshot) {
+        expect(names.filter(n => String(n).startsWith('tool.'))).toEqual(snapshot.toolCalls.map(t => 'tool.' + t.toolName));
+      } else {
+        expect(names.filter(n => String(n).startsWith('retrieval.'))).toEqual(snapshot.capabilities.map(c => 'retrieval.' + c.capabilityId));
+        expect(roots[0].body.metadata).not.toHaveProperty('goldCaseId');
+        expect(children.find(e => e.body.name === 'research.report')?.body.metadata).toMatchObject({
+          stance: 'bullish', confidence: 0.72, sections: [{ key: 'market.quote', evidence: 1 }, { key: 'research.news', evidence: 1 }],
+        });
+      }
+    }
+  });
+
+  it('attributes usage and failures without leaking provider errors or retrieval summaries', () => {
+    const secret = 'sk-' + 'sensitive-fixture-abc';
+    const error = { message: 'upstream ' + secret, code: 'NETWORK_ERROR' };
+    const agent = { ...agentSnapshot(), error };
+    const research = { ...researchSnapshot(), report: undefined, error: error.message,
+      capabilities: [{ capabilityId: 'market.quote', status: 'unavailable', error: error.message, summary: error.message }] };
+    const failed = buildAgentTraceBatch({ ...agent, model: undefined, usage: undefined });
+    expect(failed.events.find(e => e.body.name === 'agent.error')?.body.level).toBe('ERROR');
+    const usageOnly = buildAgentTraceBatch({ ...agent, model: undefined });
+    expect(usageOnly.events.find(e => e.type === 'generation-create')?.body.usage).toMatchObject({ total: 52 });
+    expect(buildAgentTraceBatch({ ...agent, usage: undefined }).events.find(e => e.type === 'generation-create')?.body)
+      .toMatchObject({ model: agent.model, level: 'ERROR' });
+    for (const privacy of ['standard', 'minimal', 'full'] as const) {
+      const events = [...buildAgentTraceBatch(agent, privacy).events, ...buildResearchTraceBatch(research, privacy).events];
+      expect(JSON.stringify(events)).not.toContain(secret);
+      if (privacy === 'minimal') expect(JSON.stringify(events)).not.toContain('upstream');
+    }
+    expect(JSON.stringify(failed)).not.toContain(secret);
+  });
+
+  it('uses closed unit intervals, finite milliseconds and zero for empty denominators', () => {
+    for (const value of [-1, 0, 0.25, 1, 2]) {
+      const scores = scoresFromEvaluation((['groundedness', 'evidence_presence', 'task_completion'] as const)
+        .map(metric => ({ metric, metricVersion: '1', score: value })), []);
+      const bounded = Math.min(1, Math.max(0, value));
+      expect(Object.fromEntries(scores.map(s => [s.name, s.value]))).toEqual({
+        groundedness: bounded, citation_coverage: bounded, task_completion: bounded, tool_retrieval_success: 0,
+      });
+    }
+    const report = { ...researchSnapshot().report, capabilityRuns: [], sections: [], runStatus: 'partial' as const };
+    expect(Object.fromEntries(scoresFromResearchReport(report, undefined, 4050).map(s => [s.name, s.value]))).toEqual({
+      groundedness: 0, citation_coverage: 0, task_completion: 0.5, tool_retrieval_success: 0, latency_ms: 4050,
+    });
+    const latency = (value: number) => scoresFromEvaluation([{ metric: 'latency', metricVersion: '1', score: 1, value }]);
+    expect(latency(-50)[0]?.value).toBe(0);
+    expect(latency(4050)[0]?.value).toBe(4050);
+    for (const invalid of [NaN, Infinity, -Infinity]) {
+      expect(latency(invalid)).toEqual([]);
+      expect(scoresFromResearchReport(undefined, undefined, invalid)).toEqual([]);
+    }
+  });
+
+  it('targets the configured trace and never serializes a non-finite human score', async () => {
+    const batch: { name: string; value: number; traceId: string; comment?: string }[] = [];
+    const backend = new LangfuseEvaluationBackend({ ...credentials, fetchImpl: async (_, init) => {
+      const data = JSON.parse(String(init?.body));
+      for (const item of data.batch) batch.push(item.body);
+      return Response.json({ errors: [] });
+    } });
+    expect(backend.client.host).toBe('https://cloud.langfuse.com');
+    await backend.submitFeedback('one', { score: 0 });
+    await backend.submitFeedback('one', { score: NaN });
+    await backend.submitScores('two', [{ name: 'task_completion', value: 1 }, { name: 'latency_ms', value: Infinity }]);
+    expect(batch.map(e => [e.name, e.traceId, e.value])).toEqual([['human', 'one', 0], ['task_completion', 'two', 1]]);
+  });
+
+  it('isolates a timeout, a transport exception and malformed or credential-echoing ingest errors', async () => {
+    const timed = new LangfuseClient({ ...credentials, timeoutMs: 10, fetchImpl: async (_, init) =>
+      new Promise((_, reject) => init!.signal!.addEventListener('abort', () => reject(new Error('This operation was aborted')))) });
+    expect(await timed.ingest(buildAgentTraceBatch(agentSnapshot()).events)).toMatchObject({ ok: false });
+    expect(timed.lastErrorDetails).toContain('timed out');
+    const token = Buffer.from(credentials.publicKey + ':' + credentials.secretKey).toString('base64');
+    const echo = credentials.secretKey + ' Basic ' + token;
+    for (const fetchImpl of [
+      async () => new Response(echo, { status: 503 }),
+      async () => Response.json({ errors: [{ message: echo }] }),
+      async () => Response.json({ errors: [null] }),
+      async () => { throw new Error(echo); },
+    ]) {
+      const backend = new LangfuseEvaluationBackend({ ...credentials, fetchImpl });
+      const ref = await backend.exportAgentRun(agentSnapshot());
+      expect(ref.traceId).toBe('run-agent-1');
+      await backend.submitScores(ref.traceId!, [{ name: 'task_completion', value: 1 }]);
+      expect(backend.lastErrorDetails).toBeTruthy();
+      expect(backend.lastErrorDetails).not.toContain(token);
+      expect(backend.lastErrorDetails).not.toContain(credentials.secretKey);
+    }
   });
 });

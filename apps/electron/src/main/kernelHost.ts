@@ -279,6 +279,7 @@ export class AgentKernelHost {
   private readonly kernel: AgentKernel;
   private readonly credentials: CredentialStore;
   private readonly skillHub: SkillHub;
+  private readonly skillStateFile: string;
   /** Full Trail V3 capability registry: agent tools + UI + product workflows. */
   private readonly registry: CapabilityRegistry;
   private readonly executor: CapabilityExecutor;
@@ -337,14 +338,15 @@ export class AgentKernelHost {
     // FINAGENT_PI_EXTENSION lets readDefaultPiArgs() supply the correct
     // --extension without duplicating the default arg list.
     process.env.FINAGENT_PI_EXTENSION = getPiExtensionEntry();
-    this.credentials = new CredentialStore(join(app.getPath('userData'), 'credentials.json'));
+    const userData = app.getPath('userData');
+    this.credentials = new CredentialStore(join(userData, 'credentials.json'));
+    this.skillStateFile = join(userData, 'skills-state.json');
     this.skillHub = new SkillHub({
       skillsDirectory: getSkillsDir(),
-      stateFile: join(app.getPath('userData'), 'skills-state.json'),
+      stateFile: this.skillStateFile,
     });
 
     const provider = readAgentProvider();
-    const userData = app.getPath('userData');
     this.usesPi = provider === 'pi-runtime';
     this.researchMemory = createMem0Memory({
       baseUrl: process.env.TRAIL_MEM0_URL,
@@ -1033,11 +1035,13 @@ export class AgentKernelHost {
 
   async studyStatements(input: unknown) {
     const { symbols, period, cutoffMs } = validateStudy(input);
+    const live = typeof input === 'object' && input !== null && 'cutoffMs' in input && input.cutoffMs === 'now';
     const rows = [];
     for (const symbol of symbols) {
       const scope = await this.announcements.trackingIds(symbol);
       const files = await this.filings.trackingSources(symbol, cutoffMs, scope);
-      rows.push({ symbol, series: buildSeries(symbol, files, period) });
+      const row = { symbol, series: buildSeries(symbol, files, period) };
+      rows.push(live ? { ...row, cutoffMs } : row);
     }
     return rows;
   }
@@ -2975,6 +2979,7 @@ export class AgentKernelHost {
       // The local memory service is called by Electron main, not Pi or its tools.
       TRAIL_MEM0_API_KEY: undefined,
       FINAGENT_SKILLS_DIR: getSkillsDir(),
+      FINAGENT_SKILLS_STATE_FILE: this.skillStateFile,
       FINAGENT_PROVIDER_OVERRIDES: overrides.length > 0 ? JSON.stringify(overrides) : '',
       // V7: the Finagent extension enforces tool-output privacy from this flag
       // (spec §60) — always set so the level is unambiguous.
@@ -3043,7 +3048,7 @@ export function toIpcError(error: unknown): IpcFailure['error'] {
     return {
       code: error.code,
       message: redactSecrets(error.message),
-      action: error.action,
+      action: typeof error.action === 'string' ? redactSecrets(error.action) : undefined,
     };
   }
   if (error instanceof Error) {

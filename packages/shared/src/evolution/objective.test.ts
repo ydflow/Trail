@@ -3,7 +3,7 @@ import type { LabTrace, MethodRecipe, TuneRun } from '@finagent/core';
 import { initial } from './cma.ts';
 import { proposal } from './search.ts';
 import { manifest } from './measure.ts';
-import { arms, compareArms, evaluatePoint, seeds, weighted } from './objective.ts';
+import { arms, compareArms, evaluatePoint, seeds, total, weighted } from './objective.ts';
 
 test('query budget goes to the actual branches, and only supplemental evidence is gated', async () => {
   const log: LabTrace['allocation'] = [];
@@ -41,6 +41,12 @@ test('unequal costs block comparison and ties or a single losing seed keep the o
       samples:Array.from({ length:12 },() => ({ values:[], loss:0, units:128, digest:'a',
         recall:arm === 'full' && seed !== seeds[0] ? 1 : .9, retained:2, correct:8, cited:5 })) }))) };
   compareArms(run);
+  expect(seeds).toEqual([17, 61, 103]);
+  const { size, repeats } = manifest({ trigger: 'channel', target: 'settlement', skip: 'numeric', counter: 'timing' }, 0, seeds[0]);
+  expect(total / arms.length * size * repeats).toBe(576);
+  const full = run.comparisons!.find(item => item.arm === 'full')!;
+  expect(full.mean).toBeCloseTo(2.9 / 3, 10);
+  expect(full.sd).toBeCloseTo(0.1 / Math.sqrt(3), 10);
   expect(run.decision).toBe('keep');
   run.rounds.at(-1)!.samples[0].units++;
   expect(() => compareArms(run)).toThrow('budget');

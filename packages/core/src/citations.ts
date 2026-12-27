@@ -19,6 +19,15 @@ export const CITATION_ID_MAX_LENGTH = 80;
 
 const CITATION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/;
 
+/** Keep unusable and credential-bearing links out of model and citation projections. */
+export function isCitationUrl(raw: unknown): raw is string {
+  if (typeof raw !== 'string' || raw.length > 2048 || !/^https?:\/\//i.test(raw) || /[\s\\]/.test(raw)) return false;
+  try {
+    const url = new URL(raw);
+    return !!url.hostname && !url.username && !url.password;
+  } catch { return false; }
+}
+
 /** Kinds of provenance a citation can point at. */
 export type CitationSourceKind = 'financial' | 'news' | 'document' | 'tool';
 
@@ -43,6 +52,8 @@ export interface CitationSource {
   /** One-line summary, e.g. `AAPL · lastPrice` or a news headline. */
   title?: string;
   url?: string;
+  /** Distinct usable article links when one tool returned several sources. */
+  urls?: readonly string[];
   retrievedAt?: number;
   asOf?: number;
   stale?: boolean;

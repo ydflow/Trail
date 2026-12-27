@@ -218,7 +218,7 @@ export interface CalendarEvent {
   id: string;
   /** Epoch seconds of the event. */
   date: number;
-  /** Event type: `financial`, `report`, `dividend`, `ipo`, `macrodata`, or `closed`. */
+  /** Provider event type, including the legacy earnings alias `financial`. */
   type: string;
   /** Activity subtype, e.g. `ex-dividend`. */
   activityType?: string;

@@ -128,3 +128,27 @@ describe('SkillsView toggle', () => {
     expect(container.querySelector('[data-testid="skill-toggle-error-longbridge"]')).toBeNull();
   });
 });
+
+it('offers a retry for a rejected or empty IPC failure, then distinguishes a successful empty list', async () => {
+  let attempts = 0;
+  const client = clientWith({ list: async () => {
+    attempts++;
+    if (attempts === 1) throw new Error('private transport diagnostic');
+    if (attempts === 2) return { ok: false, error: { code: 'FAILED', message: '' } };
+    return { ok: true, data: [] };
+  } });
+  const { container, root } = await renderSkillsView(client);
+  try {
+    for (let i = 1; i <= 2; i++) {
+      expect(container.querySelector('[role="alert"]')?.textContent).toBe('Unavailable');
+      expect(container.textContent).not.toContain('private transport diagnostic');
+      await act(async () => Array.from(container.querySelectorAll('button')).find(b => b.textContent === 'Retry')!.click());
+    }
+    expect(attempts).toBe(3);
+    expect(container.textContent).toContain('No skills installed');
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});

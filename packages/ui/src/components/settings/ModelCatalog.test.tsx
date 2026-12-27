@@ -10,15 +10,15 @@ let restoreDom: () => void;
 beforeAll(() => { restoreDom = installHappyDom().restore; });
 afterAll(() => restoreDom());
 
-const catalog = Array.from({ length: 224 }, (_, i) => ({ id: 'vendor-' + i, name: 'Model ' + i }));
+const catalog = Array.from({ length: 2200 }, (_, i) => ({ id: 'vendor-' + i, name: 'Model ' + i }));
 
 function List() {
-  const [ids, choose] = useState(new Set(['vendor-0', 'vendor-223']));
+  const [ids, choose] = useState(new Set(['vendor-0', 'vendor-2199']));
   return <>
     <output>{ids.size}</output>
     <ModelCatalog catalog={catalog} choose={choose} ids={ids} defaultId="vendor-0"
-      unlisted={new Set(['vendor-223'])}
-      tests={[{ ok: false, message: 'no', modelId: 'vendor-223', provider: 'local', api: 'openai-completions' }]}
+      unlisted={new Set(['vendor-2199'])}
+      tests={[{ ok: false, message: 'no', modelId: 'vendor-2199', provider: 'local', api: 'openai-completions' }]}
       status={() => 'HTTP 404'}/>
   </>;
 }
@@ -46,9 +46,27 @@ describe('ModelCatalog', () => {
       const rows = () => view.container.querySelectorAll('.ms-grid button[aria-pressed]');
       expect(rows().length).toBeLessThan(catalog.length);
       await view.click('全选结果');
-      expect(view.container.querySelector('output')?.textContent).toBe('224');
+      expect(view.container.querySelector('output')?.textContent).toBe('2200');
       await view.click('清空已选');
       expect(view.container.querySelector('output')?.textContent).toBe('0');
+    } finally { await view.close(); }
+  });
+
+  it('adds and clears only matching results, preserving both unlisted and unrelated selections', async () => {
+    const view = await mount();
+    const count = () => view.container.querySelector('output')?.textContent;
+    try {
+      const input = view.container.querySelector<HTMLInputElement>('input[type="search"]')!;
+      await act(async () => { input.value = 'vendor-2198'; Simulate.change(input); });
+      await view.click('全选结果');
+      expect(count()).toBe('3');
+      await view.click('取消选择结果');
+      expect(count()).toBe('2');
+      await act(async () => { input.value = ''; Simulate.change(input); });
+      await view.click('只看已选');
+      const selected = view.container.querySelectorAll('.ms-grid button[aria-pressed=true]');
+      expect(Array.from(selected, el => el.textContent).join(' ')).toContain('vendor-2199');
+      expect(Array.from(selected, el => el.textContent).join(' ')).toContain('vendor-0');
     } finally { await view.close(); }
   });
 
@@ -61,11 +79,11 @@ describe('ModelCatalog', () => {
         input.value = value;
         Simulate.change(input);
       });
-      await search('223');
+      await search('2199');
       await view.click('只看已选');
-      expect(input.value).toBe('223');
+      expect(input.value).toBe('2199');
       expect(rows()).toHaveLength(1);
-      expect(rows()[0].textContent).toContain('vendor-223');
+      expect(rows()[0].textContent).toContain('vendor-2199');
 
       await search('0');
       await view.click('只看失败');
@@ -88,14 +106,14 @@ describe('ModelCatalog', () => {
     try {
       await view.click('只看失败');
       const grid = view.container.querySelector('.ms-grid')!;
-      expect(grid.textContent).toContain('vendor-223');
+      expect(grid.textContent).toContain('vendor-2199');
       expect(grid.textContent).toContain('目录外');
       expect(grid.textContent).not.toContain('vendor-0');
       await view.click('取消选择结果');
       expect(view.container.querySelector('output')?.textContent).toBe('1');
       await view.click('只看已选');
       expect(grid.textContent).toContain('vendor-0');
-      expect(grid.textContent).not.toContain('vendor-223');
+      expect(grid.textContent).not.toContain('vendor-2199');
     } finally { await view.close(); }
   });
 });

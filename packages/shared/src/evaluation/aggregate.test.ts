@@ -80,7 +80,6 @@ function makeResult(
   };
 }
 
-/** `EvaluationBaseline.metrics` is keyed by the whole metric union. */
 function makeBaselineMetrics(
   overrides: Partial<Record<EvaluationMetricId, number>> = {}
 ): Record<EvaluationMetricId, number> {
@@ -526,6 +525,16 @@ describe('compareToBaseline / gatePassed (spec §76-77)', () => {
     const results = [makeResult([makeScore('task_completion', score)], { id: 'result-1', runId: 'run-1' })];
     return summarizeExperiment(runs, results, []);
   }
+
+  it('tolerates the exact decimal boundary but detects a larger decline', () => {
+    const decimal = makeBaseline({
+      metrics: makeBaselineMetrics({ task_completion: 0.91 }),
+      thresholds: { task_completion: 0.02 },
+    });
+    expect(gatePassed(compareToBaseline(summaryWith(0.89), decimal))).toBe(true);
+    expect(gatePassed(compareToBaseline(summaryWith(0.889999), decimal))).toBe(false);
+    expect(gatePassed(compareToBaseline(summaryWith(1), decimal))).toBe(true);
+  });
 
   it('passes a regression within the threshold', () => {
     const [tm] = compareToBaseline(summaryWith(0.96), baseline).filter(

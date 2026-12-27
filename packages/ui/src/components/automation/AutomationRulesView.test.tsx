@@ -43,6 +43,7 @@ interface SaveRecord {
 
 function clientWithRules(options: {
   save?: (rule: AutomationRule) => void
+  finish?: (id: string) => Promise<AutomationRun>
   run?: AutomationRun
   rules?: AutomationRule[]
 } = {}): {
@@ -65,7 +66,7 @@ function clientWithRules(options: {
       removeRule: async () => ({ ok: true, data: undefined }),
       runRule: async (input: { ruleId: string }) => {
         runRuleCalls.push(input.ruleId)
-        return { ok: true, data: currentRun }
+        return { ok: true, data: options.finish ? await options.finish(input.ruleId) : currentRun }
       },
       listRuns: async () => ({ ok: true, data: [currentRun] }),
       buildBrief: async () => ({ ok: false, error: { code: 'NONE', message: 'missing' } }),
@@ -272,4 +273,33 @@ describe('AutomationRulesView', () => {
     })
     container.remove()
   })
+})
+
+it('tracks simultaneous rule runs independently, including a failed first run', async () => {
+  const a = Promise.withResolvers<AutomationRun>()
+  const b = Promise.withResolvers<AutomationRun>()
+  const { client, runRuleCalls } = clientWithRules({
+    rules: [RULE, { ...RULE, id: 'rule-2', type: 'weekly-thesis-review' }],
+    finish: id => id === RULE.id ? a.promise : b.promise,
+  })
+  const { container, root } = render(client)
+  try {
+    await act(async () => { root.render(withI18n(
+      <FinagentClientProvider client={client}><AutomationRulesView /></FinagentClientProvider>
+    )) })
+    await flushAsync()
+    const buttons = Array.from(container.querySelectorAll('button')).filter(b => b.textContent?.includes('Run now'))
+    expect(buttons).toHaveLength(2)
+    for (const button of buttons) await act(async () => button.click())
+    expect(buttons.map(b => b.disabled)).toEqual([true, true])
+    await act(async () => a.reject(new Error('offline')))
+    expect(buttons.map(b => b.disabled)).toEqual([false, true])
+    await act(async () => b.resolve({ ...RUN, ruleId: 'rule-2', id: 'run-2', evaluated: 21 }))
+    expect(buttons.map(b => b.disabled)).toEqual([false, false])
+    expect(runRuleCalls).toEqual(['rule-1', 'rule-2'])
+    expect(container.textContent).toContain('21 evaluated')
+  } finally {
+    act(() => root.unmount())
+    container.remove()
+  }
 })

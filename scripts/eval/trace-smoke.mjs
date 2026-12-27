@@ -18,25 +18,26 @@ import {
   getPiExtensionEntry,
 } from '../../packages/shared/src/index.ts';
 
-const langsmithApiKey = process.env.LANGSMITH_PI_API_KEY ?? process.env.LANGSMITH_API_KEY;
+const langsmithApiKey = process.env.LANGSMITH_PI_API_KEY?.trim() || process.env.LANGSMITH_API_KEY?.trim();
 
 /** LLM credentials exist when ANTHROPIC_API_KEY or any FINAGENT_LLM_ENV_KEYS entry is set. */
 function hasLlmCredential() {
-  if (process.env.ANTHROPIC_API_KEY) return true;
+  if (process.env.ANTHROPIC_API_KEY?.trim()) return true;
   const keys = (process.env.FINAGENT_LLM_ENV_KEYS ?? '')
     .split(',')
     .map((key) => key.trim())
     .filter(Boolean);
-  return keys.some((key) => Boolean(process.env[key]));
+  return keys.some((key) => Boolean(process.env[key]?.trim()));
 }
 
-async function queryLangSmithRuns(threadId) {
-  const endpoint = (process.env.LANGSMITH_PI_ENDPOINT ?? 'https://api.smith.langchain.com').replace(/\/+$/, '');
+export async function queryLangSmithRuns(threadId, env = process.env) {
+  if (typeof threadId !== 'string' || !threadId.trim()) throw new Error('Missing Pi session id');
+  const endpoint = (env.LANGSMITH_PI_ENDPOINT ?? env.LANGSMITH_ENDPOINT ?? 'https://api.smith.langchain.com').replace(/\/+$/, '');
   const startTime = new Date(Date.now() - 2 * 60 * 1000).toISOString();
   const response = await fetch(`${endpoint}/runs/query`, {
-    method: 'POST',
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
     headers: {
-      'x-api-key': langsmithApiKey,
+      'x-api-key': env.LANGSMITH_PI_API_KEY?.trim() || env.LANGSMITH_API_KEY?.trim(),
       'content-type': 'application/json',
       accept: 'application/json',
     },
@@ -47,15 +48,19 @@ async function queryLangSmithRuns(threadId) {
     }),
   });
   if (!response.ok) {
-    throw new Error(`runs/query failed: HTTP ${response.status} ${(await response.text()).slice(0, 300)}`);
+    throw new Error(`runs/query failed: HTTP ${response.status}`);
   }
   const data = await response.json();
   const runs = Array.isArray(data) ? data : Array.isArray(data?.runs) ? data.runs : [];
-  const matchedThread = runs.filter((run) => run?.metadata?.thread_id === threadId).length;
+  const matchedThread = runs.filter((run) => (run?.metadata?.thread_id ?? run?.extra?.metadata?.thread_id) === threadId).length;
   return { runs: runs.length, matchedThread };
 }
 
 async function main() {
+  if (!hasLlmCredential()) {
+    console.log('skipped: no LLM credential');
+    return 0;
+  }
   const errorLogs = [];
   const client = new PiRpcClient({
     extensions: [getPiExtensionEntry(), getLangSmithExtensionEntry()],
@@ -77,12 +82,6 @@ async function main() {
   try {
     const stateBefore = await client.getState();
 
-    if (!hasLlmCredential()) {
-      console.log('skipped: no LLM credential');
-      await client.dispose();
-      return 0;
-    }
-
     const result = await client.prompt('hi');
     if (result.aborted) {
       throw new Error('prompt aborted before completing');
@@ -98,8 +97,11 @@ async function main() {
 
     let counts = { runs: 0, matchedThread: 0 };
     if (langsmithApiKey) {
-      await new Promise((resolve) => setTimeout(resolve, 5000));
       counts = await queryLangSmithRuns(sessionId);
+      if (!counts.matchedThread) {
+        await new Promise(resolve => setTimeout(resolve, 5000));
+        counts = await queryLangSmithRuns(sessionId);
+      }
       console.log(
         `trace query: ${counts.runs} runs in window, ${counts.matchedThread} with thread_id=${sessionId ?? '(none)'}`
       );
@@ -111,13 +113,15 @@ async function main() {
     }
 
     console.log(`ok: prompt completed; session_id=${sessionId ?? '(none)'}`);
-    await client.dispose();
     return 0;
   } catch (error) {
-    console.error(`trace-smoke failed: ${error instanceof Error ? error.message : String(error)}`);
-    await client.dispose();
+    const message = error instanceof Error ? error.message : '';
+    console.error('trace-smoke failed:', /^runs\/query failed: HTTP \d+$/.test(message)
+      ? message : 'Pi startup, prompt or thread verification failed');
     return 1;
+  } finally {
+    await client.dispose();
   }
 }
 
-process.exitCode = await main();
+if (import.meta.main) process.exitCode = await main();

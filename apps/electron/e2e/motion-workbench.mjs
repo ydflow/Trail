@@ -1,16 +1,17 @@
 // Run after building. For A/B, set TRAIL_MOTION_RENDERER to a saved renderer
 // directory. --baseline records the old behavior without asserting new UX.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { motionBudgets } from './motion-budget.mjs';
+import { _electron } from 'playwright-core';
+import { closeOffline, offlineOptions, testProfile } from './offline-harness.mjs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const require = createRequire(join(appRoot, 'package.json'));
-const { _electron } = require('playwright-core');
-const profile = mkdtempSync(join(tmpdir(), 'trail-motion-'));
+const profile = testProfile('en-US');
+const hz = Number(process.env.TRAIL_FRAME_HZ || 60);
+assert.ok([60, 120].includes(hz), 'Expected 60 or 120 Hz');
 const rendererIndex = join(resolve(process.env.TRAIL_MOTION_RENDERER ?? join(appRoot, 'dist/renderer')), 'index.html');
 const baseline = process.argv.includes('--baseline');
 function frameMetrics(intervals, longTasks) {
@@ -90,6 +91,9 @@ async function measureDrag(page, paintCount) {
     assert.equal(focusDuringDrag, focusBefore, 'Starting a sash drag retains the active composer');
     assert.equal(focusAfterRelease, focusBefore, 'Releasing the sash retains the active composer');
     assert.deepEqual(selectionAfter, selectionBefore, 'Sash drag retains the draft text selection');
+    const original = await input.inputValue();
+    await page.keyboard.insertText('verified');
+    assert.equal(await input.inputValue(), original.slice(0, 11) + 'verified' + original.slice(19));
   }
   return { durationMs, ...frameMetrics(times, longTasks), paints, pointerMoves, distinctWidths, oldWidth, widest,
     releasedWidth, settledWidth, focusBefore, focusDuringDrag, focusAfterRelease, selectionBefore, selectionAfter };
@@ -109,13 +113,11 @@ logJson('store/sessions.json', { sessions: [{
 }] });
 logJson('store/sessions/' + sessionId + '/messages.json', { messages });
 
-const app = await _electron.launch({
-  executablePath: require('electron'),
-  args: [join(appRoot, 'src/main/index.js'), '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-background-timer-throttling'],
-  env: { ...process.env, FINAGENT_AGENT_PROVIDER: 'local', FINAGENT_DEMO_DATA: '1',
-    FINAGENT_FORCE_PROD_LOAD: '1', FINAGENT_E2E_HIDDEN: '1', FINAGENT_E2E_VISIBLE: '0', FINAGENT_E2E: '1',
-    FINAGENT_USER_DATA_DIR: profile },
-});
+const options = offlineOptions(profile);
+options.args = options.args.filter(arg => arg !== '--disable-gpu');
+options.args.push('--disable-backgrounding-occluded-windows');
+options.env.FINAGENT_DEMO_DATA = '1';
+const app = await _electron.launch(options);
 try {
   const startupPage = await app.firstWindow();
   await startupPage.goto('about:blank');
@@ -126,11 +128,11 @@ try {
       webPreferences: { offscreen: true, backgroundThrottling: false, preload: options.preload,
         contextIsolation: true, sandbox: true, nodeIntegration: false },
     });
-    offscreen.webContents.setFrameRate(60);
+    offscreen.webContents.setFrameRate(options.hz);
     offscreen.webContents.on('paint', () => { offscreen.paintCount = (offscreen.paintCount ?? 0) + 1; });
     await offscreen.loadFile(options.index);
     return offscreen.id;
-  }, { index: rendererIndex, preload: join(appRoot, 'src/preload/index.cjs') });
+  }, { hz, index: rendererIndex, preload: join(appRoot, 'src/preload/index.cjs') });
   const page = await pageCreated;
   page.setDefaultTimeout(10000);
   const errors = [];
@@ -141,7 +143,7 @@ try {
     localStorage.setItem('trail.prefs.agentPanelVisible', 'true');
   });
   await page.reload();
-  const about = page.locator('.mac-titlebar button');
+  const about = page.getByRole('button', { name: 'About Trail', exact: true });
   const dialog = page.getByRole('dialog');
   const body = page.locator('.trail-agent-body');
   async function closeDialog() {
@@ -185,7 +187,7 @@ try {
       }
       frame = requestAnimationFrame(tick);
     }));
-    assert.ok(cadence !== null && cadence > 12 && cadence < 22, '60Hz offscreen frame clock unavailable: ' + cadence);
+    assert.ok(cadence !== null && Math.abs(cadence * hz / 1000 - 1) < 0.3, hz + 'Hz offscreen frame clock unavailable: ' + cadence);
     await about.click();
     await dialog.waitFor();
     await closeDialog();
@@ -247,7 +249,7 @@ try {
     assert.equal(geometry.horizontalOverflow, 0);
     assert.ok(readingDrift <= 1, 'Opening a dialog preserves the reading position');
     assert.ok(paints > 0, 'Electron produced real offscreen paint events');
-    assert.ok(intervals.length > 30, 'Sufficient samples on the 60Hz frame clock');
+    assert.ok(intervals.length > 30, 'Sufficient samples on the requested frame clock');
     if (!baseline) {
       assert.equal(focusReturns, 10, 'Every close restores focus to the opener');
       if (reducedMotion === 'reduce') {
@@ -260,7 +262,7 @@ try {
       }
     }
     const drag = width === 1440 && colorScheme === 'light' ? await measureDrag(page, paintCount) : undefined;
-    output.push({ ...geometry, colorScheme, reducedMotion, turns, ...frameMetrics(intervals, longTasks), paints,
+    output.push({ ...geometry, cadence, colorScheme, reducedMotion, turns, ...frameMetrics(intervals, longTasks), paints,
       readingDrift, focusReturns, dialogDuration, openerDuration, transitioningFrames, drag });
   }
   assert.deepEqual(errors, []);
@@ -268,7 +270,18 @@ try {
     electron: process.versions.electron, chromium: process.versions.chrome, platform: process.platform,
     gpuCompositing: app.getGPUFeatureStatus().gpu_compositing,
   }));
-  console.log(JSON.stringify({ mode: '60Hz offscreen', baseline, runtime, output }, null, 2));
+  const run = { mode: hz + 'Hz offscreen', baseline, runtime, output };
+  const reference = process.env.TRAIL_MOTION_REFERENCE;
+  const budgets = motionBudgets(run, reference ? JSON.parse(readFileSync(reference, 'utf8')) : undefined);
+  const json = JSON.stringify({ ...run, budgets }, null, 2);
+  if (process.env.TRAIL_TEST_OUTPUT) {
+    mkdirSync(process.env.TRAIL_TEST_OUTPUT, { recursive: true });
+    writeFileSync(join(process.env.TRAIL_TEST_OUTPUT, 'motion-' + hz + '.json'), json, { flag: 'wx' });
+  }
+  console.log(json);
+  if (process.argv.includes('--enforce-budget')) {
+    assert.ok(budgets.every(metric => metric.passed), 'Missed frame budget at ' + hz + ' Hz');
+  }
 } finally {
-  await app.close();
+  await closeOffline(app);
 }

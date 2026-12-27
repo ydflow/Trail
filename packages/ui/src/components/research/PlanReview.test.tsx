@@ -123,6 +123,56 @@ it('narrows only the current selection to Tushare data and removes roles with no
   }
 });
 
+it.each(['keyword', 'reset'])('withdraws probe authorization and its budget on %s', async action => {
+  const { createRoot } = await import('react-dom/client');
+  const { PlanReview } = await import('./PlanReview');
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  const field = (id: string) => container.querySelector<HTMLInputElement>('[data-testid="' + id + '"]')!;
+  const click = (id: string) => act(async () => field(id).click());
+  const original: EffectiveResearchPlan = { ...initial, request: { ...initial.request,
+    filingRefs: [{ documentId: '00000000-0000-4000-8000-000000000001', segmentId: 'p1-s1' }],
+    allowedSources: ['company'], options: { decision: 'multi' }, budget: { toolCalls: 3, modelCalls: 4 },
+  } };
+  const previews: ResearchRequestV1[] = [];
+  const client: FinagentClient = { ...fallbackClient, research: { ...fallbackClient.research!,
+    preview: async request => {
+      previews.push(request);
+      return { ok: true, data: { ...original, request, id: String(previews.length) } };
+    },
+  } };
+  function Review() {
+    const [plan, setPlan] = React.useState(original);
+    return <PlanReview plan={plan} suggestion="quick" busy={false} error="" onChange={setPlan}
+      onBack={() => {}} onStart={() => { throw Error('Unexpected dispatch'); }} />;
+  }
+  try {
+    await act(async () => root.render(withI18n(<Provider>
+      <FinagentClientProvider client={client}><Review /></FinagentClientProvider>
+    </Provider>, 'zh-CN')));
+    await click('plan-probe');
+    expect(previews.at(-1)?.options?.probe).toBe(true);
+    expect(previews.at(-1)?.budget.modelCalls).toBe(6);
+    if (action === 'keyword') {
+      await act(async () => {
+        const select = field('plan-decision');
+        select.value = '';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    } else {
+      await click('plan-permissions');
+      await click('permission-reset');
+    }
+    expect(previews.at(-1)?.options?.probe).toBeUndefined();
+    expect(previews.at(-1)?.options?.decision).toBeUndefined();
+    expect(previews.at(-1)?.budget.modelCalls).toBe(1);
+    expect(field('plan-probe')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
 it('leaves the ordinary local and offline sample plans unchanged', async () => {
   const { createRoot } = await import('react-dom/client');
   const { PlanReview } = await import('./PlanReview');
@@ -143,4 +193,45 @@ it('leaves the ordinary local and offline sample plans unchanged', async () => {
     await act(async () => root.unmount());
     container.remove();
   }
+});
+
+it('preselects multi-hop only for new plans with originals and a usable preference', async () => {
+  const { withDecisionDefault } = await import('../filings/DecisionPicker');
+  const route = { provider: 'custom', model: 'test', revision: 'rev1', origin: 'https://example.invalid' };
+  let preferred = route.provider;
+  let reads = 0;
+  const client: FinagentClient = { ...fallbackClient, filings: {
+    ...fallbackClient.filings!,
+    decisions: async command => {
+      expect(command).toEqual({ action: 'status' });
+      reads++;
+      return { ok: true, data: {
+        preferred, local: 'ready', percent: 100, secure: true,
+        routes: [{ ...route, protocol: 'rerank', endpoint: route.origin + '/private/path' }],
+      } };
+    },
+  } };
+  const draft: ResearchRequestV1 = { ...initial.request,
+    filingRefs: [{ documentId: '00000000-0000-4000-8000-000000000001', segmentId: 'p1-s1' }],
+  };
+  const explicit = { ...draft, options: { ...draft.options, decision: 'single' as const } };
+  expect(await withDecisionDefault(client, initial.request)).toBe(initial.request);
+  expect(await withDecisionDefault(client, explicit)).toBe(explicit);
+  expect(reads).toBe(0);
+
+  const plan = await withDecisionDefault(client, draft);
+  expect(plan.options).toEqual({ ...draft.options, decision: 'multi', decisionRoute: route });
+  expect(plan.budget).toEqual({ ...draft.budget, modelCalls: 4 });
+  expect(plan.permissions.externalModel).toBe(false);
+  expect(await withDecisionDefault(client, plan)).toBe(plan);
+  expect(reads).toBe(1);
+  preferred = 'local';
+  const local = await withDecisionDefault(client, draft);
+  expect(local.options).toEqual({ ...draft.options, decision: 'multi' });
+  expect(local.budget).toEqual(plan.budget);
+  for (preferred of ['keyword', 'removed-provider']) {
+    expect(await withDecisionDefault(client, draft)).toBe(draft);
+  }
+  expect(draft.budget.modelCalls).toBe(1);
+  expect(draft.options?.decision).toBeUndefined();
 });

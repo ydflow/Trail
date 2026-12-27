@@ -1,4 +1,4 @@
-import { executeLongBridge } from '../executor.ts';
+import { executeLongBridge, type ExecutorOptions } from '../executor.ts';
 import { validateSymbolOrThrow } from '../validator.ts';
 import { parseCalcIndexResponse, parseMarketStatusResponse, parseNewsResponse, parseStaticInfoResponse } from '../parser.ts';
 import type { CalcIndex, MarketStatus, NewsItem, StaticInfo } from '@finagent/core';
@@ -8,9 +8,9 @@ export interface GetStaticInfoOptions {
 }
 
 /** Static reference info (name, exchange, shares, EPS, dividend…). */
-export async function getStaticInfo(symbol: string): Promise<StaticInfo> {
+export async function getStaticInfo(symbol: string, exec: ExecutorOptions = {}): Promise<StaticInfo> {
   validateSymbolOrThrow(symbol);
-  const output = await executeLongBridge(['static', symbol, '--format', 'json']);
+  const output = await executeLongBridge(['static', symbol, '--format', 'json'], exec);
   return parseStaticInfoResponse(output);
 }
 
@@ -20,19 +20,19 @@ export interface GetCalcIndexOptions {
 }
 
 /** Calculated financial indexes (PE, PB, DPS rate, turnover rate…). */
-export async function getCalcIndex(symbol: string, fields?: string[]): Promise<CalcIndex> {
+export async function getCalcIndex(symbol: string, fields?: string[], exec: ExecutorOptions = {}): Promise<CalcIndex> {
   validateSymbolOrThrow(symbol);
   const args = ['calc-index', symbol, '--format', 'json'];
   if (fields && fields.length > 0) {
     args.push('--fields', fields.join(','));
   }
-  const output = await executeLongBridge(args);
+  const output = await executeLongBridge(args, exec);
   return parseCalcIndexResponse(output);
 }
 
 /** Market open/close status for each exchange. */
-export async function getMarketStatus(): Promise<MarketStatus[]> {
-  const output = await executeLongBridge(['market-status', '--format', 'json']);
+export async function getMarketStatus(exec: ExecutorOptions = {}): Promise<MarketStatus[]> {
+  const output = await executeLongBridge(['market-status', '--format', 'json'], exec);
   return parseMarketStatusResponse(output);
 }
 

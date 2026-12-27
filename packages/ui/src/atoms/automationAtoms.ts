@@ -102,17 +102,30 @@ export const removeAutomationRuleAtom = atom(
 )
 
 /** Run a rule now; the recorded run is prepended to the runs list. */
+export const runningRulesAtom = atom<ReadonlySet<string>>(new Set<string>())
+
 export const runRuleAtom = atom(
   null,
   async (get, set, input: { client: FinagentClient; ruleId: string }) => {
-    const run = await runAutomationRule(input.client, input.ruleId)
-    if (run !== null) {
-      set(automationStateAtom, (state) => ({
-        ...state,
-        runs: [run, ...state.runs.filter((existing) => existing.id !== run.id)],
-      }))
+    const { ruleId } = input
+    if (get(runningRulesAtom).has(ruleId)) return null
+    set(runningRulesAtom, active => new Set(active).add(ruleId))
+    try {
+      const run = await runAutomationRule(input.client, ruleId)
+      if (run !== null && run.ruleId === ruleId) {
+        set(automationStateAtom, (state) => ({
+          ...state,
+          runs: [run, ...state.runs.filter((existing) => existing.id !== run.id)],
+        }))
+      }
+      return run
+    } finally {
+      set(runningRulesAtom, active => {
+        const next = new Set(active)
+        next.delete(ruleId)
+        return next
+      })
     }
-    return run
   }
 )
 

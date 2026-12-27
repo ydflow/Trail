@@ -122,3 +122,18 @@ describe('EventsView', () => {
     container.remove()
   })
 })
+
+it('keeps an explicit sample badge when a connected calendar returns zero live events', async () => {
+  const { container, root } = await render({
+    ...fallbackClient,
+    market: { ...fallbackClient.market, getCalendarEvents: async () => ({ ok: true, data: [] }) } as FinagentClient['market'],
+  })
+  try {
+    await flushAsync()
+    expect(container.querySelector('[data-testid="demo-badge"]')).not.toBeNull()
+    expect(container.querySelector('[data-testid="events-list"]')?.textContent).toContain('600519.SH')
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+  }
+})

@@ -20,7 +20,7 @@
 //             2 = invalid/inconclusive execution (preflight failure, infra
 //                 errors, no valid case) — not acceptable as a benchmark;
 //             3 = cancelled before completion.
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { homedir } from 'node:os';
@@ -37,6 +37,7 @@ import { TraceCorrelationService } from '../../packages/shared/src/evaluation/co
 import { createJudgeClient, resolveJudgeConfigStatus } from '../../packages/shared/src/evaluation/judge-client.ts';
 import { embeddedDatasets } from '../../packages/shared/src/evaluation/datasets/index.ts';
 import { getLongBridgeStatus } from '../../packages/longbridge-tools/src/status.ts';
+import { loadCommittedBaseline } from './baseline.ts';
 import { selectCases } from './select-cases.ts';
 import { formatPreflight, runLivePreflight, type PreflightResult } from './preflight.ts';
 import { validateGoldCaseDataset } from '../../packages/core/src/evaluation.ts';
@@ -50,7 +51,6 @@ import { isInfrastructureRun, isQualityRun } from '../../packages/shared/src/eva
 import { normalizeModelSelection } from '../../packages/shared/src/evaluation/model-selection.ts';
 import { EVALUATION_METRICS } from '../../packages/core/src/index.ts';
 import type {
-  EvaluationBaseline,
   EvaluationDataset,
   EvaluationGoldDataset,
   EvaluationExperiment,
@@ -781,6 +781,36 @@ function printGate(
 
 // ── Main ───────────────────────────────────────────────────────────────────
 
+export function experimentExitCode(experiment: Pick<EvaluationExperiment, 'status' | 'summary'>, passed: boolean) {
+  if (experiment.status === 'cancelled') return EXIT_CANCELLED;
+  if (experiment.summary?.validity !== 'valid') return EXIT_INVALID;
+  return passed ? EXIT_OK : EXIT_FAILURE;
+}
+
+export function evaluationBackend(mode: CliOptions['mode'], env: NodeJS.ProcessEnv) {
+  const tracingEnabled = env.TRACE_TO_LANGSMITH === 'true' || env.TRACE_TO_LANGSMITH === '1';
+  const langfuseBackend = resolveLangfuseBackend({
+    settings: {
+      langfuseTracingEnabled:
+        env.LANGFUSE_TRACING === 'true' ||
+        env.LANGFUSE_TRACING === '1' ||
+        env.LANGFUSE_TRACING === 'yes',
+      langfuseHost: env.LANGFUSE_HOST ?? '',
+      privacyLevel: 'standard',
+    },
+    env,
+  });
+  if (langfuseBackend.kind === 'langfuse') return langfuseBackend;
+  if (mode === 'fixture') return new LocalEvaluationBackend();
+  return resolveBackend({
+    tracingEnabled,
+    langsmithProject: env.LANGSMITH_PI_PROJECT ?? 'trail-agent',
+    langsmithEndpoint: env.LANGSMITH_PI_ENDPOINT,
+  }, env.LANGSMITH_PI_API_KEY ?? env.LANGSMITH_API_KEY);
+}
+
+export const replayExitCode = (valid: boolean) => valid ? EXIT_OK : EXIT_INVALID;
+
 async function main(): Promise<number> {
   const options = parseFlags(process.argv.slice(2));
   if (options.help) {
@@ -792,12 +822,12 @@ async function main(): Promise<number> {
     const replay = await ExperimentService.runResearchReplay();
     await writeArtifact(options.out, replay);
     console.log(JSON.stringify(options.out ? {
-      id: replay.id, valid: replay.valid, ranking: replay.ranking,
+      id: replay.id, valid: replay.valid, ranking: replay.ranking, rankByRunId: replay.rankByRunId,
       runs: replay.runs.map(({ runId, requested, effective, calls, report, reasons }) => ({
         runId, requested, effective, calls: calls.map(call => call.capabilityId), reportId: report?.id, reasons,
       })),
     } : replay, null, 2));
-    return replay.valid ? EXIT_OK : EXIT_INVALID;
+    return replayExitCode(replay.valid);
   }
 
   const datasetEntry = embeddedDatasets.find((entry) => entry.id === options.dataset);
@@ -871,31 +901,16 @@ async function main(): Promise<number> {
   // Store + observability backend.
   await mkdir(options.storeDir, { recursive: true });
   const store = new EvaluationStore(new JsonFileStore(options.storeDir));
-  const tracingEnabled = process.env.TRACE_TO_LANGSMITH === 'true' || process.env.TRACE_TO_LANGSMITH === '1';
-  const langfuseBackend = resolveLangfuseBackend({
-    settings: {
-      langfuseTracingEnabled:
-        process.env.LANGFUSE_TRACING === 'true' ||
-        process.env.LANGFUSE_TRACING === '1' ||
-        process.env.LANGFUSE_TRACING === 'yes',
-      langfuseHost: process.env.LANGFUSE_HOST ?? '',
-      privacyLevel: 'standard',
-    },
-    env: process.env,
-  });
-  const backend =
-    langfuseBackend.kind === 'langfuse'
-      ? langfuseBackend
-      : options.mode === 'fixture'
-        ? new LocalEvaluationBackend()
-        : resolveBackend(
-            {
-              tracingEnabled,
-              langsmithProject: process.env.LANGSMITH_PI_PROJECT ?? 'trail-agent',
-              langsmithEndpoint: process.env.LANGSMITH_PI_ENDPOINT,
-            },
-            process.env.LANGSMITH_PI_API_KEY ?? process.env.LANGSMITH_API_KEY,
-          );
+  const storeBaseline = options.baseline
+    ? (await store.listBaselines()).find(entry => entry.id === options.baseline) ??
+      await loadCommittedBaseline(options.baseline)
+    : undefined;
+  if (options.baseline && (!storeBaseline || storeBaseline.datasetId !== dataset.id ||
+      storeBaseline.datasetVersion !== dataset.version)) {
+    console.error('Missing, invalid or incompatible baseline for ' + dataset.id + '@' + dataset.version);
+    return EXIT_FAILURE;
+  }
+  const backend = evaluationBackend(options.mode, process.env);
   if (backend.kind === 'langfuse') {
     console.log('Observability: Langfuse tracing enabled.');
   }
@@ -992,15 +1007,10 @@ async function main(): Promise<number> {
       return EXIT_FAILURE;
     }
 
-    const storeBaseline = options.baseline
-      ? (await store.listBaselines()).find((entry) => entry.id === options.baseline) ??
-        await loadCommittedBaseline(options.baseline)
-      : undefined;
     const experiment = await service.runExperiment({
       dataset: { ...dataset, cases },
       config,
       baseline: storeBaseline,
-      baselineId: storeBaseline ? undefined : options.baseline,
       judgeClient,
       onProgress: (event) => {
         const mark = event.kind === 'case_started' ? '→' : '✓';
@@ -1030,28 +1040,14 @@ async function main(): Promise<number> {
     // emit a passing headline or a stored baseline.
     let regressions: GateEvaluation['regressions'] | undefined;
     let gatePassed = true;
-    if (options.baseline && experiment.summary?.validity === 'valid') {
-      const baseline =
-        (await store.listBaselines()).find((entry) => entry.id === options.baseline) ??
-        (await loadCommittedBaseline(options.baseline));
-      if (!baseline) {
-        console.error(`Baseline not found: ${options.baseline}`);
-        return EXIT_FAILURE;
-      }
-      const gate = service.evaluateGate(experiment.summary, baseline);
+    if (storeBaseline && experiment.summary?.validity === 'valid') {
+      const gate = service.evaluateGate(experiment.summary, storeBaseline);
       regressions = gate.regressions;
       gatePassed = gate.passed;
       printGate(experiment, regressions, gatePassed);
     }
 
-    let exitCode = EXIT_OK;
-    if (experiment.status === 'cancelled') {
-      exitCode = EXIT_CANCELLED;
-    } else if (experiment.summary?.validity !== 'valid') {
-      exitCode = EXIT_INVALID;
-    } else if (options.baseline && !gatePassed) {
-      exitCode = EXIT_FAILURE;
-    }
+    const exitCode = experimentExitCode(experiment, gatePassed);
 
     if (options.saveBaseline) {
       if (experiment.summary?.validity !== 'valid') {
@@ -1059,7 +1055,6 @@ async function main(): Promise<number> {
           `Refusing to save baseline '${options.saveBaseline}': execution validity is ` +
             `'${experiment.summary?.validity ?? 'unknown'}' (${experiment.summary?.validityReasons.join(', ') || 'n/a'}).`
         );
-        exitCode = EXIT_INVALID;
       } else {
         const baseline = await createBaselineFromExperiment(store, experiment, options.saveBaseline);
         console.log(`Saved baseline ${baseline.id} (${baseline.name})`);
@@ -1107,33 +1102,6 @@ async function writeArtifact(path: string | undefined, payload: unknown): Promis
   if (!path) return;
   await writeFile(path, JSON.stringify(payload, null, 2));
   console.log(`Artifact written to ${resolve(path)}`);
-}
-
-/**
- * Load a baseline committed to scripts/eval/ci-baselines/<id>.json (spec §75).
- * Format: { datasetId, datasetVersion, gitSha?, createdAt?, metrics, thresholds? }.
- * Returns undefined when the file is missing or malformed.
- */
-async function loadCommittedBaseline(id: string): Promise<EvaluationBaseline | undefined> {
-  try {
-    const path = join(process.cwd(), 'scripts', 'eval', 'ci-baselines', `${id}.json`);
-    const parsed = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
-    const metrics = parsed.metrics as Record<keyof EvaluationBaseline['metrics'], number> | undefined;
-    if (!metrics || typeof metrics !== 'object') return undefined;
-    return {
-      id,
-      name: id,
-      datasetId: typeof parsed.datasetId === 'string' ? parsed.datasetId : 'trail-agent-v1',
-      datasetVersion: typeof parsed.datasetVersion === 'string' ? parsed.datasetVersion : '1.0.0',
-      experimentId: id,
-      gitSha: typeof parsed.gitSha === 'string' ? parsed.gitSha : '',
-      createdAt: typeof parsed.createdAt === 'number' ? parsed.createdAt : 0,
-      metrics,
-      thresholds: (parsed.thresholds as Record<string, number> | undefined) ?? {},
-    };
-  } catch {
-    return undefined;
-  }
 }
 
 // Testable as a module (the chain test imports parseFlags without running

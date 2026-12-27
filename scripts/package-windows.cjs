@@ -19,8 +19,10 @@ function windowsIdentity(source, preview, deskBeta = false) {
 
 function checkTree(root) {
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-  if (git('status', '--porcelain', '--untracked-files=all')) {
-    throw new Error('Use a clean checkout including all required sources before packaging.');
+  const changes = git('status', '--porcelain', '--untracked-files=all');
+  if (changes) {
+    const sample = changes.split(/\r?\n/, 5).join(', ');
+    throw new Error('Use a clean checkout including all required sources before packaging. Changed paths: ' + sample);
   }
   const skills = git('ls-files', '-z', 'skills').split('\0').filter(Boolean);
   if (!skills.includes('skills/index.json')) throw new Error('Missing tracked skill index.');
@@ -199,4 +201,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { windowsIdentity, checkTree, checkResources, copyPiDependencies };
+module.exports = { prepare, windowsIdentity, checkTree, checkResources, copyPiDependencies };

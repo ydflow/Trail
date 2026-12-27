@@ -908,6 +908,50 @@ describe('CLI model shorthand → runtime control → run metadata', () => {
     expect(experiment.metadata.providerConfiguration).toMatchObject({ model: 'm1', provider: 'provA' });
   });
 
+  it('writes measured evaluator scores to the case trace and survives a rejected write', async () => {
+    for (const rejectWrite of [false, true]) {
+      const kernel = new FakeKernel();
+      const id = rejectWrite ? 'score-failure' : 'scored';
+      scriptSuccess(kernel, id);
+      const events: Array<{ type: string; body: Record<string, unknown> }> = [];
+      const remote = new LangfuseEvaluationBackend({
+        publicKey: 'fixture-public',
+        secretKey: 'fixture-secret',
+        fetchImpl: async (_, init) => {
+          const { batch } = JSON.parse(String(init?.body));
+          events.push(...batch);
+          return Response.json({ errors: [] });
+        },
+      });
+      if (rejectWrite) remote.submitScores = async () => { throw new Error('score unavailable'); };
+      const result = await createService(kernel, remote).runExperiment({
+        dataset: makeDataset([makeCase(id, { category: 'research', expected: { requiredResearchDimensions: ['profile'] } })]),
+        config: makeConfig(),
+        judgeClient: { provider: 'anthropic', model: 'fixture', complete: async () =>
+          JSON.stringify({ score: 0.625, reason: 'fixture', evidence: ['run-0'] }) },
+      });
+      const [run] = await store.listRuns(result.id);
+      expect(run.status).toBe('completed');
+      const [measured] = await store.listResults(result.id);
+      expect(scoreMap(measured).groundedness).toBe(0.625);
+      const roots = events.filter(e => e.type === 'trace-create');
+      expect(roots).toHaveLength(1);
+      expect(roots[0].body.metadata).toMatchObject({
+        runKind: 'evaluation', trailRunId: run.id, goldCaseId: id, datasetId: 'test-dataset', datasetVersion: '1.0.0',
+      });
+      const writes = events.filter(e => e.type === 'score-create');
+      if (rejectWrite) {
+        expect(writes).toEqual([]);
+      } else {
+        for (const metric of ['groundedness', 'task_completion'] as const) {
+          const found = writes.filter(e => e.body.name === metric);
+          expect(found).toHaveLength(1);
+          expect(found[0].body).toMatchObject({ traceId: roots[0].body.id, value: scoreMap(measured)[metric] });
+        }
+      }
+    }
+  });
+
   it('labels the trace with the confirmed model only, never with an unapplied request', async () => {
     const ingests: Array<Array<{ type: string; body: Record<string, unknown> }>> = [];
     const langfuse = new LangfuseEvaluationBackend({

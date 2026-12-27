@@ -3,6 +3,7 @@ import type { FilingReference } from './filings.ts';
 export const studyFields = ['balance','cash','operating','revenue','profit'] as const;
 export type StudyField = typeof studyFields[number];
 export interface StudyQuery { symbols: string[]; period: string; cutoffMs: number }
+export type StudyRequest = Omit<StudyQuery, 'cutoffMs'> & { cutoffMs: number | 'now' };
 export interface StudyValue {
   ref: FilingReference;
   version: string;
@@ -20,7 +21,7 @@ export interface StudyCell {
   rate?: number;
 }
 export type StudyPoint = { period: string } & Record<StudyField,StudyCell>;
-export interface StudyRow { symbol: string; series: StudyPoint[] }
+export interface StudyRow { symbol: string; series: StudyPoint[]; cutoffMs?: number }
 export interface Criterion { key: StudyField; op: '<' | '>'; limit: number }
 
 /** Explicit, editable grammar. Never guess an operator from an unrecognised phrase. */

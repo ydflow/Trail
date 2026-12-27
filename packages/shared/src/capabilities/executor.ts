@@ -148,7 +148,8 @@ export class CapabilityExecutor {
   async runAll(specs: RunAllSpec[], options: RunAllOptions = {}): Promise<RunOutcome[]> {
     if (specs.length === 0) return [];
 
-    const concurrency = Math.max(1, options.concurrency ?? specs.length);
+    const requested = options.concurrency ?? specs.length;
+    const concurrency = Number.isNaN(requested) ? 1 : Math.max(1, requested);
     const results = new Array<RunOutcome>(specs.length);
     let nextIndex = 0;
 

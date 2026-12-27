@@ -82,6 +82,21 @@ describe('self-hosted Mem0 explicit notes', () => {
     expect(called).toBe(false);
   });
 
+  it('accepts secure loopback origins and caps the list at 1000 even for oversized pages', async () => {
+    const memory = createMem0Memory({ profileId, baseUrl: 'https://127.0.0.1:8888', fetch: async (url) => {
+      expect(url.origin).toBe('https://127.0.0.1:8888');
+      expect(url.searchParams.get('top_k')).toBe('1000');
+      const results = Array.from({ length: 1001 }, (_, id) => ({
+        user_id: url.searchParams.get('user_id'), id: String(id), memory: '界'.repeat(id ? 1 : 2000),
+      }));
+      return Response.json({ results });
+    } });
+    const notes = await memory.list('600519.SH');
+    expect(notes).toHaveLength(1000);
+    expect(notes[0].text).toHaveLength(2000);
+    expect(notes.at(-1)?.id).toBe('999');
+  });
+
   it('rejects invalid notes and IDs before contacting the server', async () => {
     let called = false;
     const memory = createMem0Memory({ baseUrl, profileId, fetch: async () => { called = true; throw new Error(); } });

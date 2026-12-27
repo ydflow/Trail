@@ -1,9 +1,18 @@
 import type { CapabilityResult } from '@finagent/core';
+import { providerField } from '../research/sanitize.ts';
 import { isRecord } from '../guards.ts';
 
-/** Keep Tushare's two local chart inputs out of model payloads. Never mutate
- * the provider result shared by the cache, evidence archive and local report. */
+/** Attribute external prose the same way in research and follow-up evaluations. */
+export function bundleValue(id: string, data: unknown, provider?: string): unknown {
+  return id === 'research.news' ? { trust: 'untrusted', provider: provider ?? 'unknown', items: data } : data;
+}
+
+/** Preserve the provider result shared by the cache, evidence archive and local report. */
 export function dataForModel(id: string, { data, provenance }: CapabilityResult<unknown>): unknown {
+  const field = id === 'company.profile' ? 'name' : id === 'market.sentiment' ? 'description' : undefined;
+  if (field && isRecord(data) && typeof data[field] === 'string') {
+    return { ...data, [field]: providerField(data[field]) };
+  }
   if (id !== 'company.financials') return data;
   // Historical projections omit the report's source but retain provenance.
   const provider = provenance.providerId ?? provenance.provider;

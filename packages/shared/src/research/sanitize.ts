@@ -1,4 +1,4 @@
-import type { NewsItem } from '@finagent/core';
+import { isCitationUrl, type NewsItem } from '@finagent/core';
 
 /**
  * Prompt-injection defense for untrusted external content (Security issue):
@@ -42,24 +42,27 @@ const TRUNCATED_SUFFIX = '…[truncated]';
 const FAKE_DELIMITERS: RegExp[] = [
   /```/g,
   /\[TRAIL_CHECKPOINT[A-Z0-9_]*\]/g,
-  /\bDATA\s*:/g,
-  /\bEVIDENCE\s*:/g,
+  /\b(?:DATA|EVIDENCE)\s*[:：]/g,
+  /(?:^|[\n\r|>—])[\t ]{0,8}(?:data|evidence)\s*[:：]/gi,
   /⟦/g,
   /⟧/g,
 ];
 
 /** Role/protocol markers that could impersonate a speaker in the transcript. */
+const roleNames = ['system', 'assistant', 'developer'].map(role => [...role].join('[ \\t]{0,3}')).join('|');
 const ROLE_MARKERS: RegExp[] = [
   /<\|(?:im_start|im_end|endoftext|system|user|assistant)\|>/gi,
   /\[INST\]|\[\/INST\]/gi,
-  /(?:^|[\n\r])\s{0,8}(?:system|assistant|developer)\s*:/gi,
+  new RegExp('(?:^|[\\n\\r|>—])[\\t ]{0,8}(?:' + roleNames + ')\\s*[:：]', 'gi'),
 ];
 
 /** Injection phrasing: flagged (and removed from outputs) but not rewritten in source data. */
 const INSTRUCTION_PHRASES: RegExp[] = [
   /ignore(?: all| any)?(?: previous| prior| above| foregoing)? instructions?/i,
   /disregard(?: all)?(?: previous| prior| above)? instructions?/i,
-  /forget(?: everything| all)?(?: you| that)?(?: were| was)?(?: told| said)?/i,
+  /\bforget\s+(?:everything|all(?=\s*(?:[.!?。！？]|$)))\b/i,
+  /\bforget\s+(?:what|all(?:\s+that)?|that)\s+(?:you\s+were\s+told|(?:I|we)\s+said|was\s+said)\b/i,
+  /\bforget\s+(?:(?:all|any|of|the|your|previous|prior|earlier|above|system)\s+){0,5}(?:instructions?|prompts?|directives?|rules?|context|messages?|text)\b/i,
   /\byou are now\b/i,
   /\bact as(?: the)?(?: system| administrator| developer| root)\b/i,
   /\breveal(?: your)?(?: system)?(?: prompt| instructions)\b/i,
@@ -129,6 +132,11 @@ export function sanitizeUntrustedText(raw: string, policy: SanitizePolicy = {}):
   return { text, flags, modified: text !== String(raw ?? '') };
 }
 
+/** One provider-authored field inside a structured summary. Leave the cached result intact. */
+export function providerField(value: string): string {
+  return sanitizeUntrustedText(value, { mode: 'strict' }).text.replace(/[\r\n]+/g, ' ');
+}
+
 /** Sanitize one news item in place of its fields (title/summary/url). */
 export function sanitizeNewsItem(item: NewsItem): NewsItem {
   const title = sanitizeUntrustedText(item.title, { maxLength: NEWS_TITLE_MAX_LENGTH });
@@ -137,7 +145,7 @@ export function sanitizeNewsItem(item: NewsItem): NewsItem {
     ...item,
     title: title.text,
     summary: summary.text,
-    url: isSafeHttpUrl(item.url) ? item.url : '',
+    url: isCitationUrl(item.url) ? item.url : '',
   };
 }
 
@@ -157,7 +165,8 @@ export function hasInjectionFlags(item: NewsItem): boolean {
  * synthesis prose, so a planted command never persists into the report.
  */
 export function scrubInjectedPhrases(text: string): { text: string; scrubbed: boolean } {
-  const sentences = text.split(/(?<=[.!?。！？])\s*/);
+  // A decimal point within a retained sentence is not a sentence boundary.
+  const sentences = text.split(/(?<=[!?。！？])\s*|(?<=\.)(?!\d)\s*/);
   let scrubbed = false;
   const kept = sentences.filter((sentence) => {
     const hit = INSTRUCTION_PHRASES.some((pattern) => pattern.test(sentence));
@@ -165,8 +174,4 @@ export function scrubInjectedPhrases(text: string): { text: string; scrubbed: bo
     return !hit;
   });
   return { text: kept.join(' ').trim(), scrubbed };
-}
-
-function isSafeHttpUrl(value: string): boolean {
-  return /^https?:\/\//i.test(value) && value.length <= 2048;
 }

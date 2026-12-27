@@ -1,0 +1,2 @@
+-r ../../../skills/longbridge-quant/scripts/requirements.txt
+czsc==1.0.4

@@ -11,26 +11,26 @@ const here = dirname(fileURLToPath(import.meta.url));
 const appRoot = resolve(here, '..');
 const repoRoot = resolve(appRoot, '../..');
 
-export function testProfile(locale = 'zh-CN') {
+export function testProfile(locale = 'zh-CN', { fresh = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'trail-offline-'));
   const profile = join(root, 'profile');
   mkdirSync(profile);
   seedLocale(profile, locale);
-  writeFileSync(join(profile, 'onboarding.json'), JSON.stringify({ completed: true }));
+  if (!fresh) writeFileSync(join(profile, 'onboarding.json'), JSON.stringify({ completed: true }));
   return profile;
 }
 
-export async function launchOffline(profile, { notes = false, decisions = false, showcase = false } = {}) {
+export function offlineOptions(profile, { notes = false, decisions = false, showcase = false, demoOnly = false, visible = false, offline = false, packaged } = {}) {
   const home = dirname(profile);
   const envFile = join(home, 'fixture.env');
   writeFileSync(envFile, 'TRAIL_OFFLINE_PROBE=isolated\n');
   const system = ['SystemRoot', 'WINDIR', 'COMSPEC', 'PATHEXT', 'DISPLAY', 'XAUTHORITY', 'WAYLAND_DISPLAY', 'XDG_RUNTIME_DIR'];
-  const application = await electron.launch({
-    executablePath: resolveElectronBinary(appRoot, repoRoot),
-    args: [join(here, 'offline-main.mjs'), ...(showcase ? ['--trail-showcase'] : []), '--disable-gpu', '--disable-background-networking',
+  return {
+    executablePath: packaged ?? resolveElectronBinary(appRoot, repoRoot),
+    args: [...(packaged ? [] : [join(here, 'offline-main.mjs')]), ...(showcase ? ['--trail-showcase'] : []), '--disable-gpu', '--disable-background-networking',
       '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
       '--host-resolver-rules=MAP * ~NOTFOUND', '--proxy-server=http://127.0.0.1:1'],
-    cwd: repoRoot,
+    cwd: packaged ? home : repoRoot,
     env: {
       ...Object.fromEntries(system.filter(k => process.env[k]).map(k => [k, process.env[k]])),
       ...(decisions && { TRAIL_DECISION_PYTHON: process.env.TRAIL_DECISION_PYTHON,
@@ -38,12 +38,19 @@ export async function launchOffline(profile, { notes = false, decisions = false,
       PATH: home, HOME: home, USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home,
       TMPDIR: home, TEMP: home, TMP: home, TEST_NODE: process.execPath,
       FINAGENT_AGENT_PROVIDER: 'local', FINAGENT_FORCE_PROD_LOAD: '1',
-      FINAGENT_E2E: '1', FINAGENT_E2E_HIDDEN: '1',
+      FINAGENT_E2E: '1', FINAGENT_E2E_HIDDEN: visible ? '0' : '1',
+      ...(demoOnly && { FINAGENT_DEMO_DATA: '1' }),
+      ...((demoOnly || offline) && { TRAIL_OFFLINE_NO_MARKET: '1' }),
+      ...(packaged && { TRAIL_PREVIEW_ROOT: home, TRAIL_PREVIEW_ENV_FILE: envFile }),
       ...(notes && { TRAIL_MEM0_URL: 'http://127.0.0.1:1' }), // network guard fails any actual request
       FINAGENT_USER_DATA_DIR: profile, FINAGENT_ENV_FILE: envFile,
     },
     timeout: 30000,
-  });
+  };
+}
+
+export async function launchOffline(profile, options) {
+  const application = await electron.launch(offlineOptions(profile, options));
   try {
     const page = await application.firstWindow();
     page.setDefaultTimeout(12000);

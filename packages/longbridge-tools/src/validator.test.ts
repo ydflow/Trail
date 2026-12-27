@@ -23,6 +23,11 @@ describe('validateSymbol', () => {
       expect(validateSymbol(symbol)).toBe(false);
     }
   });
+
+  it('rejects arrays even when they coerce to a valid ticker', () => {
+    // @ts-expect-error Runtime input is not necessarily typed.
+    expect(validateSymbol(['600519.SH'])).toBe(false);
+  });
 });
 
 describe('validateSymbolOrThrow', () => {
