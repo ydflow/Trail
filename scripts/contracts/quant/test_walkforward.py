@@ -1,9 +1,12 @@
 import unittest
+from pathlib import Path
+import sys
 from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'skills/longbridge-quant/scripts'))
 import walkforward as w
 
 
@@ -102,10 +105,8 @@ class Rolling(unittest.TestCase):
 
     def test_import_without_sklearn(self):
         import subprocess
-        import sys
-        from pathlib import Path
         script = ("import sys; sys.modules['sklearn'] = None; import walkforward as w; "
                   "assert w.RandomForestClassifier is None; "
                   "import numpy as np; fit = w.fit_logistic(np.array([[-1], [1]]), np.array([0, 1])); "
                   "assert fit(np.array([[1]]))[0] > .5")
-        subprocess.run([sys.executable, '-B', '-c', script], cwd=Path(__file__).parent, check=True, timeout=45)
+        subprocess.run([sys.executable, '-B', '-c', script], cwd=Path(w.__file__).parent, check=True, timeout=45)

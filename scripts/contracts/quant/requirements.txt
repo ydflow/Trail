@@ -1,7 +1,2 @@
-numpy==2.2.6
-scipy==1.15.3
-pandas==2.3.3
-scikit-learn==1.7.2
-statsmodels==0.14.5
-arch==8.0.0
+-r ../../../skills/longbridge-quant/scripts/requirements.txt
 czsc==1.0.4

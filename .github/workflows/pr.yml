@@ -425,7 +425,9 @@ jobs:
         with:
           python-version: '3.13'
           cache: pip
-          cache-dependency-path: scripts/contracts/quant/requirements.txt
+          cache-dependency-path: |
+            scripts/contracts/quant/requirements.txt
+            skills/longbridge-quant/scripts/requirements.txt
       - run: 'python -m pip install --only-binary=:all: -r scripts/contracts/quant/requirements.txt'
       - run: python -m pip check
       - run: python -B -m unittest discover -s scripts/contracts/quant -v

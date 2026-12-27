@@ -1,8 +1,11 @@
 import math
 import unittest
+from pathlib import Path
+import sys
 
 import numpy as np
 import pandas as pd
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'skills/longbridge-quant/scripts'))
 from statistics_checks import (
     aligned_log_prices, associations, band, bootstrap_ci, garch, half_life, pair_review,
     persistence, reject_null, residual_flag, unit_root,

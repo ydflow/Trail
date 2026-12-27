@@ -1,8 +1,11 @@
 import unittest
+from pathlib import Path
+import sys
 
 import numpy as np
 import pandas as pd
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'skills/longbridge-quant/scripts'))
 import calendar_effects
 from factors import cross_section, ic_report, multi_horizon, multifactor, screen, spread_report, winsor
 
