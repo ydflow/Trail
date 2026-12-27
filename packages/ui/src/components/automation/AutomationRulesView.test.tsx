@@ -6,6 +6,7 @@ import { fallbackClient, FinagentClientProvider, type FinagentClient } from '../
 import { installHappyDom } from '../../test/setupHappyDom'
 import { withI18n } from '../../test/i18n'
 import { AutomationRulesView } from './AutomationRulesView'
+import { RuleCard } from './RuleCard'
 
 let restoreDom: (() => void) | undefined
 
@@ -303,3 +304,36 @@ it('tracks simultaneous rule runs independently, including a failed first run', 
     container.remove()
   }
 })
+
+for (const { locale, watchlist, portfolio, runNow, runningText } of [
+  { locale: 'zh-CN', watchlist: '每日自选回顾', portfolio: '投资组合每日简报', runNow: '立即运行', runningText: '运行中…' },
+  { locale: 'en-US', watchlist: 'Watchlist daily review', portfolio: 'Portfolio daily brief', runNow: 'Run now', runningText: 'Running…' },
+] as const) {
+  it(`names each run button after its rule in ${locale}`, async () => {
+    const { container, root } = render(fallbackClient)
+    const ran: string[] = []
+    const show = (running: boolean) => act(async () => { root.render(withI18n(
+      <>
+        <RuleCard rule={RULE} running={running} onToggle={() => {}} onRun={id => ran.push(id)} />
+        <RuleCard rule={{ ...RULE, id: 'rule-2', type: 'portfolio-daily-brief' }} running={running} onToggle={() => {}} onRun={id => ran.push(id)} />
+      </>, locale
+    )) })
+    const runButtons = () => Array.from(container.querySelectorAll<HTMLButtonElement>('button:not([role="switch"])'))
+    const names = () => runButtons().map(button => button.getAttribute('aria-label') ?? button.textContent)
+    try {
+      await show(false)
+      expect(runButtons().map(button => button.textContent)).toEqual([runNow, runNow])
+      expect(names()).toEqual([`${watchlist} ${runNow}`, `${portfolio} ${runNow}`])
+      for (const button of runButtons()) await act(async () => button.click())
+      expect(ran).toEqual(['rule-1', 'rule-2'])
+
+      await show(true)
+      expect(runButtons().map(button => button.textContent)).toEqual([runningText, runningText])
+      expect(names()).toEqual([`${watchlist} ${runningText}`, `${portfolio} ${runningText}`])
+      expect(runButtons().map(button => button.disabled)).toEqual([true, true])
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  })
+}
