@@ -1,9 +1,40 @@
 import { expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { motionBudgets, checkBudget } from '../../apps/electron/e2e/motion-budget.mjs';
+import { motionBudgets, checkBudget, frameMetrics } from '../../apps/electron/e2e/motion-budget.mjs';
 
 const { before, beforeLongConversationOptimization: slow, final } = JSON.parse(readFileSync(
   new URL('../../docs/ui-review/motion-benchmark-2026-12-01.json', import.meta.url), 'utf8'));
+
+it('uses the actual compositor clock and keeps missing callbacks in the frame interval', () => {
+  const ticks = Array.from({ length: 101 }, (_, i) => i * 8333);
+  const raf = ticks.map(t => Math.round(t / 100) / 10);
+  const measured = frameMetrics(raf, [], ticks);
+  expect(measured).toMatchObject({ frames: 100, rawP95ms: 8.4, p95ms: 8.333 });
+  expect(checkBudget(measured, 120).passed).toBe(true);
+
+  for (const period of [8334, 8400, 16666]) {
+    const slower = ticks.map((_, i) => i * period);
+    const actual = frameMetrics(slower.map(t => Math.round(t / 100) / 10), [], slower);
+    expect(checkBudget(actual, 120).passed).toBe(false);
+    expect(checkBudget(actual, 60).passed).toBe(true);
+  }
+  const skipped = frameMetrics(raf.filter((_, i) => i % 10 !== 1), [], ticks);
+  expect(skipped).toMatchObject({ frames: 90, p95ms: 16.666 });
+  expect(checkBudget(skipped, 120).passed).toBe(false);
+  const stalled = frameMetrics(raf.slice(0, 5).concat(raf.slice(8)), [], ticks);
+  expect(stalled).toMatchObject({ frames: 97, maxMs: 33.332, over25ms: 1 });
+  expect(checkBudget(stalled, 60).passed).toBe(false);
+  expect(checkBudget(frameMetrics(raf, [51], ticks), 120).passed).toBe(false);
+});
+
+it('rejects missing, ambiguous or out-of-order frame timestamps', () => {
+  const times = [0, 8.3, 16.7];
+  for (const ticks of [[0, 16666], [0, 8333, 8334, 16666], [0, 8700, 16666], [0, 16666, 8333]]) {
+    expect(() => frameMetrics(times, [], ticks)).toThrow();
+  }
+  expect(() => frameMetrics([0, 0, 16.7], [], [0, 8333, 16666])).toThrow();
+  expect(() => frameMetrics([0], [], [0])).toThrow();
+});
 
 it('replays the actual measurements, including the intermediate regression', () => {
   expect(motionBudgets(final, before).every(metric => metric.passed)).toBe(true);

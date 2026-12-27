@@ -160,8 +160,17 @@ jobs:
       - run: node apps/electron/e2e/assistant-workspace.mjs
         env:
           TRAIL_TEST_OUTPUT: ${{ runner.temp }}/assistant
-      - run: node apps/electron/e2e/motion-workbench.mjs
       - run: node apps/electron/e2e/product-flows.mjs
+      - name: Check workbench frame budgets at 60 Hz
+        id: motion60
+        env:
+          TRAIL_FRAME_HZ: '60'
+        run: node apps/electron/e2e/motion-workbench.mjs --enforce-budget
+      - name: Check workbench frame budgets at 120 Hz
+        if: ${{ !cancelled() && steps.motion60.outcome != 'skipped' }}
+        env:
+          TRAIL_FRAME_HZ: '120'
+        run: node apps/electron/e2e/motion-workbench.mjs --enforce-budget
       - name: Verify preview staging without installers
         run: |
           node scripts/package-windows.cjs --preview --prepare-only

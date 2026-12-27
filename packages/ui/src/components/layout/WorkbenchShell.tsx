@@ -23,6 +23,24 @@ import { WorkspaceTopbar } from './WorkspaceTopbar';
 const SIZES_KEY = 'allotmentSizes';
 const DEFAULT_SIZES = [240, 810, 390];
 
+// Reserve the measured heights while the sash moves. Chromium can skip
+// offscreen turns without changing the scroll range to estimated heights.
+function resizeConversation(workbench: HTMLElement, sash: Element) {
+  const turns = Array.from(workbench.querySelectorAll<HTMLElement>('.trail-message-list .trail-chat-turn'));
+  const heights = turns.map(turn => turn.getBoundingClientRect().height);
+  for (const [i, turn] of turns.entries()) {
+    turn.style.containIntrinsicBlockSize = `auto ${heights[i]}px`;
+    turn.style.contentVisibility = 'auto';
+  }
+  // Allotment captures the pointer. This also covers a cancelled drag.
+  sash.addEventListener('lostpointercapture', () => {
+    for (const turn of turns) {
+      turn.style.removeProperty('content-visibility');
+      turn.style.removeProperty('contain-intrinsic-block-size');
+    }
+  }, { once: true });
+}
+
 // Outside this interval pane constraints are constant. Allotment handles the window resize.
 const layoutWidth = () => typeof window === 'undefined' ? 1020 : Math.max(899, Math.min(1020, window.innerWidth));
 
@@ -132,6 +150,7 @@ export const WorkbenchShell: React.FC = () => {
           // Keep the browser from moving the caret to the body. Allotment still captures and drags the pointer.
           if (event.isPrimary && event.button === 0 && event.target instanceof Element && event.target.matches('.sash.sash-vertical')) {
             event.preventDefault();
+            resizeConversation(event.currentTarget, event.target);
           }
         }}
         onFocusCapture={(event) => { lastWorkbenchFocus.current = event.target; }}>
