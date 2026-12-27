@@ -96,14 +96,14 @@ function report(): ResearchReport {
   };
 }
 
-function renderMenu() {
+function renderMenu(overrides: Partial<ResearchReport> = {}) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   act(() => {
     root.render(
       <TestI18n>
-        <ExportMenu report={report()} />
+        <ExportMenu report={{ ...report(), ...overrides }} />
       </TestI18n>
     );
   });
@@ -112,6 +112,24 @@ function renderMenu() {
 
 function byTestId(container: HTMLElement, testId: string): HTMLElement | null {
   return container.querySelector(`[data-testid="${testId}"]`);
+}
+
+function focusedTestId(): string | null {
+  return document.activeElement?.getAttribute('data-testid') ?? null;
+}
+
+function dropFocus(): void {
+  const other = document.body.appendChild(document.createElement('button'));
+  other.focus();
+  other.remove();
+}
+
+function press(key: string, init: KeyboardEventInit = {}): KeyboardEvent {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+  act(() => {
+    document.activeElement?.dispatchEvent(event);
+  });
+  return event;
 }
 
 describe('ExportMenu', () => {
@@ -225,6 +243,212 @@ describe('ExportMenu', () => {
     act(() => {
       root.unmount();
     });
+    container.remove();
+  });
+
+  it('opens from the keyboard, moves focus with the arrow keys and returns it on Escape', () => {
+    const { container, root } = renderMenu();
+    const trigger = byTestId(container, 'export-menu-trigger')!;
+    trigger.focus();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(press('ArrowDown').defaultPrevented).toBe(true);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(focusedTestId()).toBe('export-copy-markdown');
+    for (const [key, testId] of [
+      ['ArrowDown', 'export-download-markdown'],
+      ['ArrowUp', 'export-copy-markdown'],
+      ['ArrowUp', 'export-download-card'],
+      ['ArrowDown', 'export-copy-markdown'],
+    ]) {
+      expect(press(key).defaultPrevented).toBe(true);
+      expect(focusedTestId()).toBe(testId);
+    }
+    press('Escape');
+    expect(byTestId(container, 'export-menu-panel')).toBeNull();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(focusedTestId()).toBe('export-menu-trigger');
+    expect(markdownCalls).toEqual([]);
+    expect(shareCardCalls).toEqual([]);
+    expect(clipboardWrites).toEqual([]);
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('focuses the first action when the trigger is activated and ignores a held Enter', () => {
+    const { container, root } = renderMenu();
+    const trigger = byTestId(container, 'export-menu-trigger')!;
+    trigger.focus();
+    act(() => {
+      trigger.click();
+    });
+    expect(focusedTestId()).toBe('export-copy-markdown');
+    expect(press('Enter', { repeat: true }).defaultPrevented).toBe(true);
+    expect(press('Enter').defaultPrevented).toBe(false);
+    trigger.focus();
+    press('ArrowUp');
+    expect(focusedTestId()).toBe('export-download-card');
+    trigger.focus();
+    press('ArrowDown');
+    expect(focusedTestId()).toBe('export-copy-markdown');
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('leaves arrow keys with a modifier to the page', () => {
+    const { container, root } = renderMenu();
+    const trigger = byTestId(container, 'export-menu-trigger')!;
+    const modifiers = [{ metaKey: true }, { ctrlKey: true }, { altKey: true }];
+    trigger.focus();
+    for (const modifier of modifiers) {
+      expect(press('ArrowDown', modifier).defaultPrevented).toBe(false);
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    }
+    press('ArrowDown');
+    for (const modifier of modifiers) {
+      expect(press('ArrowDown', modifier).defaultPrevented).toBe(false);
+      expect(focusedTestId()).toBe('export-copy-markdown');
+    }
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('closes on an outside pointer press or Escape without taking focus back', () => {
+    const { container, root } = renderMenu();
+    const outside = document.body.appendChild(document.createElement('button'));
+    for (const event of [
+      new PointerEvent('pointerdown', { bubbles: true }),
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    ]) {
+      act(() => {
+        byTestId(container, 'export-menu-trigger')?.click();
+      });
+      outside.focus();
+      act(() => {
+        outside.dispatchEvent(event);
+      });
+      expect(byTestId(container, 'export-menu-panel')).toBeNull();
+      expect(document.activeElement === outside).toBe(true);
+    }
+    act(() => {
+      root.unmount();
+    });
+    outside.remove();
+    container.remove();
+  });
+
+  it('stays closed when verification blocks the report', () => {
+    const { container, root } = renderMenu({
+      verification: { blocked: true } as ResearchReport['verification'],
+    });
+    const trigger = byTestId(container, 'export-menu-trigger') as HTMLButtonElement;
+    expect(trigger.disabled).toBe(true);
+    trigger.focus();
+    act(() => {
+      trigger.click();
+    });
+    press('ArrowDown');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(byTestId(container, 'export-menu-panel')).toBeNull();
+    expect(document.activeElement === trigger).toBe(false);
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('disables the actions while exporting, then returns focus to the action or the trigger', async () => {
+    const { container, root } = renderMenu();
+    const finish: Array<(value: unknown) => void> = [];
+    (window as { electronAPI?: unknown }).electronAPI = {
+      export: { markdown: () => new Promise((resolve) => finish.push(resolve)), shareCard: shareCardMock },
+    };
+    act(() => {
+      byTestId(container, 'export-menu-trigger')?.click();
+    });
+    press('ArrowDown');
+    for (const [result, testId] of [
+      [{ ok: false, error: { code: 'EXPORT_FAILED', message: 'x' } }, 'export-download-markdown'],
+      [{ ok: true, data: '**markdown**' }, 'export-menu-trigger'],
+    ] as const) {
+      act(() => {
+        byTestId(container, 'export-download-markdown')?.click();
+      });
+      const items = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+      expect(items.map((item) => item.disabled)).toEqual([true, true, true, true]);
+      act(dropFocus);
+      expect(document.activeElement === document.body).toBe(true);
+      await act(async () => {
+        finish.pop()?.(result);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+      expect(focusedTestId()).toBe(testId);
+    }
+    expect(byTestId(container, 'export-menu-panel')).toBeNull();
+    expect(lastDownload?.name).toBe('AAPL.US-research.md');
+    (window as { electronAPI?: unknown }).electronAPI = {
+      export: { markdown: markdownMock, shareCard: shareCardMock },
+    };
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('keeps focus where the user left it when an export ends', async () => {
+    const { container, root } = renderMenu();
+    const outside = document.body.appendChild(document.createElement('button'));
+    let finish = (_value: unknown) => {};
+    (window as { electronAPI?: unknown }).electronAPI = {
+      export: { markdown: () => new Promise((resolve) => (finish = resolve)), shareCard: shareCardMock },
+    };
+    const trigger = byTestId(container, 'export-menu-trigger')!;
+    const clickBlank = () => {
+      act(() => {
+        document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      });
+      dropFocus();
+    };
+    for (const [target, leave] of [
+      [outside, () => outside.focus()],
+      [trigger, () => press('Escape')],
+      [document.body, clickBlank],
+      [
+        document.body,
+        () => {
+          press('Escape');
+          clickBlank();
+        },
+      ],
+    ] as const) {
+      act(() => {
+        trigger.click();
+      });
+      act(() => {
+        byTestId(container, 'export-download-markdown')?.click();
+      });
+      act(dropFocus);
+      leave();
+      expect(document.activeElement === target).toBe(true);
+      await act(async () => {
+        finish({ ok: true, data: '**markdown**' });
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+      expect(document.activeElement === target).toBe(true);
+      expect(byTestId(container, 'export-menu-panel')).toBeNull();
+    }
+    (window as { electronAPI?: unknown }).electronAPI = {
+      export: { markdown: markdownMock, shareCard: shareCardMock },
+    };
+    act(() => {
+      root.unmount();
+    });
+    outside.remove();
     container.remove();
   });
 });
