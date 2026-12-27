@@ -160,6 +160,10 @@ jobs:
       - run: node apps/electron/e2e/assistant-workspace.mjs
         env:
           TRAIL_TEST_OUTPUT: ${{ runner.temp }}/assistant
+      - name: Check direct research from holdings
+        env:
+          TRAIL_TEST_OUTPUT: ${{ runner.temp }}/market-holdings
+        run: node apps/electron/e2e/market-holdings.mjs
       - run: node apps/electron/e2e/product-flows.mjs
       - name: Check workbench frame budgets at 60 Hz
         id: motion60
@@ -212,6 +216,10 @@ jobs:
       - run: bun test --isolate packages/longbridge-tools/src/cli-discovery.test.ts
       - run: node scripts/contracts/windows-pi.mjs
       - run: node apps/electron/e2e/windows-launcher.mjs
+      - name: Check holdings research before and after welcome acceptance
+        env:
+          TRAIL_TEST_OUTPUT: ${{ runner.temp }}/market-holdings
+        run: node apps/electron/e2e/market-holdings.mjs
       - run: node apps/electron/e2e/market-study.mjs
         env:
           TRAIL_TEST_OUTPUT: ${{ runner.temp }}/market-study

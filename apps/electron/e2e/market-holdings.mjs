@@ -5,6 +5,7 @@ import { testProfile } from './offline-harness.mjs';
 import { marketSession } from './market-harness.mjs';
 import { synthetic, pick } from './holding-review.mjs';
 
+const deskV2 = existsSync(new URL('../dist/renderer/desk-preview.json', import.meta.url));
 const profile=testProfile();
 const data=join(profile,'holding-snapshot.v1.json');
 const noAmounts=async({page,id})=>{
@@ -65,8 +66,31 @@ await marketSession(profile,async ctx=>{
   const {id,nav,shot}=ctx;
   await nav('portfolio');await id('holding-top').waitFor();
   await noAmounts(ctx);assert.equal(await id('holding-top').innerText(),'66%');await shot('15-restart');
-  await id('holding-research').first().click();await id('entry-ticker').waitFor();
-  assert.equal(await id('entry-ticker').inputValue(),'600519.SH');
-  assert.doesNotMatch(await id('entry-question').inputValue(),/26%|80000|1,000,000/);
+  await openResearch(id, deskV2);
   await shot('02-holdings');
 });
+
+if (deskV2) await marketSession(profile, async ctx => {
+  await ctx.nav('portfolio');
+  await ctx.id('holding-top').waitFor();
+  await noAmounts(ctx);
+  await openResearch(ctx.id, false);
+  await ctx.shot('02-holdings-return');
+});
+
+async function openResearch(id, expectWelcome) {
+  await id('holding-research').first().click();
+  const welcome = id('desktop-welcome');
+  const ticker = id('entry-ticker');
+  await welcome.or(ticker).waitFor();
+  assert.equal(await welcome.isVisible(), expectWelcome, 'show welcome only on first desktop research');
+  if (expectWelcome) {
+    await welcome.getByTestId('disclaimer-accept').press('Space');
+    await welcome.waitFor({ state: 'detached' });
+    await ticker.waitFor();
+  }
+  assert.equal(await ticker.inputValue(), '600519.SH');
+  const question = await id('entry-question').inputValue();
+  assert.match(question, /600519\.SH/);
+  assert.doesNotMatch(question, /26%|80,?000|260,?000|1,?000,?000|987\.56/);
+}
