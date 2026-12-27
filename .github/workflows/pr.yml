@@ -171,12 +171,24 @@ jobs:
         id: motion60
         env:
           TRAIL_FRAME_HZ: '60'
+          TRAIL_TEST_OUTPUT: ${{ runner.temp }}/motion-frames
         run: node apps/electron/e2e/motion-workbench.mjs --enforce-budget
       - name: Check workbench frame budgets at 120 Hz
         if: ${{ !cancelled() && steps.motion60.outcome != 'skipped' }}
         env:
           TRAIL_FRAME_HZ: '120'
+          TRAIL_TEST_OUTPUT: ${{ runner.temp }}/motion-frames
         run: node apps/electron/e2e/motion-workbench.mjs --enforce-budget
+      - name: Retain offscreen frame timings
+        if: ${{ !cancelled() && steps.motion60.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: motion-frames
+          path: |
+            ${{ runner.temp }}/motion-frames/clock-*.json
+            ${{ runner.temp }}/motion-frames/motion-*.json
+          retention-days: 7
+          if-no-files-found: error
       - name: Verify preview staging without installers
         run: |
           node scripts/package-windows.cjs --preview --prepare-only

@@ -2,7 +2,7 @@
 // directory. --baseline records the old behavior without asserting new UX.
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { frameMetrics, motionBudgets } from './motion-budget.mjs';
+import { frameMetrics, motionBudgets, observePaints } from './motion-budget.mjs';
 import { _electron } from 'playwright-core';
 import { closeOffline, offlineOptions, testProfile } from './offline-harness.mjs';
 import { dirname, join, resolve } from 'node:path';
@@ -22,22 +22,29 @@ async function startFrameTrace(page) {
   const { metrics } = await session.send('Performance.getMetrics');
   const origin = Math.round(metrics.find(m => m.name === 'NavigationStart').value * 1e6);
   const frames = [];
+  const tasks = [];
+  let browserMain;
   let renderer;
   session.on('Tracing.dataCollected', ({ value }) => {
-    for (const { name, ts, pid } of value) {
+    for (const { name, ts, pid, tid, dur, args } of value) {
       if (name === 'trail-frame-source') renderer = pid;
       if (name === 'BeginFrame') frames.push({ pid, ts });
+      if (name === 'thread_name' && args?.name === 'CrBrowserMain') browserMain = { pid, tid };
+      if (name === 'ThreadControllerImpl::RunTask' && dur > 8000) tasks.push({ pid, tid, ts, dur });
     }
   });
-  await session.send('Tracing.start', { categories: '-*,disabled-by-default-devtools.timeline.frame,blink.user_timing' });
+  await session.send('Tracing.start', { categories: '-*,disabled-by-default-devtools.timeline.frame,blink.user_timing,toplevel' });
   await page.evaluate(() => performance.mark('trail-frame-source'));
   return async () => {
     const done = new Promise(resolve => session.once('Tracing.tracingComplete', resolve));
     await session.send('Tracing.end');
     const { dataLossOccurred } = await done;
     await session.detach();
-    assert.ok(!dataLossOccurred && renderer, 'Incomplete frame trace');
-    return frames.filter(f => f.pid === renderer).map(f => f.ts - origin).sort((a, b) => a - b);
+    assert.ok(!dataLossOccurred && renderer && browserMain, 'Incomplete frame trace');
+    const ticks = frames.filter(f => f.pid === renderer).map(f => f.ts - origin).sort((a, b) => a - b);
+    const browserTasks = tasks.filter(t => t.pid === browserMain.pid && t.tid === browserMain.tid)
+      .map(t => ({ startUs: t.ts - origin, durationUs: t.dur }));
+    return { ticks, browserTasks };
   };
 }
 
@@ -169,11 +176,12 @@ logJson('store/sessions/' + sessionId + '/messages.json', { messages });
 
 const options = offlineOptions(profile);
 options.args = options.args.filter(arg => arg !== '--disable-gpu');
-options.args.push('--disable-backgrounding-occluded-windows');
+options.args.push('--disable-backgrounding-occluded-windows', '--js-flags=--expose-gc');
 options.env.FINAGENT_DEMO_DATA = '1';
 const app = await _electron.launch(options);
 try {
   const startupPage = await app.firstWindow();
+  assert.equal(await startupPage.evaluate(() => typeof globalThis.gc), 'undefined');
   await startupPage.goto('about:blank');
   const pageCreated = app.waitForEvent('window');
   const windowId = await app.evaluate(async ({ BrowserWindow }, options) => {
@@ -183,10 +191,10 @@ try {
         contextIsolation: true, sandbox: true, nodeIntegration: false },
     });
     offscreen.webContents.setFrameRate(options.hz);
-    offscreen.webContents.on('paint', () => { offscreen.paintCount = (offscreen.paintCount ?? 0) + 1; });
     await offscreen.loadFile(options.index);
     return offscreen.id;
   }, { hz, index: rendererIndex, preload: join(appRoot, 'src/preload/index.cjs') });
+  await app.evaluate(observePaints, windowId);
   const page = await pageCreated;
   page.setDefaultTimeout(10000);
   const errors = [];
@@ -197,6 +205,7 @@ try {
     localStorage.setItem('trail.prefs.agentPanelVisible', 'true');
   });
   await page.reload();
+  assert.equal(await page.evaluate(() => typeof globalThis.gc), 'undefined');
   const about = page.locator('.mac-titlebar').getByRole('button', { name: 'About Trail', exact: true });
   const dialog = page.locator('[role="dialog"]');
   const body = page.locator('.trail-agent-body');
@@ -213,7 +222,8 @@ try {
       throw new Error('Dialog exit failed: ' + JSON.stringify(state), { cause: error });
     }
   }
-  const paintCount = () => app.evaluate(({ BrowserWindow }, id) => BrowserWindow.fromId(id).paintCount ?? 0, windowId);
+  const paintStats = () => app.evaluate(({ BrowserWindow }, id) => BrowserWindow.fromId(id).paintStats, windowId);
+  const paintCount = async () => (await paintStats()).paints;
   const finishTrace = await startFrameTrace(page);
   const output = [];
   for (const [width, height, colorScheme, reducedMotion] of [
@@ -319,24 +329,26 @@ try {
     output.push({ ...geometry, cadence, colorScheme, reducedMotion, turns, times, longTasks, paints,
       readingDrift, focusReturns, dialogDuration, openerDuration, transitioningFrames, drag });
   }
-  const ticks = await finishTrace();
+  const { ticks, browserTasks } = await finishTrace();
+  const paint = await paintStats();
   if (process.env.TRAIL_TEST_OUTPUT) {
     mkdirSync(process.env.TRAIL_TEST_OUTPUT, { recursive: true });
-    writeFileSync(join(process.env.TRAIL_TEST_OUTPUT, 'clock-' + hz + '.json'), JSON.stringify({ ticks, output }), { flag: 'wx' });
+    writeFileSync(join(process.env.TRAIL_TEST_OUTPUT, 'clock-' + hz + '.json'), JSON.stringify({ ticks, browserTasks, paint, output }), { flag: 'wx' });
   }
   for (const row of output) {
     for (const sample of [row, row.drag].filter(Boolean)) {
-      Object.assign(sample, frameMetrics(sample.times, sample.longTasks, ticks));
+      Object.assign(sample, frameMetrics(sample.times, sample.longTasks, ticks, browserTasks));
       delete sample.times;
       delete sample.longTasks;
     }
   }
   assert.deepEqual(errors, []);
+  assert.ok(!paint.error && paint.collections > 0, paint.error ?? 'No paint batches collected');
   const runtime = await app.evaluate(({ app }) => ({
     electron: process.versions.electron, chromium: process.versions.chrome, platform: process.platform,
     gpuCompositing: app.getGPUFeatureStatus().gpu_compositing,
   }));
-  const run = { mode: hz + 'Hz offscreen', baseline, runtime, output };
+  const run = { mode: hz + 'Hz offscreen', baseline, runtime, paint, output };
   const reference = process.env.TRAIL_MOTION_REFERENCE;
   const budgets = motionBudgets(run, reference ? JSON.parse(readFileSync(reference, 'utf8')) : undefined);
   const json = JSON.stringify({ ...run, budgets }, null, 2);
