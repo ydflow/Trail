@@ -31,7 +31,7 @@ Quotes, news, financial statements and chat answers often live in separate windo
 
 ### Check a claim against the original filing
 
-In Trail 2.0’s offline example, contract liabilities fell **32%** while cash collected from sales rose **6%**. Open both citations to see why a closing balance and cash collected over nine months can move in opposite directions. The figures are fictional. You can try the example without an account or API key.
+In Trail 2.0’s offline example, contract liabilities fell **32%** while cash collected from sales rose **6%**. Open both citations to see why a closing balance and cash collected over nine months can move in opposite directions. The figures are fictional. You can try the example without an account or API key. To read the case without installing Trail, open the [synthetic A-share report in Chinese](docs/examples/a-share-report/report.md), trace its figures to the input and rebuild it locally.
 
 [![Trail 2.0 research desk showing the two financial series and the evidence behind a revised judgment](docs/assets/readme-v2/desk.png)](docs/assets/readme-v2/desk.png)
 
