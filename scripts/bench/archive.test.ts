@@ -14,7 +14,12 @@ it('replays the complete 2026-10-19 archive without executing archived source or
   const dir = mkdtempSync(join(tmpdir(), 'trail-evidence-'));
   try {
     if (process.platform === 'linux') execFileSync('unzip', ['-q', archive, '-d', dir]);
-    else execFileSync('tar', ['-xf', archive, '-C', dir]);
+    else {
+      // Git Bash's GNU tar treats a Windows drive letter as a remote host.
+      const tar = process.platform === 'win32' && process.env.SystemRoot
+        ? join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
+      execFileSync(tar, ['-xf', archive, '-C', dir]);
+    }
     const files: { path: string; bytes: number; sha256: string }[] = JSON.parse(readFileSync(join(dir, 'SHA256SUMS.json'), 'utf8'));
     expect(new Set(files.map(f => f.path)).size).toBe(60);
     for (const entry of files) {
