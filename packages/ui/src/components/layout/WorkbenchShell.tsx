@@ -26,10 +26,20 @@ const DEFAULT_SIZES = [240, 810, 390];
 // Reserve the measured heights while the sash moves. Chromium can skip
 // offscreen turns without changing the scroll range to estimated heights.
 function resizeConversation(workbench: HTMLElement, sash: Element) {
-  const turns = Array.from(workbench.querySelectorAll<HTMLElement>('.trail-message-list .trail-chat-turn'));
-  const heights = turns.map(turn => turn.getBoundingClientRect().height);
+  const body = workbench.querySelector<HTMLElement>('.trail-agent-body');
+  if (!body) return;
+  const turns = Array.from(body.querySelectorAll<HTMLElement>('.trail-message-list .trail-chat-turn'));
+  if (!turns.length) return;
+  const viewport = body.getBoundingClientRect();
+  const bounds = turns.map(turn => turn.getBoundingClientRect());
+  // Keep the next visible message at its current offset after reflow.
+  // The composer already keeps readers following the bottom pinned there.
+  const reading = body.scrollTop > 0 && body.scrollHeight - body.clientHeight - body.scrollTop > 24;
+  const firstStart = bounds.findIndex(box => box.top >= viewport.top && box.top < viewport.bottom);
+  const index = firstStart >= 0 ? firstStart : bounds.findIndex(box => box.top < viewport.top && box.bottom > viewport.top);
+  const anchor = reading && turns[index];
   for (const [i, turn] of turns.entries()) {
-    turn.style.containIntrinsicBlockSize = `auto ${heights[i]}px`;
+    turn.style.containIntrinsicBlockSize = `auto ${bounds[i].height}px`;
     turn.style.contentVisibility = 'auto';
   }
   // Allotment captures the pointer. This also covers a cancelled drag.
@@ -37,6 +47,19 @@ function resizeConversation(workbench: HTMLElement, sash: Element) {
     for (const turn of turns) {
       turn.style.removeProperty('content-visibility');
       turn.style.removeProperty('contain-intrinsic-block-size');
+    }
+    if (anchor) {
+      const restore = () => {
+        if (!body.isConnected || !body.contains(anchor) || anchor.style.contentVisibility) return;
+        const current = anchor.getBoundingClientRect();
+        const target = Math.max(1 - current.height, bounds[index].top - viewport.top);
+        body.scrollTop += current.top - body.getBoundingClientRect().top - target;
+      };
+      // Restoring full layout can also change which long answers collapse.
+      requestAnimationFrame(() => {
+        restore();
+        requestAnimationFrame(restore);
+      });
     }
   }, { once: true });
 }

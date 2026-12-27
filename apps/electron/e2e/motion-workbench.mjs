@@ -41,6 +41,34 @@ async function startFrameTrace(page) {
   };
 }
 
+const afterReflow = page => page.evaluate(() => new Promise(resolve =>
+  requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+async function verifyReadingPosition(page, x, y) {
+  const turn = page.locator('[data-message-id="turn-59"]');
+  const offset = () => turn.evaluate(el =>
+    el.getBoundingClientRect().top - el.closest('.trail-agent-body').getBoundingClientRect().top);
+  await turn.evaluate(el => {
+    const body = el.closest('.trail-agent-body');
+    body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - 25;
+  });
+  await afterReflow(page);
+  const before = await offset();
+  assert.ok(Math.abs(before - 25) <= 1);
+  // Two separate releases force long answers to unfold and then collapse again.
+  const panel = page.getByTestId('agent-panel');
+  const width = () => panel.evaluate(el => el.getBoundingClientRect().width);
+  const original = await width();
+  for (const end of [x - 100, x]) {
+    await page.mouse.down();
+    await page.mouse.move(end, y, { steps: 16 });
+    await page.mouse.up();
+    await afterReflow(page);
+    assert.ok(Math.abs(await width() - (original + x - end)) <= 1, 'Panel follows each separate resize');
+    assert.ok(Math.abs(await offset() - before) <= 1, 'Resize keeps the same message in view');
+  }
+}
+
 async function measureDrag(page, paintCount) {
   const panel = page.getByTestId('agent-panel');
   const input = page.getByTestId('agent-input');
@@ -99,7 +127,7 @@ async function measureDrag(page, paintCount) {
   const duringDrag = await renderedTurns();
   await page.mouse.move(x, y, { steps: 48 });
   await page.mouse.up();
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await afterReflow(page);
   const { durationMs, times, longTasks, pointerMoves, distinctWidths } = await page.evaluate(() => window.endDragSample());
   const paints = (await paintCount()) - paintsBefore;
   const releasedWidth = await widthOfPanel();
@@ -119,6 +147,7 @@ async function measureDrag(page, paintCount) {
     const original = await input.inputValue();
     await page.keyboard.insertText('verified');
     assert.equal(await input.inputValue(), original.slice(0, 11) + 'verified' + original.slice(19));
+    await verifyReadingPosition(page, x, y);
   }
   return { durationMs, initialTurns, duringDrag, times, longTasks, paints, pointerMoves, distinctWidths, oldWidth, widest,
     releasedWidth, settledWidth, focusBefore, focusDuringDrag, focusAfterRelease, selectionBefore, selectionAfter };
