@@ -69,7 +69,7 @@ it('rejects missing provenance, untracked sources and ignored secrets in generat
   execFileSync('git', ['init', '--quiet'], { cwd: dir });
   expect(() => checkTree(dir)).toThrow('skill index');
   writeFileSync(join(dir, 'source.ts'), '');
-  expect(() => checkTree(dir)).toThrow('clean checkout');
+  expect(() => checkTree(dir)).toThrow(/clean checkout.*source\.ts/);
   const generated = join(dir, 'build');
   mkdirSync(generated);
   writeFileSync(join(generated, 'index.js'), '');

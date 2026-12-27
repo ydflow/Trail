@@ -8,17 +8,13 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readSnapshot } from './recovery-evidence.mjs';
 import { execFileSync } from 'node:child_process';
-import { closeOffline, launchOffline, offlineOptions, testProfile } from './offline-harness.mjs';
+import { closeOffline, launchOffline, offlineOptions, researchControls, testProfile } from './offline-harness.mjs';
 
 const output = resolve(process.env.TRAIL_TEST_OUTPUT ?? join(dirname(fileURLToPath(import.meta.url)), 'artifacts/offline'));
 mkdirSync(output, { recursive: true });
 const profile = testProfile('en-US');
 const root = dirname(profile);
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const take = async (page, name) => {
-  await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: join(output, name + '.png') });
-};
 const research = async (page, method, input) => {
   const result = await page.evaluate(([method, input]) => window.electronAPI.research[method](input), [method, input]);
   assert.equal(result.ok, true);
@@ -48,11 +44,12 @@ async function loadReport(page) {
 
 async function runResearch() {
   const { application, page } = await launchOffline(profile);
+  const { capture } = researchControls(application, page, output);
   try {
     const nav = name => page.getByTestId('sidebar').getByRole('button', { name, exact: true }).first();
     await nav('New Session').click();
     await page.getByTestId('agent-input').waitFor();
-    await take(page, 'classic-start');
+    await capture('classic-start');
     await nav('Workspace').click();
     await page.getByTestId('watchlist-row-600276.SH').first().click();
     await nav('Research').click();
@@ -60,7 +57,7 @@ async function runResearch() {
     await page.getByTestId('research-panel').getByRole('button', { name: 'Deep Research', exact: true }).click();
     await page.getByTestId('research-report-reveal').waitFor();
     const summary = await loadReport(page);
-    await take(page, 'classic-report');
+    await capture('classic-report');
     console.log('PASS UI → IPC → local synthesis + fixture CLI → report', summary);
     return summary;
   } finally {
@@ -88,7 +85,7 @@ async function reopen(dir, name, expected) {
     assert.equal(snapshot.summary.strategyId, expected.strategy);
     assert.match(snapshot.identity.config, /^[a-f0-9]{64}$/);
     assert.ok(!raw.includes(encrypted) && !raw.includes('synthetic-only'), 'Credential leaked into checkpoint');
-    await take(page, name);
+    await researchControls(application, page, output).capture(name);
     console.log('PASS', name, 'report, run, settings and synthetic credential', expected.sha256);
   } finally {
     await closeOffline(application);
