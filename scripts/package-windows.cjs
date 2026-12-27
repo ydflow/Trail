@@ -199,4 +199,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { windowsIdentity, checkTree, checkResources, copyPiDependencies };
+module.exports = { prepare, windowsIdentity, checkTree, checkResources, copyPiDependencies };

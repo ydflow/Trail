@@ -242,6 +242,38 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node apps/electron/e2e/windows-package-smoke.mjs 'dist/windows-v2.0.0-internal.1/win-unpacked/Trail Preview.exe'
 
+  offline-desk-v2:
+    name: Windows launcher, research and local Pi protocols
+    needs: pr-changes
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.pr-changes.outputs.docs_only == 'false') }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      - run: node apps/electron/node_modules/electron/install.js
+      - run: bun run build
+        env:
+          TRAIL_DESK_V2: '1'
+      - run: bun run --cwd apps/electron build:extension
+      - run: node scripts/contracts/windows-pi.mjs
+      - run: node apps/electron/e2e/windows-launcher.mjs
+      - run: node apps/electron/e2e/showcase-flow.mjs
+        env:
+          TRAIL_TEST_OUTPUT: ${{ runner.temp }}/showcase
+      - run: node apps/electron/e2e/sample-research.mjs
+        env:
+          TRAIL_TEST_OUTPUT: ${{ runner.temp }}/research
+      - run: node apps/electron/e2e/assistant-focus.mjs
+
   typecheck:
     name: Typecheck
     needs: pr-changes
