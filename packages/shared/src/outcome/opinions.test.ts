@@ -43,6 +43,19 @@ describe('createOpinion', () => {
     expect(extractEntryPrice(report)).toBe(132.5)
   })
 
+  it('reads the entry price with a Hong Kong prefix or without a unit', () => {
+    const report = makeReport({ symbol: '0700.HK' })
+    const ref = report.sections.flatMap(section => section.evidence).find(item => item.capabilityId === 'market.quote')!
+    for (const summary of [
+      '[down] 0700.HK: HK$414.20\nChange: -1.20 (-0.29%)',
+      '[down] BABA.HAS: 414.20\nChange: -1.20 (-0.29%)',
+      'BABA.HAS · 1 available · 0 excluded · 2026-11-02T08:00:00.000Z · 414.20',
+    ]) {
+      ref.summary = summary
+      expect(extractEntryPrice(report)).toBe(414.2)
+    }
+  })
+
   it('leaves entryPrice undefined when the report carries no quote value', () => {
     expect(createOpinion(makeBareReport(), { now: NOW_MS }).entryPrice).toBeUndefined()
     expect(extractEntryPrice(makeBareReport())).toBeUndefined()

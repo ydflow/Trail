@@ -216,7 +216,8 @@ function interfaceChecks(report: ResearchReport, outcomes: RunOutcome[]) {
     if (key === 'market.quote' || key === 'market.kline') {
       const bars = Array.isArray(entry?.data) ? entry.data.slice(-60) : [];
       const quote = key === 'market.quote';
-      const prices = [...text.matchAll(/(?:¥|\$)([+-]?\d+(?:\.\d+)?)/g)].map(m => m[1]);
+      const prices = [...text.matchAll(/(?:¥|\$|^(?=\d+\.)|\d{4}-\d{2}-\d{2} (?=\d+\.))([+-]?\d+(?:\.\d+)?)/g)].map(m => m[1]);
+      const currency = /[¥$]/.test(text) ? money : '—';
       const readings: Array<[string, unknown, string | undefined]> = quote
         ? [['lastPrice', row, prices[0]], ['change', row, /(?:较前收 |previous close )([+-]?\d+(?:\.\d+)?)/.exec(text)?.[1]]]
         : [['close', bars[0], prices[0]], ['close', bars.at(-1), prices[1]]];
@@ -226,7 +227,7 @@ function interfaceChecks(report: ResearchReport, outcomes: RunOutcome[]) {
         const op: Operand | undefined = base && isRecord(item) && item.symbol === symbol && Number.isFinite(item[field]) &&
           time > 0 && time <= (report.plan?.cutoffMs ?? report.generatedAt) && !item.timestampUnverified
           ? { ...base, field, period: new Date(time).toISOString(), value: (item[field] as number).toFixed(2),
-            basis: 'spot', currency: money, unit: money === 'CNY' ? '元' : money } : undefined;
+            basis: 'spot', currency, unit: currency === 'CNY' ? '元' : currency } : undefined;
         add(claim(field + i, field, op ? [op] : [], op ? calculate('value', [op], draft) : gap()));
       }
       const ttm = patterns.peTtm.exec(text)?.[1];

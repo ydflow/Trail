@@ -1,4 +1,5 @@
 import type { OpinionHorizon, ResearchOpinion, ResearchReport } from '@finagent/core'
+import { readMarketPrice } from '../capabilities/format-price.ts'
 import { isStrategyId, RESEARCH_STRATEGIES } from '../strategies/index.ts'
 
 /**
@@ -35,11 +36,8 @@ export function extractEntryPrice(report: ResearchReport): number | undefined {
       if (ref.capabilityId !== 'market.quote') continue
       if (typeof ref.summary !== 'string') continue
       // The quote summary leads with the last price: `[up] AAPL.US: $150.00`.
-      const match = /[$¥]([0-9]+(?:\.[0-9]+)?)/.exec(ref.summary)
-      if (match) {
-        const price = Number(match[1])
-        if (Number.isFinite(price) && price > 0) return price
-      }
+      const price = readMarketPrice(ref.summary)
+      if (price !== undefined && Number.isFinite(price) && price > 0) return price
     }
   }
   return undefined

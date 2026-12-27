@@ -5,6 +5,9 @@ import { observation } from './disclosures.ts';
 import { bodyDigest, verifyReport } from './verification.ts';
 import { materialDigests } from './checkpoint.ts';
 import type { RunOutcome } from '../capabilities/executor.ts';
+import { createCapabilityRegistry } from '../capabilities/index.ts';
+import { resolveResearchPlan } from './request.ts';
+import { LocalResearchSynthesizer } from './synthesizer-local.ts';
 
 const symbol = '600519.SH';
 
@@ -40,6 +43,53 @@ test('daily turnover in shares and net flow in yuan must match their own archive
     expect(verify(draft, { symbol: '300750.SZ' }).blocked).toBe(true);
     expect(verify(draft, {}, 'other').blocked).toBe(true);
     expect(verify('旧版摘要').blocked).toBe(false);
+  }
+});
+
+test('checks quoted prices and closes with or without a currency sign and claims no unit for an unmarked price', async () => {
+  const fetchedAt = Date.parse('2026-11-03T08:00Z');
+  const question = '报价和日线趋势如何？';
+  for (const [symbol, sign, unit] of [['600519.SH', '¥', '元'], ['0700.HK', 'HK$', 'HKD'], ['AAPL.US', '$', 'USD'],
+    ['BABA.HAS', '', '—'], ['000001.SH', '', '—']]) {
+    const bar = { symbol, timestamp: fetchedAt / 1000 - 90000 };
+    const data = {
+      'market.quote': { ...bar, lastPrice: 414.2, change: 4.2 },
+      'market.kline': [{ ...bar, timestamp: bar.timestamp - 86400, close: 410 }, { ...bar, close: 414.2 }],
+    };
+    const outcomes = Object.entries(data).map(([id, value]) => ({
+      record: { id, capabilityId: id, status: 'success' },
+      result: { data: value, provenance: { provider: 'longbridge', stale: false, fetchedAt } },
+    })) as unknown as RunOutcome[];
+    const runs = outcomes.map(o => ({ runId: o.record.id, capabilityId: o.record.capabilityId, status: 'success' as const }));
+    const plan = resolveResearchPlan({
+      version: 1, symbol, question, timeZone: 'Asia/Shanghai', mode: 'standard',
+      allowedSources: ['market'], strategyId: 'comprehensive', model: 'local',
+      permissions: { personalNotes: false, portfolio: false, externalModel: false },
+      budget: { toolCalls: 16, modelCalls: 1 },
+    }, createCapabilityRegistry([]), { provider: 'local', model: 'local-research-v1', config: 'test' }, fetchedAt);
+    for (const locale of ['zh-CN', 'en-US'] as const) {
+      const { sections, summary } = await new LocalResearchSynthesizer().synthesize({
+        symbol, locale, plan, question, plannedCapabilities: plan.capabilityIds, runs, dataBundle: JSON.stringify(data),
+      });
+      const verify = (edit: (text: string) => string) => verifyReport({
+        symbol, generatedAt: fetchedAt, plan, materials: materialDigests(outcomes), capabilityRuns: runs, summary,
+        sections: sections.filter(s => s.key in data).map(s => ({
+          ...s, summary: edit(s.summary), evidence: [{ runId: s.key, capabilityId: s.key, fetchedAt }],
+        })),
+      } as unknown as ResearchReport, outcomes, []);
+      expect(sections[0].summary).toStartWith(sign + '414.20 (');
+      const checks = verify(text => text);
+      expect(checks.blocked).toBe(false);
+      expect(checks.claims.map(c => [c.id, c.status, c.draft, c.unit])).toEqual([
+        ['lastPrice0', 'supported', '414.20', unit], ['change1', 'supported', '+4.20', unit],
+        ['close0', 'supported', '410.00', unit], ['close1', 'supported', '414.20', unit],
+      ]);
+      const altered = verify(text => text.replaceAll('414.20', '999.00'));
+      expect(altered.blocked).toBe(true);
+      expect(altered.claims.filter(c => c.status === 'contradicted').map(c => c.id)).toEqual(['lastPrice0', 'close1']);
+      const former = verify(text => text.replace(/(^| )(?=4\d\d\.)/g, '$1$'));
+      expect(former.claims.map(c => c.status)).toEqual(Array(4).fill('supported'));
+    }
   }
 });
 
