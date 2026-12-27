@@ -51,6 +51,31 @@ async function startFrameTrace(page) {
 const afterReflow = page => page.evaluate(() => new Promise(resolve =>
   requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
+async function checkDialogLayout(page, about, dialog, body, turns, closeDialog) {
+  const snapshot = () => body.evaluate(el => {
+    const cards = [...el.querySelectorAll('.trail-chat-turn')];
+    return {
+      height: el.scrollHeight, position: el.scrollTop,
+      visible: cards.filter(card => card.firstElementChild.checkVisibility({ contentVisibilityAuto: true })).length,
+      reserved: cards.filter(card => card.style.contentVisibility || card.style.containIntrinsicBlockSize).length,
+    };
+  });
+  await afterReflow(page);
+  const before = await snapshot();
+  assert.equal(before.visible, turns);
+  assert.equal(before.reserved, 0);
+  await about.click();
+  await dialog.waitFor();
+  await afterReflow(page);
+  const during = await snapshot();
+  assert.ok(during.visible > 0 && during.visible < turns, 'Skip offscreen messages behind the dialog');
+  assert.equal(during.height, before.height);
+  assert.ok(Math.abs(during.position - before.position) <= 1);
+  await closeDialog();
+  await afterReflow(page);
+  assert.deepEqual(await snapshot(), before, 'Closing the dialog restores all turns and the reading position');
+}
+
 async function verifyReadingPosition(page, x, y) {
   const turn = page.locator('[data-message-id="turn-59"]');
   const offset = () => turn.evaluate(el =>
@@ -253,9 +278,13 @@ try {
       frame = requestAnimationFrame(tick);
     }));
     assert.ok(cadence !== null && Math.abs(cadence * hz / 1000 - 1) < 0.3, hz + 'Hz offscreen frame clock unavailable: ' + cadence);
-    await about.click();
-    await dialog.waitFor();
-    await closeDialog();
+    if (baseline) {
+      await about.click();
+      await dialog.waitFor();
+      await closeDialog();
+    } else {
+      await checkDialogLayout(page, about, dialog, body, turns, closeDialog);
+    }
     const anchor = await body.evaluate(el => {
       el.scrollTop = Math.floor((el.scrollHeight - el.clientHeight) / 2);
       return el.scrollTop;
