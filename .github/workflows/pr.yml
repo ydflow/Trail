@@ -41,48 +41,38 @@ jobs:
       - run: bun run i18n:check
       - run: bun node_modules/typescript/bin/tsc --project scripts/contracts/tsconfig.json
       - run: bun run test:contracts
-      - name: Replay research and evidence boundaries
-        run: >-
-          bun test --isolate packages/shared/src/evaluation/method-replay.test.ts
-          packages/shared/src/evolution packages/shared/src/filings packages/shared/src/research/request.test.ts
-          packages/ui/src/components/compare/CompareWorkspace.test.tsx
-      - name: Check motion and replay archived benchmark evidence
-        run: >-
-          bun test --isolate scripts/bench packages/shared/src/research/runner.test.ts
-          packages/ui/src/components/motion packages/ui/src/components/discover/DiscoverView.test.tsx
-          packages/ui/src/components/research/ResearchMarketWorkspace.test.tsx
-      - name: Exercise search shortcuts, sample fallbacks and filing permissions
-        run: >-
-          bun test --isolate packages/ui/src/components/command packages/ui/src/atoms/quoteAtoms.test.ts
-          packages/shared/src/agent/demo-market-data.test.ts packages/shared/src/agent/answer-block-emitter.test.ts
-          packages/ui/src/demo/demoData.test.ts packages/ui/src/components/today packages/ui/src/components/events
-          packages/ui/src/components/pulse packages/shared/src/retrieval packages/shared/src/research/probe.test.ts
-          packages/ui/src/components/research/PlanReview.test.tsx apps/electron/src/main/decisionApi.test.ts
-          apps/electron/src/main/decisionModels.test.ts apps/electron/src/main/researchAccess.test.ts
-      - name: Check interaction state and IPC requests
-        run: >-
-          bun test --isolate packages/ui/src/components/workspace/FinanceWorkspace.test.tsx
-          packages/ui/src/components/research/ResearchPanelRun.test.tsx packages/ui/src/components/thesis
-          packages/ui/src/components/agent/AgentPanel.test.tsx packages/ui/src/atoms/alertAtoms.test.ts
-      - name: Exercise concurrent screens, market currency and edit recovery
-        run: >-
-          bun test --isolate packages/ui/src/components/automation packages/ui/src/components/alert packages/ui/src/components/stock
-          packages/ui/src/components/layout/SidebarWorkspaceSplit.test.tsx packages/ui/src/components/research/ResearchPanel.test.tsx
-          packages/ui/src/components/research/ExportMenu.test.tsx packages/ui/src/components/settings/SkillDetailDrawer.references.test.tsx
-          packages/ui/src/components/settings/SkillDetailDrawer.a11y.test.tsx packages/ui/src/components/workspace/TushareWorkspace.test.tsx
-          packages/ui/src/components/portfolio/ImportDialog.test.tsx packages/ui/src/components/portfolio/ImportDraftReview.test.tsx
-          packages/ui/src/components/primitives packages/ui/src/components/workspace/NewsView.test.tsx
-      - name: Verify release gates, connection failures and skill errors
-        run: >-
-          bun test --isolate scripts/release-check.test.ts packages/shared/src/strategies/presets.test.ts
-          packages/ui/src/client/connections.test.ts packages/ui/src/components/onboarding packages/ui/src/atoms/onboardingAtoms.test.ts
-          packages/ui/src/components/settings/Skill*.test.tsx packages/ui/src/components/settings/skill*.test.ts
-          packages/ui/src/components/settings/useSkillToggle.test.tsx
-      - name: Verify evaluation clients, scoring, CLI, replay and offline Chinese fixtures
+      - name: Check motion, benchmarks, release gates and offline evaluation
         run: |
+          bun node_modules/typescript/bin/tsc --project scripts/bench/tsconfig.json
           bun node_modules/typescript/bin/tsc --project scripts/eval/tsconfig.json
-          bun test --isolate --timeout 20000 scripts/eval packages/shared/src/evaluation/aggregate.test.ts packages/shared/src/evaluation/research-replay.test.ts packages/shared/src/evaluation/judge-client.test.ts packages/shared/src/agent/pi-rpc-extensions.test.ts packages/pi-extension/src/index.test.ts
+          bun test --isolate --timeout 20000 scripts/bench scripts/eval scripts/release-check.test.ts scripts/windows-profile.test.ts scripts/package-windows.test.ts
           bun --no-env-file scripts/eval/i18n-smoke.mjs
+      - name: Exercise search, workspace interactions and localized rendering
+        run: >-
+          bun test --isolate packages/ui/src/atoms packages/ui/src/components packages/ui/src/client
+          packages/ui/src/demo packages/ui/src/lib packages/core/src packages/i18n/src
+      - name: Check routing, caching, research and recovery
+        run: >-
+          bun test --isolate --timeout 20000 packages/shared/src/agent packages/shared/src/alerts
+          packages/shared/src/automation packages/shared/src/capabilities packages/shared/src/compare
+          packages/shared/src/diagnostics packages/shared/src/evaluation packages/shared/src/evidence
+          packages/shared/src/evolution packages/shared/src/export packages/shared/src/filings
+          packages/shared/src/kernel packages/shared/src/outcome packages/shared/src/portfolio-import
+          packages/shared/src/portfolio-risk packages/shared/src/providers packages/shared/src/research
+          packages/shared/src/research-diff packages/shared/src/retrieval packages/shared/src/screening
+          packages/shared/src/storage packages/shared/src/strategies packages/shared/src/symbol-validation.test.ts
+          packages/shared/src/thesis packages/pi-extension/src
+      - name: Check desktop permissions, memory, credentials and protocols
+        run: >-
+          bun test --isolate apps/electron/src/main/credentialStore.test.ts apps/electron/src/main/decisionApi.test.ts
+          apps/electron/src/main/decisionModels.test.ts apps/electron/src/main/kernelHost.test.ts
+          apps/electron/src/main/llmProviders.test.ts apps/electron/src/main/loadEnv.test.ts
+          apps/electron/src/main/mem0-memory.test.ts apps/electron/src/main/modelApi.test.ts
+          apps/electron/src/main/research-prompts.test.ts apps/electron/src/main/researchAccess.test.ts
+      - name: Check memory isolation and Python tools
+        run: |
+          python3 -B -m unittest discover -s scripts/milvus-memory
+          python3 -B -m unittest discover -s scripts/contracts
       - name: Check tracked Langfuse credentials including docs and fixtures
         shell: bash
         run: |
@@ -92,49 +82,9 @@ jobs:
           else
             test "$?" -eq 1
           fi
-      - name: Check tracing, redaction and score writeback
-        run: >-
-          bun test --isolate packages/shared/src/evaluation/langfuse
-          packages/shared/src/evaluation/experiment-service.test.ts packages/shared/src/evaluation/redactor.test.ts
-          packages/shared/src/diagnostics packages/ui/src/components/evaluation/evaluation.test.tsx
-      - name: Check memory isolation and bootstrap integrity
-        run: |
-          python3 -m unittest discover -s scripts/milvus-memory
-          python3 -B -m unittest discover -s scripts/contracts
-          bun test --isolate apps/electron/src/main/mem0-memory.test.ts apps/electron/src/main/kernelHost.test.ts packages/shared/src/kernel/run-manager.test.ts packages/ui/src/components/agent/ResearchMemoryPanel.test.tsx
-      - name: Exercise model selection, credentials and protocol probes
-        run: >-
-          bun test --isolate packages/ui/src/components/settings/ModelCatalog.test.tsx
-          packages/ui/src/components/settings/ModelEditor.test.tsx packages/ui/src/components/settings/modelSettings.test.ts
-          packages/shared/src/agent/pi-runtime-adapter.test.ts apps/electron/src/main/credentialStore.test.ts
-          apps/electron/src/main/llmProviders.test.ts apps/electron/src/main/loadEnv.test.ts apps/electron/src/main/modelApi.test.ts
-      - name: Verify citation rendering, portfolio privacy and external content
-        run: >-
-          bun test --isolate packages/core/src/citations.test.ts packages/pi-extension/src/privacy.test.ts
-          packages/shared/src/research/sanitize.test.ts packages/shared/src/capabilities/pi-tools.test.ts
-          packages/shared/src/evidence/financial-evidence.test.ts packages/shared/src/thesis
-          packages/shared/src/evaluation/datasets/deep-research-gold-v1.test.ts
-          packages/ui/src/components/chat/AnswerContent.test.tsx packages/ui/src/components/chat/SourceInspector.test.tsx
-          packages/ui/src/components/chat/TurnCard.test.tsx packages/ui/src/lib/citations.test.ts
-      - name: Check routing, caching and recovery
-        run: >-
-          bun test --isolate --timeout 20000 packages/shared/src/providers packages/shared/src/storage
-          packages/shared/src/research/recovery.test.ts packages/shared/src/research/hard-kill.test.ts
-          packages/shared/src/research/repository.test.ts packages/shared/src/research/repository.report-id.test.ts
-          packages/shared/src/research/service.test.ts packages/shared/src/research/session.test.ts packages/shared/src/outcome
-          packages/shared/src/research-diff/repository.test.ts
-          packages/pi-extension/src/research-synthesis-guard.test.ts
-      - name: Check Windows release identities and profile migration
-        run: >-
-          bun test --isolate scripts/windows-profile.test.ts scripts/package-windows.test.ts
-          packages/shared/src/agent/agent.test.ts packages/shared/src/agent/pi-event-adapter.test.ts
-          packages/shared/src/alerts/evaluators.test.ts packages/shared/src/portfolio-risk/service.test.ts
       - name: Review evidence in the PR description
         if: github.event_name == 'pull_request'
         run: bun scripts/contracts/pr-evidence.ts
-      - run: >-
-          bun test --isolate scripts/eval/preflight.test.ts scripts/eval/workflow.test.ts
-          packages/shared/src/research/agent-synth.test.ts apps/electron/src/main/research-prompts.test.ts
 
   pr-changes:
     name: PR changed paths
@@ -363,6 +313,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
@@ -378,6 +331,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
