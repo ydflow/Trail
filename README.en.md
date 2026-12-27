@@ -29,6 +29,14 @@ Quotes, news, financial statements and chat answers often live in separate windo
 
 ## Product preview
 
+<p align="center">
+  <a href="https://ydflow.github.io/Trail/trail-2.0.mp4?v=page16"><img src="docs/assets/readme-v2/trail-2.0-motion.webp" width="960" alt="Watch the Trail 2.0 promo video “Page 16”" /></a>
+  <br />
+  <a href="https://ydflow.github.io/Trail/trail-2.0.mp4?v=page16"><strong>▶ Watch the Trail 2.0 promo video “Page 16”</strong></a> · 1 min 20 s · 4K · 60 fps
+  <br />
+  The cover asks in Chinese: “If you miss one page of a filing, how far off will your judgment be?”
+</p>
+
 ### Check a claim against the original filing
 
 In Trail 2.0’s offline example, contract liabilities fell **32%** while cash collected from sales rose **6%**. Open both citations to see why a closing balance and cash collected over nine months can move in opposite directions. The figures are fictional. You can try the example without an account or API key.
