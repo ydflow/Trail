@@ -1,5 +1,7 @@
 import type {
   CapabilityRunStatus,
+  ResearchReport,
+  ResearchSection,
   ResearchStance,
   ResearchSynthesis,
   ResearchSynthesisInput,
@@ -46,8 +48,8 @@ export class LocalResearchSynthesizer implements ResearchSynthesizer {
     const sections = planned.map((key, index) => {
       const title = (zh ? titles[key] : SECTION_TITLES[key]) ?? key;
       const verdict = verdicts[index];
-      if (verdict === 'positive') bull.push(zh ? title + '呈正向信号。' : title + ' is favorable.');
-      if (verdict === 'negative') bear.push(zh ? title + '呈负向信号。' : title + ' is unfavorable.');
+      const point = verdictPoint(title, verdict, zh);
+      if (point) (verdict === 'positive' ? bull : bear).push(point);
       return { key, title, verdict, summary: sectionSummary(title, verdict, zh, runs.get(key)) };
     });
 
@@ -62,6 +64,21 @@ export class LocalResearchSynthesizer implements ResearchSynthesizer {
       risks: [],
     };
   }
+}
+
+function verdictPoint(title: string, verdict: ResearchVerdict, zh: boolean): string | undefined {
+  if (verdict === 'positive') return zh ? title + '呈正向信号。' : title + ' is favorable.';
+  if (verdict === 'negative') return zh ? title + '呈负向信号。' : title + ' is unfavorable.';
+  return undefined;
+}
+
+export function isRuleReport({ symbol, summary, sections }: ResearchReport): boolean {
+  const verdicts = sections.map((section) => section.verdict);
+  return [true, false].some((zh) => summary.endsWith(summaryText(symbol, verdicts, zh)));
+}
+
+export function isVerdictPoint(point: string, { title, verdict }: ResearchSection): boolean {
+  return [true, false].some((zh) => point === verdictPoint(title, verdict, zh));
 }
 
 function parseBundle(dataBundle: string): Record<string, unknown> {

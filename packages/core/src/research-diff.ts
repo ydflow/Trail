@@ -19,7 +19,15 @@ export type DiffCategory =
   | 'growth'
   | 'sentiment';
 
-export type DiffDirection = 'improved' | 'worsened' | 'unchanged' | 'new' | 'removed';
+export type DiffDirection =
+  | 'improved'
+  | 'worsened'
+  | 'unchanged'
+  | 'new'
+  | 'removed'
+  | 'interrupted'
+  | 'restored'
+  | 'incomparable';
 
 /** One structured change between two reports. */
 export interface ResearchChange {
