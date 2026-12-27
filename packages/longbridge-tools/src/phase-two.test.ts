@@ -1,14 +1,6 @@
 import { beforeEach, describe, expect, it, mock } from 'bun:test';
-import { existsSync } from 'node:fs';
-import { fixturePath, loadFixture } from './testing/load-fixture.ts';
+import { accountFixtures, loadFixture, loadFixtureText } from './testing/load-fixture.ts';
 import { LongBridgeError } from './errors.ts';
-
-// Account-scoped fixtures (positions/assets/cash-flow/portfolio) are captured
-// from a real authenticated account and never committed (see .gitignore +
-// capture.sh). Skip the tests that need them when they are absent, so a fresh
-// clone keeps a green suite; maintainers with a captured account still get the
-// coverage.
-const hasAccountFixture = (name: string): boolean => existsSync(fixturePath(name));
 
 type ExecaResult = { stdout: string };
 type ExecaHandler = (
@@ -164,26 +156,61 @@ describe('phase-2 parser normalization', () => {
     expect(events).toEqual([]);
   });
 
-  it.skipIf(!hasAccountFixture('positions'))('parses positions fixture', () => {
-    const positions = parsePositionsResponse(JSON.stringify(loadFixture('positions')));
-    expect(positions.length).toBeGreaterThan(0);
-    expect(typeof positions[0].quantity).toBe('number');
-    expect(typeof positions[0].costPrice).toBe('number');
-    expect(positions[0].symbol).toBeTruthy();
-  });
+  for (const name of accountFixtures('positions')) {
+    it(`parses ${name} fixture`, () => {
+      const positions = parsePositionsResponse(loadFixtureText(name));
+      expect(positions.length).toBeGreaterThan(0);
+      expect(typeof positions[0].quantity).toBe('number');
+      expect(typeof positions[0].costPrice).toBe('number');
+      expect(positions[0].symbol).toBeTruthy();
+      if (name === 'positions.sample') {
+        expect(positions).toEqual([
+          { symbol: 'DEMO.US', name: 'Demo', currency: 'USD', quantity: 3.5, availableQuantity: 2, costPrice: 12.25 },
+          { symbol: '0001.HK', name: '示例', currency: 'HKD', quantity: 100, availableQuantity: 0, costPrice: undefined },
+        ]);
+      }
+    });
+  }
 
-  it.skipIf(!hasAccountFixture('assets'))('parses assets fixture', () => {
-    const assets = parseAssetsResponse(JSON.stringify(loadFixture('assets')));
-    expect(assets.length).toBeGreaterThan(0);
-    expect(typeof assets[0].netAssets).toBe('number');
-    expect(assets[0].cashInfos.length).toBeGreaterThan(0);
-  });
+  for (const name of accountFixtures('assets')) {
+    it(`parses ${name} fixture`, () => {
+      const assets = parseAssetsResponse(loadFixtureText(name));
+      expect(assets.length).toBeGreaterThan(0);
+      expect(typeof assets[0].netAssets).toBe('number');
+      expect(assets[0].cashInfos.length).toBeGreaterThan(0);
+      if (name === 'assets.sample') {
+        expect(assets).toMatchObject([{
+          currency: 'USD', netAssets: 2500.75, totalCash: 500, buyPower: 700, initMargin: 50, maintenanceMargin: 25,
+          cashInfos: [
+            { currency: 'USD', availableCash: 480, frozenCash: 20, settlingCash: 0, withdrawCash: 450 },
+            { currency: 'HKD', availableCash: 0, frozenCash: undefined, settlingCash: -10, withdrawCash: 0 },
+          ],
+        }]);
+      }
+    });
+  }
 
-  it.skipIf(!hasAccountFixture('cash-flow'))('parses cash-flow fixture', () => {
-    const flows = parseCashFlowResponse(JSON.stringify(loadFixture('cash-flow')));
-    expect(flows.length).toBeGreaterThan(0);
-    expect(typeof flows[0].amount).toBe('number');
-    expect(flows[0].timestamp).toBeGreaterThan(1_600_000_000);
+  for (const name of accountFixtures('cash-flow')) {
+    it(`parses ${name} fixture`, () => {
+      const flows = parseCashFlowResponse(loadFixtureText(name));
+      expect(flows.length).toBeGreaterThan(0);
+      expect(typeof flows[0].amount).toBe('number');
+      expect(flows[0].timestamp).toBeGreaterThan(1_600_000_000);
+      if (name === 'cash-flow.sample') {
+        expect(flows).toMatchObject([
+          { timestamp: 1710000000, amount: -12.25, currency: 'USD', symbol: 'DEMO.US', businessType: 'trade' },
+          { timestamp: 1710003600, amount: 8.5, currency: 'HKD', flowName: '股息' },
+          { timestamp: undefined, amount: undefined },
+        ]);
+      }
+    });
+  }
+
+  it('rejects a non-list account response instead of reporting an empty account', () => {
+    for (const parse of [parsePositionsResponse, parseAssetsResponse, parseCashFlowResponse]) {
+      expect(() => parse('{}')).toThrow(LongBridgeError);
+      expect(parse('[]')).toEqual([]);
+    }
   });
 });
 
