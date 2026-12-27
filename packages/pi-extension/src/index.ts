@@ -223,12 +223,14 @@ export function registerProviderOverrides(agent: AgentApi) {
   for (const entry of overrides) {
     const config: ProviderConfig = {};
     if (entry.baseUrl !== undefined) config.baseUrl = entry.baseUrl;
-    // Pi interprets config values as env names or shell commands. Bind every
-    // secret to a generated variable, even if its literal value looks special.
+    // Packaged Pi expands $NAME. Legacy Pi looks up the entire string as the variable name.
+    // Bind both lookups so the actual credential is never interpreted as a template or command.
     const bind = (value: string, suffix: string) => {
       const key = 'TRAIL_MODEL_' + overrides.indexOf(entry) + '_' + suffix;
+      const reference = '$' + key;
       process.env[key] = value;
-      return key;
+      process.env[reference] = value;
+      return reference;
     };
     if (entry.apiKey !== undefined) config.apiKey = bind(entry.apiKey, 'KEY');
     if (entry.headers) config.headers = Object.fromEntries(
