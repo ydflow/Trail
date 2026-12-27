@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
@@ -19,25 +19,6 @@ async function writeFileAt(relativePath: string, contents: string) {
   await mkdir(join(full, '..'), { recursive: true });
   await writeFile(full, contents, 'utf8');
 }
-
-// Creating symlinks on Windows requires Developer Mode or administrator
-// privileges. Probe once at module load: when the host cannot create
-// symlinks (EPERM), the escape test must SKIP with a reason rather than
-// fail — skipping keeps CI green while the security path still runs
-// everywhere the primitive exists (including Windows dev-mode hosts).
-async function probeSymlinkSupport(): Promise<boolean> {
-  const probeDir = await mkdtemp(join(tmpdir(), 'skill-hub-symlink-probe-'));
-  try {
-    await symlink(join(probeDir, '.'), join(probeDir, 'probe-link'));
-    return true;
-  } catch {
-    return false;
-  } finally {
-    await rm(probeDir, { recursive: true, force: true });
-  }
-}
-
-const symlinkSupported = await probeSymlinkSupport();
 
 const SKILL_MD = [
   '---',
@@ -200,21 +181,30 @@ describe('SkillHub V2', () => {
     expect(resources.map(r => r.path)).not.toContain('references/example.md');
   });
 
-  (symlinkSupported ? it : it.skip)(
-    symlinkSupported
-      ? 'blocks symlink escapes outside the skill directory'
-      : 'blocks symlink escapes outside the skill directory (skipped: host cannot create symlinks — Windows requires Developer Mode or admin)',
-    async () => {
-      await writeFileAt('market-data/SKILL.md', SKILL_MD);
-      await writeFileAt('secret.txt', 'top secret');
-      await mkdir(join(dir, 'market-data', 'references'), { recursive: true });
-      await symlink(join(dir, 'secret.txt'), join(dir, 'market-data', 'references', 'leak.md'));
-      const hub = new SkillHub({ skillsDirectory: dir, stateFile: join(dir, 'state.json') });
-      await hub.loadSkills();
-
-      await expect(hub.readSkillResource('market-data', 'references/leak.md')).rejects.toThrow('escapes');
-    },
-  );
+  it('blocks symlink escapes outside the skill directory', async () => {
+    await writeFileAt('market-data/SKILL.md', SKILL_MD);
+    await writeFileAt('market-data/references/local.md', 'local');
+    // A sibling with the same prefix must still be outside the skill.
+    await writeFileAt('market-data-extra/leak.md', 'outside');
+    const root = join(dir, 'market-data');
+    const outside = join(dir, 'market-data-extra');
+    const target = join(outside, 'leak.md');
+    let resource = 'references/leak.md';
+    try {
+      await symlink(target, join(root, resource), 'file');
+    } catch (error) {
+      if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+      // A junction can cross the same boundary without Windows symlink privileges.
+      await symlink(outside, join(root, 'references', 'linked'), 'junction');
+      resource = 'references/linked/leak.md';
+    }
+    expect(await realpath(join(root, resource))).toBe(await realpath(target));
+    const hub = new SkillHub({ skillsDirectory: dir, stateFile: join(dir, 'state.json') });
+    await hub.loadSkills();
+    expect(await hub.readSkillResource('market-data', 'references/local.md')).toBe('local');
+    await expect(hub.resolveSkillResourcePath('market-data', resource)).rejects.toThrow('escapes');
+    await expect(hub.readSkillResource('market-data', resource)).rejects.toThrow('escapes');
+  });
 
   it('does not expose resources of disabled skills', async () => {
     await writeFileAt('market-data/SKILL.md', SKILL_MD);

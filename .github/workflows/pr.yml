@@ -41,6 +41,8 @@ jobs:
       - run: bun run i18n:check
       - run: bun node_modules/typescript/bin/tsc --project scripts/contracts/tsconfig.json
       - run: bun run test:contracts
+      - name: Require offline account and skill link cases
+        run: python3 -B scripts/contracts/check_offline_cases.py
       - name: Check motion, benchmarks, release gates and offline evaluation
         run: |
           bun node_modules/typescript/bin/tsc --project scripts/bench/tsconfig.json
@@ -214,6 +216,8 @@ jobs:
           TRAIL_DESK_V2: '1'
       - run: bun run --cwd apps/electron build:extension
       - run: bun test --isolate packages/longbridge-tools/src/cli-discovery.test.ts
+      - name: Require offline account and skill link cases on Windows
+        run: python -B scripts/contracts/check_offline_cases.py
       - run: node scripts/contracts/windows-pi.mjs
       - run: node apps/electron/e2e/windows-launcher.mjs
       - name: Check holdings research before and after welcome acceptance
