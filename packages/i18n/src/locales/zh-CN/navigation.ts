@@ -26,6 +26,7 @@ export const navigation = {
   invalidSymbol: '请输入带市场后缀的证券代码，例如 600519.SH 或 300750.SZ',
   ticker: '证券代码',
   quoteSnapshot: '自选快照',
+  partialDaily: '部分日线快照',
   missingQuote: '暂无报价',
   noHistory: '暂无日线数据',
   dailyPrices: '近 {{count}} 个交易日收盘价',
