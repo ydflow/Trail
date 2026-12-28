@@ -30,7 +30,7 @@ const QUOTE: Quote = {
   prevClose: 4119,
 };
 
-async function render(locale: 'zh-CN' | 'en-US'): Promise<string> {
+async function render(locale: 'zh-CN' | 'en-US', quote: Quote = QUOTE): Promise<string> {
   i18nInstance(); // creating the shared instance resets the formatter locale, so do it first
   i18nSetCurrentLocale(locale);
   const container = document.createElement('div');
@@ -38,7 +38,7 @@ async function render(locale: 'zh-CN' | 'en-US'): Promise<string> {
   await act(async () => {
     root.render(
       <TestI18n>
-        <QuoteCard quote={QUOTE} />
+        <QuoteCard quote={quote} />
       </TestI18n>
     );
   });
@@ -62,4 +62,16 @@ describe('QuoteCard number formatting', () => {
     expect(text).toContain('4,120.50');
     expect(text).not.toContain('$');
   });
+});
+
+it('accepts seconds and milliseconds but leaves missing quote times unknown', async () => {
+  const seconds = 1_699_559_040;
+  const ms = seconds * 1000;
+  const stamp = new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const fromSeconds = await render('en-US', { ...QUOTE, timestamp: seconds });
+  expect(fromSeconds).toContain(stamp);
+  expect(await render('en-US', { ...QUOTE, timestamp: ms })).toBe(fromSeconds);
+  const unknown = await render('en-US', { ...QUOTE, timestamp: 0 });
+  expect(unknown).toBe(fromSeconds.replace(stamp, '—'));
+  expect(await render('en-US', { ...QUOTE, timestamp: seconds, timestampUnverified: true })).toBe(unknown);
 });
