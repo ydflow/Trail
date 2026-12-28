@@ -101,10 +101,10 @@ export const AlertList: React.FC<{ initialSymbol?: string }> = ({ initialSymbol 
             <select
               value={statusFilter}
               onChange={(event) => setStatusFilter(event.target.value as 'all' | 'active' | 'paused')}
-              aria-label={t('alerts.count', { count: state.rules.length })}
+              aria-label={t('alerts.statusFilter')}
               className="h-8 appearance-none rounded-[7px] border border-input bg-surface py-1 pl-8 pr-7 text-[12px] text-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-ring"
             >
-              <option value="all">All</option>
+              <option value="all">{t('common.all')}</option>
               <option value="active">{t('alerts.status.active')}</option>
               <option value="paused">{t('alerts.status.paused')}</option>
             </select>
