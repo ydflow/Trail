@@ -61,6 +61,7 @@ export const CompareWorkspace: React.FC = () => {
             value={input}
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing || event.keyCode === 229) return;
               if (event.key === 'Enter') add();
             }}
             placeholder={t('compare.symbolPlaceholder')}
