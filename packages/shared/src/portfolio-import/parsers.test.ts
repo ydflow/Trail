@@ -81,6 +81,21 @@ describe('toFiniteNumber', () => {
     expect(toFiniteNumber(' 1,234.56 ')).toBe(1234.56)
   })
 
+  it('keeps valid grouping with signs, currency prefixes and padding', () => {
+    expect(toFiniteNumber('1,234,567.89')).toBe(1234567.89)
+    expect(toFiniteNumber('+1,234')).toBe(1234)
+    expect(toFiniteNumber('- 1,234.50 ')).toBe(-1234.5)
+    expect(toFiniteNumber('$ 1,234.50')).toBe(1234.5)
+    expect(toFiniteNumber('-$1,234.50')).toBe(-1234.5)
+    expect(toFiniteNumber('1,234.')).toBe(1234)
+  })
+
+  it('rejects commas that do not form thousands groups', () => {
+    for (const value of ['12,34', '1,23', '1234,567', '1,2345', '1,,234', '100,', ',100', '1,234,5', '1.234,56', '1,23 4', '$12,34', '-12,34', '0,123', '-0,500', '00,001', '001,234']) {
+      expect(toFiniteNumber(value)).toBeUndefined()
+    }
+  })
+
   it('returns undefined for null, empty, and junk', () => {
     expect(toFiniteNumber(null)).toBeUndefined()
     expect(toFiniteNumber(undefined)).toBeUndefined()
@@ -146,6 +161,29 @@ describe('parseCsv', () => {
     expect(rows[1].confidence).toBe(0.6)
     expect(rows[1].issues).toEqual(['Invalid quantity ","'])
     expect(rows[2]).toMatchObject({ quantity: 500, costPrice: 320, confidence: 1, issues: [] })
+  })
+
+  it('flags ambiguous grouping in the affected field and keeps the original value', () => {
+    const header = 'Symbol,Quantity,Cost,Currency'
+    const [cost] = parseCsv(`${header}\n600519.SH,100,"12,34",CNY`)
+    expect(cost.quantity).toBe(100)
+    expect(cost.costPrice).toBeUndefined()
+    expect(cost.confidence).toBe(0.6)
+    expect(cost.issues).toEqual(['Invalid cost price "12,34"'])
+    const [quantity] = parseCsv(`${header}\n600519.SH,"12,34",100,CNY`)
+    expect(quantity.quantity).toBeUndefined()
+    expect(quantity.costPrice).toBe(100)
+    expect(quantity.confidence).toBe(0.6)
+    expect(quantity.issues).toEqual(['Invalid quantity "12,34"'])
+  })
+
+  it('keeps thousands groups and plain decimals in quantities and costs', () => {
+    for (const value of ['"1,234.50"', '1234.50']) {
+      const [cost] = parseCsv(`Symbol,Quantity,Cost,Currency\n600519.SH,100,${value},CNY`)
+      expect(cost).toMatchObject({ quantity: 100, costPrice: 1234.5, confidence: 1, issues: [] })
+      const [quantity] = parseCsv(`Symbol,Quantity,Cost,Currency\n600519.SH,${value},100,CNY`)
+      expect(quantity).toMatchObject({ quantity: 1234.5, costPrice: 100, confidence: 1, issues: [] })
+    }
   })
 
   it('detects English headers and maps columns', () => {
@@ -273,6 +311,14 @@ describe('parsePaste (spec §46)', () => {
   it('parses tab columns when a cell contains a thousands comma', () => {
     const [row] = parsePaste('AAPL.US\t10\t1,180.50\tUSD')
     expect(row).toMatchObject({ symbol: 'AAPL.US', quantity: 10, costPrice: 1180.5, currency: 'USD', issues: [] })
+  })
+
+  it('flags ambiguous grouping in tab-delimited paste', () => {
+    const [row] = parsePaste('600519.SH\t12,34\t56,78\tCNY')
+    expect(row.quantity).toBeUndefined()
+    expect(row.costPrice).toBeUndefined()
+    expect(row.confidence).toBe(0.6)
+    expect(row.issues).toEqual(['Invalid quantity "12,34"', 'Invalid cost price "56,78"'])
   })
 
   it('keeps every column when a TSV row has thousands commas in two cells', () => {
