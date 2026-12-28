@@ -8,6 +8,8 @@ export const events = {
   empty: 'No upcoming events are available. Connect a market-data provider to populate this view.',
   loadError: 'Upcoming events are unavailable. Try again or check your market-data connection.',
   event: 'Event',
+  earnings: 'Earnings',
+  macroData: 'Macro data',
   marketEvent: 'Market event',
   noDescription: 'No description available.',
   openResearch: 'Open research for {{symbol}}',
