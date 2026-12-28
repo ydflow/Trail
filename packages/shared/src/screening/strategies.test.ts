@@ -487,6 +487,62 @@ describe('events rules', () => {
     expect(result?.reasons[0]).toContain('Ex-dividend in 3d')
     expect(rule.compute(makeContext({ dividends: [{ id: 'd1', description: 'div', exDate: NOW_SECONDS + 300 * 86_400 }] }))).toBeNull()
   })
+
+  describe('dividend-events on the UTC calendar', () => {
+    const rule = getScreeningStrategy('dividend-events')!
+    const DAY = 86_400
+    const D = Date.UTC(2026, 5, 15) / 1000
+    const screen = (nowSeconds: number, exDates: number[]) =>
+      rule.compute({
+        ...makeContext({
+          dividends: exDates.map((exDate, i) => ({ id: `d${i + 1}`, description: 'div', exDate })),
+        }),
+        nowSeconds,
+      })
+
+    it('keeps the ex-date a hit from midnight to the last second of that day', () => {
+      for (const now of [D, D + 1, D + 43_200, D + DAY - 1]) {
+        const result = screen(now, [D])
+        expect(result?.metrics, String(now - D)).toEqual({ daysUntil: 0, exDate: D })
+        expect(result?.score).toBe(1)
+        expect(result?.reasons).toEqual(['Ex-dividend in 0d (2026-06-15)'])
+      }
+    })
+
+    it('drops the record once the next UTC day starts', () => {
+      expect(screen(D + DAY, [D])).toBeNull()
+      expect(screen(D + DAY + 1, [D])).toBeNull()
+    })
+
+    it('counts tomorrow as one day at any time of day', () => {
+      for (const now of [D, D + 1, D + DAY - 1]) {
+        expect(screen(now, [D + DAY])?.metrics, String(now - D)).toEqual({
+          daysUntil: 1,
+          exDate: D + DAY,
+        })
+      }
+    })
+
+    it('includes day 90 and excludes day 91 at any time of day', () => {
+      for (const now of [D, D + 1, D + DAY - 1]) {
+        expect(screen(now, [D + 90 * DAY])?.metrics, String(now - D)).toEqual({
+          daysUntil: 90,
+          exDate: D + 90 * DAY,
+        })
+        expect(screen(now, [D + 91 * DAY]), String(now - D)).toBeNull()
+      }
+    })
+
+    it('picks the nearest valid date from unordered records', () => {
+      const exDates = [D + 91 * DAY, D + 3 * DAY, D - DAY, D, D + DAY]
+      expect(screen(D + 43_200, exDates)?.metrics).toEqual({ daysUntil: 0, exDate: D })
+      expect(screen(D + DAY + 43_200, exDates)?.metrics).toEqual({ daysUntil: 0, exDate: D + DAY })
+      expect(screen(D + 2 * DAY + 43_200, exDates)?.metrics).toEqual({
+        daysUntil: 1,
+        exDate: D + 3 * DAY,
+      })
+    })
+  })
 })
 
 describe('strategy registry lookups', () => {

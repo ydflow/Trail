@@ -1,9 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { fallbackClient, FinagentClientProvider, type EvaluationChannel, type FinagentClient } from '../../client';
+import type { EvaluationResultRecord, EvaluationRun } from '@finagent/core';
+import {
+  fallbackClient,
+  FinagentClientProvider,
+  type EvaluationChannel,
+  type EvaluationExperimentDetail,
+  type FinagentClient,
+} from '../../client';
 import { I18nProvider } from '../../i18n/I18nProvider';
 import { installHappyDom } from '../../test/setupHappyDom';
+import { CaseDetail } from './CaseDetail';
 import { EvaluationCenter } from './EvaluationCenter';
 import { EvaluationSettingsTab } from '../settings/EvaluationSettingsTab';
 import { TooltipProvider } from '../ui/tooltip';
@@ -59,6 +67,155 @@ describe('EvaluationCenter', () => {
     expect(container.textContent).toContain('is unavailable in this environment');
     root.unmount();
   });
+});
+
+describe('CaseDetail', () => {
+  const runFixture = (id: string, answer: string, overrides: Partial<EvaluationRun> = {}): EvaluationRun => ({
+    id,
+    experimentId: 'exp-1',
+    caseId: 'repeat',
+    datasetId: 'trail-agent-v1',
+    status: 'completed',
+    startedAt: 1_700_000_000_000,
+    completedAt: 1_700_000_001_000,
+    answer,
+    toolCalls: [],
+    failureModes: [],
+    ...overrides,
+  });
+
+  const resultFixture = (
+    runId: string,
+    verdict: EvaluationResultRecord['verdict'],
+    score: number,
+    failureModes: EvaluationResultRecord['failureModes'] = []
+  ): EvaluationResultRecord => ({
+    id: `result-${runId}`,
+    runId,
+    experimentId: 'exp-1',
+    caseId: 'repeat',
+    scores: [{ metric: 'tool_precision', metricVersion: '1.0.0', score, reason: `reason-${runId}` }],
+    failureModes,
+    verdict,
+  });
+
+  const runA = runFixture('A', 'answer-A');
+  const runB = runFixture('B', 'answer-B');
+  const failA = resultFixture('A', 'fail', 0.25, ['wrong_tool']);
+  const passB = resultFixture('B', 'pass', 1);
+
+  async function renderCase(runs: EvaluationRun[], results: EvaluationResultRecord[]) {
+    const detail: EvaluationExperimentDetail = {
+      experiment: {
+        id: 'exp-1',
+        name: 'Experiment exp-1',
+        datasetId: 'trail-agent-v1',
+        datasetVersion: '1.0.0',
+        status: 'completed',
+        mode: 'fixture',
+        config: { mode: 'fixture' },
+        metadata: { timestamp: 1_700_000_000_000 },
+        startedAt: 1_700_000_000_000,
+        runIds: runs.map((run) => run.id),
+        resultIds: results.map((result) => result.id),
+      },
+      runs,
+      results,
+    };
+    const traceLookups: string[] = [];
+    const client: FinagentClient = {
+      ...fallbackClient,
+      evaluation: {
+        ...fallbackClient.evaluation,
+        getTraceLink: async ({ runId }) => {
+          traceLookups.push(runId);
+          return { ok: true, data: undefined };
+        },
+      } as EvaluationChannel,
+    };
+    const { container, root } = await render(
+      <FinagentClientProvider client={client}>
+        <CaseDetail
+          caseRef={{ experimentId: 'exp-1', caseId: 'repeat' }}
+          detail={detail}
+          onLoadDetail={() => {}}
+          onBack={() => {}}
+        />
+      </FinagentClientProvider>
+    );
+    return {
+      header: container.querySelector('header')?.textContent ?? '',
+      text: container.textContent ?? '',
+      viewTrace: container.querySelector<HTMLButtonElement>('[data-testid="case-view-trace"]'),
+      traceLookups,
+      unmount: () => act(async () => root.unmount()),
+    };
+  }
+
+  for (const [order, results] of [
+    ['A, B', [failA, passB]],
+    ['B, A', [passB, failA]],
+  ] as const) {
+    it(`shows the selected run with its own verdict when results are ordered ${order}`, async () => {
+      const view = await renderCase([runA, runB], [...results]);
+      expect(view.text).toContain('answer-B');
+      expect(view.header).toContain('Pass');
+      expect(view.header).not.toContain('Fail');
+      expect(view.text).toContain('100%');
+      expect(view.text).toContain('reason-B');
+      expect(view.text).not.toContain('reason-A');
+      expect(view.text).not.toContain('Wrong tool');
+      expect(view.viewTrace).toBeNull();
+      await view.unmount();
+    });
+  }
+
+  it('does not borrow the verdict of another run while the selected run has none', async () => {
+    const view = await renderCase([runA, runB], [failA]);
+    expect(view.text).toContain('answer-B');
+    expect(view.header).toContain('completed');
+    expect(view.header).not.toContain('Fail');
+    expect(view.text).not.toContain('reason-A');
+    expect(view.text).not.toContain('Wrong tool');
+    expect(view.viewTrace).toBeNull();
+    await view.unmount();
+  });
+
+  it('keeps showing a verdict whose run record is missing', async () => {
+    const view = await renderCase([], [failA]);
+    expect(view.header).toContain('Fail');
+    expect(view.header).toContain('no run');
+    expect(view.text).toContain('reason-A');
+    expect(view.text).toContain('Wrong tool');
+    expect(view.viewTrace).toBeNull();
+    await view.unmount();
+  });
+
+  for (const verdict of ['fail', 'partial'] as const) {
+    it(`opens the trace of a failed selected run with its own ${verdict} verdict`, async () => {
+      const failedB = runFixture('B', 'answer-B', {
+        status: 'failed',
+        failureModes: ['runtime_error'],
+        error: { code: 'RUN_FAILED', message: 'error-B' },
+      });
+      const other = verdict === 'fail' ? resultFixture('A', 'pass', 1) : failA;
+      const view = await renderCase([runA, failedB], [other, resultFixture('B', verdict, 0.5, ['runtime_error'])]);
+      expect(view.header).toContain(verdict === 'fail' ? 'Fail' : 'Partial');
+      expect(view.header).toContain('failed');
+      expect(view.text).toContain('Runtime error');
+      expect(view.text).toContain('reason-B');
+      expect(view.text).not.toContain('reason-A');
+      await act(async () => view.viewTrace?.click());
+      expect(view.traceLookups).toEqual(['B']);
+      const findings = document.querySelector('[data-testid="trace-evaluation-findings"]')?.textContent;
+      expect(findings).toContain(`: ${verdict}`);
+      expect(findings).toContain('runtime_error');
+      const overview = document.querySelector('[data-testid="trace-overview"]')?.textContent;
+      expect(overview).toContain('answer-B');
+      expect(overview).toContain('error-B');
+      await view.unmount();
+    });
+  }
 });
 
 describe('EvaluationSettingsTab', () => {

@@ -20,6 +20,12 @@ interface OutcomesFile {
   outcomes: ResearchOutcome[]
 }
 
+function isMissingPriceData(outcome: ResearchOutcome): boolean {
+  if (outcome.status !== 'unable') return false
+  if (outcome.reason === 'no-price-data') return true
+  return outcome.reason === 'entry-unknown' && outcome.entryPrice === undefined
+}
+
 export class OutcomeRepository {
   private readonly store: JsonFileStore
 
@@ -80,13 +86,13 @@ export class OutcomeRepository {
 
   /**
    * Opinions whose committed horizon has elapsed (`createdAt + horizonMs < now`,
-   * strictly past) and that have no outcome recorded yet — newest first.
+   * strictly past) and that have no final outcome recorded yet — newest first.
    */
   async listDueOpinions(now: number): Promise<ResearchOpinion[]> {
     const file = await this.read()
-    const evaluated = new Set(file.outcomes.map((o) => o.opinionId))
+    const settled = new Set(file.outcomes.filter((o) => !isMissingPriceData(o)).map((o) => o.opinionId))
     return file.opinions.filter((o) => {
-      if (evaluated.has(o.id)) return false
+      if (settled.has(o.id)) return false
       return o.createdAt + HORIZON_MS[o.horizon] < now
     })
   }
