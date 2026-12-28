@@ -10,6 +10,7 @@ import { I18nextProvider } from 'react-i18next';
 import { AnswerContent } from './AnswerContent';
 import { answerForClipboard, tableForClipboard } from './CopyAnswer';
 import { collectCitationSources } from '../../lib/citations';
+import { fallbackClient, FinagentClientProvider, type FinagentClient } from '../../client';
 import { SourceInspector } from './SourceInspector';
 
 let restoreDom: (() => void) | undefined;
@@ -411,5 +412,80 @@ describe.each([
     for (const text of [row, details]) expect(text).not.toContain(quoteTime);
     expect(row).toContain(`${retrieved} ${time(retrievedAt)} · ${delayedLabel}`);
     expect(details).toContain(`${retrieved} ${dateTime(retrievedAt)} · ${delayedLabel}`);
+  });
+});
+
+describe('SourceInspector original article', () => {
+  const ARTICLE = { id: 'n1', title: '合成报道', url: 'https://example.org/news/1' };
+  const newsMessage = (results: Record<string, unknown[]>, toolName = 'get_news'): Message => ({
+    ...MESSAGE,
+    toolCalls: Object.entries(results).map(([id, data]) => ({
+      id, toolName, args: { symbol: '600519.SH' }, startedAt: 1, status: 'success', result: { success: true, data },
+    })),
+    financialEvidence: undefined,
+  });
+  const renderInspector = async (message: Message, locale: 'en-US' | 'zh-CN' = 'zh-CN') => {
+    const opened: string[] = [];
+    const client: FinagentClient = {
+      ...fallbackClient,
+      openExternal: async (url) => { opened.push(url); return { ok: true, data: undefined }; },
+    };
+    const container = await renderElement(
+      <FinagentClientProvider client={client}><SourceInspector message={message} onClose={() => {}} /></FinagentClientProvider>,
+      makeAnswerBlockTestI18n(locale)
+    );
+    const details = () => container.querySelector('[data-testid="source-details"]')!;
+    const click = async (element: Element | null) => act(async () => (element as HTMLElement).click());
+    return { container, opened, details, click };
+  };
+
+  for (const [locale, label] of [['zh-CN', '打开原文'], ['en-US', 'Open original article']] as const) {
+    it(`opens the only article of a news call through the external link channel (${locale})`, async () => {
+      const { opened, details, click } = await renderInspector(newsMessage({ 'get_news-1': [ARTICLE] }), locale);
+      const button = details().querySelector('button');
+      expect(button?.textContent?.trim()).toBe(label);
+      expect(button?.type).toBe('button');
+      expect(button?.tabIndex).toBe(0);
+      expect(opened).toEqual([]);
+      await click(button);
+      expect(opened).toEqual(['https://example.org/news/1']);
+    });
+  }
+
+  for (const [name, url] of [
+    ['missing', undefined], ['empty', ''], ['malformed', 'https://'], ['relative', '/news/1'],
+    ['file', 'file:///etc/hosts'], ['javascript', 'javascript:alert(1)'], ['ftp', 'ftp://example.org/news/1'],
+  ] as const) {
+    it(`keeps the original details for a ${name} article address`, async () => {
+      const { details } = await renderInspector(newsMessage({ 'get_news-1': [{ ...ARTICLE, url }] }));
+      expect(details().querySelector('button, a')).toBeNull();
+      expect(details().textContent).toBe('get_news-1该来源没有结构化证据记录，仅有工具调用信息。');
+    });
+  }
+
+  it('offers no entry when the address cannot be tied to one article', async () => {
+    for (const message of [
+      newsMessage({ 'get_news-1': [ARTICLE, { ...ARTICLE, id: 'n2', url: 'https://example.org/news/2' }] }),
+      newsMessage({ 'get_news-1': [ARTICLE, { ...ARTICLE, id: 'n2', url: '' }] }),
+      newsMessage({ 'get_filing_document-1': [ARTICLE] }, 'get_filing_document'),
+    ]) {
+      const { details } = await renderInspector(message);
+      expect(details().querySelector('button, a')).toBeNull();
+    }
+  });
+
+  it('follows the selected source and never reuses the previous article address', async () => {
+    const { container, opened, details, click } = await renderInspector(newsMessage({
+      'get_news-1': [ARTICLE],
+      'get_news-2': [{ ...ARTICLE, id: 'n2', url: 'https://example.org/news/2' }],
+      'get_news-3': [{ ...ARTICLE, id: 'n3', url: '' }],
+    }));
+    await click(details().querySelector('button'));
+    await click(container.querySelector('[data-source-id="get_news-2"]'));
+    await click(details().querySelector('button'));
+    expect(opened).toEqual(['https://example.org/news/1', 'https://example.org/news/2']);
+    await click(container.querySelector('[data-source-id="get_news-3"]'));
+    expect(details().textContent).toContain('get_news-3');
+    expect(details().querySelector('button, a')).toBeNull();
   });
 });
