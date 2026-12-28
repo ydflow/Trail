@@ -4,6 +4,7 @@ import type { automation as enAutomation } from '../en-US/automation.ts';
 /** Automation slice (spec §21–25, §33, §47–48, §80) — Simplified Chinese. */
 export const automation = {
   loading: '加载中…',
+  saveFailed: '规则改动未能保存，请重试。',
   noRules: '尚无自动化规则。应用首次运行时会预置五条默认规则。',
   footer:
     '自动化在市场收盘后（工作日当地时间 16:30）以及财报事件时运行。仅重要变化会触发深度研究。',

@@ -7,6 +7,7 @@ interface RuleCardProps {
   rule: AutomationRule
   lastRun?: AutomationRun
   running: boolean
+  saving?: boolean
   onToggle: (rule: AutomationRule) => void
   onRun: (ruleId: string) => void
 }
@@ -74,6 +75,7 @@ export const RuleCard: React.FC<RuleCardProps> = ({
   rule,
   lastRun,
   running,
+  saving,
   onToggle,
   onRun,
 }) => {
@@ -114,6 +116,7 @@ export const RuleCard: React.FC<RuleCardProps> = ({
           <button
             type="button"
             role="switch"
+            disabled={saving}
             aria-checked={rule.enabled}
             aria-label={`${label} ${rule.enabled ? t('automation.enabled') : t('automation.disabled')}`}
             onClick={() => onToggle(rule)}
