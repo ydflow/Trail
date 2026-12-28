@@ -2,6 +2,7 @@
 
 import type { SupportedLocale } from './locale.ts';
 import type { FinancialEvidenceEnvelope } from './financial-evidence.ts';
+import type { ProviderProvenance } from './provider.ts';
 
 export type { SupportedLocale, LocalePreference } from './locale.ts';
 
@@ -16,6 +17,7 @@ interface MarketTimestamp {
 
 export interface Quote extends MarketTimestamp {
   source?: 'tushare';
+  provenance?: ProviderProvenance;
   symbol: string;
   /** Trail canonical instrument id when the quote was resolved through the catalog. */
   instrumentId?: string;

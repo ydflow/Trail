@@ -4,6 +4,8 @@ import { DEFAULT_INSTRUMENT_CATALOG } from '@finagent/core'
 import { MassiveFinancialDataProvider } from './adapter.ts'
 import { TtlCache } from './cache.ts'
 import { ProviderRouter } from '../router.ts'
+import { createRouterFetchers } from '../router-fetchers.ts'
+import { MarketDataService } from '../../agent/market-data-service.ts'
 
 const originalFetch = globalThis.fetch
 
@@ -306,6 +308,47 @@ describe('MassiveFinancialDataProvider', () => {
       providerId: 'massive', delayed: true, failoverTrail: [{ providerId: 'primary', code: 'TIMEOUT' }],
     } })
     expect(calls).toHaveLength(1)
+  })
+
+  it('hands the desktop quote the provider that answered, through failover, caching and recovery', async () => {
+    const calls = installFetch(() => jsonResponse(snapshotPayload()))
+    const router = new ProviderRouter()
+    const live = {
+      symbol: 'AAPL.US', lastPrice: 121, change: 0.56, changePercent: 0.46, volume: 1, timestamp: 1699559100,
+      high: 122, low: 119, open: 121, prevClose: 120.44,
+    }
+    let down = false
+    router.register({
+      id: 'longbridge', name: 'Longbridge', kind: 'financial-data',
+      capabilities: () => ['market.quote'], markets: () => [],
+      status: async () => ({ status: 'connected', lastCheck: 0 }),
+      execute: async <T>(): Promise<ProviderResult<T>> => down
+        ? { ok: false, error: { code: 'TIMEOUT', message: 'slow' } }
+        : { ok: true, data: live as T, provenance: {
+            providerId: 'longbridge', providerName: 'Longbridge', fetchedAt: 1, stale: false,
+          } },
+    })
+    router.register(makeProvider('key'))
+    router.setRouting({ primary: 'longbridge', fallback: 'massive' })
+    let now = 0
+    const market = new MarketDataService({ fetchers: createRouterFetchers(router), quoteTTL: 100, now: () => now })
+
+    const direct = await market.getQuote('AAPL.US')
+    expect(direct).toMatchObject({ lastPrice: 121, provenance: { providerId: 'longbridge', providerName: 'Longbridge' } })
+    expect(direct.provenance?.delayed).toBeUndefined()
+
+    down = true
+    now = 101
+    const fallback = await market.getQuote('AAPL.US')
+    expect(fallback).toMatchObject({ lastPrice: 120.42, provenance: {
+      providerId: 'massive', providerName: 'Massive (Polygon.io)', delayed: true, stale: false,
+    } })
+    down = false
+    expect(await market.getQuote('AAPL.US')).toEqual(fallback)
+    expect(calls).toHaveLength(1)
+
+    now = 202
+    expect(await market.getQuote('AAPL.US')).toEqual(direct)
   })
 
   it('refetches after the cache TTL expires', async () => {
