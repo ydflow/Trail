@@ -378,28 +378,32 @@ export function splitPasteLines(text: string): string[] {
     .filter((line) => line.trim() !== '')
 }
 
-function pasteCells(line: string): string[] {
+function pasteCells(line: string): { cells: string[]; byComma: boolean } {
+  const byComma = { cells: splitCsvLine(line, ','), byComma: true }
   if (!line.includes('\t')) {
-    return line.includes(',') ? splitCsvLine(line, ',') : line.trim().split(/\s+/)
+    return line.includes(',') ? byComma : { cells: line.trim().split(/\s+/), byComma: false }
   }
   const cells = splitCsvLine(line, '\t')
-  if (!line.includes(',') || csvDelimiter(line.trim()) === '\t') return cells
+  if (!line.includes(',') || csvDelimiter(line.trim()) === '\t') return { cells, byComma: false }
 
   // 首列空白的 TSV 可能以千分位数字开头。缩进的 CSV 则从标的开始。
   const firstValue = cells.find((cell) => cell.trim() !== '')?.trim()
   if (cells[0].trim() === '' && firstValue && /^[+-]?\$?\d{1,3}(,\d{3})+(\.\d+)?$/.test(firstValue)) {
-    return cells
+    return { cells, byComma: false }
   }
-  return splitCsvLine(line, ',')
+  return byComma
 }
 
 /**
  * Parse one pasted line into fields. Supported formats (spec §46):
  *   SYMBOL QTY COST | SYMBOL, QTY, COST | symbol cost
  * An optional fourth token is read as currency. Extra tokens are ignored.
+ * A number there means that an unquoted thousands separator may have split a
+ * value, so the row is kept as read and flagged for review.
  */
 export function parsePasteLine(line: string): PortfolioImportRow {
-  const parts = pasteCells(line).map((part) => part.trim() || undefined)
+  const { cells, byComma } = pasteCells(line)
+  const parts = cells.map((part) => part.trim() || undefined)
 
   const fields: ParsedFields = { symbol: '', name: undefined, quantity: undefined, cost: undefined, currency: undefined, account: undefined }
   if (parts.length >= 1) fields.symbol = parts[0] ?? ''
@@ -411,7 +415,14 @@ export function parsePasteLine(line: string): PortfolioImportRow {
     fields.cost = parts[1]
   }
   if (parts.length >= 4) fields.currency = parts[3]
-  return buildRow(fields)
+  const row = buildRow(fields)
+  if (byComma && fields.currency !== undefined && /^\d+(\.\d*)?$/.test(fields.currency)) {
+    row.confidence = Math.min(row.confidence, 0.6)
+    row.issues.push(
+      `Currency "${fields.currency}" is a number, so a thousands separator may have shifted the columns. Check cost and currency, then put the cost in double quotes (e.g. "1,680") or separate columns with tabs`
+    )
+  }
+  return row
 }
 
 /** Parse pasted lines into import rows (spec §46); never throws. */
