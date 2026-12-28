@@ -4,9 +4,11 @@ import { useFinagentClient } from '../../client';
 import {
   collectDiagnosticsSnapshot,
   exportDiagnosticsBundle,
+  restartDiagnosticsRuntime,
   type DiagnosticsBundle,
   type DiagnosticsErrorEntry,
   type DiagnosticsFinancialProvider,
+  type RuntimeRestartOutcome,
 } from '../../client/diagnostics';
 import { Button } from '../primitives/Button';
 
@@ -37,6 +39,7 @@ export const DiagnosticsTab: React.FC = () => {
   const [exportNotice, setExportNotice] = useState<'exportSaved' | 'exportFailed' | null>(null);
   const [copied, setCopied] = useState(false);
   const [restarting, setRestarting] = useState(false);
+  const [restartOutcome, setRestartOutcome] = useState<RuntimeRestartOutcome | null>(null);
 
 
   const refresh = useCallback(async () => {
@@ -68,8 +71,9 @@ export const DiagnosticsTab: React.FC = () => {
 
   const onRestartRuntime = useCallback(async () => {
     setRestarting(true);
+    setRestartOutcome(null);
     try {
-      await client.diagnostics?.restartRuntime?.();
+      setRestartOutcome(await restartDiagnosticsRuntime(client));
       await refresh();
     } finally {
       setRestarting(false);
@@ -86,6 +90,12 @@ export const DiagnosticsTab: React.FC = () => {
       setCopied(false);
     }
   }, [bundle]);
+
+  const restartAlert = (restartOutcome === 'failed' || restartOutcome === 'unsupported') && (
+    <p role="alert" className="text-[12px] text-destructive">
+      {t(restartOutcome === 'failed' ? 'diagnostics.restartFailed' : 'diagnostics.restartUnsupported')}
+    </p>
+  );
 
   return (
     <div className="space-y-6">
@@ -118,6 +128,8 @@ export const DiagnosticsTab: React.FC = () => {
           {error}
         </div>
       )}
+
+      {!bundle && restartAlert}
 
       {bundle && (
         <>
@@ -189,6 +201,7 @@ export const DiagnosticsTab: React.FC = () => {
                 {restarting ? t('diagnostics.restarting') : t('diagnostics.restartRuntime')}
               </Button>
             </div>
+            {restartAlert}
           </Section>
 
           <Section title={t('diagnostics.sectionLastErrors')}>

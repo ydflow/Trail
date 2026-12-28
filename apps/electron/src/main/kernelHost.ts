@@ -2005,8 +2005,10 @@ export class AgentKernelHost {
 
   /** V8.1 §40: restart the Pi runtime from Diagnostics. Best-effort. */
   async restartRuntime(): Promise<void> {
+    if (!(this.kernel.runtime instanceof PiRuntimeAdapter)) {
+      throw createCodeError('RUNTIME_RESTART_UNSUPPORTED', 'Only the Pi runtime can be restarted.');
+    }
     this.assertModelIdle();
-    if (!(this.kernel.runtime instanceof PiRuntimeAdapter)) return;
     await this.kernel.runtime.restart();
   }
 

@@ -234,6 +234,7 @@ export const settings = {
     saveKey: "保存密钥",
     runtime: "模型运行环境未就绪。仍可管理供应商和获取模型。",
     repair: "重启 Pi",
+    restartUnsupported: "当前环境不支持重启 Pi。",
     missing: "默认模型 {{id}} 暂不可用。请补充密钥或更换默认模型。",
     active: "正在使用",
     saved: "已保存",

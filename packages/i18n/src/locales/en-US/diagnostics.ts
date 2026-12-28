@@ -65,4 +65,6 @@ export const diagnostics = {
   piDegraded: 'Observability degraded',
   restartRuntime: 'Restart Runtime',
   restarting: 'Restarting…',
+  restartFailed: 'Could not restart the runtime. Try again later.',
+  restartUnsupported: 'Restarting the runtime is not supported in this environment.',
 } satisfies NamespaceResource;

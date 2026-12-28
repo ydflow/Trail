@@ -92,6 +92,7 @@ const fakeRuns = {
     return { id: 'r1', sessionId, status: 'running', input: content, startedAt: 1 };
   },
   cancelRun: async () => undefined,
+  isRunning: () => false,
   replayStream: (_runId: string, _lastSequence: number) => ({ recoverable: false, events: [], atEnd: true }),
 };
 
@@ -167,6 +168,7 @@ mock.module('@finagent/shared', () => ({
     command() { throw new Error('Unexpected decision write during host test'); }
   },
   ResearchService: class {
+    hasActiveRuns = () => false;
     control = async (id: string, command: unknown) => ({ id, command });
     start = async () => undefined;
     cancel = async () => undefined;
@@ -987,6 +989,17 @@ describe('AgentKernelHost', () => {
     await expect(context?.portfolioSnapshot?.()).resolves.toEqual({
       symbols: ['AAPL.US'],
       fetchedAt: 1_700_000_000_000,
+    });
+    host.dispose();
+  });
+
+  it('reports an unsupported restart instead of success when the runtime is not Pi', async () => {
+    const host = new AgentKernelHost();
+    const { toIpcResult } = await import('./kernelHost.ts');
+
+    await expect(toIpcResult(() => host.restartRuntime())).resolves.toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: 'RUNTIME_RESTART_UNSUPPORTED' }),
     });
     host.dispose();
   });
