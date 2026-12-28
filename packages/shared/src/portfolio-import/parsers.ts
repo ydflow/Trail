@@ -66,6 +66,13 @@ export function checkSymbol(raw: string): SymbolCheck {
   if (symbol === '') {
     return { symbol, ambiguous: true, issue: 'Missing symbol' }
   }
+  if (/[^A-Za-z0-9.]/.test(raw.trim())) {
+    return {
+      symbol,
+      ambiguous: true,
+      issue: `Symbol "${raw.trim()}" contains invalid characters; review the original input`,
+    }
+  }
   if (SYMBOL_RE.test(symbol)) {
     return { symbol, ambiguous: false }
   }
