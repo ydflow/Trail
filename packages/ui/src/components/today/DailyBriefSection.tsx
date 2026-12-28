@@ -73,6 +73,15 @@ export const DailyBriefSection: React.FC<DailyBriefSectionProps> = ({ onManage }
     if (activeBrief.items.length === 0 && activeBrief.quiet.count === 0) {
       return <SectionState kind="empty" message={t('today.nothingToReport')} />
     }
+    // The sample brief carries its own localized copy (demo.brief.*) and must
+    // keep it; count-based wording is for real briefs whose backend text is
+    // not localized.
+    const summaryText = briefIsDemo
+      ? activeBrief.summary
+      : t('today.dailyBriefSummary', { count: activeBrief.items.length })
+    const quietText = briefIsDemo
+      ? activeBrief.quiet.message
+      : t('today.dailyBriefQuiet', { count: activeBrief.quiet.count })
     return (
       <div className="space-y-3">
         <div className="trail-daily-brief-overview">
@@ -87,7 +96,7 @@ export const DailyBriefSection: React.FC<DailyBriefSectionProps> = ({ onManage }
             <span className="h-1.5 w-1.5 rounded-full bg-[#12b76a]" />
             {t('today.dailyBriefUpdated')}
           </div>
-          <span className="sr-only">{activeBrief.summary}</span>
+          <span className="sr-only">{summaryText}</span>
         </div>
         <ul className="trail-daily-brief-list" data-testid="brief-items">
           {activeBrief.items.map((item) => (
@@ -105,7 +114,7 @@ export const DailyBriefSection: React.FC<DailyBriefSectionProps> = ({ onManage }
           <div className="trail-daily-brief-quiet" data-testid="brief-quiet">
             <span className="trail-daily-brief-quiet-dot" />
             <span>{t('today.dailyBriefQuietLabel')}</span>
-            <span className="text-foreground/45">{activeBrief.quiet.message}</span>
+            <span className="text-foreground/45">{quietText}</span>
           </div>
         )}
       </div>
