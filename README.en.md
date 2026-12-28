@@ -206,7 +206,7 @@ Select **Try with my stock** in the offline example. Only the editable question 
 
 ### Run from source
 
-On Windows x64, install Git, [Bun](https://bun.sh) 1.4.2 and Node.js 24. Run these commands in PowerShell to open your personal workspace. If you already have the source, start with the install step at the repository root.
+On Windows x64, install Git, [Bun](https://bun.sh) 1.4.5 and Node.js 24. Run these commands in PowerShell to open your personal workspace. If you already have the source, start with the install step at the repository root.
 
 ```powershell
 git clone https://github.com/ydflow/Trail.git

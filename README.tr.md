@@ -203,7 +203,7 @@ flowchart TB
 
 ### Kaynaktan çalıştırma
 
-Windows x64 için Git, [Bun](https://bun.sh) 1.4.2 ve Node.js 24 kurun. Kişisel çalışma alanını açmak için PowerShell’de aşağıdaki komutları çalıştırın. Kaynak kod elinizdeyse depo kök dizininde kurulum adımından başlayın.
+Windows x64 için Git, [Bun](https://bun.sh) 1.4.5 ve Node.js 24 kurun. Kişisel çalışma alanını açmak için PowerShell’de aşağıdaki komutları çalıştırın. Kaynak kod elinizdeyse depo kök dizininde kurulum adımından başlayın.
 
 ```powershell
 git clone https://github.com/ydflow/Trail.git

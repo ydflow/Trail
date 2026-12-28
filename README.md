@@ -15,7 +15,7 @@
   <a href="https://github.com/ydflow/Trail/actions/workflows/pr.yml"><img src="https://img.shields.io/github/actions/workflow/status/ydflow/Trail/pr.yml?branch=main&amp;label=CI&amp;style=flat-square&amp;logo=githubactions&amp;logoColor=white" alt="main 分支 CI 状态" /></a>
   <a href="#系统架构"><img src="https://img.shields.io/badge/Electron-45.8.2-267b99?style=flat-square&amp;logo=electron&amp;logoColor=9fe6f6" alt="Electron 45.8.2" /></a>
   <a href="#验证改动"><img src="https://img.shields.io/badge/TypeScript-5.9.3-3178c6?style=flat-square&amp;logo=typescript&amp;logoColor=white" alt="TypeScript 5.9.3" /></a>
-  <a href="#从源码运行"><img src="https://img.shields.io/badge/Bun-1.4.2-996529?style=flat-square&amp;logo=bun&amp;logoColor=white" alt="Bun 1.4.2" /></a>
+  <a href="#从源码运行"><img src="https://img.shields.io/badge/Bun-1.4.5-996529?style=flat-square&amp;logo=bun&amp;logoColor=white" alt="Bun 1.4.5" /></a>
   <a href="https://github.com/ydflow/Trail/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-6755b4?style=flat-square&amp;logo=github&amp;logoColor=white" alt="研迹社区讨论" /></a>
 </p>
 
@@ -406,7 +406,7 @@ Get-FileHash -Algorithm SHA256 .\Trail-2.0.3-windows-x64-setup.exe
 
 ## 从源码运行
 
-在 Windows x64 上准备 Git、Node.js 24 和 Bun 1.4.2。在 PowerShell 中运行以下命令。如果已有源码，请在仓库根目录从 `bun install` 开始。复现正式版时可在克隆命令中加上 `--branch v2.0.3-windows`。
+在 Windows x64 上准备 Git、Node.js 24 和 Bun 1.4.5。在 PowerShell 中运行以下命令。如果已有源码，请在仓库根目录从 `bun install` 开始。复现正式版时请改用 Bun 1.4.2，并在克隆命令中加上 `--branch v2.0.3-windows`。
 
 ```powershell
 git clone https://github.com/ydflow/Trail.git
