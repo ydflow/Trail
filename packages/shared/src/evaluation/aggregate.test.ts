@@ -583,6 +583,21 @@ describe('compareToBaseline / gatePassed (spec §76-77)', () => {
     expect(passed(0.8199)).toBe(false);
   });
 
+  it('keeps a zero threshold strict and rejects a drop just past a positive limit', () => {
+    const zero = makeBaseline({
+      metrics: makeBaselineMetrics({ task_completion: 1 }),
+      thresholds: { task_completion: 0 },
+    });
+    expect(gatePassed(compareToBaseline(summaryWith(1), zero))).toBe(true);
+    expect(gatePassed(compareToBaseline(summaryWith(0.9999999995), zero))).toBe(false);
+
+    const near = makeBaseline({
+      metrics: makeBaselineMetrics({ task_completion: 0.87 }),
+      thresholds: { task_completion: 0.05 },
+    });
+    expect(gatePassed(compareToBaseline(summaryWith(0.8199999995), near))).toBe(false);
+  });
+
   it('does not pass a malformed stored score or threshold', () => {
     const invalid = 'not a number' as unknown as number;
     for (const [score, limit] of [[invalid, 0.05], [0.87, invalid]]) {

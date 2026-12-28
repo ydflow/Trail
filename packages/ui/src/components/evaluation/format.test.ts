@@ -285,6 +285,18 @@ describe('regression (spec §75–78)', () => {
     expect(regressed(0.8199)).toEqual(['task_completion']);
   });
 
+  it('flags any drop when the stored threshold is zero', () => {
+    const zeroBaseline: EvaluationBaseline = {
+      ...baseline,
+      metrics: { ...baselineMetrics(0.8), task_completion: 1 },
+      thresholds: { task_completion: 0 },
+    };
+    const info = regressionFor(experiment('exp-new', {}, [aggregate('task_completion', 0.9999999995, 10)]), [
+      zeroBaseline,
+    ]);
+    expect(info?.regressed.map((entry) => entry.metricId)).toEqual(['task_completion']);
+  });
+
   it('ignores baselines from a different dataset version', () => {
     const exp = experiment(
       'exp-new',
