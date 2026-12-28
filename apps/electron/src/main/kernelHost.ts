@@ -17,6 +17,7 @@ import type {
   CustomProviderConfig,
   ProviderCheck,
   ProviderCheckResult,
+  ProviderDraft,
   FinancialProviderStatus,
   InvestmentThesis,
   LlmModel,
@@ -200,7 +201,7 @@ import {
   type FinancialProviderSummary,
 } from '@finagent/shared/diagnostics';
 import { CredentialStore, redactSecrets } from './credentialStore.ts';
-import { checkRemoteModel, invalid, listRemoteModels, isModelApi, modelId, modelTransport, providerId, validateConfig, validateDraft } from './modelApi.ts';
+import { checkRemoteModel, detectBase, invalid, listRemoteModels, isModelApi, modelId, modelTransport, providerId, validateConfig, validateDraft } from './modelApi.ts';
 import { isLlmProvider, providerStatuses } from './llmProviders.ts';
 import { executeLongBridge } from '@finagent/longbridge-tools';
 
@@ -223,6 +224,8 @@ interface ConnectionEntry {
   routingRole: 'primary' | 'fallback' | null;
   recentResult: ReturnType<ProviderRouter['lastResultFor']> | null;
 }
+
+type AiCheckStatus = 'local' | 'unconfigured' | 'unverified' | 'verified' | 'failed' | 'unavailable';
 
 const MASSIVE_CREDENTIAL_ID = 'financial:massive';
 const DEFAULT_PROVIDER_ROUTING = { primary: 'longbridge', fallback: 'massive' } as const;
@@ -329,6 +332,7 @@ export class AgentKernelHost {
   private evaluationRedactor: EvaluationRedactor;
   private traceCorrelation: TraceCorrelationService;
   private readonly evalRuns = new Map<string, PendingEvalRun>();
+  private readonly modelTests = new Map<string, boolean>();
   private unsubscribeEval: (() => void) | null = null;
 
   constructor() {
@@ -1396,7 +1400,13 @@ export class AgentKernelHost {
     const signal = AbortSignal.timeout(20_000);
     if (request.action === 'list') return listRemoteModels(draft, request.api === 'auto', signal);
     if (request.action !== 'test' && request.action !== 'detect') invalid();
-    return checkRemoteModel(draft, modelId(request.modelId), request.action === 'detect', signal);
+    const id = modelId(request.modelId);
+    const result = await checkRemoteModel(draft, id, request.action === 'detect', signal);
+    for (const { api, ok } of result.tests ?? []) {
+      const baseUrl = draft.endpoints[api] ?? detectBase(draft.baseUrl, api);
+      this.modelTests.set(connectionKey({ ...draft, api, baseUrl }, id), ok);
+    }
+    return result;
   }
 
   async setCustomProvider(input: unknown): Promise<void> {
@@ -1433,11 +1443,22 @@ export class AgentKernelHost {
   async testProvider(input: unknown): Promise<LlmTestResult> {
     this.assertModelIdle();
     const request = requireObject(input);
-    return this.requireLlm().testProvider(
-      requireString(request.provider, 'provider'),
-      requireString(request.modelId, 'modelId')
-    );
+    const provider = requireString(request.provider, 'provider');
+    const id = requireString(request.modelId, 'modelId');
+    const connection = await this.modelConnection(provider, id);
+    const result = await this.requireLlm().testProvider(provider, id);
+    this.modelTests.set(connection, result.ok);
+    return result;
   }
+
+  private async modelConnection(provider: string, id: string): Promise<string> {
+    const config = await this.credentials.getCustomProvider(provider);
+    const entry = config?.models.find(item => item.id === id);
+    if (config && entry) return connectionKey({ ...config, ...modelTransport(config, entry) }, id);
+    const credential = (await this.listCredentials()).find(item => item.provider === provider);
+    return JSON.stringify([provider, id, credential?.updatedAt]);
+  }
+
   // -------------------------------------------------------------------------
   // Evaluation & observability (V7 spec §15, §52-63)
   // -------------------------------------------------------------------------
@@ -2036,7 +2057,12 @@ export class AgentKernelHost {
   // -------------------------------------------------------------------------
 
   async checkHealth(): Promise<{
-    ai: { ok: boolean; detail: string | null; error: { code: string; message: string } | null };
+    ai: {
+      status: AiCheckStatus;
+      ok: boolean;
+      detail: string | null;
+      error: { code: string; message: string } | null;
+    };
     marketData: { ok: boolean; detail: string | null; error: { code: string; message: string } | null };
     skills: { ok: boolean; detail: string | null; error: { code: string; message: string } | null };
     agentRuntime: { ok: boolean; detail: string | null; error: { code: string; message: string } | null };
@@ -2047,15 +2073,21 @@ export class AgentKernelHost {
       error,
     });
 
-    let ai = item(false, null, { code: 'LLM_UNAVAILABLE', message: 'LLM control plane unavailable' });
+    const aiItem = (status: AiCheckStatus, ...rest: Parameters<typeof item>) => ({ status, ...item(...rest) });
+    let ai = aiItem('unavailable', false, null, { code: 'LLM_UNAVAILABLE', message: 'LLM control plane unavailable' });
     try {
-      const state = await this.requireLlm().getState();
-      if (state.runtimeProvider === 'local') {
-        ai = item(true, 'Local agent runtime (no LLM configured)');
+      const state = this.usesPi ? await this.requireLlm().getState() : undefined;
+      if (!state || state.runtimeProvider === 'local') {
+        ai = aiItem('local', true, 'Local agent runtime (no online model needed)');
       } else if (state.model) {
-        ai = item(true, `${state.model.provider} · ${state.model.id}`);
+        const { provider, id } = state.model;
+        const detail = `${provider} · ${id}`;
+        const passed = this.modelTests.get(await this.modelConnection(provider, id));
+        if (passed === undefined) ai = aiItem('unverified', true, detail);
+        else if (passed) ai = aiItem('verified', true, detail);
+        else ai = aiItem('failed', false, detail, { code: 'LLM_TEST_FAILED', message: 'Connection test failed' });
       } else {
-        ai = item(false, null, { code: 'LLM_NO_MODEL', message: 'No model selected' });
+        ai = aiItem('unconfigured', false, null, { code: 'LLM_NO_MODEL', message: 'No model selected' });
       }
     } catch {
       // ai stays failed.
@@ -3094,6 +3126,11 @@ export async function toIpcResult<T>(operation: () => Promise<T> | T): Promise<I
     });
     return { ok: false, error: ipcError };
   }
+}
+
+function connectionKey(connection: ProviderDraft, id: string): string {
+  const { name, baseUrl, api, apiKey, headers = {} } = connection;
+  return createHash('sha256').update(JSON.stringify([name, id, api, baseUrl, apiKey, headers])).digest('hex');
 }
 
 function readAgentProvider() {

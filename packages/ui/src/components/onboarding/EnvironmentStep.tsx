@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import type { HealthCheckItem, HealthCheckReport } from '../../client/connections';
+import type { AiHealthCheckItem, HealthCheckItem, HealthCheckReport } from '../../client/connections';
 
 const ITEMS: Array<{ key: keyof HealthCheckReport; labelKey: string }> = [
   { key: 'ai', labelKey: 'onboarding.environment.itemAi' },
@@ -9,23 +9,36 @@ const ITEMS: Array<{ key: keyof HealthCheckReport; labelKey: string }> = [
   { key: 'agentRuntime', labelKey: 'onboarding.environment.itemAgentRuntime' },
 ];
 
-const ItemRow: React.FC<{ label: string; item: HealthCheckItem; t: (key: string) => string }> = ({
-  label,
-  item,
-  t,
-}) => (
+const AI_STATUS_KEY: Record<AiHealthCheckItem['status'], string> = {
+  local: 'onboarding.environment.aiLocal',
+  unconfigured: 'onboarding.environment.aiUnconfigured',
+  unverified: 'onboarding.environment.aiUnverified',
+  verified: 'onboarding.environment.aiVerified',
+  failed: 'onboarding.environment.aiFailed',
+  unavailable: 'onboarding.environment.unavailable',
+};
+
+const ItemRow: React.FC<{
+  label: string;
+  item: HealthCheckItem | AiHealthCheckItem;
+  t: (key: string, options?: { model: string | null }) => string;
+}> = ({ label, item, t }) => (
   <div className="flex items-center justify-between gap-4 border-b border-border px-3 py-2.5 last:border-b-0">
     <span className="text-[13px] font-medium text-foreground">{label}</span>
     <span className="flex items-center gap-2 text-[12px]">
-      {item.ok ? (
+      {'status' in item && item.status === 'unverified' ? (
+        <span className="text-[var(--mac-yellow)]">○</span>
+      ) : item.ok ? (
         <span className="text-[var(--mac-green)]">✓</span>
       ) : (
         <span className="text-[var(--mac-red)]">✗</span>
       )}
       <span className="text-foreground/60">
-        {item.ok
-          ? item.detail ?? t('onboarding.environment.ready')
-          : item.error?.message ?? item.detail ?? t('onboarding.environment.unavailable')}
+        {'status' in item
+          ? t(AI_STATUS_KEY[item.status], { model: item.detail })
+          : item.ok
+            ? item.detail ?? t('onboarding.environment.ready')
+            : item.error?.message ?? item.detail ?? t('onboarding.environment.unavailable')}
       </span>
     </span>
   </div>

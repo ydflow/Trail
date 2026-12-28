@@ -23,6 +23,7 @@ export const OnboardingOverlay: React.FC = () => {
   const [providerConnected, setProviderConnected] = useState(false);
   const [checked, setChecked] = useState(false);
   const [mainFlagLoaded, setMainFlagLoaded] = useState(false);
+  const [started, setStarted] = useState(false);
 
   // Authoritative completion flag from the main process.
   useEffect(() => {
@@ -82,7 +83,7 @@ export const OnboardingOverlay: React.FC = () => {
   // block clicks racing the checks.
   if (!checked || !mainFlagLoaded) return null;
 
-  const show = shouldShowOnboarding({
+  const show = started ? !completed : shouldShowOnboarding({
     llmConfigured: llmState.model != null,
     providerConnected,
     completed,
@@ -93,7 +94,7 @@ export const OnboardingOverlay: React.FC = () => {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background" data-testid="onboarding-overlay">
       <div className="flex h-full w-full flex-col overflow-hidden">
-        <OnboardingWizard onComplete={handleComplete} />
+        <OnboardingWizard onStart={() => setStarted(true)} onComplete={handleComplete} />
       </div>
     </div>
   );
