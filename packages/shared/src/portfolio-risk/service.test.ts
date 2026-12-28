@@ -629,6 +629,103 @@ describe('PortfolioRiskService news exposure', () => {
   });
 });
 
+describe('PortfolioRiskService news shared by several holdings', () => {
+  const AAA = 'AAA.US';
+  const BBB = 'BBB.US';
+
+  function article(id: unknown, secondsAgo: number, extra: Partial<NewsItem> = {}): NewsItem {
+    return {
+      id: id as string,
+      title: 'Same headline',
+      summary: '',
+      url: `https://example.com/news/${String(id)}`,
+      timestamp: FIXED_NOW / 1000 - secondsAgo,
+      symbols: [AAA, BBB],
+      ...extra,
+    };
+  }
+
+  /** The signal when AAA.US and BBB.US return these items, whichever holding comes first. */
+  async function sharedNewsSignal(
+    aaa: NewsItem[],
+    bbb: NewsItem[],
+    providerOf: (symbol: string) => string = () => 'longbridge'
+  ) {
+    const bySymbol = new Map([[AAA, aaa], [BBB, bbb]]);
+    const capability = createResearchNewsCapability({
+      getNews: async (symbol: string) => bySymbol.get(symbol) ?? [],
+    } as unknown as CapabilityFetchers);
+    const fromProvider: FinanceCapability = {
+      ...(capability as FinanceCapability),
+      execute: async (input, ctx) => {
+        const result = await (capability as FinanceCapability).execute(input, ctx);
+        const provenance = { ...result.provenance, providerId: providerOf(readSymbol(input)) };
+        return { ...result, provenance };
+      },
+    };
+
+    const signals = [];
+    for (const order of [[AAA, BBB], [BBB, AAA]]) {
+      const data = portfolio(order.map((symbol) => holding(symbol, { marketValue: 100 })));
+      const report = await makeService([
+        summaryCap(data),
+        positionsCap(data.holdings),
+        quoteCap(),
+        fromProvider,
+      ]).analyze();
+      signals.push(report.signals.find((s) => s.kind === 'news_exposure'));
+    }
+    expect(signals[1]).toEqual(signals[0]);
+    return signals[0];
+  }
+
+  it('counts an article once when two holdings return it', async () => {
+    const both = [article('1', 30), article('2', 120)];
+
+    const oneHolding = await sharedNewsSignal(both, []);
+    expect(oneHolding?.severity).toBe('low');
+    expect(oneHolding?.detail).toContain('2 recent news items');
+
+    expect(await sharedNewsSignal(both, both)).toEqual(oneHolding);
+  });
+
+  it('keeps different articles with the same headline apart', async () => {
+    const signal = await sharedNewsSignal(
+      [article('1', 30), article('2', 120)],
+      [article('3', 30), article('4', 120)]
+    );
+    expect(signal?.severity).toBe('medium');
+    expect(signal?.detail).toContain('4 recent news items');
+  });
+
+  it('does not let an untrusted copy hide a valid one', async () => {
+    const untrustedCopies = [
+      article('1', 30, { timestampUnverified: true }),
+      article('1', -60),
+      article('1', (8 * DAY_MS) / 1000),
+    ];
+    for (const copy of untrustedCopies) {
+      const signal = await sharedNewsSignal([copy], [article('1', 30)]);
+      expect(signal?.detail).toContain('1 recent news item ');
+    }
+  });
+
+  it('does not merge articles that have no id', async () => {
+    // parseNewsResponse turns a missing id into the string 'undefined' or 'null'.
+    for (const id of ['', ' ', 'undefined', 'null', undefined]) {
+      const signal = await sharedNewsSignal([article(id, 30)], [article(id, 120)]);
+      expect(signal?.detail).toContain('2 recent news items');
+    }
+  });
+
+  it('does not merge the same id from two sources', async () => {
+    const signal = await sharedNewsSignal([article('1', 30)], [article('1', 30)], (symbol) =>
+      symbol === AAA ? 'source-a' : 'source-b'
+    );
+    expect(signal?.detail).toContain('2 recent news items');
+  });
+});
+
 describe('PortfolioRiskService synthesizer + failure isolation', () => {
   it('delegates the summary to the injected synthesizer', async () => {
     const data = portfolio([holding('AAA.US', { marketValue: 100 })]);

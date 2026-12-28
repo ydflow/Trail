@@ -145,6 +145,7 @@ export function buildModelMetricRows(groups: ModelGroup[]): ModelMetricRow[] {
   groups.forEach((group, columnIndex) => {
     for (const experiment of group.experiments) {
       for (const aggregate of experiment.summary?.metricAggregates ?? []) {
+        if (aggregate.score === null) continue;
         let row = seen.get(aggregate.metric);
         if (!row) {
           row = {
@@ -157,7 +158,6 @@ export function buildModelMetricRows(groups: ModelGroup[]): ModelMetricRow[] {
         }
         const current = row.cells[columnIndex];
         if (current) {
-          if (aggregate.score === null) continue;
           const combined = {
             score:
               (current.score * current.sampleCount + aggregate.score * aggregate.sampleCount) /
@@ -165,7 +165,7 @@ export function buildModelMetricRows(groups: ModelGroup[]): ModelMetricRow[] {
             sampleCount: current.sampleCount + aggregate.sampleCount,
           };
           row.cells[columnIndex] = combined;
-        } else if (aggregate.score !== null) {
+        } else {
           row.cells[columnIndex] = { score: aggregate.score, sampleCount: aggregate.sampleCount };
         }
       }
