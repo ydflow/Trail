@@ -457,6 +457,48 @@ describe('parseCsv quote handling', () => {
     expect(rows[1]).toMatchObject({ symbol: 'AAPL.US', confidence: 0 })
     expect(rows[1].issues.some((i) => /unterminated.*quote/i.test(i) && /line\s*3\b/i.test(i))).toBe(true)
   })
+  it('records the file line of an unterminated record and clears it once the quote is fixed', () => {
+    const broken = 'Symbol,Quantity,Cost,Name\n600519.SH,100,1450,贵州茅台\n300750.SZ,200,180.50,"宁德时代\n600276.SH,100,45,恒瑞医药\n'
+    const rows = parseCsv(broken)
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toMatchObject({ symbol: '600519.SH', quantity: 100, costPrice: 1450, name: '贵州茅台', confidence: 1, issues: [] })
+    expect(rows.map((row) => row.unterminatedQuoteLine)).toEqual([undefined, 3])
+    expect(parseCsv(`\r\n${broken.replace(/\n/g, '\r\n')}`).at(-1)?.unterminatedQuoteLine).toBe(4)
+    const fixed = parseCsv(broken.replace('"宁德时代', '"宁德时代"'))
+    expect(fixed.map((row) => [row.symbol, row.name, row.issues])).toEqual([
+      ['600519.SH', '贵州茅台', []],
+      ['300750.SZ', '宁德时代', []],
+      ['600276.SH', '恒瑞医药', []],
+    ])
+    expect(fixed.every((row) => row.unterminatedQuoteLine === undefined)).toBe(true)
+  })
+  it.each([
+    ['two missing closing quotes', '600519.SH,100,1450,"贵州茅台\n300750.SZ,200,180.50,"宁德时代\n600276.SH,100,45,恒瑞医药\n', [2, undefined]],
+    ['three missing closing quotes', '600519.SH,100,1450,"贵州茅台\n300750.SZ,200,180.50,"宁德时代\n600276.SH,100,45,"恒瑞医药\n', [2, 4]],
+    ['two stray inch marks', 'AAPL.US,1,2,Pipe 5"\nMSFT.US,1,2,Bolt\nNVDA.US,1,2,Rod 6"\n', [2]],
+  ])('flags records merged by %s', (_, records, lines) => {
+    const rows = parseCsv(`Symbol,Quantity,Cost,Name\n${records}`)
+    expect(rows.map((row) => row.unterminatedQuoteLine)).toEqual(lines)
+    expect(rows[0].confidence).toBe(0)
+    expect(rows[0].issues).toEqual(['Unterminated quoted field at line 2'])
+  })
+  it('flags a header merged with the first holding', () => {
+    const rows = parseCsv('Symbol,Quantity,Cost,"Name\n600519.SH,100,1450,"贵州茅台\n300750.SZ,200,180.50,宁德时代\n')
+    expect(rows.map((row) => row.unterminatedQuoteLine)).toEqual([1, undefined])
+  })
+  it.each([',', '\t'])('accepts multiline fields and quotes inside a single line separated by %j', (delimiter) => {
+    const csv = [
+      ['Symbol', 'Name', 'Quantity', 'Cost'],
+      ['AAPL.US', ' "Apple ""Big""\nInc." ', '"1,000"', '2'],
+      ['"MSFT.US"', 'Foo "Bar" Inc', '1', '2'],
+      ['"NVDA.US"', '"NVIDIA\nCorp"', '1', '2'],
+    ].map((cells) => cells.join(delimiter)).join('\n')
+    expect(parseCsv(csv).map((row) => [row.symbol, row.name, row.quantity, row.issues])).toEqual([
+      ['AAPL.US', 'Apple "Big"\nInc.', 1000, []],
+      ['MSFT.US', 'Foo Bar Inc', 1, []],
+      ['NVDA.US', 'NVIDIA\nCorp', 1, []],
+    ])
+  })
   it('parses valid CRLF multiline quoted fields', () => {
     const csv = 'Symbol,Quantity,Cost,Name\r\nAAPL.US,10,125.5,"Apple\r\nInc."\r\nMSFT.US,8,405,Microsoft\r\n'
     const rows = parseCsv(csv)
