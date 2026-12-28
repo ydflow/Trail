@@ -40,6 +40,22 @@ function isValidDateTimestamp(ts: number | undefined): ts is number {
   return typeof ts === 'number' && ts > 0 && ts <= MAX_DATE_TIMESTAMP;
 }
 
+/**
+ * `Intl` keeps the sign of a value that rounds to zero (`-0`, `-0.00`, `-$0.00`).
+ * This layer never shows a signed zero, so drop the minus when nothing but zeros
+ * is left in the formatted number.
+ */
+function withoutNegativeZero(formatted: string): string {
+  if (!formatted.startsWith('-')) return formatted;
+  return isZeroText(formatted) ? formatted.slice(1) : formatted;
+}
+
+/** True when a formatted number carries no value, whatever its sign or symbols. */
+function isZeroText(formatted: string): boolean {
+  const digits = formatted.replace(/\D/g, '');
+  return digits === '' || /^0+$/.test(digits);
+}
+
 /** Grouped number; undefined/NaN → em dash. */
 export function formatNumber(
   value: number | undefined,
@@ -47,10 +63,12 @@ export function formatNumber(
   options?: Intl.NumberFormatOptions
 ): string {
   if (value === undefined || !Number.isFinite(value)) return '—';
-  return new Intl.NumberFormat(localeOf(locale), {
-    maximumFractionDigits: 2,
-    ...options,
-  }).format(value);
+  return withoutNegativeZero(
+    new Intl.NumberFormat(localeOf(locale), {
+      maximumFractionDigits: 2,
+      ...options,
+    }).format(value)
+  );
 }
 
 /** Locale-compact notation (en: 1.2B / zh: 12亿). Never hardcode K/M/B. */
@@ -75,12 +93,16 @@ export function formatCurrency(
   const code = (currency ?? '').trim().toUpperCase();
   if (code !== '') {
     try {
-      return new Intl.NumberFormat(localeOf(locale), { style: 'currency', currency: code }).format(value);
+      return withoutNegativeZero(
+        new Intl.NumberFormat(localeOf(locale), { style: 'currency', currency: code }).format(value)
+      );
     } catch {
       // Unknown/non-ISO currency code → grouped number + code.
     }
   }
-  return `${new Intl.NumberFormat(localeOf(locale), { maximumFractionDigits: 2 }).format(value)}${code !== '' ? ` ${code}` : ''}`;
+  return withoutNegativeZero(
+    `${new Intl.NumberFormat(localeOf(locale), { maximumFractionDigits: 2 }).format(value)}${code !== '' ? ` ${code}` : ''}`
+  );
 }
 
 /** Money with explicit `+`/`−` sign for gains/losses. */
@@ -100,20 +122,25 @@ export function formatSignedCurrency(
  */
 export function formatPercent(value: number | undefined, locale?: SupportedLocale): string {
   if (value === undefined || !Number.isFinite(value)) return '—';
-  const sign = value > 0 ? '+' : '';
-  return `${sign}${new Intl.NumberFormat(localeOf(locale), {
+  const formatted = new Intl.NumberFormat(localeOf(locale), {
     style: 'percent',
     maximumFractionDigits: 2,
-  }).format(value / 100)}`;
+  }).format(value / 100);
+  // Sign after rounding: a value that displays as zero must not keep the `+`
+  // it earned before rounding (0.004 → "0%", not "+0%").
+  const sign = value > 0 && !isZeroText(formatted) ? '+' : '';
+  return `${sign}${withoutNegativeZero(formatted)}`;
 }
 
 /** Ratio in 0..1 (0.235 → "23.5%"). See ratio rule above. */
 export function formatPercentRatio(ratio: number | undefined, locale?: SupportedLocale): string {
   if (ratio === undefined || !Number.isFinite(ratio)) return '—';
-  return new Intl.NumberFormat(localeOf(locale), {
-    style: 'percent',
-    maximumFractionDigits: 2,
-  }).format(ratio);
+  return withoutNegativeZero(
+    new Intl.NumberFormat(localeOf(locale), {
+      style: 'percent',
+      maximumFractionDigits: 2,
+    }).format(ratio)
+  );
 }
 
 /** Date only. en: `Aug 18, 2026` · zh: `2026年8月18日`. */
