@@ -496,6 +496,88 @@ describe('PortfolioRiskService signals', () => {
     expect((await healthy.analyze()).signals.some((s) => s.kind === 'drawdown')).toBe(false);
   });
 
+  describe('drawdown bars', () => {
+    const DAY_SECONDS = 86_400;
+    const now = FIXED_NOW / 1000;
+    /** 20 daily bars of AAA.US that end a day before `now`: high 100, close 98. */
+    const bars: Kline[] = flatKlines('AAA.US', 100, 98)
+      .slice(0, 20)
+      .map((bar, i) => ({ ...bar, timestamp: now - (20 - i) * DAY_SECONDS }));
+    const extra: Kline = { ...bars[19], timestamp: now - 3600, high: 500 };
+
+    const drawdowns = async (rows: Kline[]) => {
+      const data = portfolio([holding('AAA.US', { marketValue: 100 })]);
+      const report = await makeService([
+        summaryCap(data),
+        positionsCap(data.holdings),
+        quoteCap(),
+        makeCap('market.kline', 'get_kline', klineSchema, () => rows),
+      ]).analyze();
+      return report.signals.filter((s) => s.kind === 'drawdown');
+    };
+
+    it('ignores bars of another symbol and bars without a trustworthy time', async () => {
+      expect(await drawdowns(bars)).toEqual([]);
+      const invalid: Kline[] = [
+        { ...extra, symbol: 'BBB.US' },
+        { ...extra, timestampUnverified: true },
+        { ...extra, timestamp: Number.NaN },
+        { ...extra, timestamp: Number.POSITIVE_INFINITY },
+        { ...extra, timestamp: 8_640_000_000_001 },
+        { ...extra, timestamp: 0 },
+      ];
+      for (const row of invalid) {
+        expect(await drawdowns([row, ...bars])).toEqual([]);
+        expect(await drawdowns([...bars, row])).toEqual([]);
+        expect(await drawdowns([row])).toEqual([]);
+      }
+    });
+
+    it('still reports a real fall, whatever the order of the bars', async () => {
+      const fall: Kline = { ...extra, high: 100, low: 48, close: 48 };
+      const rows = [fall, ...bars, { ...extra, symbol: 'BBB.US' }];
+      for (const input of [rows, [...rows].reverse()]) {
+        const [signal, ...rest] = await drawdowns(input);
+        expect(rest).toEqual([]);
+        expect(signal.severity).toBe('high');
+        expect(signal.detail).toContain('52.0%');
+      }
+    });
+
+    it('takes the latest 20 valid bars after dropping the others', async () => {
+      // The peak is the oldest of the 20 valid bars. Unusable newer rows must not push it out.
+      const peak = [{ ...bars[0], high: 200 }, ...bars.slice(1)];
+      const noise = bars.map((bar) => ({ ...bar, symbol: 'BBB.US', timestamp: bar.timestamp + 60 }));
+      const [signal] = await drawdowns([...noise, ...peak]);
+      expect(signal.detail).toContain('51.0%');
+
+      // One more valid day moves the peak out of the window.
+      expect(await drawdowns([...noise, ...peak, { ...bars[19], timestamp: now - 3600 }])).toEqual([]);
+    });
+
+    it('keeps the signals of the other holdings', async () => {
+      const data = portfolio([
+        holding('AAA.US', { marketValue: 60 }),
+        holding('CCC.US', { marketValue: 40 }),
+      ]);
+      const analyze = async (rows: Kline[]) =>
+        (
+          await makeService([
+            summaryCap(data),
+            positionsCap(data.holdings),
+            quoteCap(),
+            makeCap('market.kline', 'get_kline', klineSchema, (input) =>
+              readSymbol(input) === 'AAA.US' ? rows : flatKlines('CCC.US', 100, 60)
+            ),
+          ]).analyze()
+        ).signals;
+
+      const clean = await analyze(bars);
+      expect(clean.filter((s) => s.kind === 'drawdown').map((s) => s.symbol)).toEqual(['CCC.US']);
+      expect(await analyze([{ ...extra, symbol: 'CCC.US' }, ...bars])).toEqual(clean);
+    });
+  });
+
   it('uses the chronologically latest bar when kline results are unordered', async () => {
     const data = portfolio([holding('AAA.US', { marketValue: 100 })]);
     const bars = Array.from({ length: 21 }, (_, index) => ({

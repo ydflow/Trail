@@ -447,6 +447,17 @@ function isRecentVerifiedNews(item: NewsItem, windowStartMs: number, nowMs: numb
 }
 
 /**
+ * A daily bar counts for a holding only when it is for that symbol and its
+ * trading time is known: a real date, not flagged `timestampUnverified`.
+ */
+function isVerifiedBarOf(bar: Kline, symbol: string): boolean {
+  if (typeof bar.symbol !== 'string') return false;
+  if (bar.symbol.trim().toUpperCase() !== symbol.trim().toUpperCase()) return false;
+  if (bar.timestampUnverified || typeof bar.timestamp !== 'number' || bar.timestamp <= 0) return false;
+  return !Number.isNaN(new Date(bar.timestamp * 1000).getTime());
+}
+
+/**
  * Whether `id` identifies the article. The news parser stringifies a missing id
  * to 'undefined' or 'null', which different articles would share.
  */
@@ -463,9 +474,11 @@ function buildDrawdownSignals(
     const outcome = klineOutcomes[index];
     if (!outcome?.result) return;
     const klines = outcome.result.data;
-    if (!isKlineArray(klines) || klines.length === 0) return;
+    if (!isKlineArray(klines)) return;
 
-    const window = [...klines]
+    // Drop unusable bars before taking the window, so they cannot push valid ones out.
+    const window = klines
+      .filter((bar) => isVerifiedBarOf(bar, symbol))
       .sort((a, b) => a.timestamp - b.timestamp)
       .slice(-DRAWDOWN_WINDOW_BARS);
     let peakHigh = 0;
