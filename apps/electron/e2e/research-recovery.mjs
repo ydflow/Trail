@@ -1,9 +1,10 @@
 // Real Electron fault injection. Never substitutes local synthesis or fake retrieval.
 // Configure an isolated FINAGENT_RECOVERY_USER_DATA profile, then run this file with Node.
 import assert from 'node:assert/strict';
+import { claimRecoveryOutput, readSnapshot, requireLiveProfile, verifyRecovery } from './recovery-evidence.mjs';
 import { spawn } from 'node:child_process';
 import { openSync, closeSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { once } from 'node:events';
@@ -13,10 +14,10 @@ import { reserveCdpPort, resolveElectronBinary, waitForCdp } from './electron-ha
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = resolve(appRoot, '../..');
 const userData = process.env.FINAGENT_RECOVERY_USER_DATA;
-if (!userData) throw new Error('Configure a separate live profile and set FINAGENT_RECOVERY_USER_DATA. No fixtures are accepted.');
+requireLiveProfile(userData);
 const symbol = process.env.FINAGENT_RECOVERY_SYMBOL ?? '600276.SH';
 const output = resolve(process.env.FINAGENT_RECOVERY_OUTPUT ?? join(appRoot, 'e2e/artifacts/research-recovery'));
-await mkdir(output, { recursive: true });
+claimRecoveryOutput(output);
 let processHandle;
 let browser;
 let page;
@@ -47,7 +48,7 @@ async function call(method, input) {
 async function checkpoint(id) {
   const file = join(userData, 'store/research/checkpoints', id + '.json');
   const envelope = JSON.parse(await readFile(file, 'utf8'));
-  return { envelope, cp: JSON.parse(envelope.payload) };
+  return { envelope, cp: readSnapshot(envelope, id) };
 }
 async function poll(read, predicate, timeout = 300000) {
   const end = Date.now() + timeout;
@@ -107,26 +108,27 @@ try {
   await page.screenshot({ path: join(output, 'interrupted.png'), fullPage: true });
   const recoveryCard = page.getByTestId('research-recovery').filter({ hasText: symbol }).first();
   await recoveryCard.getByRole('button', { name: /^(Resume|继续研究)$/ }).click();
+  const waiting = await poll(() => call('getRun', { runId: started.id }),
+    run => run.status === 'waiting_approval');
+  assert.equal(waiting.approval?.kind, 'uncertain');
+  assert.equal(waiting.approval?.model, true);
+  await call('control', { runId: started.id, command: { action: 'decline' } });
   const terminal = await poll(() => call('getRun', { runId: started.id }),
     (run) => run.recoveryCount === (interrupted.recoveryCount ?? 0) + 1 &&
       ['completed', 'partial', 'failed', 'cancelled', 'interrupted'].includes(run.status));
   assert.ok(['completed', 'partial'].includes(terminal.status), JSON.stringify(terminal));
   const after = await checkpoint(started.id);
   const report = await call('getReport', { reportId: terminal.reportId });
-  for (const outcome of before.cp.outcomes) {
-    assert.deepEqual(after.cp.outcomes.find((o) => o.record.capabilityId === outcome.record.capabilityId), outcome);
-  }
-  assert.deepEqual(after.cp.retry.attempts, before.cp.retry.attempts);
-  assert.equal(new Set(report.sections.map((s) => s.key)).size, report.sections.length);
-  const evidence = report.sections.flatMap((s) => s.evidence);
-  assert.equal(new Set(evidence.map((e) => e.capabilityId + ':' + e.runId)).size, evidence.length);
+  const observed = before.cp.events.find(e => e.agentRunId && before.modelEvents.includes(e.agentRunId));
+  const evidence = verifyRecovery(before.cp, after.cp, report, observed?.agentRunId);
   await call('resume', { runId: started.id });
   assert.equal((await call('listReports', { symbol })).filter((r) => r.id === report.id).length, 1);
   await writeFile(join(output, 'after-checkpoint.json'), JSON.stringify(after.envelope, null, 2));
   await writeFile(join(output, 'final-report.json'), JSON.stringify(report, null, 2));
   await writeFile(join(output, 'verification.json'), JSON.stringify({
-    mode: 'live', symbol, killedPid, killPoint: 'model streaming after durable retrieval, before synthesis checkpoint',
-    beforeRunId: before.cp.summary.id, afterRunId: after.cp.summary.id,
+    mode: 'live', recoveryMode: 'local-only after declining an uncertain model request',
+    symbol, killedPid, killPoint: 'model streaming after durable retrieval, before synthesis checkpoint',
+    beforeAgentRunId: observed.agentRunId, beforeRunId: before.cp.summary.id, afterRunId: after.cp.summary.id,
     checkpointVersion: after.cp.version, recoveryCount: after.cp.summary.recoveryCount,
     evidenceCount: evidence.length, noDuplicateEvidence: true, noRepeatedCompletedSteps: true,
     reportId: report.id, status: terminal.status,

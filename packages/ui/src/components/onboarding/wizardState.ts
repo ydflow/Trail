@@ -2,7 +2,7 @@
  * Onboarding wizard step state machine (spec §27–30) — pure, no I/O.
  *
  * The step sequence is dynamic: Connect AI is omitted when an LLM is already
- * configured. First-run detection gates the whole overlay on
+ * configured. First-run detection decides whether the overlay opens:
  * `!completed && !llmConfigured && !providerConnected`.
  */
 

@@ -55,6 +55,7 @@ function Study({aside,toolbar,symbol,watchlist,names}:Props) {
   const [basis,adjust] = useState<PriceBasis>(anchor?.basis??'none');
   const [period,chart] = useState<ChartPeriod>('day');
   const [returning,setReturning] = useState(false);
+  const [recheck,setRecheck] = useState(false);
   const [indicator,show] = useState('MA');
   const [limit,zoom] = useState(76);
   const [selecting,brush] = useState(false);
@@ -63,7 +64,7 @@ function Study({aside,toolbar,symbol,watchlist,names}:Props) {
   const [original,open] = useState<string>();
   const [requested,request] = useState(false);
   const minute = period==='minute';
-  const {bars,issue,partial,events,incomplete,benchmark,retryBenchmark,loading,tushare,minuteStatus,refreshSessions,retryMinute}=useSessions(symbol,minute,basis,requested);
+  const {bars,issue,partial,events,eventsLoading,incomplete,benchmark,retryBenchmark,loading,tushare,minuteStatus,refreshSessions,retryMinute}=useSessions(symbol,minute,basis,requested);
   function refresh() {
     say('');
     refreshSessions();
@@ -99,13 +100,20 @@ function Study({aside,toolbar,symbol,watchlist,names}:Props) {
     const day=e.published.slice(0,10);
     return (!only||e.documentId) && day>=(range.length?anchor!.start:dates[0]) && day<=(range.length?anchor!.end:dates.at(-1)!);
   });
-  const event = range.length ? events.find(e=>e.id===anchor?.event && e.published.slice(0,10)>=anchor!.start &&
-    e.published.slice(0,10)<=anchor!.end) : undefined;
-  function choose(a:string,b:string,id?:string) {
+  const within = (a:Anchor)=>events.find(e=>e.id===a.event && e.published.slice(0,10)>=a.start &&
+    e.published.slice(0,10)<=a.end);
+  const event = range.length ? within(anchor!) : undefined;
+  function choose(a:string,b:string,id=anchor?.event) {
     say('');
     if (!a || !b || a>=b) { say(tr('missing')); return; }
-    set({symbol,start:a,end:b,basis,event:id}); brush(false);
+    const next={symbol,start:a,end:b,basis,event:id};
+    set(eventsLoading || within(next) ? next : {...next,event:undefined}); setRecheck(eventsLoading); brush(false);
   }
+  useEffect(()=>{
+    if (!recheck || eventsLoading) return;
+    setRecheck(false);
+    if (anchor && !within(anchor)) set({...anchor,event:undefined});
+  },[recheck,eventsLoading,events,anchor]);
   function clear() { set(undefined);brush(false);say(''); }
   function changePeriod(next:ChartPeriod) {
     if (next==='minute') {

@@ -3,12 +3,6 @@ import { createCodeError } from '../agent/errors.ts';
 import { LocalResearchSynthesizer } from './synthesizer-local.ts';
 import { scrubInjectedPhrases } from './sanitize.ts';
 
-/**
- * Agent-backed synthesizer boundary. The runner is injected by the Lead at
- * integration (it drives the agent kernel in a research session); here we
- * only define the contract, the JSON parser, and the honest fallback.
- */
-
 export type ResearchAgentRunner = (
   input: ResearchSynthesisInput,
   signal?: AbortSignal
@@ -80,16 +74,13 @@ export function parseSynthesisJson(text: string): ResearchSynthesis {
   };
 }
 
-/**
- * Security: synthesis prose can echo injection phrasing copied from untrusted
- * source text (the model was instructed not to, but output is the last line of
- * defense). Sentences repeating known injection phrasing are dropped; a value
- * emptied entirely by scrubbing falls back to its original — the parser's
- * non-empty contract must hold even for fully-injected prose.
- */
 function scrub(text: string): string {
-  const scrubbed = scrubInjectedPhrases(text).text;
-  return scrubbed.length > 0 ? scrubbed : text;
+  const result = scrubInjectedPhrases(text);
+  if (!result.scrubbed) return text;
+  if (!result.text) {
+    throw createCodeError('SYNTHESIS_PARSE_ERROR', 'No usable synthesis text after filtering.');
+  }
+  return result.text;
 }
 
 /**

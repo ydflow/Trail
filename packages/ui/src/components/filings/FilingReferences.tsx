@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowUpRight, FileText, X } from 'lucide-react';
 import type { FilingReference, FilingScope, FilingSegment, ResearchReport } from '@finagent/core';
@@ -26,8 +26,13 @@ function ReferenceRow({ refs, index, selected, context, remove, open, symbol, cu
   const { filings } = useFinagentClient();
   const { documentId, segmentId } = refs[index];
   const [location, resolve] = useState<{ name: string; segment: FilingSegment; heading?: string } | null>();
+  const openWhenReady = useRef(false);
+  useLayoutEffect(() => {
+    openWhenReady.current = false;
+    resolve(filings ? undefined : null);
+  }, [filings]);
   useEffect(() => {
-    if (!filings) { resolve(null); return; }
+    if (!filings) return;
     let disposed = false;
     void send(filings, { action: 'open', symbol, documentId, segmentId, ...(cutoffMs != null && { cutoffMs }) })
       .then(reply => {
@@ -39,6 +44,14 @@ function ReferenceRow({ refs, index, selected, context, remove, open, symbol, cu
     return () => { disposed = true; };
   }, [filings, symbol, cutoffMs, documentId, segmentId]);
 
+  // Returning from verification remounts the row. Keep a single activation
+  // until this exact reference has been checked, unless the user moves on.
+  useLayoutEffect(() => {
+    if (!openWhenReady.current || location === undefined) return;
+    openWhenReady.current = false;
+    if (location) open?.(index);
+  }, [location, open, index]);
+
   const identity = {
     'data-testid': context + '-filing-ref', 'data-document-id': documentId, 'data-segment-id': segmentId,
   };
@@ -48,7 +61,19 @@ function ReferenceRow({ refs, index, selected, context, remove, open, symbol, cu
   </span> : location === null ? <span data-testid="filing-unavailable">{t('filings.unavailable')}</span>
     : <span>{t('filings.loading')}</span>;
   return open ? <button {...identity} type="button" className="tf-ref" aria-pressed={selected === index}
-    disabled={!location} onClick={() => open(index)}>
+    disabled={location === null} aria-busy={location === undefined}
+    onClick={event => {
+      if (location) return open(index);
+      event.currentTarget.focus();
+      openWhenReady.current = true;
+    }}
+    onBlur={() => { openWhenReady.current = false; }}
+    onKeyDown={event => {
+      if (event.key === 'Escape' && openWhenReady.current) {
+        event.stopPropagation();
+        openWhenReady.current = false;
+      }
+    }}>
     <span className="tf-number">{index + 1}</span>{label}<ArrowUpRight size={16} />
   </button> : <div {...identity} className="tf-ref">
     <FileText size={16} />{label}

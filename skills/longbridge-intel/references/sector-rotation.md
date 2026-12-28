@@ -9,34 +9,28 @@ Multi-factor sector-rotation scanner. Combines price momentum, capital flow, and
    - A-share: 申万一级行业指数 (SW L1); common symbols like `801010.SH` (agriculture), `801020.SH` (mining), `801030.SH` (chemicals), `801040.SH` (steel), `801050.SH` (non-ferrous), `801080.SH` (electronics), `801130.SH` (media), `801140.SH` (retail), `801150.SH` (F&B), `801160.SH` (home appliances), `801170.SH` (auto), `801180.SH` (property), `801200.SH` (retail), `801710.SH` (building materials), `801720.SH` (construction), `801730.SH` (utilities), `801740.SH` (defense), `801750.SH` (IT), `801760.SH` (telecom), `801770.SH` (biotech), `801780.SH` (financials), `801790.SH` (brokers).
    - HK: use sector ETFs or HSI sub-indices.
    - US: use SPDR sector ETFs (`XLK.US`, `XLF.US`, `XLE.US`, `XLV.US`, `XLY.US`, `XLI.US`, `XLP.US`, `XLB.US`, `XLRE.US`, `XLU.US`, `XLC.US`).
-3. **Fetch kline data** for each sector symbol to compute momentum. Run `longbridge kline --help` to verify exact flags, then call:
+3. **Fetch kline data** for each sector symbol to compute momentum.
    ```bash
-   longbridge kline <SYMBOL> --format json   # run --help for available period/count flags
+   longbridge kline <SYMBOL> --period day --count 60 --format json
    ```
-4. **Compute momentum score** for each sector (LLM in-context):
-   - 20-day return: `(close[-1] / close[-20]) - 1`
-   - 60-day return: `(close[-1] / close[-60]) - 1`
-5. **Fetch capital flow** for top candidates (up to 5 by momentum). Run `longbridge capital --help` to verify flags, then call:
+4. Compare the first and last close in each 20- and 60-bar window. Label any shorter sample.
+5. **Fetch capital flow** for top candidates (up to 5 by momentum).
    ```bash
-   longbridge capital <SYMBOL> --format json   # run --help for time-series vs snapshot flags
+longbridge capital <SYMBOL> --format json
    ```
 6. **Fetch industry valuation** for context:
    ```bash
    longbridge industry-valuation <SYMBOL> --format json
    ```
-   Run `longbridge industry-valuation --help` if unsure of flags.
-7. **Score and rank**: combine momentum (60%), capital flow direction (25%), valuation discount vs history (15%). Sort descending.
-8. **Output the rotation table** (see Output section). Cite Longbridge Securities.
+7. Rank comparable component scores (momentum, flow, valuation discount), explaining weights and missing inputs.
 
 ## CLI
 
-Run `--help` before calling any subcommand if unsure of flags.
-
 ```bash
-# Step 1: kline for momentum (repeat per sector symbol); run --help for period/count flags
+# Step 1: kline for momentum (repeat per sector symbol)
 longbridge kline 801750.SH --format json
 
-# Step 2: capital flow for shortlisted sectors; run --help for time-series vs snapshot flags
+# Step 2: capital flow for shortlisted sectors
 longbridge capital 801750.SH --format json
 
 # Step 3: industry valuation for context
@@ -68,12 +62,3 @@ tilt toward growth sectors.
 
 ⚠️ 数据仅供参考，不构成投资建议。/ 數據僅供參考，不構成投資建議。/ For reference only. Not investment advice.
 ```
-
-## Error handling
-
-| Situation                       | 简体                                             | 繁體                                             | English                                                               |
-| ------------------------------- | ------------------------------------------------ | ------------------------------------------------ | --------------------------------------------------------------------- |
-| `command not found: longbridge` | 回退到 MCP；否则告知用户安装 longbridge-terminal | 回退到 MCP；否則告知用戶安裝 longbridge-terminal | Fall back to MCP; otherwise tell user to install longbridge-terminal. |
-| stderr `not logged in`          | 请运行 `longbridge auth login`                   | 請執行 `longbridge auth login`                   | Run `longbridge auth login`.                                          |
-| kline returns < 60 bars         | 动量计算退化为可用历史                           | 動量計算退化為可用歷史                           | Degrade momentum to available history length.                         |
-| Other stderr                    | 原文显示错误                                     | 原文顯示錯誤                                     | Surface verbatim.                                                     |

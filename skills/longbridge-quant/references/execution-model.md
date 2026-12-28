@@ -4,19 +4,9 @@ Trade execution modelling framework for backtesting — slippage, VWAP/TWAP, mar
 
 ## Workflow
 
-1. Identify the symbol and fetch intraday volume profile and tick data.
-2. Compute average daily volume (ADV) and intraday volume curve.
-3. Apply the requested execution model:
-   - **Linear slippage**: `impact = k × (order_size / ADV)`
-   - **Square-root impact**: `impact = σ × √(order_size / ADV)`
-   - **Kyle lambda (λ)**: estimate from tick data as `ΔP / ΔQ`
-   - **VWAP slice**: distribute order proportionally to historical volume curve
-   - **TWAP slice**: divide order into equal time-weighted tranches
-   - **POV**: cap participation at `p%` of each interval's volume
-4. Output estimated cost in bps and recommended execution schedule.
-5. Generate Python code skeleton if the user wants a local implementation.
+Match historical volume to the same instrument and session intervals. Compare an equal-time schedule with one proportional to the historical volume profile. Apply any participation cap to the observed interval volume and state what happens to missed quantities.
 
-> If unsure of exact flag names, run `longbridge <subcommand> --help` before proceeding.
+Keep estimated full-order impact and spread costs separate from actual fills and fees. Explain the calibration of linear or square-root models. Without signed transaction data, leave Kyle’s coefficient unknown.
 
 ## CLI
 
@@ -64,5 +54,3 @@ Estimated λ:  x.xxe-6  ($/share per share traded)
 | ------------------------------- | -------------------------------------------- | -------------------------------------------- | --------------------------------------------------- |
 | Symbol not found                | 未找到该代码，请确认市场和格式。             | 找不到該代碼，請確認市場和格式。             | Symbol not found — verify exchange and ticker.      |
 | Insufficient tick data          | 逐笔数据不足，结果仅供参考。                 | 逐筆數據不足，結果僅供參考。                 | Insufficient tick data — estimates are approximate. |
-| `command not found: longbridge` | 请安装 longbridge-terminal 或通过 MCP 连接。 | 請安裝 longbridge-terminal 或透過 MCP 連線。 | Install longbridge-terminal or connect via MCP.     |
-| `not logged in`                 | 请运行 `longbridge auth login`。             | 請執行 `longbridge auth login`。             | Run `longbridge auth login`.                        |

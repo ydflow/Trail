@@ -43,7 +43,7 @@ const ENTRY: ConnectionEntry = {
 const COVERAGE: ProviderCoverage = ENTRY.coverage!;
 const HEALTH: ProviderHealth = ENTRY.health!;
 const REPORT: HealthCheckReport = {
-  ai: { ok: true, detail: 'ready', error: null },
+  ai: { status: 'verified', ok: true, detail: 'ready', error: null },
   marketData: { ok: false, detail: null, error: { code: 'AUTH_EXPIRED', message: 'expired' } },
   skills: { ok: true, detail: '12 loaded', error: null },
   agentRuntime: { ok: true, detail: 'running', error: null },

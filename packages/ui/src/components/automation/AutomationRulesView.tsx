@@ -8,6 +8,7 @@ import {
   automationStateAtom,
   loadAutomationRulesAtom,
   runRuleAtom,
+  runningRulesAtom,
   toggleAutomationRuleAtom,
 } from '../../atoms/automationAtoms'
 import { RuleCard } from './RuleCard'
@@ -25,7 +26,7 @@ export const AutomationRulesView: React.FC = () => {
   const loadRules = useSetAtom(loadAutomationRulesAtom)
   const toggleRule = useSetAtom(toggleAutomationRuleAtom)
   const runRule = useSetAtom(runRuleAtom)
-  const [runningId, setRunningId] = useState<string | null>(null)
+  const running = useAtomValue(runningRulesAtom)
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'paused'>('all')
 
@@ -38,8 +39,7 @@ export const AutomationRulesView: React.FC = () => {
   }
 
   const handleRun = (ruleId: string): void => {
-    setRunningId(ruleId)
-    void runRule({ client, ruleId }).finally(() => setRunningId(null))
+    void runRule({ client, ruleId })
   }
 
   const normalizedQuery = query.trim().toLowerCase()
@@ -110,7 +110,7 @@ export const AutomationRulesView: React.FC = () => {
           key={rule.id}
           rule={rule}
           lastRun={runs.find((run) => run.ruleId === rule.id)}
-          running={runningId === rule.id}
+          running={running.has(rule.id)}
           onToggle={handleToggle}
           onRun={handleRun}
         />

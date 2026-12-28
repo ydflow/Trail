@@ -1,10 +1,8 @@
 # longbridge-etf-analysis
 
-Prompt-only analysis skill. Analyses ETFs across five dimensions: product profile, tracking error, liquidity, premium/discount, and allocation fit — supporting both US-listed ETFs and A-share ETFs.
+Analyses ETFs across five dimensions: product profile, tracking error, liquidity, premium/discount, and allocation fit — supporting both US-listed ETFs and A-share ETFs.
 
 ## CLI
-
-Run `longbridge <subcommand> --help` to verify exact flags.
 
 ```bash
 # ETF quote — price, volume, market cap, turnover
@@ -36,10 +34,7 @@ Extract from `quote` + `constituent` output:
 
 ### 2. Tracking error
 
-- Fetch ETF daily kline and benchmark daily kline (60 bars).
-- Daily return difference: `d_i = r_ETF_i − r_index_i`
-- Tracking error (annualised): `TE = std(d) × √252`
-- Interpretation: TE < 0.3% excellent; 0.3–1% acceptable; > 1% investigate.
+Align the ETF and benchmark trading dates and return conventions. Report annualized dispersion of the daily return differences. Explain material deviation in the context of fees and replication method.
 
 ### 3. Liquidity
 
@@ -47,14 +42,10 @@ From `quote`:
 
 - Average daily volume and turnover
 - Bid-ask spread (if tick data available; otherwise use turnover-rate as proxy)
-- Liquidity flag: turnover-rate > 0.5% = liquid; < 0.1% = illiquid (A-share ETFs)
 
 ### 4. Premium / discount (NAV vs market price)
 
-- For A-share ETFs: `premium = (market price − NAV) / NAV × 100%`
-- NAV may not be in real-time quote; note this and use EOD NAV if available.
-- Persistent premium > 2% or discount < −2% signals arbitrage opportunity or liquidity issue.
-- For US ETFs: premium/discount is typically < 0.1% due to continuous creation/redemption.
+Compare market price with a positive NAV in the same currency. Identify the NAV timestamp, especially when comparing a live price with a closing NAV. Leave the premium unknown if NAV is unavailable.
 
 ### 5. Allocation fit
 
@@ -88,7 +79,7 @@ From `quote`:
 
 [4. Premium / Discount]
 - Latest: {+X% premium / −X% discount / ~flat}
-- Note: {A-share ETF — NAV published after close / US ETF — near-zero typical}
+- NAV date, price timestamp and comparability
 
 [5. Allocation fit]
 - Type: {broad market / sector / factor}
@@ -105,7 +96,5 @@ From `quote`:
 
 | Situation                       | 简体回复                                         | 繁體回復                                         | English reply                                                 |
 | ------------------------------- | ------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------- |
-| `command not found: longbridge` | 切换到 MCP；若不可用，请安装 longbridge-terminal | 切換至 MCP；若不可用，請安裝 longbridge-terminal | Fall back to MCP; if unavailable, install longbridge-terminal |
-| stderr `not logged in`          | 请执行 `longbridge auth login`                   | 請執行 `longbridge auth login`                   | Run `longbridge auth login`                                   |
 | `constituent` returns empty     | 持仓数据暂不可用，跳过重叠分析                   | 持倉數據暫不可用，跳過重疊分析                   | Constituent data unavailable; skipping overlap analysis       |
 | Benchmark kline unavailable     | 无法计算跟踪误差，仅显示 ETF 本身收益            | 無法計算追蹤誤差，僅顯示 ETF 本身收益            | Cannot compute TE; showing ETF return only                    |

@@ -13,6 +13,7 @@ describe('ExperimentService research replay', () => {
     expect(replay.symbol).toBe('600519.SH');
     expect(replay.runs).toHaveLength(2);
     expect(replay.ranking).toEqual(replay.runs.map(run => run.runId));
+    expect(replay.runs.map(run => replay.rankByRunId?.[run.runId])).toEqual([1, 1]);
     for (const [index, run] of replay.runs.entries()) {
       const ids = index === 0 ? value : growth;
       expect(run.requested.strategyId).toBe(index === 0 ? 'value' : 'growth');
@@ -74,6 +75,7 @@ describe('ExperimentService research replay', () => {
         expect(run.scores).toEqual([]);
         expect(replay.valid).toBe(false);
         expect(replay.ranking).toEqual([]);
+        expect(replay.rankByRunId).toEqual({});
         if (fault === 'dropped') {
           expect(run.effective.strategyId).toBeUndefined();
           expect(run.calls.map(call => call.capabilityId).sort()).toEqual([...RESEARCH_CAPABILITY_PLAN].sort());

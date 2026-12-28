@@ -9,6 +9,9 @@ import {
   activeSessionIdAtom,
   answerExpansionAtomFamily,
   createSessionAtom,
+  deleteSessionAtom,
+  failedHistoryAtom,
+  loadedSessionIdsAtom,
   sessionInteractionLockedAtom,
   sessionDraftAtomFamily,
   renameSessionAtom,
@@ -382,6 +385,42 @@ describe('session atoms', () => {
 
     expect(store.get(messagesAtomFamily('s1'))[0].content).toBe('from A');
     expect(store.get(messagesAtomFamily('s2'))[0].content).toBe('from B');
+  });
+
+  it('isolates out-of-order history reads across rapid switches and confirmed deletions', async () => {
+    const store = createStore();
+    const client = makeClient();
+    savedSessions = Array.from({ length: 24 }, (_, index) => makeSession(`Chat ${index}`));
+    await store.set(hydrateSessionsAtom, client);
+    const ids = savedSessions.map(({ id }) => id);
+    type Result = Awaited<ReturnType<typeof client.kernel.getMessages>>;
+    const reads = new Map(ids.map(id => [id, Promise.withResolvers<Result>()]));
+    client.kernel.getMessages = id => reads.get(id)!.promise;
+    const pending = ids.map(id => {
+      store.set(activeSessionIdAtom, id);
+      return store.set(loadMessagesAtom, client, id);
+    });
+
+    const removed = ids.filter((_, index) => index % 3 === 0);
+    for (const id of removed) await store.set(deleteSessionAtom, client, id);
+    for (const id of [...ids].reverse()) {
+      if (id === 's1' || id === 's2') reads.get(id)!.reject(new Error('offline'));
+      else reads.get(id)!.resolve({ ok: true, data: [{ id: 'shared', role: 'user', content: id, timestamp: 1 }] });
+    }
+    await Promise.all(pending);
+
+    expect(store.get(activeMessagesAtom).map(message => message.content)).toEqual(['s24']);
+    for (const id of ids) {
+      const loaded = !removed.includes(id) && id !== 's2';
+      expect(store.get(messagesAtomFamily(id)).map(message => message.content)).toEqual(loaded ? [id] : []);
+      expect(store.get(loadedSessionIdsAtom).has(id)).toBe(loaded);
+    }
+    expect(store.get(failedHistoryAtom)).toEqual(new Set(['s2']));
+    await store.set(deleteSessionAtom, client, 's2');
+    await store.set(deleteSessionAtom, client, 's3');
+    expect(store.get(failedHistoryAtom).size).toBe(0);
+    expect(store.get(loadedSessionIdsAtom).has('s3')).toBe(false);
+    expect(store.get(loadedSessionIdsAtom).has('s24')).toBe(true);
   });
 
   it('reuses only an empty, unnamed session without a draft', async () => {

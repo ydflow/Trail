@@ -1,16 +1,30 @@
 import { afterAll, beforeAll, expect, it } from 'bun:test';
 import React, { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import { Provider, createStore } from 'jotai';
 import type { Comparison } from '@finagent/core';
-import { compareSymbolsAtom } from '../../atoms/compareAtoms';
+import { compareSymbolsAtom, withComparisonSymbols } from '../../atoms/compareAtoms';
 import { installHappyDom } from '../../test/setupHappyDom';
 import { TestI18n } from '../../test/testI18n';
 import { CompareWorkspace } from './CompareWorkspace';
 
 let restore: () => void;
-beforeAll(() => { restore = installHappyDom().restore; });
+let createRoot: typeof import('react-dom/client')['createRoot'];
+beforeAll(async () => {
+  restore = installHappyDom().restore;
+  ({ createRoot } = await import('react-dom/client'));
+});
 afterAll(() => restore());
+
+it('caps comparison at four distinct selections, including keyboard additions', () => {
+  const quartet = ['600519.SH', '000858.SZ', '600036.SH', '601398.SH'];
+  const add = (current: string[], symbol: string) => withComparisonSymbols(current, symbol, true);
+  const current = quartet.reduce(add, [] as string[]);
+  expect(current).toEqual(quartet);
+  expect(add(current, '600000.SH')).toBe(current);
+  const trio = withComparisonSymbols(current, quartet[0], false);
+  expect(add(trio, trio[1])).toBe(trio);
+  expect(add(trio, '600000.SH')).toEqual([...quartet.slice(1), '600000.SH']);
+});
 
 it('only shows results for the current selection, including after retry and removal', async () => {
   const store = createStore();
@@ -56,5 +70,39 @@ it('only shows results for the current selection, including after retry and remo
     await act(async () => root.unmount());
     container.remove();
     delete host.electronAPI;
+  }
+});
+
+it('ignores Enter while an IME is composing, then adds with Enter and the button', async () => {
+  const store = createStore();
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const field = () => container.querySelector<HTMLInputElement>('[data-testid="compare-symbol-input"]')!;
+  const state = () => [store.get(compareSymbolsAtom), field().value];
+  const fill = (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), value);
+    field().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const enter = (options?: KeyboardEventInit) => act(async () => {
+    field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, ...options }));
+  });
+  try {
+    await act(async () => root.render(<TestI18n><Provider store={store}><CompareWorkspace /></Provider></TestI18n>));
+    await fill('maotai');
+    await enter({ isComposing: true });
+    expect(state()).toEqual([[], 'maotai']);
+    await enter({ keyCode: 229 });
+    expect(state()).toEqual([[], 'maotai']);
+
+    await fill('600519.sh');
+    await enter();
+    expect(state()).toEqual([['600519.SH'], '']);
+    await fill('000858.sz');
+    await act(async () => { container.querySelector('[data-testid="compare-add"]')!.closest('button')!.click(); });
+    expect(state()).toEqual([['600519.SH', '000858.SZ'], '']);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
   }
 });

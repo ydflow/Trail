@@ -144,6 +144,33 @@ it('opens in stock mode and undoes removal in place without losing the original 
     await act(async () => star.click())
     expect(store.get(watchlistAtom)).toEqual(['600519.SH'])
     expect(store.get(commandPaletteOpenAtom)).toBe(true)
+    const key = (key: string, mods: KeyboardEventInit) => act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key, ...mods, bubbles: true }))
+    })
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '600519')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    // A changed query owns its native Undo. Only the footer should restore the row now.
+    await key('z', { ctrlKey: true })
+    await key('z', { metaKey: true })
+    expect(store.get(watchlistAtom)).toEqual(['600519.SH'])
+    const undo = container.querySelector<HTMLButtonElement>('footer [role="status"] button')!
+    expect(undo.hasAttribute('title')).toBe(false)
+    await act(async () => undo.click())
+    expect(store.get(watchlistAtom)).toEqual(original)
+    for (const [index, scope] of ['all', 'symbol', 'navigation', 'action'].entries()) {
+      await key(String(index + 1), { altKey: true })
+      expect(container.querySelector('[data-testid="search-' + scope + '"]')?.getAttribute('aria-pressed')).toBe('true')
+      expect(input.value).toBe('600519')
+      expect(document.activeElement).toBe(input)
+    }
+    await key('2', { altKey: true })
+    await key('d', { metaKey: true })
+    await key('d', { metaKey: true, repeat: true })
+    expect(store.get(watchlistAtom)).toEqual(['300750.SZ'])
+    await key('z', { metaKey: true })
+    expect(store.get(watchlistAtom)).toEqual(original)
   } finally {
     await act(async () => root.unmount())
     container.remove()

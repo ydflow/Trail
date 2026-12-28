@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, setSystemTime } from 'bun:test';
+import { parseNewsResponse } from '@finagent/longbridge-tools';
 import { createMarketQuoteCapability } from './manifests/market-quote.ts';
 import { createMarketKlineCapability } from './manifests/market-kline.ts';
 import { createMarketIntradayCapability } from './manifests/market-intraday.ts';
@@ -56,6 +57,24 @@ function fetchers(overrides: Partial<CapabilityFetchers> = {}): CapabilityFetche
     ...overrides,
   };
 }
+
+it('market.kline rejects fractional counts before routing and keeps valid windows intact', async () => {
+  const counts: (number | undefined)[] = [];
+  const cap = createMarketKlineCapability(fetchers({
+    getKline: async ({ limit }) => {
+      counts.push(limit);
+      return [];
+    },
+  }));
+  for (const limit of [2.5, 0, 1001]) {
+    await expect(cap.execute({ symbol: 'AAPL.US', limit }, {})).rejects.toMatchObject({
+      code: 'CAPABILITY_INPUT_INVALID',
+    });
+  }
+  await cap.execute({ symbol: 'AAPL.US' }, {});
+  for (const limit of [1, 253, 500, 1000]) await cap.execute({ symbol: 'AAPL.US', limit }, {});
+  expect(counts).toEqual([100, 1, 253, 500, 1000]);
+});
 
 describe('market.quote manifest', () => {
   it('marks an unknown source time without emitting a false 1970 market date', async () => {
@@ -194,6 +213,49 @@ describe('provenance.marketTime is epoch milliseconds', () => {
   });
 });
 
+describe('research.news with unverified publication times', () => {
+  const FETCHED_S = 1_700_000_060;
+  const PUBLISHED_S = 1_699_990_000;
+
+  afterEach(() => {
+    setSystemTime();
+  });
+
+  const run = (entries: object[]) => {
+    setSystemTime(new Date(FETCHED_S * 1000));
+    const news = parseNewsResponse(JSON.stringify(entries));
+    return createResearchNewsCapability(fetchers({ getNews: async () => news })).execute({ symbol: 'AAPL.US' }, {});
+  };
+
+  it.each([undefined, null, '', 'not-a-date'])(
+    'keeps the title and link but reports no publication time for %p',
+    async (published_at) => {
+      const result = await run([{ id: 'n-1', title: 'Undated fixture', url: 'https://example.com/n-1', published_at }]);
+      expect(result.data[0]).toMatchObject({ title: 'Undated fixture', url: 'https://example.com/n-1' });
+      expect(result.summary).toContain('- Undated fixture (Publication time unknown)');
+      expect(result.provenance.marketTime).toBeUndefined();
+      expect(result.provenance.fetchedAt).toBe(FETCHED_S * 1000);
+    }
+  );
+
+  it('takes the source time of a mixed list from the first item with a real date', async () => {
+    const result = await run([
+      { id: 'undated', title: 'Undated' },
+      { id: 'dated', title: 'Dated', published_at: String(PUBLISHED_S) },
+      { id: 'invalid', title: 'Invalid', published_at: 'not-a-date' },
+      { id: 'older', title: 'Older', published_at: String(PUBLISHED_S - 60) },
+    ]);
+    expect(result.data.map((item) => item.id)).toEqual(['undated', 'dated', 'invalid', 'older']);
+    expect(result.summary?.split('\n').slice(2)).toEqual([
+      '- Undated (Publication time unknown)',
+      `- Dated (${new Date(PUBLISHED_S * 1000).toLocaleString()})`,
+      '- Invalid (Publication time unknown)',
+      `- Older (${new Date((PUBLISHED_S - 60) * 1000).toLocaleString()})`,
+    ]);
+    expect(result.provenance.marketTime).toBe(PUBLISHED_S * 1000);
+  });
+});
+
 it('labels mainland quotes and bars in yuan while keeping numeric prices unchanged', async () => {
   const symbol = '600519.SH';
   const { instrumentId, ...values } = quote;
@@ -208,4 +270,24 @@ it('labels mainland quotes and bars in yuan while keeping numeric prices unchang
   expect(tick.summary).not.toContain('$');
   expect(bars.summary).toContain('C¥200.00');
   expect(bars.summary).not.toContain('$');
+});
+
+it('labels every quoted price in its listing currency and leaves unknown currencies unmarked', async () => {
+  const prices = { lastPrice: 414.2, change: 4.2, changePercent: 1.02, open: 411.5, high: 418, low: 409.4, prevClose: 410 };
+  for (const [symbol, unit] of [
+    ['600519.SH', '¥'], ['0700.HK', 'HK$'], ['9988.HK', 'HK$'], ['8083.HK', 'HK$'], ['AAPL.US', '$'], ['BTCUSD.HAS', '$'],
+    ['D05.SG', ''], ['H78.SG', ''], ['80700.HK', ''], ['9834.HK', ''], ['09067.HK', ''], ['HSI.HK', ''], ['.SPX.US', ''], ['000001.SH', ''], ['BABA.HAS', ''],
+  ]) {
+    const listing = { symbol, volume: 1234, timestamp: 1710000000, ...prices };
+    const result = await createMarketQuoteCapability(fetchers({ getQuote: async () => ({ ...listing }) })).execute({ symbol }, {});
+    expect(result.data).toEqual(listing);
+    expect(result.summary?.split('\n')).toEqual([
+      `[up] ${symbol}: ${unit}414.20`,
+      'Change: +4.20 (+1.02%)',
+      'Volume: 1,234',
+      `High: ${unit}418.00 | Low: ${unit}409.40`,
+      `Open: ${unit}411.50 | Prev Close: ${unit}410.00`,
+      expect.stringMatching(/^As of: /),
+    ]);
+  }
 });

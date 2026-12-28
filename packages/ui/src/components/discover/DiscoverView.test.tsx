@@ -17,6 +17,7 @@ import {
 import type { ScreeningChannel, ScreeningRunRequest } from '../../client/screening'
 import { installHappyDom } from '../../test/setupHappyDom'
 import { makeTestI18n, I18nextProvider } from '../../test/i18nTest'
+import { CandidateCard } from './CandidateCard'
 import { DiscoverView } from './DiscoverView'
 
 let restoreDom: (() => void) | undefined
@@ -135,6 +136,7 @@ describe('DiscoverView', () => {
     const { container } = await renderDiscoverView(client)
 
     // Browse: catalog present.
+    expect(container.querySelector('[data-testid="subtle-dot-field"]')).toBeNull()
     expect(container.querySelector('[data-testid="discover-family-fundamental"]')).not.toBeNull()
 
     click(container, 'discover-run-strong-momentum')
@@ -144,6 +146,9 @@ describe('DiscoverView', () => {
     expect(container.querySelector('[data-testid="discover-family-fundamental"]')).toBeNull()
     expect(container.querySelector('[data-testid="discover-back"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="discover-running-skeleton"]')).not.toBeNull()
+    const field = container.querySelector('[data-testid="discover-running"] [data-testid="subtle-dot-field"]')
+    expect(field?.getAttribute('aria-hidden')).toBe('true')
+    expect(field?.querySelectorAll('.trail-motion-dot-field__dot')).toHaveLength(32)
 
     await act(async () => {
       pending.resolve({ ok: true, data: RUN })
@@ -151,6 +156,9 @@ describe('DiscoverView', () => {
     await flushAsync()
 
     // Results: dedicated result view, no catalog above.
+    expect(container.querySelector('[data-testid="subtle-dot-field"]')).toBeNull()
+    expect(container.querySelectorAll('.trail-motion-content-reveal')).toHaveLength(1)
+    expect(container.querySelector('.trail-motion-content-reveal [data-testid="candidate-MSFT.US"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="discover-results"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="discover-family-fundamental"]')).toBeNull()
     expect(container.querySelector('[data-testid="candidate-MSFT.US"]')).not.toBeNull()
@@ -374,3 +382,187 @@ describe('DiscoverView', () => {
     expect(container.querySelector('[data-testid="discover-goto-connections"]')?.textContent).toContain('前往连接设置')
   })
 })
+
+describe('CandidateCard More menu', () => {
+  const symbols = ['600519.SH', '000858.SZ']
+
+  function renderCards(locale: 'en-US' | 'zh-CN' = 'zh-CN') {
+    const container = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(container)
+    const actions: string[] = []
+    act(() => {
+      root.render(
+        <I18nextProvider i18n={makeTestI18n(locale)}>
+          {symbols.map((symbol) => (
+            <CandidateCard
+              key={symbol}
+              candidate={{ ...RUN.candidates[0], symbol }}
+              watched={false}
+              locale={locale}
+              onAction={(action, candidate) => actions.push(`${action} ${candidate.symbol}`)}
+            />
+          ))}
+        </I18nextProvider>
+      )
+    })
+    const more = (symbol: string) => container.querySelector<HTMLButtonElement>(`[data-testid="candidate-more-${symbol}"]`)!
+    const expanded = () => symbols.filter((symbol) => more(symbol).getAttribute('aria-expanded') === 'true')
+    const cleanup = () => {
+      act(() => root.unmount())
+      container.remove()
+    }
+    return { container, actions, more, expanded, cleanup }
+  }
+
+  function focused(): string | null | undefined {
+    return document.activeElement?.getAttribute('data-testid')
+  }
+
+  function press(key: string, init: KeyboardEventInit = {}): boolean {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+    act(() => {
+      document.activeElement?.dispatchEvent(event)
+    })
+    return event.defaultPrevented
+  }
+
+  for (const locale of ['zh-CN', 'en-US'] as const) {
+    it(`moves focus with the arrow keys and returns it to the same card on Escape (${locale})`, () => {
+      const { container, actions, more, expanded, cleanup } = renderCards(locale)
+      for (const symbol of symbols) {
+        more(symbol).focus()
+        click(container, `candidate-more-${symbol}`)
+        expect(expanded()).toEqual([symbol])
+        expect(focused()).toBe(`candidate-compare-${symbol}`)
+        for (const [key, item] of [['ArrowDown', 'watch'], ['ArrowUp', 'compare'], ['ArrowUp', 'watch'], ['ArrowDown', 'compare']]) {
+          expect(press(key)).toBe(true)
+          expect(focused()).toBe(`candidate-${item}-${symbol}`)
+        }
+
+        press('Escape')
+        expect(expanded()).toEqual([])
+        expect(container.querySelector('[role="menu"]')).toBeNull()
+        expect(focused()).toBe(`candidate-more-${symbol}`)
+        expect(actions).toEqual([])
+
+        for (const item of ['compare', 'watch']) {
+          click(container, `candidate-more-${symbol}`)
+          click(container, `candidate-${item}-${symbol}`)
+          expect(expanded()).toEqual([])
+        }
+        expect(actions.splice(0)).toEqual([`compare ${symbol}`, `watch ${symbol}`])
+      }
+      cleanup()
+    })
+  }
+
+  it('leaves focus on another card when Escape closes the menu', () => {
+    const { container, more, expanded, cleanup } = renderCards()
+    click(container, 'candidate-more-600519.SH')
+    more('000858.SZ').focus()
+    press('Escape')
+    expect(expanded()).toEqual([])
+    expect(focused()).toBe('candidate-more-000858.SZ')
+    cleanup()
+  })
+
+  it('returns focus to the same card when Escape is pressed with focus on the page body', () => {
+    const { container, actions, more, expanded, cleanup } = renderCards()
+    more('000858.SZ').focus()
+    click(container, 'candidate-more-000858.SZ')
+    act(() => (document.activeElement as HTMLElement).blur())
+    expect(document.activeElement).toBe(document.body)
+    expect(expanded()).toEqual(['000858.SZ'])
+    press('Escape')
+    expect(expanded()).toEqual([])
+    expect(focused()).toBe('candidate-more-000858.SZ')
+    expect(actions).toEqual([])
+    cleanup()
+  })
+
+  it('ignores a held Enter and arrow keys with a modifier', () => {
+    const { container, more, cleanup } = renderCards()
+    more('600519.SH').focus()
+    expect(press('ArrowDown')).toBe(false)
+    click(container, 'candidate-more-600519.SH')
+    expect(press('Enter', { repeat: true })).toBe(true)
+    expect(press('Enter')).toBe(false)
+    for (const modifier of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }]) {
+      expect(press('ArrowDown', modifier)).toBe(false)
+      expect(focused()).toBe('candidate-compare-600519.SH')
+    }
+    cleanup()
+  })
+})
+
+for (const order of ['refresh-first', 'remount-first'] as const) {
+  it('shows refreshed history when a screening completes across remounts: ' + order, async () => {
+    const run = deferred<ApiResult<ScreeningRun>>()
+    const remount = deferred<ApiResult<ScreeningRun[]>>()
+    const refresh = deferred<ApiResult<ScreeningRun[]>>()
+    let reads = 0
+    const client = clientWithScreening({
+      run: () => run.promise,
+      listRuns: async () => {
+        if (++reads === 1) return { ok: true, data: [] }
+        return reads === 2 ? remount.promise : refresh.promise
+      },
+    })
+    const first = await renderDiscoverView(client)
+    click(first.container, 'discover-run-strong-momentum')
+    act(() => first.root.unmount())
+    first.container.remove()
+    const { container, root } = await renderDiscoverView(client)
+    try {
+      await act(async () => { run.resolve({ ok: true, data: RUN }) })
+      expect(reads).toBe(3)
+      click(container, 'discover-back')
+      const finishRemount = () => act(async () => { remount.resolve({ ok: true, data: [] }) })
+      if (order === 'remount-first') await finishRemount()
+      await act(async () => { refresh.resolve({ ok: true, data: [RUN] }) })
+      if (order === 'refresh-first') await finishRemount()
+      expect(store.get(screeningRunsAtom)).toEqual([RUN])
+      expect(container.querySelector(`[data-testid="discover-reopen-${RUN.id}"]`)).not.toBeNull()
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  })
+}
+
+for (const order of ['old-first', 'new-first', 'old-failed', 'leave'] as const) {
+  it('keeps the selected screening when a previous run completes: ' + order, async () => {
+    const a = deferred<ApiResult<ScreeningRun>>()
+    const b = deferred<ApiResult<ScreeningRun>>()
+    const pending = [a, b]
+    const { container, root } = await renderDiscoverView(clientWithScreening({ run: () => pending.shift()!.promise }))
+    const store = getDefaultStore()
+    try {
+      click(container, 'discover-run-strong-momentum')
+      click(container, 'discover-back')
+      if (order !== 'leave') click(container, 'discover-run-strong-momentum')
+      const finishA = () => act(async () => {
+        if (order === 'old-failed') a.resolve({ ok: false, error: { code: 'FAILED', message: 'old' } })
+        else a.resolve({ ok: true, data: RUN })
+      })
+      if (order === 'leave') {
+        await finishA()
+        expect(store.get(screeningLastRunAtom)).toBeNull()
+        expect(container.querySelector('[data-testid="discover-results"]')).toBeNull()
+        return
+      }
+      if (order === 'old-first') {
+        await finishA()
+        expect(store.get(screeningRunningStrategyAtom)).toBe('strong-momentum')
+      }
+      await act(async () => { b.resolve({ ok: true, data: { ...RUN, id: 'selected-B', candidates: [] } }) })
+      if (order !== 'old-first') await finishA()
+      expect(store.get(screeningLastRunAtom)?.id).toBe('selected-B')
+      expect(store.get(screeningResultsAtom)).toEqual([])
+      expect(store.get(screeningErrorAtom)).toBeNull()
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  })
+}

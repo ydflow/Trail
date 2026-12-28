@@ -160,3 +160,37 @@ it('does not accept a new profile version or an unrelated destination', () => {
   expect(fs.existsSync(restored)).toBe(false);
   expect(get(join(preview, 'trail-profile.json')).format).toBe(42);
 });
+
+it('does not publish either generation with a duplicate session or mismatched report identity', () => {
+  const { source, workspace, sessions, preview, backup, upgrade, rollback } = fixture();
+  const valid = get(join(source, sessions));
+  put(join(source, sessions), { sessions: [...valid.sessions, ...valid.sessions] });
+  expect(upgrade).toThrow('Invalid session identity');
+  put(join(source, sessions), valid);
+  put(join(source, 'store/research/index.json'), { reports: [{ id: 'first' }] });
+  const report = 'store/research/reports/first.json';
+  put(join(source, report), { id: 'second' });
+  expect(upgrade).toThrow('Broken report index');
+  expect(fs.existsSync(backup)).toBe(false);
+  expect(fs.existsSync(preview)).toBe(false);
+  put(join(source, report), { id: 'first' });
+  const result = upgrade();
+  expect(get(join(preview, report))).toEqual({ id: 'first' });
+  expect(upgrade().status).toBe('unchanged');
+  put(join(backup, report), { id: 'second' });
+  expect(rollback).toThrow('Snapshot verification');
+  expect(fs.existsSync(join(workspace, 'snapshot-v2'))).toBe(false);
+  const journal = fs.readFileSync(join(workspace, 'migration.jsonl'), 'utf8');
+  const entries = journal.trim().split('\n').map(line => JSON.parse(line));
+  expect(entries.map(e => e.event)).toEqual([
+    'begin', 'failed', 'begin', 'failed', 'begin', 'verified', 'created',
+    'begin', 'verified', 'unchanged', 'begin', 'failed',
+  ]);
+  for (const e of entries.filter(e => e.event === 'verified')) {
+    expect(e.sha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(e.sha256).toBe(result.sha256);
+    expect(e.files).toBe(result.files);
+    expect(e.bytes).toBeGreaterThan(0);
+  }
+  expect(journal).not.toMatch(/local test|first|second|messages\.json/);
+});

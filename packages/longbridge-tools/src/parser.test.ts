@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, setSystemTime } from 'bun:test';
 import { LongBridgeError } from './errors.ts';
 import {
   parseCapitalFlowResponse,
@@ -204,6 +204,55 @@ describe('other parsers with empty-value markers', () => {
       JSON.stringify([{ id: 1, title: 'headline', published_at: '' }])
     );
     expect(news[0]?.timestamp).toBeGreaterThan(0);
+  });
+});
+
+describe('news publication time', () => {
+  const FETCHED_S = 1_700_000_000;
+  const PUBLISHED_S = 1_699_990_000;
+
+  afterEach(() => {
+    setSystemTime();
+  });
+
+  const parseAt = (seconds: number, entries: object[]) => {
+    setSystemTime(new Date(seconds * 1000));
+    return parseNewsResponse(JSON.stringify(entries));
+  };
+
+  it('flags an undated item on every fetch and keeps its title and link', () => {
+    const entries = [{ id: 'n-1', title: 'Undated fixture', url: 'https://example.com/n-1' }];
+    for (const fetchedAt of [FETCHED_S, FETCHED_S + 60]) {
+      expect(parseAt(fetchedAt, entries)).toEqual([
+        {
+          id: 'n-1',
+          title: 'Undated fixture',
+          summary: '',
+          url: 'https://example.com/n-1',
+          timestamp: fetchedAt,
+          timestampUnverified: true,
+          symbols: [],
+        },
+      ]);
+    }
+  });
+
+  it.each([null, '', '0', 0, 'not-a-date', '2026.02.30'])('flags the invalid date %p', (published_at) => {
+    const [item] = parseAt(FETCHED_S, [{ id: 'n-1', title: 'Invalid date', published_at }]);
+    expect(item.timestampUnverified).toBe(true);
+  });
+
+  it('keeps real dates unflagged in a mixed list', () => {
+    const items = parseAt(FETCHED_S, [
+      { id: 'undated', title: 'Undated' },
+      { id: 'dated', title: 'Dated', published_at: String(PUBLISHED_S) },
+      { id: 'invalid', title: 'Invalid', published_at: 'not-a-date' },
+    ]);
+    expect(items.map(({ id, timestamp, timestampUnverified }) => ({ id, timestamp, timestampUnverified }))).toEqual([
+      { id: 'undated', timestamp: FETCHED_S, timestampUnverified: true },
+      { id: 'dated', timestamp: PUBLISHED_S, timestampUnverified: undefined },
+      { id: 'invalid', timestamp: FETCHED_S, timestampUnverified: true },
+    ]);
   });
 });
 

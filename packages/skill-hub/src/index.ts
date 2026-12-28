@@ -361,6 +361,18 @@ function parseFrontmatter(raw: string): Record<string, unknown> {
     const rawValue = line.slice(colon + 1).trim();
     if (!key || /^[#\s-]/.test(key)) continue;
 
+    // The bundled manifests use literal and folded YAML block descriptions.
+    if (key === 'description' && (rawValue === '|' || rawValue === '>')) {
+      const block: string[] = [];
+      while (index + 1 < lines.length && !/^\S/.test(lines[index + 1])) {
+        block.push(lines[++index].trim());
+      }
+      const text = block.join('\n').trim();
+      result[key] = rawValue === '|' ? text : text.replace(/\n+/g, breaks =>
+        breaks.length === 1 ? ' ' : breaks.slice(1));
+      continue;
+    }
+
     if (rawValue.length === 0 && index + 1 < lines.length && /^\s/.test(lines[index + 1] ?? '')) {
       // Nested block: collect indented `key: value` lines until dedent.
       const nested: Record<string, unknown> = {};
@@ -395,7 +407,7 @@ function parseScalar(rawValue: string): unknown {
 function toDescription(frontmatter: Record<string, unknown>): string {
   const value = frontmatter.description;
   if (typeof value !== 'string') return '';
-  return value.replace(/\s+/g, ' ').trim();
+  return value.split(/\bTriggers:/i, 1)[0].replace(/\s+/g, ' ').trim();
 }
 
 function toMetadata(frontmatter: Record<string, unknown>): SkillMetadata {

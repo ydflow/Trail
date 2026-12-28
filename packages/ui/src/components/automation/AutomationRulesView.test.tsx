@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { Provider } from 'jotai'
 import type { AutomationRule, AutomationRun } from '@finagent/core'
 import { fallbackClient, FinagentClientProvider, type FinagentClient } from '../../client'
 import { installHappyDom } from '../../test/setupHappyDom'
 import { withI18n } from '../../test/i18n'
 import { AutomationRulesView } from './AutomationRulesView'
+import { RuleCard } from './RuleCard'
 
 let restoreDom: (() => void) | undefined
 
@@ -43,6 +45,7 @@ interface SaveRecord {
 
 function clientWithRules(options: {
   save?: (rule: AutomationRule) => void
+  finish?: (id: string) => Promise<AutomationRun>
   run?: AutomationRun
   rules?: AutomationRule[]
 } = {}): {
@@ -65,7 +68,7 @@ function clientWithRules(options: {
       removeRule: async () => ({ ok: true, data: undefined }),
       runRule: async (input: { ruleId: string }) => {
         runRuleCalls.push(input.ruleId)
-        return { ok: true, data: currentRun }
+        return { ok: true, data: options.finish ? await options.finish(input.ruleId) : currentRun }
       },
       listRuns: async () => ({ ok: true, data: [currentRun] }),
       buildBrief: async () => ({ ok: false, error: { code: 'NONE', message: 'missing' } }),
@@ -149,6 +152,52 @@ describe('AutomationRulesView', () => {
       root.unmount()
     })
     container.remove()
+  })
+
+  it.each([
+    ['Asia/Shanghai', 'en-US', ['Mon 16:30', 'Sun, Wed, Sat 16:30', 'Daily 16:30', 'Weekdays 16:30']],
+    ['Asia/Shanghai', 'zh-CN', ['周一 16:30', '周日, 周三, 周六 16:30', '每日 16:30', '工作日 16:30']],
+    ['America/Los_Angeles', 'en-US', ['Mon 16:30', 'Sun, Wed, Sat 16:30', 'Daily 16:30', 'Weekdays 16:30']],
+    ['America/Los_Angeles', 'zh-CN', ['周一 16:30', '周日, 周三, 周六 16:30', '每日 16:30', '工作日 16:30']],
+  ] as const)('shows the configured weekdays in %s for %s', async (timeZone, locale, summaries) => {
+    const originalTimeZone = process.env.TZ
+    process.env.TZ = timeZone
+    const { client } = clientWithRules({
+      rules: [[1], [0, 3, 6], [0, 1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5]].map((days, index) => ({
+        ...RULE,
+        id: `rule-${index}`,
+        hour: 16.5,
+        days,
+      })),
+    })
+    const { container, root } = render(client)
+
+    try {
+      await act(async () => {
+        root.render(
+          withI18n(
+            <FinagentClientProvider client={client}>
+              <AutomationRulesView />
+            </FinagentClientProvider>,
+            locale
+          )
+        )
+      })
+      await flushAsync()
+
+      const shown = Array.from(container.querySelectorAll('div'))
+        .filter((node) => node.childElementCount === 0)
+        .map((node) => node.textContent ?? '')
+        .filter((text) => text.endsWith('16:30'))
+      expect(shown).toEqual([...summaries])
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      container.remove()
+      if (originalTimeZone === undefined) delete process.env.TZ
+      else process.env.TZ = originalTimeZone
+    }
   })
   
 
@@ -272,4 +321,191 @@ describe('AutomationRulesView', () => {
     })
     container.remove()
   })
+})
+
+it('tracks simultaneous rule runs independently, including a failed first run', async () => {
+  const a = Promise.withResolvers<AutomationRun>()
+  const b = Promise.withResolvers<AutomationRun>()
+  const { client, runRuleCalls } = clientWithRules({
+    rules: [RULE, { ...RULE, id: 'rule-2', type: 'weekly-thesis-review' }],
+    finish: id => id === RULE.id ? a.promise : b.promise,
+  })
+  const { container, root } = render(client)
+  try {
+    await act(async () => { root.render(withI18n(
+      <FinagentClientProvider client={client}><AutomationRulesView /></FinagentClientProvider>
+    )) })
+    await flushAsync()
+    const buttons = Array.from(container.querySelectorAll('button')).filter(b => b.textContent?.includes('Run now'))
+    expect(buttons).toHaveLength(2)
+    for (const button of buttons) await act(async () => button.click())
+    expect(buttons.map(b => b.disabled)).toEqual([true, true])
+    await act(async () => a.reject(new Error('offline')))
+    expect(buttons.map(b => b.disabled)).toEqual([false, true])
+    await act(async () => b.resolve({ ...RUN, ruleId: 'rule-2', id: 'run-2', evaluated: 21 }))
+    expect(buttons.map(b => b.disabled)).toEqual([false, false])
+    expect(runRuleCalls).toEqual(['rule-1', 'rule-2'])
+    expect(container.textContent).toContain('21 evaluated')
+  } finally {
+    act(() => root.unmount())
+    container.remove()
+  }
+})
+
+for (const { locale, watchlist, portfolio, runNow, runningText } of [
+  { locale: 'zh-CN', watchlist: '每日自选回顾', portfolio: '投资组合每日简报', runNow: '立即运行', runningText: '运行中…' },
+  { locale: 'en-US', watchlist: 'Watchlist daily review', portfolio: 'Portfolio daily brief', runNow: 'Run now', runningText: 'Running…' },
+] as const) {
+  it(`names each run button after its rule in ${locale}`, async () => {
+    const { container, root } = render(fallbackClient)
+    const ran: string[] = []
+    const show = (running: boolean) => act(async () => { root.render(withI18n(
+      <>
+        <RuleCard rule={RULE} running={running} onToggle={() => {}} onRun={id => ran.push(id)} />
+        <RuleCard rule={{ ...RULE, id: 'rule-2', type: 'portfolio-daily-brief' }} running={running} onToggle={() => {}} onRun={id => ran.push(id)} />
+      </>, locale
+    )) })
+    const runButtons = () => Array.from(container.querySelectorAll<HTMLButtonElement>('button:not([role="switch"])'))
+    const names = () => runButtons().map(button => button.getAttribute('aria-label') ?? button.textContent)
+    try {
+      await show(false)
+      expect(runButtons().map(button => button.textContent)).toEqual([runNow, runNow])
+      expect(names()).toEqual([`${watchlist} ${runNow}`, `${portfolio} ${runNow}`])
+      for (const button of runButtons()) await act(async () => button.click())
+      expect(ran).toEqual(['rule-1', 'rule-2'])
+
+      await show(true)
+      expect(runButtons().map(button => button.textContent)).toEqual([runningText, runningText])
+      expect(names()).toEqual([`${watchlist} ${runningText}`, `${portfolio} ${runningText}`])
+      expect(runButtons().map(button => button.disabled)).toEqual([true, true])
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  })
+}
+
+async function renderTwoRulesAndPaused(): Promise<{
+  finish: (id: string, run?: AutomationRun) => Promise<void>
+  runButtons: () => string[]
+  click: (index: number, times?: number) => Promise<void>
+  switches: () => HTMLButtonElement[]
+  saveCalls: SaveRecord[]
+  runRuleCalls: string[]
+  cleanup: () => void
+}> {
+  const pending = new Map<string, ReturnType<typeof Promise.withResolvers<AutomationRun>>>()
+  const { client, saveCalls, runRuleCalls } = clientWithRules({
+    rules: [
+      RULE,
+      { ...RULE, id: 'rule-2', type: 'weekly-thesis-review' },
+      { ...RULE, id: 'rule-3', type: 'portfolio-daily-brief', enabled: false },
+    ],
+    finish: id => {
+      const request = Promise.withResolvers<AutomationRun>()
+      pending.set(id, request)
+      return request.promise
+    },
+  })
+  const { container, root } = render(client)
+  await act(async () => { root.render(withI18n(
+    <Provider><FinagentClientProvider client={client}><AutomationRulesView /></FinagentClientProvider></Provider>
+  )) })
+  await flushAsync()
+  const switches = () => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="switch"]'))
+  const buttons = () => Array.from(container.querySelectorAll<HTMLButtonElement>('button:not([role="switch"])'))
+  return {
+    finish: async (id, run) => {
+      await act(async () => {
+        if (run) pending.get(id)?.resolve(run)
+        else pending.get(id)?.reject(new Error('offline'))
+      })
+      await flushAsync()
+    },
+    runButtons: () => buttons().map(button => `${button.textContent}${button.disabled ? ' (disabled)' : ''}`),
+    click: async (index, times = 1) => {
+      await act(async () => {
+        for (let i = 0; i < times; i += 1) buttons()[index]?.click()
+      })
+    },
+    switches,
+    saveCalls,
+    runRuleCalls,
+    cleanup: () => {
+      act(() => root.unmount())
+      container.remove()
+    },
+  }
+}
+
+const READY = 'Run now'
+const BUSY = 'Running… (disabled)'
+const PAUSED = 'Run now (disabled)'
+
+it.each(['rule-1', 'rule-2'])('keeps each rule busy until its own run ends when %s finishes first', async (first) => {
+  const second = first === 'rule-1' ? 'rule-2' : 'rule-1'
+  const view = await renderTwoRulesAndPaused()
+  try {
+    expect(view.runButtons()).toEqual([READY, READY, PAUSED])
+    await view.click(0, 2)
+    expect(view.runButtons()).toEqual([BUSY, READY, PAUSED])
+    await view.click(1)
+    expect(view.runButtons()).toEqual([BUSY, BUSY, PAUSED])
+    await view.click(0)
+    await view.click(2)
+    expect(view.runRuleCalls).toEqual(['rule-1', 'rule-2'])
+
+    await view.finish(first, { ...RUN, id: 'first', ruleId: first })
+    expect(view.runButtons()).toEqual(first === 'rule-1' ? [READY, BUSY, PAUSED] : [BUSY, READY, PAUSED])
+    await view.finish(second, { ...RUN, id: 'second', ruleId: second })
+    expect(view.runButtons()).toEqual([READY, READY, PAUSED])
+    expect(view.runRuleCalls).toEqual(['rule-1', 'rule-2'])
+  } finally {
+    view.cleanup()
+  }
+})
+
+it('retries a failed rule while the other rule is still running', async () => {
+  const view = await renderTwoRulesAndPaused()
+  try {
+    await view.click(0)
+    await view.click(1)
+    await view.finish('rule-1')
+    expect(view.runButtons()).toEqual([READY, BUSY, PAUSED])
+
+    await view.click(0)
+    expect(view.runButtons()).toEqual([BUSY, BUSY, PAUSED])
+    expect(view.runRuleCalls).toEqual(['rule-1', 'rule-2', 'rule-1'])
+
+    await view.finish('rule-2', { ...RUN, id: 'other', ruleId: 'rule-2' })
+    expect(view.runButtons()).toEqual([BUSY, READY, PAUSED])
+    await view.finish('rule-1', { ...RUN, id: 'retry' })
+    expect(view.runButtons()).toEqual([READY, READY, PAUSED])
+    expect(view.runRuleCalls).toEqual(['rule-1', 'rule-2', 'rule-1'])
+  } finally {
+    view.cleanup()
+  }
+})
+
+it('keeps the enable switches usable while a rule is running', async () => {
+  const view = await renderTwoRulesAndPaused()
+  try {
+    await view.click(0)
+    expect(view.switches().map(toggle => toggle.disabled)).toEqual([false, false, false])
+    await act(async () => view.switches()[2]?.click())
+    await flushAsync()
+    expect(view.saveCalls.map(({ rule }) => [rule.id, rule.enabled])).toEqual([['rule-3', true]])
+    expect(view.runButtons()).toEqual([BUSY, READY, READY])
+
+    await act(async () => view.switches()[0]?.click())
+    await flushAsync()
+    expect(view.saveCalls.map(({ rule }) => [rule.id, rule.enabled])).toEqual([['rule-3', true], ['rule-1', false]])
+    expect(view.runButtons()).toEqual([BUSY, READY, READY])
+
+    await view.finish('rule-1', RUN)
+    expect(view.runButtons()).toEqual([PAUSED, READY, READY])
+    expect(view.runRuleCalls).toEqual(['rule-1'])
+  } finally {
+    view.cleanup()
+  }
 })

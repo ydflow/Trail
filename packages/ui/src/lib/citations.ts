@@ -1,5 +1,5 @@
 import type { AnswerBlock, CitationSource, FinancialEvidenceEnvelope, Message } from '@finagent/core';
-import { buildCitationNumbering } from '@finagent/core';
+import { buildCitationNumbering, isCitationUrl } from '@finagent/core';
 
 /**
  * citation plumbing: assemble the citable origins of one assistant
@@ -32,6 +32,7 @@ export function collectCitationSources(message: Pick<Message, 'toolCalls' | 'fin
       ...extractUrl(toolCall.result),
       retrievedAt: envelope?.retrievedAt ?? toolCall.completedAt ?? toolCall.startedAt,
       ...(envelope?.asOf !== undefined ? { asOf: envelope.asOf } : {}),
+      ...(envelope?.delayed !== undefined ? { delayed: envelope.delayed } : {}),
       ...(envelope ? { stale: envelope.stale } : {}),
       status: toolCall.status,
     });
@@ -94,16 +95,18 @@ function summarizeToolCall(toolCall: Message['toolCalls'] extends (infer T)[] | 
 }
 
 /** Best-effort URL extraction from a tool result payload (never throws). */
-function extractUrl(result: unknown): { url?: string } {
+function extractUrl(result: unknown): Pick<CitationSource, 'url' | 'urls' | 'singleItem'> {
   try {
     const record = result && typeof result === 'object' && !Array.isArray(result) ? result as Record<string, unknown> : {};
     const data = Array.isArray(record.data) ? record.data : result;
     const items = Array.isArray(data) ? data : [];
+    const links = new Set<string>();
     for (const item of items) {
-      if (item && typeof item === 'object' && typeof (item as Record<string, unknown>).url === 'string') {
-        return { url: (item as Record<string, unknown>).url as string };
-      }
+      const raw = item && typeof item === 'object' ? (item as Record<string, unknown>).url : undefined;
+      if (isCitationUrl(raw)) links.add(raw);
     }
+    const urls = [...links];
+    if (urls.length) return { url: urls[0], ...(urls.length > 1 ? { urls } : {}), ...(items.length === 1 ? { singleItem: true } : {}) };
   } catch {
     // Provenance labels are best-effort; a malformed payload stays silent.
   }

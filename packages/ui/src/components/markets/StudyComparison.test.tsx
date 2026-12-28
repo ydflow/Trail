@@ -55,7 +55,7 @@ afterEach(() => {
   setSystemTime();
 });
 
-async function renderComparison() {
+async function renderComparison(studyClient = client) {
   const store = createStore();
   store.set(desktopPageAtom, 'compare');
   store.set(compareSymbolsAtom, symbols);
@@ -64,7 +64,7 @@ async function renderComparison() {
   const toolbar = document.createElement('div');
   const render = async (archive = false) => {
     await act(async () => {
-      root.render(<TestI18n><Provider store={store}><FinagentClientProvider client={client}>
+      root.render(<TestI18n><Provider store={store}><FinagentClientProvider client={studyClient}>
         {archive ? <ComparisonArchive /> :
           <StudyComparison aside={null} toolbar={toolbar} watchlist={[]} names={{}} series={{}}
             index={{ versions: null, reports: null, runs: null, reviews: null, loading: false, incomplete: false }} />}
@@ -91,6 +91,19 @@ async function renderComparison() {
   };
   return { store, set, start, changeCutoff, archive, reopen };
 }
+
+it('asks the host for today and keeps the Shanghai end of day for historical comparisons', async () => {
+  const requests: unknown[] = [];
+  const { changeCutoff } = await renderComparison({
+    ...client,
+    filings: { ...client.filings!, study: async input => {
+      requests.push(input.cutoffMs);
+      return { ok: true, data: rows };
+    } },
+  });
+  await changeCutoff(today);
+  expect(requests).toEqual([Date.parse(historicalCutoff+'T23:59:59.999+08:00'), 'now']);
+});
 
 it('blocks starting research when the cutoff is empty or outside the allowed range', async () => {
   const { store, set, start, changeCutoff } = await renderComparison();

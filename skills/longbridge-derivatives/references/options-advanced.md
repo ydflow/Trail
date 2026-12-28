@@ -1,10 +1,8 @@
 # longbridge-options-advanced
 
-Prompt-only analysis skill. Covers advanced options and volatility strategies for experienced traders — calendar/diagonal spreads, dynamic delta hedging, vol arbitrage, and skew trading — grounded in live Longbridge data.
+Covers advanced options and volatility strategies for experienced traders — calendar/diagonal spreads, dynamic delta hedging, vol arbitrage, and skew trading — grounded in live Longbridge data.
 
 ## CLI
-
-Run `longbridge <subcommand> --help` to verify exact flags.
 
 ```bash
 # Option chain across expiries — compare IV term structure
@@ -26,7 +24,7 @@ longbridge quote <SYMBOL> --format json
 - **Structure**: sell near-month option, buy same-strike far-month option (both calls or both puts).
 - **Profit from**: near-month IV rich vs far-month, or time decay differential.
 - **Risk**: large underlying move before near expiry; vega risk if far-month IV drops.
-- **Check**: compare ATM IV for near vs far expiry from chain; enter when near/far IV ratio > 1.1.
+- Compare ATM IV across expiries. A near/far ratio above 1.1 is an illustrative screen.
 
 ### Diagonal spread (对角价差 / 對角價差)
 
@@ -36,7 +34,6 @@ longbridge quote <SYMBOL> --format json
 ### Dynamic Delta hedging (动态 Delta 对冲 / 動態 Delta 對沖)
 
 - Hold option position; hedge Delta with underlying shares or futures.
-- Re-hedge when Delta drifts beyond a threshold (e.g. ±0.05) or on a time schedule.
 - **Gamma scalping**: long gamma + delta-neutral → profit from re-hedging realised vol > IV paid.
 - **Short gamma**: short options + hedged → profit if realised vol < IV collected.
 
@@ -44,14 +41,13 @@ longbridge quote <SYMBOL> --format json
 
 - **Long Vol**: buy options (straddle/strangle) when IV cheap vs expected realised vol.
 - **Short Vol**: sell options (strangle/condor) when IV rich; manage gamma risk with hedges.
-- Signal: IV/HV ratio. IV/HV > 1.3 → rich (short vol candidate); < 0.8 → cheap (long vol candidate).
+- Example IV/HV bands use values above 1.3 and below 0.8. Leave the ratio undefined when HV is zero.
 
 ### Skew trade (偏斜交易 / 偏斜交易)
 
-- OTM put IV > OTM call IV = positive skew (norm for equities, fear-driven).
+- Compare the put and call IVs at matched absolute delta and expiry.
 - **Fade skew**: sell OTM puts, buy OTM calls (risk-reversal) when skew excessive.
 - **Follow skew**: buy OTM puts when tail risk underpriced.
-- Measure: compare 25-delta put IV vs 25-delta call IV from the chain.
 
 ### SABR model (conceptual)
 
@@ -95,7 +91,4 @@ Re-hedge trigger (if delta-hedged): Delta drift ±{threshold}
 
 | Situation                       | 简体回复                                         | 繁體回復                                         | English reply                                                 |
 | ------------------------------- | ------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------- |
-| `command not found: longbridge` | 切换到 MCP；若不可用，请安装 longbridge-terminal | 切換至 MCP；若不可用，請安裝 longbridge-terminal | Fall back to MCP; if unavailable, install longbridge-terminal |
-| stderr `not logged in`          | 请执行 `longbridge auth login`                   | 請執行 `longbridge auth login`                   | Run `longbridge auth login`                                   |
 | Only one expiry available       | 无法构建日历价差，仅有单一到期日                 | 無法構建日曆價差，僅有單一到期日                 | Cannot build calendar spread — only one expiry available      |
-| Kline < 60 bars                 | HV 样本不足，波动率比较仅供参考                  | HV 樣本不足，波動率比較僅供參考                  | HV sample insufficient; vol comparison is indicative only     |

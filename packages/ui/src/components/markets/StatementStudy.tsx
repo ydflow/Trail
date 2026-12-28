@@ -23,10 +23,12 @@ export function useStudy(symbols: string[], period:string, cutoff:string) {
   useEffect(() => {
     if (!valid) return;
     let disposed = false;
-    const cutoffMs = Math.min(Date.now(), Date.parse(cutoff+'T23:59:59.999+08:00'));
+    const cutoffMs = cutoff === shanghaiDay() ? 'now' : Date.parse(cutoff+'T23:59:59.999+08:00');
     async function load() {
       const r = await filings?.study?.({symbols,period,cutoffMs}).catch(() => null);
-      if (!disposed) set({key,rows:r?.ok ? r.data : undefined,cutoffMs});
+      const rows = r?.ok ? r.data : undefined;
+      const snapshot = cutoffMs === 'now' ? rows?.[0]?.cutoffMs ?? Date.now() : cutoffMs;
+      if (!disposed) set({key, rows, cutoffMs: snapshot});
     }
     void load();
     return () => { disposed = true; };

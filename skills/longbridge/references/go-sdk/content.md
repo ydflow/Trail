@@ -1,6 +1,6 @@
 # Go SDK — Content (News, Filings, Topics)
 
-News and community topics live in package `content` (`ContentContext`); regulatory filings are on `QuoteContext`. Every method takes `context.Context` first and returns `(result, error)`.
+News and community topics use `ContentContext`. Retrieve regulatory filings through `QuoteContext`.
 
 ## ContentContext
 

@@ -117,20 +117,6 @@
 
 ---
 
-## 4. 已落地：未接入 LLM / 行情接口时的默认显示数据（本次变更）
+## 4. 示例数据
 
-离线（未连接 LongBridge/Massive、未配置 LLM）时，各表面回退到内置示例数据，并统一挂 **"Sample data / 示例数据"** 徽标（`DemoBadge`，tooltip 说明如何接入真实数据源）：
-
-| 表面 | 回退行为 | 代码 |
-|---|---|---|
-| Watchlist / Today Movers | 单只报价失败 → 该股票的示例 Quote（AAPL/TSLA/NVDA/MSFT/AMZN/GOOGL/META 七只，价格对齐设计稿） | `src/demo/demoData.ts` `demoQuote()` + `fetchQuoteAtom` catch 分支 |
-| Portfolio 卡（Today + Portfolio 页） | 快照获取失败或为空 → 个人规模示例组合（4 持仓，市值≈$105K，含成本/浮动盈亏，数字自洽） | `demoPortfolioSnapshot()` + `fetchPortfolioAtom` |
-| Upcoming Events（Today + Events 页） | 日历渠道缺失/报错/为空 → 3 条未来事件（财报/宏观/FOMC，日期相对当天生成，永不过期） | `demoCalendarEvents(t)` |
-| Market Pulse | `pulse:snapshot` 缺失/失败 → 示例指数/开闭市/温度/涨跌 mover/个人敞口 | `demoPulseSnapshot()` + `loadPulseAtom` |
-| Daily Brief | buildBrief 渠道缺失/报错 → 2 条示例简报（风险告警 + 板块轮动），随 locale 翻译 | `demoDailyBrief(t)` |
-
-设计原则：
-- **永不混淆**：所有示例数据渲染处均有 `DemoBadge`（`data-testid="demo-badge"`）；错误信息保留在 atom 中（`error`/`failure` 字段），真实数据一旦可用立即覆盖示例。
-- **无 demo 数据的代码路径保持诚实**：如 `0700.HK` 等不在示例集内的代码，仍走原空态/错误态。
-- **i18n 完整**：`demo` 命名空间 en-US/zh-CN 键位对齐（`i18n:check` 通过）。
-- **测试**：新增 `demoData.test.ts`（数值自洽性）、`quoteAtoms` 回退用例；更新 EventsView / DailyBriefSection / MarketPulse 既有用例为新的回退语义。`bun test packages/ui` 259 全绿，`typecheck` 全绿。
+界面以「示例数据」标识离线示例。金额、币种和日期见[示例数据测试](../packages/ui/src/demo/demoData.test.ts)。行情断开、数据源切换和真实报价恢复见[报价测试](../packages/ui/src/atoms/quoteAtoms.test.ts)。

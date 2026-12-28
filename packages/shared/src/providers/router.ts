@@ -294,7 +294,13 @@ export class ProviderRouter implements FinancialProviderRouter {
         attempts: outcome.attempts,
         at: this.now(),
       });
-      lastError = error;
+      if (
+        !lastError ||
+        classifyFailure(error.code) !== 'unsupported' ||
+        classifyFailure(lastError.code) === 'unsupported'
+      ) {
+        lastError = error;
+      }
       if (error.code === 'ABORTED') {
         return { ok: false, error: this.attachTrailToError(error, trail) };
       }

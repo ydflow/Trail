@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -317,4 +317,145 @@ describe('durable research recovery', () => {
     expect((await settled(svc, run.id)).error).toContain('read-only');
     expect(called).toBe(false);
   });
+});
+
+it('reserves work on disk before dispatch, reuses failed reads and requires local-only closure of a lost remote stream', async () => {
+  const repo = repository();
+  const identity = { provider: 'remote', model: 'recording', config: 'routing-hash' };
+  let id = '';
+  let remoteCalls = 0;
+  const snapshots: string[] = [];
+  const reads: Array<[string, boolean, number]> = [];
+  const save = repo.saveCheckpoint.bind(repo);
+  repo.saveCheckpoint = async cp => {
+    await save(cp);
+    snapshots.push(cp.summary.status);
+    id = cp.summary.id;
+  };
+  const registry = createCapabilityRegistry(['company.profile', 'research.news'].map(key => {
+    const cap = fakeCap(key, key === 'company.profile' ? 'fail' : 'success');
+    return { ...cap, async execute(...args: Parameters<typeof cap.execute>) {
+      const saved = (await repo.getCheckpoint(id))!;
+      reads.push([key, saved.inFlight.includes(key), saved.retry.attempts[key]]);
+      return cap.execute(...args);
+    } };
+  }));
+  const opts = {
+    repository: repo, registry, getIdentity: async () => identity,
+    synthesizer: { async synthesize(input) {
+      remoteCalls++;
+      await input.recovery!.onAgentRun('agent-one', 'session-one');
+      throw Error('stream ended without a receipt');
+    } },
+  } satisfies Partial<ResearchServiceOptions>;
+  const svc = service(opts);
+  const run = await svc.start('600276.SH', undefined, 'zh-CN');
+  expect((await settled(svc, run.id)).status).toBe('interrupted');
+  const before = (await repo.getCheckpoint(run.id))!;
+  expect(before.identity).toEqual(identity);
+  expect(before.summary.locale).toBe('zh-CN');
+  expect(before.plan.find(p => p.capabilityId === 'company.profile')?.input).toMatchObject({ symbol: '600276.SH' });
+  expect(before.budget.usage.modelCalls).toBe(1);
+  expect(before.budget.usage.toolCalls).toBe(2);
+  expect(before.retry.synthesisAttempts).toBe(1);
+  expect(before.events).toContainEqual(expect.objectContaining({ agentRunId: 'agent-one', sessionId: 'session-one' }));
+  expect(before.outcomes.some(o => o.record.status === 'failed')).toBe(true);
+  expect(reads.sort()).toEqual([['company.profile', true, 1], ['research.news', true, 1]]);
+  const restored = service(opts);
+  const waiting = await restored.resume(run.id);
+  expect(waiting).toMatchObject({ status: 'waiting_approval', approval: { kind: 'uncertain', model: true } });
+  await expect(restored.control(run.id, { action: 'approve' })).rejects.toThrow();
+  expect((await restored.resume(run.id)).status).toBe('waiting_approval');
+  const resumed = await restored.control(run.id, { action: 'decline' });
+  expect(resumed).toMatchObject({ id: run.id, status: 'recovering' });
+  expect((await settled(restored, run.id)).status).toBe('partial');
+  const after = (await repo.getCheckpoint(run.id))!;
+  expect(after.localOnly).toBe(true);
+  expect(after.outcomes).toEqual(before.outcomes);
+  expect(after.retry).toEqual(before.retry);
+  expect(after.budget.usage.modelCalls).toBe(1);
+  expect(after.budget.usage.toolCalls).toBe(2);
+  expect(remoteCalls).toBe(1);
+  expect(reads).toHaveLength(2);
+  expect(after.report?.id).toBe('report-' + run.id);
+  expect(await restored.listReports()).toHaveLength(1);
+  expect(snapshots.filter((s, i) => i === 0 || snapshots[i - 1] !== s)).toEqual([
+    'queued', 'fetching', 'synthesizing', 'interrupted', 'waiting_approval', 'recovering',
+    'fetching', 'synthesizing', 'partial',
+  ]);
+});
+
+it('blocks provider, model and config drift between fetching and synthesis without spending a model call', async () => {
+  const original = { provider: 'injected', model: 'm', config: 'hash' };
+  for (const key of ['provider', 'model', 'config']) {
+    let current = original;
+    let calls = 0;
+    const cap = fakeCap('company.profile');
+    const svc = service({
+      getIdentity: async () => current,
+      registry: createCapabilityRegistry([{ ...cap, async execute(...args: Parameters<typeof cap.execute>) {
+        current = { ...original, [key]: 'changed' };
+        return cap.execute(...args);
+      } }]),
+      synthesizer: { async synthesize(input) { calls++; return local.synthesize(input); } },
+    });
+    const run = await svc.start('600519.SH');
+    expect((await settled(svc, run.id)).status).toBe('interrupted');
+    const cp = (await repository().getCheckpoint(run.id))!;
+    expect(cp.budget.usage.modelCalls).toBe(0);
+    expect(calls).toBe(0);
+    await expect(svc.resume(run.id)).rejects.toThrow('changed');
+    current = original;
+    await svc.resume(run.id);
+    expect((await settled(svc, run.id)).status).toBe('partial');
+    expect(calls).toBe(1);
+  }
+});
+
+it('only publishes intact checkpoint envelopes and preserves unrelated staging files', async () => {
+  const run = await interrupted();
+  const repo = repository();
+  const saved = (await repo.getCheckpoint(run.id))!;
+  const folder = join(dir, 'research/checkpoints');
+  const file = join(folder, run.id + '.json');
+  const other = run.id + '.json.abandoned.tmp';
+  await writeFile(join(folder, other), '{');
+  const invalid = structuredClone(saved);
+  invalid.events[0].parentRunId = 'other';
+  await expect(repo.saveCheckpoint(invalid)).rejects.toThrow('inconsistent');
+  expect(await repo.getCheckpoint(run.id)).toEqual(saved);
+  const writers = Array.from({ length: 8 }, (_, i) => {
+    const copy = structuredClone(saved);
+    copy.summary.error = 'diagnostic-' + i;
+    return repository().saveCheckpoint(copy);
+  });
+  const reads = Array.from({ length: 30 }, async () => {
+    const raw = JSON.parse(await readFile(file, 'utf8'));
+    expect(raw.checksum).toBe(createHash('sha256').update(raw.payload).digest('hex'));
+    expect(JSON.parse(raw.payload).outcomes).toEqual(saved.outcomes);
+  });
+  await Promise.all([...writers, ...reads]);
+  expect((await repo.getCheckpoint(run.id))!.summary.error).toMatch(/^diagnostic-[0-7]$/);
+  expect(await repo.listCheckpointIds()).toEqual([run.id]);
+  expect((await readdir(folder)).sort()).toEqual([run.id + '.json', other]);
+  expect(await readFile(join(folder, other), 'utf8')).toBe('{');
+});
+
+it('charges only active wall time across a long offline interval', async () => {
+  let now = 1_700_000_000_000;
+  const first = service({ now: () => now, synthesizer: { async synthesize() {
+    now += 720;
+    throw new Error('offline');
+  } } });
+  const run = await first.start('600276.SH');
+  expect((await settled(first, run.id)).status).toBe('interrupted');
+  expect((await repository().getCheckpoint(run.id))!.budget.usage.wallClockMs).toBe(720);
+  now += 86400_000;
+  const restored = service({ now: () => now, synthesizer: { async synthesize(input) {
+    now += 280;
+    return local.synthesize(input);
+  } } });
+  await restored.resume(run.id);
+  expect((await settled(restored, run.id)).status).toBe('partial');
+  expect((await repository().getCheckpoint(run.id))!.budget.usage.wallClockMs).toBe(1000);
 });

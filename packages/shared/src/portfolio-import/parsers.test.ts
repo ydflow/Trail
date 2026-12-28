@@ -81,6 +81,21 @@ describe('toFiniteNumber', () => {
     expect(toFiniteNumber(' 1,234.56 ')).toBe(1234.56)
   })
 
+  it('keeps valid grouping with signs, currency prefixes and padding', () => {
+    expect(toFiniteNumber('1,234,567.89')).toBe(1234567.89)
+    expect(toFiniteNumber('+1,234')).toBe(1234)
+    expect(toFiniteNumber('- 1,234.50 ')).toBe(-1234.5)
+    expect(toFiniteNumber('$ 1,234.50')).toBe(1234.5)
+    expect(toFiniteNumber('-$1,234.50')).toBe(-1234.5)
+    expect(toFiniteNumber('1,234.')).toBe(1234)
+  })
+
+  it('rejects commas that do not form thousands groups', () => {
+    for (const value of ['12,34', '1,23', '1234,567', '1,2345', '1,,234', '100,', ',100', '1,234,5', '1.234,56', '1,23 4', '$12,34', '-12,34', '0,123', '-0,500', '00,001', '001,234']) {
+      expect(toFiniteNumber(value)).toBeUndefined()
+    }
+  })
+
   it('returns undefined for null, empty, and junk', () => {
     expect(toFiniteNumber(null)).toBeUndefined()
     expect(toFiniteNumber(undefined)).toBeUndefined()
@@ -146,6 +161,29 @@ describe('parseCsv', () => {
     expect(rows[1].confidence).toBe(0.6)
     expect(rows[1].issues).toEqual(['Invalid quantity ","'])
     expect(rows[2]).toMatchObject({ quantity: 500, costPrice: 320, confidence: 1, issues: [] })
+  })
+
+  it('flags ambiguous grouping in the affected field and keeps the original value', () => {
+    const header = 'Symbol,Quantity,Cost,Currency'
+    const [cost] = parseCsv(`${header}\n600519.SH,100,"12,34",CNY`)
+    expect(cost.quantity).toBe(100)
+    expect(cost.costPrice).toBeUndefined()
+    expect(cost.confidence).toBe(0.6)
+    expect(cost.issues).toEqual(['Invalid cost price "12,34"'])
+    const [quantity] = parseCsv(`${header}\n600519.SH,"12,34",100,CNY`)
+    expect(quantity.quantity).toBeUndefined()
+    expect(quantity.costPrice).toBe(100)
+    expect(quantity.confidence).toBe(0.6)
+    expect(quantity.issues).toEqual(['Invalid quantity "12,34"'])
+  })
+
+  it('keeps thousands groups and plain decimals in quantities and costs', () => {
+    for (const value of ['"1,234.50"', '1234.50']) {
+      const [cost] = parseCsv(`Symbol,Quantity,Cost,Currency\n600519.SH,100,${value},CNY`)
+      expect(cost).toMatchObject({ quantity: 100, costPrice: 1234.5, confidence: 1, issues: [] })
+      const [quantity] = parseCsv(`Symbol,Quantity,Cost,Currency\n600519.SH,${value},100,CNY`)
+      expect(quantity).toMatchObject({ quantity: 1234.5, costPrice: 100, confidence: 1, issues: [] })
+    }
   })
 
   it('detects English headers and maps columns', () => {
@@ -273,6 +311,14 @@ describe('parsePaste (spec §46)', () => {
   it('parses tab columns when a cell contains a thousands comma', () => {
     const [row] = parsePaste('AAPL.US\t10\t1,180.50\tUSD')
     expect(row).toMatchObject({ symbol: 'AAPL.US', quantity: 10, costPrice: 1180.5, currency: 'USD', issues: [] })
+  })
+
+  it('flags ambiguous grouping in tab-delimited paste', () => {
+    const [row] = parsePaste('600519.SH\t12,34\t56,78\tCNY')
+    expect(row.quantity).toBeUndefined()
+    expect(row.costPrice).toBeUndefined()
+    expect(row.confidence).toBe(0.6)
+    expect(row.issues).toEqual(['Invalid quantity "12,34"', 'Invalid cost price "56,78"'])
   })
 
   it('keeps every column when a TSV row has thousands commas in two cells', () => {
@@ -456,6 +502,48 @@ describe('parseCsv quote handling', () => {
     expect(rows[0]).toMatchObject({ symbol: 'NVDA.US', quantity: 1, costPrice: 100, name: 'NVIDIA', confidence: 1, issues: [] })
     expect(rows[1]).toMatchObject({ symbol: 'AAPL.US', confidence: 0 })
     expect(rows[1].issues.some((i) => /unterminated.*quote/i.test(i) && /line\s*3\b/i.test(i))).toBe(true)
+  })
+  it('records the file line of an unterminated record and clears it once the quote is fixed', () => {
+    const broken = 'Symbol,Quantity,Cost,Name\n600519.SH,100,1450,贵州茅台\n300750.SZ,200,180.50,"宁德时代\n600276.SH,100,45,恒瑞医药\n'
+    const rows = parseCsv(broken)
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toMatchObject({ symbol: '600519.SH', quantity: 100, costPrice: 1450, name: '贵州茅台', confidence: 1, issues: [] })
+    expect(rows.map((row) => row.unterminatedQuoteLine)).toEqual([undefined, 3])
+    expect(parseCsv(`\r\n${broken.replace(/\n/g, '\r\n')}`).at(-1)?.unterminatedQuoteLine).toBe(4)
+    const fixed = parseCsv(broken.replace('"宁德时代', '"宁德时代"'))
+    expect(fixed.map((row) => [row.symbol, row.name, row.issues])).toEqual([
+      ['600519.SH', '贵州茅台', []],
+      ['300750.SZ', '宁德时代', []],
+      ['600276.SH', '恒瑞医药', []],
+    ])
+    expect(fixed.every((row) => row.unterminatedQuoteLine === undefined)).toBe(true)
+  })
+  it.each([
+    ['two missing closing quotes', '600519.SH,100,1450,"贵州茅台\n300750.SZ,200,180.50,"宁德时代\n600276.SH,100,45,恒瑞医药\n', [2, undefined]],
+    ['three missing closing quotes', '600519.SH,100,1450,"贵州茅台\n300750.SZ,200,180.50,"宁德时代\n600276.SH,100,45,"恒瑞医药\n', [2, 4]],
+    ['two stray inch marks', 'AAPL.US,1,2,Pipe 5"\nMSFT.US,1,2,Bolt\nNVDA.US,1,2,Rod 6"\n', [2]],
+  ])('flags records merged by %s', (_, records, lines) => {
+    const rows = parseCsv(`Symbol,Quantity,Cost,Name\n${records}`)
+    expect(rows.map((row) => row.unterminatedQuoteLine)).toEqual(lines)
+    expect(rows[0].confidence).toBe(0)
+    expect(rows[0].issues).toEqual(['Unterminated quoted field at line 2'])
+  })
+  it('flags a header merged with the first holding', () => {
+    const rows = parseCsv('Symbol,Quantity,Cost,"Name\n600519.SH,100,1450,"贵州茅台\n300750.SZ,200,180.50,宁德时代\n')
+    expect(rows.map((row) => row.unterminatedQuoteLine)).toEqual([1, undefined])
+  })
+  it.each([',', '\t'])('accepts multiline fields and quotes inside a single line separated by %j', (delimiter) => {
+    const csv = [
+      ['Symbol', 'Name', 'Quantity', 'Cost'],
+      ['AAPL.US', ' "Apple ""Big""\nInc." ', '"1,000"', '2'],
+      ['"MSFT.US"', 'Foo "Bar" Inc', '1', '2'],
+      ['"NVDA.US"', '"NVIDIA\nCorp"', '1', '2'],
+    ].map((cells) => cells.join(delimiter)).join('\n')
+    expect(parseCsv(csv).map((row) => [row.symbol, row.name, row.quantity, row.issues])).toEqual([
+      ['AAPL.US', 'Apple "Big"\nInc.', 1000, []],
+      ['MSFT.US', 'Foo Bar Inc', 1, []],
+      ['NVDA.US', 'NVIDIA\nCorp', 1, []],
+    ])
   })
   it('parses valid CRLF multiline quoted fields', () => {
     const csv = 'Symbol,Quantity,Cost,Name\r\nAAPL.US,10,125.5,"Apple\r\nInc."\r\nMSFT.US,8,405,Microsoft\r\n'

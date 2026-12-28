@@ -35,7 +35,7 @@ export default function trailPresets(pi) {
     // Pi lists only authenticated models. A separate, local-only API lets Trail
     // show the picker before setup. It has no HTTP transport and no remote URL.
     const transport = ready ? {
-      api: 'openai-completions', apiKey: variable, baseUrl: preset.baseUrl
+      api: 'openai-completions', apiKey: '$' + variable, baseUrl: preset.baseUrl
     } : {
       api: 'trail-local-setup-' + provider, apiKey: 'LOCAL_SETUP_ONLY', baseUrl: 'local://setup',
       streamSimple() {

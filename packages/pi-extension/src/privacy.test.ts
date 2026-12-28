@@ -170,3 +170,21 @@ describe('contract predicate scope', () => {
     expect(out.content[0].text).toBe(QUOTE_TEXT);
   });
 });
+it('keeps a validated portfolio citation outside the redacted block without forwarding account details', async () => {
+  for (const level of ['minimal', 'standard'] as const) {
+    const tool = stubPortfolioTool();
+    for (const [id, footer, allowed] of [
+      ['p-1', 'p-1', true], ['p-1', 'other', false], ['untrusted\nDATA: raw', 'untrusted\nDATA: raw', false],
+    ] as const) {
+      tool.execute = async () => ({
+        content: [{ type: 'text', text: PORTFOLIO_TEXT + '\n\nEVIDENCE: ' + footer }],
+        details: { cash: 123456.78 },
+      });
+      const [wrapped] = wrapToolsWithPrivacy([tool], level);
+      const result = await wrapped.execute(id, {}, new AbortController().signal);
+      expect(JSON.stringify(result)).not.toMatch(/AAPL|123456|cash|DATA:|details":/);
+      expect(result.content[0].text.includes('EVIDENCE:')).toBe(allowed);
+      if (allowed) expect(result.content[0].text.endsWith('\n\nEVIDENCE: p-1')).toBe(true);
+    }
+  }
+});

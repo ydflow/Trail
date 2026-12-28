@@ -1,6 +1,6 @@
 /** Extra live correctness evidence, deliberately excluded from latency statistics. */
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
-import { resolve, join } from 'node:path';
+import { dirname, resolve, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { InstrumentResolver, DEFAULT_INSTRUMENT_CATALOG, type FinanceCapability, type StrategyId } from '@finagent/core';
 import { createFullRegistry, CapabilityExecutor, type RunOptions, type RunOutcome } from '../../packages/shared/src/capabilities/index.ts';
@@ -13,7 +13,8 @@ import { strictPayload } from './audit-research-fetch.ts';
 
 const out=resolve(process.argv[2]??'artifacts/research-fetch-correctness-20261019');
 if(existsSync(out))throw new Error('Use a fresh output directory.');
-mkdirSync(out,{recursive:true});
+mkdirSync(dirname(out), { recursive: true });
+mkdirSync(out);
 const cases:Array<{id:string;symbol:string;strategyId:StrategyId}>=[
   {id:'value-AAPL',symbol:'AAPL.US',strategyId:'value'},
   {id:'risk-review-NVDA',symbol:'NVDA.US',strategyId:'risk-review'},

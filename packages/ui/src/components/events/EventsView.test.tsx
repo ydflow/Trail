@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import type { CalendarEvent } from '@finagent/core'
+import type { ApiResult, CalendarEvent } from '@finagent/core'
 import { getDefaultStore } from 'jotai'
 import { activeSymbolAtom, navSectionAtom } from '../../atoms'
 import { fallbackClient, FinagentClientProvider, type FinagentClient } from '../../client'
@@ -40,13 +40,13 @@ async function flushAsync(rounds = 4): Promise<void> {
   }
 }
 
-async function render(client: FinagentClient) {
+async function render(client: FinagentClient, locale: 'en-US' | 'zh-CN' = 'en-US') {
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
   await act(async () => {
     root.render(
-      <I18nextProvider i18n={makeTestI18n('en-US')}>
+      <I18nextProvider i18n={makeTestI18n(locale)}>
         <FinagentClientProvider client={client}>
           <EventsView />
         </FinagentClientProvider>
@@ -54,6 +54,13 @@ async function render(client: FinagentClient) {
     )
   })
   return { container, root }
+}
+
+function eventRows(container: HTMLElement) {
+  return Array.from(container.querySelectorAll('[data-testid="events-list"] article'), (row) => [
+    row.querySelector('.trail-event-type')?.textContent,
+    row.querySelector('h3')?.textContent,
+  ])
 }
 
 describe('EventsView', () => {
@@ -69,6 +76,52 @@ describe('EventsView', () => {
     expect(events).toContain('600519.SH')
     expect(events).toContain('China CPI')
     expect(events).toContain('LPR')
+
+    await act(async () => root.unmount())
+    container.remove()
+  })
+
+  it.each<['en-US' | 'zh-CN', string[][]]>([
+    ['en-US', [
+      ['Earnings', 'Kweichow Moutai quarterly report'],
+      ['Macro data', 'China CPI release'],
+      ['Macro data', 'China Loan Prime Rate (LPR) announcement'],
+    ]],
+    ['zh-CN', [
+      ['财报', '贵州茅台季度报告'],
+      ['宏观数据', '中国居民消费价格指数（CPI）'],
+      ['宏观数据', '贷款市场报价利率（LPR）公告'],
+    ]],
+  ])('labels the built-in calendar categories in %s', async (locale, rows) => {
+    const { container, root } = await render(fallbackClient, locale)
+    await flushAsync()
+
+    expect(eventRows(container)).toEqual(rows)
+    expect(container.querySelector('[data-testid="demo-badge"]')).not.toBeNull()
+
+    await act(async () => root.unmount())
+    container.remove()
+  })
+
+  it.each([
+    ['en-US', 'Earnings', 'Event'],
+    ['zh-CN', '财报', '事件'],
+  ] as const)('labels financial, unknown and missing provider categories in %s', async (locale, earnings, generic) => {
+    const data = [
+      { ...EVENT, id: 'missing', name: 'Missing', type: undefined as unknown as string, date: EVENT.date + 180 },
+      { ...EVENT, id: 'custom', name: 'Custom', type: 'custom', date: EVENT.date + 120 },
+      { ...EVENT, id: 'financial', name: 'Financial', type: 'financial', date: EVENT.date + 60 },
+    ]
+    const original = structuredClone(data)
+    const { container, root } = await render({
+      ...fallbackClient,
+      market: { ...fallbackClient.market, getCalendarEvents: async () => ({ ok: true, data }) } as FinagentClient['market'],
+    }, locale)
+    await flushAsync()
+
+    expect(eventRows(container)).toEqual([[earnings, 'Financial'], [generic, 'Custom'], [generic, 'Missing']])
+    expect(container.querySelector('[data-testid="demo-badge"]')).toBeNull()
+    expect(data).toEqual(original)
 
     await act(async () => root.unmount())
     container.remove()
@@ -121,4 +174,66 @@ describe('EventsView', () => {
     await act(async () => root.unmount())
     container.remove()
   })
+})
+
+function calendarClient(getCalendarEvents: () => Promise<ApiResult<CalendarEvent[]>>): FinagentClient {
+  return { ...fallbackClient, market: { ...fallbackClient.market, getCalendarEvents } as FinagentClient['market'] }
+}
+
+const EMPTY_MESSAGES = [
+  ['en-US', 'No upcoming events are available.'],
+  ['zh-CN', '暂无可用的即将发生事件。'],
+] as const
+
+it.each(EMPTY_MESSAGES)('shows the %s empty state without samples when the calendar succeeds with no events', async (locale, message) => {
+  const { container, root } = await render(calendarClient(async () => ({ ok: true, data: [] })), locale)
+  try {
+    await flushAsync()
+    expect(Array.from(container.querySelectorAll('.trail-page-section div'), (element) => element.textContent)).toContain(message)
+    expect(container.querySelector('[data-testid="demo-badge"]')).toBeNull()
+    expect(container.querySelector('[data-testid="events-list"]')).toBeNull()
+    expect(container.textContent).not.toContain('600519.SH')
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+  }
+})
+
+it('lists only the returned events when the calendar succeeds', async () => {
+  const second = { ...EVENT, id: 'earnings-msft', symbol: 'MSFT.US', name: 'Microsoft earnings' }
+  const { container, root } = await render(calendarClient(async () => ({ ok: true, data: [EVENT, second] })))
+  try {
+    await flushAsync()
+    const titles = Array.from(container.querySelectorAll('[data-testid="events-list"] h3'), (title) => title.textContent)
+    expect(titles).toEqual(['Apple earnings', 'Microsoft earnings'])
+    expect(container.querySelector('[data-testid="demo-badge"]')).toBeNull()
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+  }
+})
+
+it.each([
+  ['returns an error', async () => ({ ok: false as const, error: { code: 'OFFLINE', message: 'Calendar offline' } })],
+  ['rejects', async () => { throw new Error('Calendar offline') }],
+])('clears the samples and badge when the calendar first %s and a refresh succeeds with no events', async (_name, firstLoad) => {
+  const loads: Array<() => Promise<ApiResult<CalendarEvent[]>>> = [firstLoad, async () => ({ ok: true, data: [] })]
+  const { container, root } = await render(calendarClient(() => loads.shift()!()))
+  try {
+    await flushAsync()
+    expect(container.querySelector('[data-testid="demo-badge"]')).not.toBeNull()
+    expect(container.querySelectorAll('[data-testid="events-list"] article')).toHaveLength(3)
+
+    const refresh = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Refresh')
+    await act(async () => refresh?.click())
+    await flushAsync()
+
+    expect(loads).toHaveLength(0)
+    expect(container.textContent).toContain('No upcoming events are available.')
+    expect(container.querySelector('[data-testid="demo-badge"]')).toBeNull()
+    expect(container.querySelector('[data-testid="events-list"]')).toBeNull()
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+  }
 })

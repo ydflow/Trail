@@ -90,3 +90,13 @@ describe('loadFixture', () => {
     expect(() => assertSafeFixtureName('calc-index')).not.toThrow();
   });
 });
+
+it('validates both fixture path components, including Windows separators and drive roots', () => {
+  for (const name of ['../x', '/root', 'C:\\Windows', 'a/b', 'a\\b', '.hidden', 'a b', 'a\n', 'a\0b']) {
+    expect(() => loadFixture(name)).toThrow('Unsafe fixture name');
+    expect(() => fixturePath('depth', name)).toThrow('Unsafe fixture name');
+  }
+  for (const name of ['0', 'a.b', 'Mixed_CASE-01', 'portfolio.sample']) {
+    expect(assertSafeFixtureName(name)).toBe(name);
+  }
+});

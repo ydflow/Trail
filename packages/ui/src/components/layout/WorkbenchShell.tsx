@@ -19,9 +19,41 @@ import { FinanceWorkspace } from '../workspace/FinanceWorkspace';
 import { FollowUpDispatch } from '../agent/FollowUps';
 import { AgentPanel } from '../agent/AgentPanel';
 import { WorkspaceTopbar } from './WorkspaceTopbar';
+import { reserveTurnHeights } from './conversationLayout';
 
 const SIZES_KEY = 'allotmentSizes';
 const DEFAULT_SIZES = [240, 810, 390];
+
+function resizeConversation(workbench: HTMLElement, sash: Element) {
+  const body = workbench.querySelector<HTMLElement>('.trail-agent-body');
+  if (!body) return;
+  const viewport = body.getBoundingClientRect();
+  // Keep the next visible message at its current offset after reflow.
+  // The composer already keeps readers following the bottom pinned there.
+  const reading = body.scrollTop > 0 && body.scrollHeight - body.clientHeight - body.scrollTop > 24;
+  const { turns, bounds, release } = reserveTurnHeights(body);
+  if (!turns.length) return;
+  const firstStart = bounds.findIndex(box => box.top >= viewport.top && box.top < viewport.bottom);
+  const index = firstStart >= 0 ? firstStart : bounds.findIndex(box => box.top < viewport.top && box.bottom > viewport.top);
+  const anchor = reading && turns[index];
+  // Allotment captures the pointer. This also covers a cancelled drag.
+  sash.addEventListener('lostpointercapture', () => {
+    release();
+    if (anchor) {
+      const restore = () => {
+        if (!body.isConnected || !body.contains(anchor) || anchor.style.contentVisibility) return;
+        const current = anchor.getBoundingClientRect();
+        const target = Math.max(1 - current.height, bounds[index].top - viewport.top);
+        body.scrollTop += current.top - body.getBoundingClientRect().top - target;
+      };
+      // Restoring full layout can also change which long answers collapse.
+      requestAnimationFrame(() => {
+        restore();
+        requestAnimationFrame(restore);
+      });
+    }
+  }, { once: true });
+}
 
 // Outside this interval pane constraints are constant. Allotment handles the window resize.
 const layoutWidth = () => typeof window === 'undefined' ? 1020 : Math.max(899, Math.min(1020, window.innerWidth));
@@ -132,6 +164,7 @@ export const WorkbenchShell: React.FC = () => {
           // Keep the browser from moving the caret to the body. Allotment still captures and drags the pointer.
           if (event.isPrimary && event.button === 0 && event.target instanceof Element && event.target.matches('.sash.sash-vertical')) {
             event.preventDefault();
+            resizeConversation(event.currentTarget, event.target);
           }
         }}
         onFocusCapture={(event) => { lastWorkbenchFocus.current = event.target; }}>

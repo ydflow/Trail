@@ -4,20 +4,9 @@ Quantitative strategy generation and optimisation framework — grid search, wal
 
 ## Workflow
 
-1. Clarify the strategy type (momentum / mean-reversion / breakout / factor) and target universe.
-2. Fetch historical daily OHLCV data for the symbol(s).
-3. Define the parameter search space.
-4. Generate a Python framework that:
-   - Implements the strategy logic
-   - Runs `GridSearchCV`-style parameter sweep
-   - Splits data into in-sample (IS) and out-of-sample (OOS) windows
-   - Applies walk-forward validation (rolling IS/OOS windows)
-   - Computes Sharpe, Calmar, max drawdown, and IS/OOS degradation ratio
-   - Flags overfitting if OOS Sharpe < 0.5 × IS Sharpe
-5. For multi-strategy combination: compute correlation matrix and suggest weights.
-6. Present results as a parameter heatmap description and key metrics table.
+Clarify the universe, strategy, feasible parameters and trading costs. Select parameters within each training window and hold them fixed for the next unseen interval. Describe sensitivity across neighboring choices. Flag material out-of-sample deterioration. Avoid interpreting a ratio to a zero or negative training Sharpe.
 
-> If unsure of exact flag names, run `longbridge <subcommand> --help` before proceeding.
+When combining strategies, consider exposure overlap and how correlations change under stress.
 
 ## CLI
 
@@ -64,5 +53,3 @@ PYTHON CODE FRAMEWORK
 | ------------------------------- | -------------------------------------------- | -------------------------------------------- | ------------------------------------------------------- |
 | Symbol not found                | 未找到该代码，请确认市场和格式。             | 找不到該代碼，請確認市場和格式。             | Symbol not found — verify exchange and ticker.          |
 | Insufficient history            | 历史数据不足，回测结果可靠性下降。           | 歷史數據不足，回測結果可靠性下降。           | Insufficient history — backtest reliability is reduced. |
-| `command not found: longbridge` | 请安装 longbridge-terminal 或通过 MCP 连接。 | 請安裝 longbridge-terminal 或透過 MCP 連線。 | Install longbridge-terminal or connect via MCP.         |
-| `not logged in`                 | 请运行 `longbridge auth login`。             | 請執行 `longbridge auth login`。             | Run `longbridge auth login`.                            |

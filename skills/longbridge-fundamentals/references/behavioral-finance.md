@@ -16,7 +16,7 @@ Apply behavioral finance theory to identify exploitable market inefficiencies �
 longbridge kline <SYMBOL> --period day --count 252 --format json
 ```
 
-Compare 12M return vs peer group. If a stock is in the bottom 10% of sector returns, screen for reversal setup.
+Compare 12-month returns within an aligned sector sample. Treat a bottom-decile result as a reason to investigate the news and fundamentals.
 
 ### 2. Underreaction (反应不足)
 
@@ -59,7 +59,7 @@ longbridge market-temp --format json          # Market sentiment index 0-100
 longbridge capital <SYMBOL> --format json     # Capital flow concentration
 ```
 
-If market temperature > 80 and a single sector dominates capital inflow → herding warning.
+Check whether high market temperature coincides with concentrated sector inflows. Document what counts as dominant in this sample.
 
 ### 6. Overconfidence (过度自信)
 
@@ -67,7 +67,7 @@ If market temperature > 80 and a single sector dominates capital inflow → herd
 
 **Market impact**: High turnover in bull markets; individual stocks show higher volatility than fundamentals justify.
 
-**Detect**: Turnover rate spike from `longbridge quote <SYMBOL> --format json` (turnover_rate field).
+Check `turnover_rate` via `longbridge calc-index <SYMBOL> --format json`. Compare with a disclosed historical baseline.
 
 ## Workflow
 
@@ -80,10 +80,6 @@ If market temperature > 80 and a single sector dominates capital inflow → herd
 ## CLI
 
 ```bash
-longbridge kline --help
-longbridge market-temp --help
-longbridge capital --help
-
 longbridge market-temp --format json
 longbridge kline <SYMBOL> --period day --count 60 --format json
 longbridge capital <SYMBOL> --format json
@@ -103,6 +99,4 @@ Present:
 
 | Situation                       | 简体回复                                           | 繁體回覆                                     | English reply                                                        |
 | ------------------------------- | -------------------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------- |
-| `command not found: longbridge` | 请安装 longbridge-terminal 或检查 MCP 配置。       | 請安裝 longbridge-terminal 或檢查 MCP 配置。 | Install longbridge-terminal or check MCP config.                     |
-| stderr: `not logged in`         | 请运行 `longbridge auth login`。                   | 請執行 `longbridge auth login`。             | Run `longbridge auth login`.                                         |
 | Insufficient price history      | 历史数据不足，无法可靠识别偏差信号，请延长观察期。 | 歷史數據不足，請延長觀察期。                 | Insufficient history to identify bias reliably; extend the lookback. |

@@ -7,37 +7,26 @@ Combines orderbook depth, tick-by-tick trades, and capital-flow data to assess b
 ## Workflow
 
 1. Resolve the user's symbol to `<CODE>.<MARKET>` (e.g. `NVDA.US`, `700.HK`, `600519.SH`).
-2. Run `longbridge --help` to see available subcommands; run `longbridge <subcommand> --help` to confirm current flags for each.
-3. Fetch **orderbook depth** using the depth subcommand with `--format json`.
-4. Fetch **recent tick trades** using the trades subcommand with `--format json` (check `--help` for count/range flags).
-5. Fetch **capital-flow distribution** (large / medium / small orders) with `longbridge capital <SYMBOL> --format json`.
-6. For **HK symbols only**, also fetch `longbridge brokers <SYMBOL> --format json` to identify large broker queues (potential institutional blocks).
-7. Compute or estimate:
-   - **Weighted bid-ask spread** = (best_ask − best_bid) / mid_price
-   - **Depth asymmetry** = (total_bid_volume − total_ask_volume) / (total_bid_volume + total_ask_volume) across all levels
-   - **Buy-initiated ratio** = buy-side active trades / total trades (from tick data)
-   - **Large-order net pressure** = large_buy_amount − large_sell_amount (from capital snapshot)
-   - **Order-wall levels** = price levels with volume ≥ 3× average level volume (potential support/resistance)
-8. Output a structured microstructure report (see Output section).
+2. Fetch **orderbook depth** using the depth subcommand with `--format json`.
+3. Fetch **recent tick trades** using the trades subcommand with `--format json`.
+4. Fetch **capital-flow distribution** (large / medium / small orders) with `longbridge capital <SYMBOL> --format json`.
+5. For **HK symbols only**, also fetch `longbridge brokers <SYMBOL> --format json` to identify large broker queues (potential institutional blocks).
+6. Show spread relative to midpoint, signed imbalance across all levels and walls relative to pooled mean size. Separate buy-initiated **counts** from large-order net **amounts**. Identify the session and the direction convention for each input. A price uptick alone does not establish the initiating side.
 
 ## CLI
 
 ```bash
-# Discover available subcommands and their flags first
-longbridge --help
-longbridge <subcommand> --help   # run for each subcommand before use
-
 # Orderbook depth (5/10-level bid/ask)
-longbridge <depth-subcommand> NVDA.US --format json
+longbridge depth NVDA.US --format json
 
-# Recent tick trades (check --help for count/range flags)
-longbridge <trades-subcommand> NVDA.US --format json
+# Recent tick trades
+longbridge trades NVDA.US --format json
 
 # Capital flow (large/medium/small order distribution)
-longbridge <capital-subcommand> NVDA.US --format json
+longbridge capital NVDA.US --format json
 
 # Broker queue — HK symbols only
-longbridge <brokers-subcommand> 700.HK --format json
+longbridge brokers 700.HK --format json
 ```
 
 ## Output
@@ -63,7 +52,7 @@ Key field translations (LLM maps JSON keys → user language):
 
 **Off-hours caveat**: outside regular trading hours, depth is a closing snapshot and trades are from the prior session — state this explicitly.
 
-**A-share call-auction note**: during 09:15–09:25 CST (pre-open), depth reflects indicative auction prices, not continuous quotes. Mention this when the user's query occurs in that window.
+**Auction**: label indicative quotes explicitly and keep any previous-session prints separate.
 
 **HK block trades**: trades with `type = block` or large-volume single prints may indicate off-exchange block deals — highlight these separately.
 
@@ -71,7 +60,4 @@ Key field translations (LLM maps JSON keys → user language):
 
 | Situation                       | 简体回复                                    | 繁體回復                                    | English reply                                   |
 | ------------------------------- | ------------------------------------------- | ------------------------------------------- | ----------------------------------------------- |
-| `command not found: longbridge` | 请安装 longbridge-terminal，或使用 MCP 回退 | 請安裝 longbridge-terminal，或使用 MCP 回退 | Install longbridge-terminal or use MCP fallback |
-| stderr `not logged in`          | 请运行 `longbridge auth login`              | 請執行 `longbridge auth login`              | Run `longbridge auth login`                     |
 | `brokers` on non-HK symbol      | 经纪商队列仅支持港股                        | 經紀商隊列僅支援港股                        | Broker queue is HK-only                         |
-| Other stderr                    | 原样转述，不静默重试                        | 原樣轉述，不靜默重試                        | Relay verbatim, no silent retry                 |

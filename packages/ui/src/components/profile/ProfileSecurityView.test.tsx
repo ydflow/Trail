@@ -34,7 +34,7 @@ const CONNECTION: ConnectionEntry = {
 }
 
 const HEALTH: HealthCheckReport = {
-  ai: { ok: true, detail: 'ok', error: null },
+  ai: { status: 'verified', ok: true, detail: 'ok', error: null },
   marketData: { ok: false, detail: 'offline', error: { code: 'OFFLINE', message: 'offline' } },
   skills: { ok: true, detail: 'ok', error: null },
   agentRuntime: { ok: true, detail: 'ok', error: null },

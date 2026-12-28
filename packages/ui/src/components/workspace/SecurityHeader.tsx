@@ -1,3 +1,4 @@
+import { quotePriceUnit } from './quoteCurrency';
 import React, { useEffect, useState } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
@@ -79,7 +80,7 @@ export const SecurityHeader: React.FC = () => {
           {symbol}
         </div>
         <div className="mt-1 text-[12px] text-foreground/54">
-          {t('security.header.quoteUnavailable', { error })}
+          {t(cache.timedOut ? 'security.header.quoteTimeout' : 'security.header.quoteUnavailable', { error })}
         </div>
       </div>
     );
@@ -100,8 +101,9 @@ export const SecurityHeader: React.FC = () => {
   const isPositive = quote.change >= 0;
   const changeColor = tushare ? mainlandChangeColor(quote.change) : isPositive ? 'var(--td-up, var(--positive))' : 'var(--td-down, var(--negative))';
   const name = names[symbol] ?? (info?.symbol === symbol && info.name !== quote.symbol ? info.name : undefined);
-  const priceUnit = isMainlandStockSymbol(symbol) || tushare ? '¥' : '$';
+  const priceUnit = quotePriceUnit(symbol, tushare ? 'CNY' : info?.symbol === symbol ? info.currency : undefined);
   const formatPrice = (value: number) => priceUnit + value.toFixed(2);
+  const { providerName, delayed, stale } = quote.provenance ?? {};
 
   const stats: StatCellProps[] = [
     { label: t(tushare ? 'security.tushare.openPrice' : 'security.header.open'), value: formatPrice(quote.open) },
@@ -148,12 +150,15 @@ export const SecurityHeader: React.FC = () => {
           >
             {formatSigned(quote.change)} ({formatPercent(quote.changePercent)})
           </div>
-          {!tushare && <DataFreshness
-            providerName="Longbridge"
-            updatedAtMs={quote.timestamp ? quote.timestamp * 1000 : undefined}
+          {!tushare && (quote.timestamp ? <DataFreshness
+            providerName={providerName}
+            updatedAtMs={quote.timestamp * 1000}
+            delayed={delayed}
             className="mt-1.5"
-          />}
-          {error && <span className="mt-1 text-[11px] text-foreground/65">{t('navigation.quoteStale')}</span>}
+          /> : providerName && <span className="mt-1.5 text-[10.5px] text-foreground/42">
+            {providerName}{delayed ? ' · ' + t('common.delayed') : ''}
+          </span>)}
+          {(error || stale) && <span className="mt-1 text-[11px] text-foreground/65">{t('navigation.quoteStale')}</span>}
           </div>
         <div className="flex items-center gap-2">
           <button

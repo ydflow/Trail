@@ -92,6 +92,41 @@ describe('LongbridgeFinancialDataProvider', () => {
     expect(provider.markets().map((m) => m.id)).toEqual(['US', 'HK', 'CN', 'SG']);
   });
 
+  it('drops cancelled market reads before a CLI slot opens, without cancelling other callers', async () => {
+    const saturated = Promise.withResolvers<void>();
+    const pending = Promise.withResolvers<void>();
+    const started: string[][] = [];
+    execaHandler = async (_command, args) => {
+      started.push(args);
+      if (started.length === 5) saturated.resolve();
+      await pending.promise;
+      return { stdout: CANNED[args[0]] };
+    };
+    const active = Array.from({ length: 5 }, () => provider.execute('market.quote', { symbol: 'NVDA.US' }));
+    await saturated.promise;
+    const queued = DISPATCH_CASES.filter(({ capability }) =>
+      capability.startsWith('market.') || capability === 'company.profile' || capability === 'company.valuation'
+    );
+    const cancelled = queued.map(({ capability, input }) => {
+      const controller = new AbortController();
+      const result = provider.execute(capability, input, controller.signal);
+      controller.abort('private reason');
+      return result;
+    });
+    const survivor = provider.execute('market.quote', { symbol: 'AAPL.US' }, new AbortController().signal);
+    try {
+      expect(started).toHaveLength(5);
+      for (const result of await Promise.all(cancelled)) {
+        expect(result).toEqual({ ok: false, error: { code: 'ABORTED', message: 'Request aborted' } });
+      }
+    } finally {
+      pending.resolve();
+      await Promise.all(active);
+    }
+    expect((await survivor).ok).toBe(true);
+    expect(started.slice(5)).toEqual([['quote', 'AAPL.US', '--format', 'json']]);
+  });
+
   for (const { capability, input, subcommand } of DISPATCH_CASES) {
     it(`dispatches ${capability} → ${subcommand}`, async () => {
       execaHandler = async (_command, args) => {
@@ -117,6 +152,25 @@ describe('LongbridgeFinancialDataProvider', () => {
     const result = await provider.execute('market.quote', { symbol: 'NVDA.US' });
     expect(result.ok).toBe(true);
     expect(lastArgs[1]).toBe('NVDA.US');
+  });
+
+  it('dispatches all six market-wide calendar channels concurrently without a portfolio filter', async () => {
+    const started: string[][] = [];
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    execaHandler = async (_command, args) => {
+      started.push([...args]);
+      await gate;
+      return { stdout: CANNED['finance-calendar'] };
+    };
+    const kinds = ['report', 'macrodata', 'dividend', 'closed', 'split', 'ipo'];
+    const results = Promise.all(kinds.map(eventType => provider.execute('research.events', { eventType })));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const concurrent = started.length;
+    release();
+    expect(concurrent).toBe(kinds.length);
+    expect((await results).map(r => r.ok)).toEqual(kinds.map(() => true));
+    expect(started).toEqual(kinds.map(kind => ['finance-calendar', kind, '--format', 'json']));
   });
 
   it('converts a canonical instrument to the Longbridge symbol and stamps instrumentId', async () => {
@@ -484,4 +538,21 @@ describe('auth orchestration', () => {
     const health = await testConnection({ exec });
     expect(health.status).toBe('expired');
   });
+});
+
+it('exposes neither vendor message nor debug for any CLI error code', async () => {
+  const { LongBridgeError } = await import('@finagent/longbridge-tools');
+  const { toProviderError } = await import('./adapter.ts');
+  const codes = {
+    LONGBRIDGE_NOT_INSTALLED: 'PROVIDER_ERROR', LONGBRIDGE_NOT_AUTHED: 'AUTH_EXPIRED',
+    LONGBRIDGE_PERMISSION_DENIED: 'PERMISSION_DENIED', LONGBRIDGE_RATE_LIMITED: 'RATE_LIMITED',
+    LONGBRIDGE_ABORTED: 'ABORTED', LONGBRIDGE_TIMEOUT: 'TIMEOUT',
+    INVALID_SYMBOL: 'PROVIDER_ERROR', INVALID_ARGUMENT: 'PROVIDER_ERROR',
+    LONGBRIDGE_PARSE_FAILURE: 'PARSE_FAILURE', LONGBRIDGE_UNKNOWN: 'PROVIDER_ERROR',
+  } satisfies Record<import('@finagent/longbridge-tools').ErrorCode, string>;
+  for (const key of Object.keys(codes) as (keyof typeof codes)[]) {
+    const result = toProviderError(new LongBridgeError('private message', key, 'private CLI output'));
+    expect(result.code).toBe(codes[key]);
+    expect(JSON.stringify(result)).not.toContain('private');
+  }
 });

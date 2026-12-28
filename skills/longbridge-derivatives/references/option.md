@@ -1,14 +1,8 @@
 # option
 
-See: `longbridge option --help`
+## Contract symbols
 
-Subcommands: `quote`, `chain`, `volume`
-
-## OCC option symbol format
-
-`<TICKER><YYMMDD><C|P><STRIKE×1000, 8 digits>`
-
-Example: `AAPL240119C190000` = AAPL, expires 2024-01-19, Call, strike $190.00.
+Use the exact symbol returned by the chain. The Longbridge example `AAPL240119C190000` denotes the 2024-01-19 call at $190. Its strike is unpadded.
 
 ## Two-step option discovery
 

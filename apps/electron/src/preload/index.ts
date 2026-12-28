@@ -83,7 +83,7 @@ export interface ElectronAPI {
   filings?: {
     decisions: (input: import('@finagent/core').DecisionCommand) => Promise<unknown>;
     disclosures: (symbol: string) => Promise<unknown>;
-    study: (input: import('@finagent/core').StudyQuery) => Promise<unknown>;
+    study: (input: import('@finagent/core').StudyRequest) => Promise<unknown>;
     search: (input: import('@finagent/core').DocumentQuery) => Promise<unknown>;
     command: (input: import('@finagent/core').FilingCommand) => Promise<unknown>;
     drop: (files: File[]) => Promise<unknown>;

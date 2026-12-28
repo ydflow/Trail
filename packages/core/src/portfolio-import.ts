@@ -21,6 +21,7 @@ export interface PortfolioImportRow {
   confidence: number;
   /** User-safe issue descriptions; malformed imports fail cleanly (spec §103). */
   issues: string[];
+  unterminatedQuoteLine?: number;
 }
 
 export interface PortfolioImportDraft {

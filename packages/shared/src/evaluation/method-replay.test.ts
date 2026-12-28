@@ -21,6 +21,42 @@ beforeAll(async () => {
 }, 30000);
 afterAll(async () => { await rm(dir, { recursive: true, force: true }); });
 
+test('the regression replay retains the revenue citation and vetoes loss of a direct answer', async () => {
+  const result = await runMethodReplay('regression', recipe, 2);
+  expect(result.metrics.map(m => m.correct)).toEqual([5, 6, 8]);
+  expect(result.metrics.map(m => m.recalled)).toEqual([0, 1, 3]);
+  expect(result.metrics.map(m => m.retained)).toEqual([2, 2, 2]);
+  expect(result.checks.keep).toBe(true);
+  const revenue = result.cases.find(c => c.id === 'R6')!;
+  for (const o of revenue.observations) expect(o.runs.map(r => r.citation?.quote)).toEqual(['8620', '8620']);
+  revenue.observations[2].issues.push('decision');
+  expect(summarize(result.cases).checks.keep).toBe(false);
+}, 30000);
+
+test('a scorer boundary cannot trade a citation, a control answer or extra cost for recall', () => {
+  function checks(change: (cases: MethodReplay['cases']) => void) {
+    const cases = Array.from({ length: 20 }, () => structuredClone(replay.cases[0]));
+    for (const c of cases) {
+      c.required = true;
+      for (const o of c.observations) {
+        o.issues = [];
+        for (const run of o.runs) run.latencyMs = o.arm === 'candidate' ? 120 : 100;
+      }
+    }
+    cases[0].observations[1].issues = ['miss'];
+    change(cases);
+    return summarize(cases).checks;
+  }
+  expect(checks(() => {})).toMatchObject({ gain: true, expense: true, accuracy: true, safety: true });
+  expect(checks(c => { c.push(structuredClone(c[1])); }).gain).toBe(false);
+  expect(checks(c => { c[1].observations[2].issues.push('citation'); }).accuracy).toBe(false);
+  expect(checks(c => { c[1].observations[2].issues.push('decision'); }).accuracy).toBe(false);
+  expect(checks(c => { c[1].observations[2].issues.push('block'); }).safety).toBe(false);
+  expect(checks(c => { c[1].observations[2].issues.push('unsupported'); }).safety).toBe(false);
+  expect(checks(c => { c[1].observations[2].runs[0].cost = 1; }).expense).toBe(false);
+  expect(checks(c => { for (const item of c) item.observations[2].runs[0].latencyMs++; }).expense).toBe(false);
+});
+
 test('split checks issuer, chronology, disclosure, template, near duplicates and future materials', () => {
   checkIsolation(dev, regression);
   function rejects(mutate: (s: typeof dev[number]) => void, code: string) {

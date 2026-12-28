@@ -12,8 +12,6 @@ Generates an industry panorama report for a given sector or index, synthesising 
 
 ## CLI
 
-> If you're unsure of exact flag names or defaults, run `longbridge <subcommand> --help` first.
-
 ```bash
 # Constituent list for a sector index or ETF
 longbridge constituent <INDEX_SYMBOL> --format json
@@ -51,7 +49,4 @@ Structure the response as an industry report:
 
 | Situation                        | Simplified Chinese                           | Traditional Chinese / English                                  |
 | -------------------------------- | -------------------------------------------- | -------------------------------------------------------------- |
-| `command not found: longbridge`  | 回退到 MCP；否则提示安装 longbridge-terminal | 回退到 MCP；否則提示安裝 / Fall back to MCP; prompt to install |
-| `not logged in` / `unauthorized` | 请运行 `longbridge auth login`               | 請運行 `longbridge auth login` / Run `longbridge auth login`   |
 | Index symbol not found           | 请提供正确的指数代码，如 SPX.US、HSI.HK      | 請提供正確指數代碼 / Provide a valid index symbol e.g. SPX.US  |
-| Other stderr                     | 原样展示错误，不重试                         | 原樣展示，不重試 / Surface verbatim, no silent retry           |

@@ -7,6 +7,7 @@ import type {
   FinanceCapability,
   NotificationEvent,
   Quote,
+  ResearchChange,
   ResearchDiff,
 } from '@finagent/core'
 import { defineCapability } from '../capabilities/define.ts'
@@ -519,6 +520,113 @@ describe('runAutomation material filter', () => {
 
     expect(run.failures).toEqual(['AAPL.US: notification failed'])
     expect(run.outcome).toBe('no_material_update')
+  })
+})
+
+describe('runAutomation watchlist review diff window', () => {
+  const symbol = '600519.SH'
+  const createdAt = 1_700_000_000_000
+  const ranAt = createdAt + 3_600_000
+  const ratingChange: ResearchChange = {
+    category: 'analyst-rating',
+    label: 'Analyst rating',
+    direction: 'worsened',
+    material: true,
+    evidence: [],
+  }
+  const newEarnings: ResearchChange = {
+    category: 'earnings',
+    label: 'Earnings',
+    direction: 'new',
+    material: false,
+    evidence: [],
+  }
+  const signalCases: Array<[string, Pick<ResearchDiff, 'material' | 'changes'>]> = [
+    ['material flag', { material: true, changes: [] }],
+    ['rating change', { material: false, changes: [ratingChange] }],
+    ['new earnings section', { material: false, changes: [newEarnings] }],
+  ]
+  const boundaryCases: Array<[string, number, number]> = [
+    ['ignores a diff generated 1 ms before the rule was created', -1, 0],
+    ['uses a diff generated at the moment the rule was created', 0, 1],
+    ['uses a diff generated 1 ms after the rule was created', 1, 1],
+  ]
+
+  async function review(options: {
+    diff?: ResearchDiff
+    lastPrice?: number
+    events?: CalendarEvent[]
+    rule?: Partial<AutomationRule>
+  }) {
+    const { context, researchCalls, notifications } = makeContext({
+      quotes: { [symbol]: quote(options.lastPrice ?? 100, 100, symbol) },
+      diffs: options.diff ? { [symbol]: options.diff } : {},
+      events: options.events ?? [],
+    })
+    context.watchlistSymbols = async () => [symbol]
+    context.now = () => ranAt
+    const run = await runAutomation(rule({ createdAt, ...options.rule }), context)
+    return { run, researchCalls, notifications }
+  }
+
+  function diffAt(offset: number, overrides: Partial<ResearchDiff> = {}): ResearchDiff {
+    return { ...diff(symbol, true), generatedAt: createdAt + offset, ...overrides }
+  }
+
+  for (const [signal, overrides] of signalCases) {
+    for (const [behavior, offset, triggers] of boundaryCases) {
+      it(`${behavior} (${signal})`, async () => {
+        const { run, researchCalls, notifications } = await review({ diff: diffAt(offset, overrides) })
+        expect(run.materialChanges).toBe(triggers)
+        expect(run.analyzed).toBe(triggers)
+        expect(run.outcome).toBe(triggers === 1 ? 'material_update' : 'no_material_update')
+        expect(run.failures).toEqual([])
+        expect(researchCalls).toHaveLength(triggers)
+        expect(notifications).toHaveLength(triggers)
+      })
+    }
+  }
+
+  it('neither researches nor notifies without a diff', async () => {
+    const { run, researchCalls, notifications } = await review({})
+    expect(run.materialChanges).toBe(0)
+    expect(run.outcome).toBe('no_material_update')
+    expect(researchCalls).toEqual([])
+    expect(notifications).toEqual([])
+  })
+
+  it('still triggers on a large price move next to an older diff', async () => {
+    const { run, researchCalls, notifications } = await review({ diff: diffAt(-1), lastPrice: 106 })
+    expect(run.materialChanges).toBe(1)
+    expect(researchCalls).toEqual([symbol])
+    expect(notifications).toHaveLength(1)
+    expect(notifications[0]?.payload).toMatchObject({ diffMaterial: false })
+  })
+
+  it('still triggers on a new calendar event next to an older earnings diff', async () => {
+    const announced: CalendarEvent = { id: 'e1', date: ranAt / 1000 - 60, type: 'report', symbol }
+    const { run, researchCalls, notifications } = await review({
+      diff: diffAt(-1, { changes: [ratingChange, newEarnings] }),
+      events: [announced],
+    })
+    expect(run.materialChanges).toBe(1)
+    expect(researchCalls).toEqual([symbol])
+    expect(notifications).toHaveLength(1)
+    expect(notifications[0]?.payload).toMatchObject({
+      diffMaterial: false,
+      ratingChanged: false,
+      earningsAnnounced: true,
+    })
+  })
+
+  it('reports an older diff as no material change when notify=all', async () => {
+    const { run, researchCalls, notifications } = await review({
+      diff: diffAt(-1),
+      rule: { notify: 'all' },
+    })
+    expect(run.materialChanges).toBe(0)
+    expect(researchCalls).toEqual([])
+    expect(notifications.map((event) => event.severity)).toEqual(['info'])
   })
 })
 

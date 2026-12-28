@@ -61,11 +61,34 @@ export async function verifyProbe({ session, prepare, save, files }) {
     assert.equal(checks.blocked, false);
     const { branches } = report.retrieval.probe;
     assert.deepEqual(branches.map(b => b.state), ['judged', 'judged']);
-    assert.deepEqual(branches.map(b => b.accepted.length), [1, 0]);
-    const ref = branches[0].accepted[0];
-    assert.equal(ref.documentId, files[2].id);
-    assert.equal(ref.segmentId, 'p10-s51');
-    assert.ok(checks.claims.some(c => c.semantic === 'supported' && c.sources[0]?.ref?.segmentId === ref.segmentId));
+    // Annual consolidated and parent-only statements contain different cash receipts.
+    const annual = [
+      ['p64-s37', '合并现金流量表', '183,990,403,487.80', '1839.90'],
+      ['p66-s46', '母公司现金流量表', '110,369,954,530.92', '1103.70'],
+    ];
+    const accepted = branches[0].accepted;
+    assert.deepEqual(accepted, annual.map(([segmentId]) => ({ documentId: files[0].id, segmentId })));
+    assert.deepEqual(branches[1].accepted, []);
+    const matches = (ref, source) => source.ref?.documentId === ref.documentId && source.ref.segmentId === ref.segmentId;
+    for (const [i, ref] of accepted.entries()) {
+      const [, heading, amount, expected] = annual[i];
+      const page = await ctx.filing({ action: 'open', symbol: report.symbol, ...ref });
+      assert.ok(page.segments.some(s => s.text === heading));
+      assert.ok(page.segments.some(s => s.id === ref.segmentId && s.text === amount));
+      const claims = checks.claims.filter(c => c.sources.some(source => matches(ref, source)));
+      assert.equal(claims.length, 1);
+      const [claim] = claims;
+      assert.equal(claim.semantic, 'supported');
+      assert.equal(claim.field, '销售商品、提供劳务收到的现金');
+      assert.equal(claim.expected, expected);
+      assert.equal(claim.sources[0].currency, 'CNY');
+      assert.equal(claim.sources[0].period, '2025-12-31');
+      assert.equal(claim.sources[0].value, amount);
+    }
+    // Check the quarterly locator independently of ranking across years.
+    const quarter = await ctx.invoke('search', { symbol: report.symbol, documentIds: [files[2].id], query: '销售收现' });
+    assert.ok(quarter.hits.some(hit => hit.ref.documentId === files[2].id && hit.ref.segmentId === 'p10-s51'
+      && hit.excerpt.includes('143,522,752,519.23')));
     assert.deepEqual(report.probeReview.open, ['demand', 'terms']);
     await shot('07-merged');
     await id('open-execution').click();
@@ -119,7 +142,7 @@ export async function verifyProbe({ session, prepare, save, files }) {
     const after = await research('checkReport', { reportId: discarded, action: 'read' });
     assert.equal(after.blocked, false);
     assert.equal(dropped.probeReview.added, 0);
-    assert.ok(!after.claims.some(c => c.sources[0]?.ref?.segmentId === ref.segmentId));
+    assert.ok(!after.claims.some(c => c.sources.some(source => accepted.some(ref => matches(ref, source)))));
     assert.deepEqual(await research('getReport', { reportId: original }), report);
     save('revisions', { before: report.probeReview, revision, after: revised.probeReview,
       discarded, dropped: dropped.probeReview, original });

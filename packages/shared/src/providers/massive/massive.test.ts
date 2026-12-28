@@ -1,8 +1,11 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it, spyOn } from 'bun:test'
 import type { Kline, ProviderResult, Quote, StaticInfo } from '@finagent/core'
 import { DEFAULT_INSTRUMENT_CATALOG } from '@finagent/core'
 import { MassiveFinancialDataProvider } from './adapter.ts'
 import { TtlCache } from './cache.ts'
+import { ProviderRouter } from '../router.ts'
+import { createRouterFetchers } from '../router-fetchers.ts'
+import { MarketDataService } from '../../agent/market-data-service.ts'
 
 const originalFetch = globalThis.fetch
 
@@ -233,6 +236,119 @@ describe('MassiveFinancialDataProvider', () => {
     expect(first.ok).toBe(true)
     expect(second.ok).toBe(true)
     expect(calls).toHaveLength(1)
+  })
+
+  it('sends a real request when the cache is skipped and keeps ordinary quotes cached', async () => {
+    let status = 200
+    const payload = snapshotPayload()
+    const calls = installFetch(() => jsonResponse(payload, status))
+    const provider = makeProvider('key')
+    const input = { symbol: 'AAPL.US' }
+    const quote = () => provider.execute<Quote>('market.quote', input)
+    const probe = () => provider.execute<Quote>('market.quote', input, undefined, { skipCache: true })
+
+    await quote()
+    expect(await quote()).toMatchObject({ ok: true, data: { lastPrice: 120.42 } })
+    expect(calls).toHaveLength(1)
+
+    status = 503
+    expect(await probe()).toMatchObject({ ok: false, error: { code: 'UNKNOWN', retryable: true } })
+    expect(calls).toHaveLength(2)
+    expect(await quote()).toMatchObject({ ok: true, data: { lastPrice: 120.42 } })
+    expect(calls).toHaveLength(2)
+
+    status = 200
+    payload.ticker.lastTrade.p = 130
+    expect(await probe()).toMatchObject({ ok: true, data: { lastPrice: 130 } })
+    expect(calls).toHaveLength(3)
+    expect(await quote()).toMatchObject({ ok: true, data: { lastPrice: 130 } })
+    expect(calls).toHaveLength(3)
+  })
+
+  it('keeps fifty entries for five minutes and evicts the oldest distinct key first', () => {
+    const now = spyOn(Date, 'now').mockReturnValue(0)
+    try {
+      const cache = new TtlCache<number>()
+      for (let i = 0; i < 50; i++) cache.set(String(i), i)
+      cache.set('1', 100)
+      expect(cache.get('0')).toBe(0)
+      cache.set('50', 50)
+      expect(cache.get('0')).toBeUndefined()
+      now.mockReturnValue(299999)
+      expect(cache.get('1')).toBe(100)
+      now.mockReturnValue(300000)
+      expect(cache.get('1')).toBeUndefined()
+    } finally {
+      now.mockRestore()
+    }
+  })
+
+  it('records fallback rejection before HTTP for non-US listings, retaining delayed US provenance', async () => {
+    const calls = installFetch(() => jsonResponse(snapshotPayload()))
+    const router = new ProviderRouter()
+    const fallback = makeProvider('fixture')
+    const primary = makeProvider('unreachable')
+    router.register({
+      kind: 'financial-data', id: 'primary', name: 'Primary', capabilities: () => ['market.quote'],
+      markets: () => primary.markets(), status: async () => ({ status: 'connected', lastCheck: 1 }),
+      execute: async () => ({ ok: false, error: { code: 'TIMEOUT', message: 'fixture' } }),
+    })
+    router.register(fallback)
+    router.setRouting({ primary: 'primary', fallback: 'massive' })
+    for (const symbol of ['00700.HK', '600519.SH', '000001.SZ', 'D05.SG']) {
+      const result = await router.execute('market.quote', { symbol })
+      expect(result).toMatchObject({ ok: false, error: { code: 'TIMEOUT', failoverTrail: [
+        { providerId: 'primary', code: 'TIMEOUT' },
+        { providerId: 'massive', code: 'UNSUPPORTED_CAPABILITY' },
+      ] } })
+    }
+    expect(calls).toHaveLength(0)
+    const result = await router.execute('market.quote', { symbol: 'AAPL.US' })
+    expect(result).toMatchObject({ ok: true, provenance: {
+      providerId: 'massive', delayed: true, failoverTrail: [{ providerId: 'primary', code: 'TIMEOUT' }],
+    } })
+    expect(calls).toHaveLength(1)
+  })
+
+  it('hands the desktop quote the provider that answered, through failover, caching and recovery', async () => {
+    const calls = installFetch(() => jsonResponse(snapshotPayload()))
+    const router = new ProviderRouter()
+    const live = {
+      symbol: 'AAPL.US', lastPrice: 121, change: 0.56, changePercent: 0.46, volume: 1, timestamp: 1699559100,
+      high: 122, low: 119, open: 121, prevClose: 120.44,
+    }
+    let down = false
+    router.register({
+      id: 'longbridge', name: 'Longbridge', kind: 'financial-data',
+      capabilities: () => ['market.quote'], markets: () => [],
+      status: async () => ({ status: 'connected', lastCheck: 0 }),
+      execute: async <T>(): Promise<ProviderResult<T>> => down
+        ? { ok: false, error: { code: 'TIMEOUT', message: 'slow' } }
+        : { ok: true, data: live as T, provenance: {
+            providerId: 'longbridge', providerName: 'Longbridge', fetchedAt: 1, stale: false,
+          } },
+    })
+    router.register(makeProvider('key'))
+    router.setRouting({ primary: 'longbridge', fallback: 'massive' })
+    let now = 0
+    const market = new MarketDataService({ fetchers: createRouterFetchers(router), quoteTTL: 100, now: () => now })
+
+    const direct = await market.getQuote('AAPL.US')
+    expect(direct).toMatchObject({ lastPrice: 121, provenance: { providerId: 'longbridge', providerName: 'Longbridge' } })
+    expect(direct.provenance?.delayed).toBeUndefined()
+
+    down = true
+    now = 101
+    const fallback = await market.getQuote('AAPL.US')
+    expect(fallback).toMatchObject({ lastPrice: 120.42, provenance: {
+      providerId: 'massive', providerName: 'Massive (Polygon.io)', delayed: true, stale: false,
+    } })
+    down = false
+    expect(await market.getQuote('AAPL.US')).toEqual(fallback)
+    expect(calls).toHaveLength(1)
+
+    now = 202
+    expect(await market.getQuote('AAPL.US')).toEqual(direct)
   })
 
   it('refetches after the cache TTL expires', async () => {

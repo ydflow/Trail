@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAtomValue, useSetAtom, useStore } from 'jotai';
 import { isMainlandStockSymbol, type Kline, type ResearchReport, type ResearchReportVersion, type ResearchRunSummary } from '@finagent/core';
 import {
@@ -26,6 +26,7 @@ interface ResearchIndex {
   allVersions?: ResearchReportVersion[] | null;
   versions: ResearchReportVersion[] | null;
   reports: ResearchReport[] | null;
+  summaries?: Map<string, string | undefined>;
   runs: ResearchRunSummary[] | null;
   tracking?: import('@finagent/core').TrackingResult;
   archive?: import('@finagent/core').ArchiveItem[];
@@ -45,6 +46,7 @@ export function useResearchIndex(): ResearchIndex {
   const graphId = page === 'graph' ? selection?.reportId : undefined;
   const reportCache = useRef(new Map<string, ResearchReport>());
   useEffect(() => { reportCache.current.clear(); }, [research, revision]);
+  const summaries = useMemo(() => new Map<string, string | undefined>(), [research]);
   const [index, setIndex] = useState<ResearchIndex>({ versions: null, reports: null, runs: null, reviews: null, loading: true, incomplete: false });
   useEffect(() => {
     let disposed = false;
@@ -66,17 +68,19 @@ export function useResearchIndex(): ResearchIndex {
       const latest = latestBySymbol(versions ?? [], item => item.generatedAt);
       const pinned = versions?.find(v => v.id === graphId);
       const requested = pinned && !latest.includes(pinned) ? [...latest, pinned] : latest;
-      const records = await Promise.all(requested.map(async run => {
+      const read = async (run: ResearchReportVersion) => {
         const reportId = run.id;
         const cached = reportCache.current.get(reportId);
         if (cached?.symbol === run.symbol) return cached;
         const response = await research?.getReport({ reportId }).catch(() => null);
         const report = response?.ok && response.data;
         return report && report.id === reportId && report.symbol === run.symbol ? report : null;
-      }));
+      };
+      const records = await Promise.all(requested.map(read));
       if (disposed || request !== sequence) return;
       const byId = new Map(records.filter((item): item is ResearchReport => !!item).map(report => [report.id, report]));
       reportCache.current = byId;
+      for (const { id } of requested) summaries.set(id, byId.get(id)?.summary);
       const reviews = theses?.ok ? thesesNeedingReview(theses.data) : null;
       const tracking = inbox?.ok ? inbox.data : undefined;
       const archive = queue?.ok ? queue.data.index?.map(v => ({ ...v,
@@ -87,6 +91,7 @@ export function useResearchIndex(): ResearchIndex {
         requestedGraphId: graphId,
         graphReport: graphId ? byId.get(graphId) : undefined,
         runs: runs?.ok ? [...updates.values(), ...runs.data.filter(run => !updates.has(run.id))] : null,
+        summaries: new Map(summaries),
         reports: versions ? latest.flatMap(entry => byId.get(entry.id) ?? []) : null,
         incomplete: records.includes(null) || (!!research?.tracking && !tracking) || (!!research?.review && !archive) || (!!research?.listReportVersions && !catalog?.ok),
         reviews: archive ? archive.reduce((n,v) => n+v.pending, reviews?.length ?? 0) : reviews?.length ?? null,
@@ -96,6 +101,13 @@ export function useResearchIndex(): ResearchIndex {
       if (!research?.onProgress && runs?.ok && runs.data.some(run => !(run.status in TERMINAL_RUN_STATUSES))) {
         timer = setTimeout(load, 3000);
       }
+      if (page !== 'archive') return;
+      const older = versions?.filter(item => !requested.includes(item) && summaries.get(item.id) === undefined) ?? [];
+      for (const version of older) {
+        summaries.set(version.id, (await read(version))?.summary);
+        if (disposed || request !== sequence) return;
+      }
+      if (older.length) setIndex(last => ({ ...last, summaries: new Map(summaries) }));
     }
     void load();
     const unsubscribe = research?.onProgress?.(run => {
@@ -110,7 +122,7 @@ export function useResearchIndex(): ResearchIndex {
       }
     });
     return () => { disposed = true; clearTimeout(timer); unsubscribe?.(); };
-  }, [page, research, thesis, revision, graphId]);
+  }, [page, research, thesis, revision, graphId, summaries]);
   return graphId && index.requestedGraphId !== graphId ? { ...index, loading: true } : index;
 }
 

@@ -1,24 +1,9 @@
 # Go SDK — QuoteContext
 
-Every method takes `context.Context` first and returns `(result, error)`.
-
-## Subscriptions
+See [subscribe](../../scripts/examples.go) for quote and depth callbacks, including the initial snapshot. This call unsubscribes from one channel.
 
 ```go
-// Subscribe (isFirstPush=true sends current snapshot immediately)
-err := ctx.Subscribe(c, []string{"700.HK"}, []quote.SubType{quote.SubTypeQuote, quote.SubTypeDepth}, true)
-
-// Unsubscribe (unSubAll=true clears everything)
 err := ctx.Unsubscribe(c, false, []string{"700.HK"}, []quote.SubType{quote.SubTypeQuote})
-```
-
-Register push handlers **before** subscribing:
-
-```go
-ctx.OnQuote(func(e *quote.PushQuote)   { /* ... */ })
-ctx.OnDepth(func(e *quote.PushDepth)   { /* ... */ })
-ctx.OnTrade(func(e *quote.PushTrade)   { /* ... */ })
-ctx.OnBrokers(func(e *quote.PushBrokers){ /* ... */ })
 ```
 
 ## Market Data

@@ -1,18 +1,21 @@
 // Test-only entry. Install the guards before loading the normal compiled main.
 // No test data or switches are shipped in src/ or the renderer.
-import { app, shell } from 'electron';
+import { app, ipcMain, shell } from 'electron';
 import childProcess from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
-import { Socket } from 'node:net';
+import { restrictNetwork } from './loopback-only.mjs';
 import { fileURLToPath } from 'node:url';
+
+// The motion test collects offscreen bitmaps in this process only.
+if (app.commandLine.getSwitchValue('js-flags') === '--expose-gc') app.commandLine.removeSwitch('js-flags');
 
 const audit = globalThis.offlineAudit = { network: 0, rejectedCommands: 0, fixtures: {} };
 const deny = () => {
   audit.network++;
   throw new Error('Offline Electron test: network disabled');
 };
-Socket.prototype.connect = deny;
-globalThis.fetch = async () => deny();
+const modelOrigin = process.env.TRAIL_TEST_MODEL_ORIGIN;
+restrictNetwork(modelOrigin, deny);
 shell.openExternal = async () => deny();
 app.on('session-created', (session) => {
   session.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_, callback) => {
@@ -30,6 +33,15 @@ function rejectCommand() {
   throw new Error('Offline Electron test: external commands disabled');
 }
 childProcess.spawn = (file, args = [], options = {}) => {
+  if (modelOrigin && file === process.env.FINAGENT_PI_COMMAND && options.shell === false &&
+      args[0] === '@mariozechner/pi-coding-agent' && args[1] === '--mode' && args[2] === 'rpc') {
+    audit.localPi = (audit.localPi ?? 0) + 1;
+    const guard = new URL('./loopback-only.mjs', import.meta.url).href;
+    const env = { ...options.env, TRAIL_PI_TEST_DENIALS: process.env.TRAIL_TEST_DENIAL_FILE };
+    const cli = process.env.TRAIL_TEST_PI_CLI;
+    if (cli) return spawn(process.env.TEST_NODE, ['--import', guard, cli, ...args.slice(1)], { ...options, env });
+    return spawn(file, args, { ...options, env: { ...env, NODE_OPTIONS: '--import=' + guard } });
+  }
   // Only the pinned, local CPU scorer may run in the filing decision suite.
   const script = fileURLToPath(new URL('../build/filings/decisions.py', import.meta.url));
   if (process.env.TRAIL_DECISION_PYTHON && file === process.env.TRAIL_DECISION_PYTHON &&
@@ -54,4 +66,20 @@ for (const method of ['exec', 'execFile', 'execFileSync', 'execSync', 'spawnSync
   childProcess[method] = rejectCommand;
 }
 syncBuiltinESMExports();
-await import('../src/main/index.js');
+
+// Let the research test hold a metadata read without replacing its result
+// or the production handler's ownership and cutoff checks.
+const handle = ipcMain.handle;
+ipcMain.handle = function (channel, listener) {
+  if (channel !== 'filings:command') return handle.call(this, channel, listener);
+  return handle.call(this, channel, async (event, input) => {
+    const gate = globalThis.offlineCitationGate;
+    if (gate && input?.action === 'open' && !input.includeBytes && input.segmentId === gate.segmentId) {
+      gate.blocked = true;
+      await gate.promise;
+    }
+    return listener(event, input);
+  });
+};
+try { await import('../src/main/index.js'); }
+finally { ipcMain.handle = handle; }

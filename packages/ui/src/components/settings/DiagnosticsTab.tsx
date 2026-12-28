@@ -4,9 +4,11 @@ import { useFinagentClient } from '../../client';
 import {
   collectDiagnosticsSnapshot,
   exportDiagnosticsBundle,
+  restartDiagnosticsRuntime,
   type DiagnosticsBundle,
   type DiagnosticsErrorEntry,
   type DiagnosticsFinancialProvider,
+  type RuntimeRestartOutcome,
 } from '../../client/diagnostics';
 import { Button } from '../primitives/Button';
 
@@ -34,8 +36,10 @@ export const DiagnosticsTab: React.FC = () => {
   const [bundle, setBundle] = useState<DiagnosticsBundle | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [exportNotice, setExportNotice] = useState<'exportSaved' | 'exportFailed' | null>(null);
   const [copied, setCopied] = useState(false);
   const [restarting, setRestarting] = useState(false);
+  const [restartOutcome, setRestartOutcome] = useState<RuntimeRestartOutcome | null>(null);
 
 
   const refresh = useCallback(async () => {
@@ -55,8 +59,11 @@ export const DiagnosticsTab: React.FC = () => {
 
   const onExport = useCallback(async () => {
     setExporting(true);
+    setExportNotice(null);
     try {
-      await exportDiagnosticsBundle(client);
+      const result = await exportDiagnosticsBundle(client);
+      if (!result) setExportNotice('exportFailed');
+      else if (!result.canceled) setExportNotice('exportSaved');
     } finally {
       setExporting(false);
     }
@@ -64,8 +71,9 @@ export const DiagnosticsTab: React.FC = () => {
 
   const onRestartRuntime = useCallback(async () => {
     setRestarting(true);
+    setRestartOutcome(null);
     try {
-      await client.diagnostics?.restartRuntime?.();
+      setRestartOutcome(await restartDiagnosticsRuntime(client));
       await refresh();
     } finally {
       setRestarting(false);
@@ -82,6 +90,12 @@ export const DiagnosticsTab: React.FC = () => {
       setCopied(false);
     }
   }, [bundle]);
+
+  const restartAlert = (restartOutcome === 'failed' || restartOutcome === 'unsupported') && (
+    <p role="alert" className="text-[12px] text-destructive">
+      {t(restartOutcome === 'failed' ? 'diagnostics.restartFailed' : 'diagnostics.restartUnsupported')}
+    </p>
+  );
 
   return (
     <div className="space-y-6">
@@ -102,11 +116,20 @@ export const DiagnosticsTab: React.FC = () => {
         </div>
       </div>
 
+      {exportNotice === 'exportSaved' && (
+        <p role="status" className="text-xs text-accent">{t('diagnostics.exportSaved')}</p>
+      )}
+      {exportNotice === 'exportFailed' && (
+        <p role="alert" className="text-xs text-destructive">{t('diagnostics.exportFailed')}</p>
+      )}
+
       {error && (
         <div className="rounded-[10px] border border-[color-mix(in_srgb,var(--info)_30%,transparent)] bg-[color-mix(in_srgb,var(--info)_10%,transparent)] px-4 py-3 text-[12px] text-foreground/78">
           {error}
         </div>
       )}
+
+      {!bundle && restartAlert}
 
       {bundle && (
         <>
@@ -178,6 +201,7 @@ export const DiagnosticsTab: React.FC = () => {
                 {restarting ? t('diagnostics.restarting') : t('diagnostics.restartRuntime')}
               </Button>
             </div>
+            {restartAlert}
           </Section>
 
           <Section title={t('diagnostics.sectionLastErrors')}>

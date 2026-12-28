@@ -8,7 +8,7 @@ import type {
   ThesisImpactInput,
 } from '@finagent/core';
 import { CapabilityExecutor, type RunAllSpec, type RunOutcome } from '../capabilities/executor.ts';
-import { dataForModel } from '../capabilities/model-data.ts';
+import { bundleValue, dataForModel } from '../capabilities/model-data.ts';
 import { createCodeError } from '../agent/errors.ts';
 import type { ThesisImpactRepository, ThesisRepository } from './repository.ts';
 import { reportToThesis } from './converter.ts';
@@ -192,7 +192,10 @@ function buildDataBundle(outcomes: RunOutcome[]): string {
   const bundle: Record<string, unknown> = {};
   for (const outcome of outcomes) {
     const { capabilityId } = outcome.record;
-    if (outcome.result) bundle[capabilityId] = dataForModel(capabilityId, outcome.result);
+    if (outcome.result) {
+      const data = dataForModel(capabilityId, outcome.result);
+      bundle[capabilityId] = bundleValue(capabilityId, data, outcome.result.provenance?.provider);
+    }
   }
   return JSON.stringify(bundle);
 }

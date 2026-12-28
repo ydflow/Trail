@@ -78,6 +78,10 @@ it('pauses the selected task, counts repeated tool steps separately and blocks r
   const research = {
     ...fallbackClient.research!,
     listRuns: async () => ({ ok: true as const, data: [initial] }),
+    cancel: async (input: { runId: string }) => {
+      calls.push(input);
+      return { ok: true as const, data: undefined };
+    },
     control: async (id: string, command: ResearchRunCommand) => {
       calls.push([id, command]);
       return { ok: true as const, data: paused };
@@ -117,6 +121,8 @@ it('pauses the selected task, counts repeated tool steps separately and blocks r
     expect(byId('run-approve')?.disabled).toBe(true);
     expect(byId('run-decline')?.disabled).toBe(false);
     expect(byId('cancel-research')?.disabled).toBe(false);
+    await act(async () => byId('cancel-research')!.click());
+    expect(calls.slice(2)).toEqual([{ runId: initial.id }]);
   } finally {
     await act(async () => root.unmount());
     delete bridge.electronAPI;

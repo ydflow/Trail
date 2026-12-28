@@ -21,6 +21,7 @@ import {
   countFailureModes,
   gatePassed,
   summarizeExperiment,
+  summarizeMetricsForComparison,
   verdictForRun,
 } from './aggregate.ts';
 
@@ -80,7 +81,6 @@ function makeResult(
   };
 }
 
-/** `EvaluationBaseline.metrics` is keyed by the whole metric union. */
 function makeBaselineMetrics(
   overrides: Partial<Record<EvaluationMetricId, number>> = {}
 ): Record<EvaluationMetricId, number> {
@@ -235,6 +235,39 @@ describe('aggregateScores (spec §75)', () => {
     expect(aggregateScores(results, ['groundedness'])).toEqual([
       { metric: 'groundedness', score: 1, sampleCount: 1 },
     ]);
+  });
+
+  it('excludes NaN and Infinity from averages, composite, and comparison summary', () => {
+    const results = [1, 0, NaN, Infinity].map((value) =>
+      makeResult([makeScore('groundedness', value)])
+    );
+    expect(aggregateScores(results, ['groundedness'])).toEqual([
+      { metric: 'groundedness', score: 0.5, sampleCount: 2 },
+    ]);
+    expect(compositeScore(results)).toBe(0.5);
+    expect(summarizeMetricsForComparison(results).groundedness).toBe(0.5);
+  });
+
+  it('keeps a zero score and ignores -Infinity', () => {
+    const results = [0, -Infinity].map((value) =>
+      makeResult([makeScore('groundedness', value)])
+    );
+    expect(aggregateScores(results, ['groundedness'])).toEqual([
+      { metric: 'groundedness', score: 0, sampleCount: 1 },
+    ]);
+    expect(compositeScore(results)).toBe(0);
+    expect(summarizeMetricsForComparison(results).groundedness).toBe(0);
+  });
+
+  it('returns no measurable score when every value is missing or non-finite', () => {
+    const results = [NaN, Infinity, -Infinity, null].map((value) =>
+      makeResult([makeScore('groundedness', value)])
+    );
+    expect(aggregateScores(results, ['groundedness'])).toEqual([
+      { metric: 'groundedness', score: null, sampleCount: 0 },
+    ]);
+    expect(compositeScore(results)).toBeNull();
+    expect('groundedness' in summarizeMetricsForComparison(results)).toBe(false);
   });
 });
 
@@ -526,6 +559,16 @@ describe('compareToBaseline / gatePassed (spec §76-77)', () => {
     const results = [makeResult([makeScore('task_completion', score)], { id: 'result-1', runId: 'run-1' })];
     return summarizeExperiment(runs, results, []);
   }
+
+  it('tolerates the exact decimal boundary but detects a larger decline', () => {
+    const decimal = makeBaseline({
+      metrics: makeBaselineMetrics({ task_completion: 0.91 }),
+      thresholds: { task_completion: 0.02 },
+    });
+    expect(gatePassed(compareToBaseline(summaryWith(0.89), decimal))).toBe(true);
+    expect(gatePassed(compareToBaseline(summaryWith(0.889999), decimal))).toBe(false);
+    expect(gatePassed(compareToBaseline(summaryWith(1), decimal))).toBe(true);
+  });
 
   it('passes a regression within the threshold', () => {
     const [tm] = compareToBaseline(summaryWith(0.96), baseline).filter(

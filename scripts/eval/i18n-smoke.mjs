@@ -23,8 +23,14 @@ const workdir = await mkdtemp(join(tmpdir(), 'trail-i18n-smoke-'));
 
 try {
   const proc = Bun.spawn(
-    ['bun', runScript, '--smoke', '--dataset', 'trail-agent-v1-zh', '--mode', 'fixture', '--store', workdir],
-    { stdout: 'inherit', stderr: 'inherit', cwd: resolve(here, '..', '..') }
+    [process.execPath, '--no-env-file', runScript, '--smoke', '--dataset', 'trail-agent-v1-zh', '--mode', 'fixture', '--store', workdir],
+    {
+      stdout: 'inherit', stderr: 'inherit', cwd: resolve(here, '..', '..'),
+      env: {
+        SystemRoot: process.env.SystemRoot, PATH: workdir, HOME: workdir, USERPROFILE: workdir,
+        TMPDIR: workdir, TEMP: workdir, TMP: workdir, LOCALAPPDATA: workdir, APPDATA: workdir,
+      },
+    }
   );
   const code = await proc.exited;
   process.exitCode = code ?? 1;

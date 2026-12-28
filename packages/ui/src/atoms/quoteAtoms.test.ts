@@ -181,6 +181,19 @@ describe('mainland quote routes', () => {
 });
 
 describe('fetchQuoteAtom demo fallback', () => {
+  it.each(['AAPL', 'TSLA', 'NVDA', 'MSFT', 'AMZN', 'GOOGL', 'META'])('replaces the marked %s sample on a successful retry', async ticker => {
+    const store = createStore();
+    const symbol = ticker + '.US';
+    await store.set(fetchQuoteAtom, { client: fallbackClient, symbol });
+    expect(store.get(quoteCacheAtomFamily(symbol))).toMatchObject({ isDemo: true, data: { symbol } });
+    const live = { ...quote(222), symbol };
+    const client = { ...fallbackClient, market: { ...fallbackClient.market,
+      getQuote: async () => ({ ok: true as const, data: live }),
+    } };
+    await store.set(fetchQuoteAtom, { client, symbol });
+    expect(store.get(quoteCacheAtomFamily(symbol))).toMatchObject({ isDemo: false, error: null, data: live });
+  });
+
   it('shares concurrent requests and keeps the live quote and its timestamp after a failed refresh', async () => {
     const store = createStore();
     const symbol = 'AAPL.US';

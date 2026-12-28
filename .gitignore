@@ -6,6 +6,7 @@ apps/*/dist
 packages/*/dist
 apps/electron/build
 apps/electron/src/main/index.js
+apps/electron/src/preload/index.cjs
 
 # Local environment
 .env

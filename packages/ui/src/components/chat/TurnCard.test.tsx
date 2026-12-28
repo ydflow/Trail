@@ -95,3 +95,33 @@ describe('TurnCard', () => {
     expect(container.textContent).not.toContain('get_quote');
   });
 });
+
+it('keeps legacy text, preserves emphasis across a marker, and opens the cited row from the answer', async () => {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const render = async (message: Message) => {
+    await act(async () => root.render(<I18nextProvider i18n={makeTestI18n('zh-CN')}>
+      <TurnCard message={message} />
+    </I18nextProvider>));
+  };
+  try {
+    await render({ ...assistantMessage, toolCalls: undefined });
+    expect(container.textContent).toContain(assistantMessage.content);
+    expect(container.querySelector('[data-testid="open-source-inspector"]')).toBeNull();
+    await render({ ...assistantMessage, content: '**比较⟦cite:news-2⟧新闻** 和价格⟦cite:quote-1⟧',
+      toolCalls: [...assistantMessage.toolCalls!, {
+        id: 'news-2', args: {}, startedAt: 3, toolName: 'get_news', status: 'success',
+      }] });
+    expect(container.querySelector('[data-testid="open-source-inspector"]')?.textContent).toContain('2');
+    const chip = container.querySelector<HTMLButtonElement>('strong button[data-citation-id="news-2"]');
+    expect(chip?.textContent).toBe('1');
+    expect(chip?.closest('strong')?.textContent).toBe('比较1新闻');
+    await act(async () => chip!.click());
+    expect(document.querySelector('[data-source-id="news-2"]')?.getAttribute('aria-current')).toBe('true');
+    expect(document.querySelector('[data-source-id="quote-1"]')?.getAttribute('aria-current')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});

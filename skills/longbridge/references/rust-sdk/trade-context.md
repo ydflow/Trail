@@ -1,22 +1,6 @@
 # Rust SDK — TradeContext
 
-All methods are `async` and return `Result<T>`.
-
-## Creation
-
-```rust
-let (ctx, order_rx) = TradeContext::new(Arc::new(config));
-
-// Spawn push handler
-tokio::spawn(async move {
-    use longbridge::trade::PushEvent;
-    while let Some(event) = order_rx.recv().await {
-        match event {
-            PushEvent::OrderChanged(o) => println!("Order {} -> {:?}", o.order_id, o.status),
-        }
-    }
-});
-```
+See the [context and push examples](../../scripts/examples.rs) for initialization and order updates.
 
 ## Subscribe to Order Push
 

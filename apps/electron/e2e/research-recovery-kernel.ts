@@ -2,9 +2,10 @@
 // Uses real DeepSeek HTTP streaming and Longbridge CLI, or a live MCP relay.
 // No LocalResearchSynthesizer, fake capability, or pre-seeded interrupted run.
 import assert from 'node:assert/strict';
+import { claimRecoveryOutput, relayArticles, verifyRecovery } from './recovery-evidence.mjs';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { openSync, closeSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -21,7 +22,10 @@ const output = resolve(process.env.FINAGENT_RECOVERY_OUTPUT ?? 'apps/electron/e2
 const model = process.env.FINAGENT_RECOVERY_MODEL ?? 'deepseek-chat';
 const symbol = 'NVDA.US';
 const [mode, oldId] = process.argv.slice(2);
-await mkdir(output, { recursive: true });
+if (!mode) {
+  assert.ok(process.env.DEEPSEEK_API_KEY, 'Set DEEPSEEK_API_KEY. No fixture fallback.');
+  claimRecoveryOutput(output);
+}
 const json = async (name: string) => JSON.parse(await readFile(join(output, name), 'utf8'));
 const save = (name: string, value: unknown) => writeFile(join(output, name), JSON.stringify(value, null, 2));
 const repo = new ResearchReportRepository(new JsonFileStore(join(output, 'store')));
@@ -42,10 +46,6 @@ function launch(args: string[]) {
 }
 
 if (!mode) {
-  assert.ok(process.env.DEEPSEEK_API_KEY, 'Set DEEPSEEK_API_KEY. No fixture fallback.');
-  // Use a new output directory per execution, preventing reuse of old relay data.
-  try { await readFile(join(output, 'started.json')); throw new Error('Use a fresh output directory.'); }
-  catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   let child = launch(['start']);
   let spawnError: Error | undefined;
   child.on('error', e => { spawnError = e; });
@@ -79,17 +79,11 @@ if (!mode) {
     assert.equal((await exited)[0], 0);
     const after = (await repo.getCheckpoint(started.id))!;
     assert.equal((await json('reconciled.json')).status, 'interrupted');
-    assert.equal(after.summary.id, before.summary.id);
-    assert.ok(['completed','partial'].includes(finished.status));
-    assert.deepEqual(after.outcomes, before.outcomes);
-    assert.deepEqual(after.retry.attempts, before.retry.attempts);
-    assert.equal(after.retry.synthesisAttempts, before.retry.synthesisAttempts + 1);
+    assert.equal(finished.status, after.summary.status);
     const reports = await repo.listBySymbol(symbol);
     assert.equal(reports.length, 1);
     const report = reports[0];
-    const evidence = report.sections.flatMap(s => s.evidence);
-    assert.equal(new Set(report.sections.map(s => s.key)).size, report.sections.length);
-    assert.equal(new Set(evidence.map(e => e.capabilityId + ':' + e.runId)).size, evidence.length);
+    const evidence = verifyRecovery(before, after, report, (await json('stream-started.json')).runId);
     assert.equal(evidence.length, 1);
     await save('after-checkpoint.json', after);
     await save('final-report.json', report);
@@ -99,7 +93,8 @@ if (!mode) {
       killedPid, killPoint:'first real model stream delta after durable news retrieval',
       beforeRunId:before.summary.id, afterRunId:after.summary.id,
       beforeAgentRunId:(await json('stream-started.json')).runId,
-      afterAgentRunIds:after.events.filter(e=>e.type==='synthesis').map(e=>e.agentRunId),
+      afterAgentRunIds:after.events.filter(e=>e.agentRunId).map(e=>e.agentRunId),
+      recoveryMode:'local-only after declining an uncertain model request',
       recoveryCount:after.summary.recoveryCount, checkpointVersion:after.version,
       savedRetrievalCount:before.outcomes.length, newsAttempts:after.retry.attempts['research.news'],
       synthesisAttempts:after.retry.synthesisAttempts, evidenceCount:evidence.length,
@@ -169,8 +164,7 @@ if (!mode) {
           const value=await json('retrieval-response.json');
           return value.requestId===request.id ? value : undefined;
         },18000);
-        assert.ok(response.fetchedAt>=request.requestedAt);
-        data=response.data;
+        data = relayArticles(request, response);
       } else {
         const file=openSync(join(output,'news-cli.json'),'w');
         const err=openSync(join(output,'news-cli.log'),'w');
@@ -217,7 +211,15 @@ if (!mode) {
   });
   let run;
   if(mode==='start') {run=await svc.start(symbol);await save('started.json',run);}
-  else {await save('reconciled.json',await svc.getRun(oldId));run=await svc.resume(oldId);}
+  else {
+    await save('reconciled.json', await svc.getRun(oldId));
+    const waiting = await svc.resume(oldId);
+    assert.equal(waiting.status, 'waiting_approval');
+    assert.equal(waiting.approval?.kind, 'uncertain');
+    assert.equal(waiting.approval?.model, true);
+    await save('waiting.json', waiting);
+    run = await svc.control(oldId, { action: 'decline' });
+  }
   const done=await until(async()=>{
     const current=await svc.getRun(run.id);
     return current && ['completed','partial','failed','cancelled','interrupted'].includes(current.status)?current:undefined;

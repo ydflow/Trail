@@ -12,11 +12,9 @@ Produces a structured daily morning briefing (晨会纪要) covering overnight m
 
 ## CLI
 
-> If you're unsure of exact flag names or defaults, run `longbridge <subcommand> --help` first.
-
 ```bash
 # Current quotes for watchlist symbols (can pass multiple)
-longbridge quote <SYMBOL1> <SYMBOL2> ... --format json
+longbridge quote <SYMBOL1> <SYMBOL2> --format json
 
 # Today's earnings / economic / dividend calendar (requires subcommand)
 longbridge finance-calendar report --format json      # earnings reports
@@ -30,11 +28,9 @@ longbridge news <SYMBOL> --format json
 longbridge capital <SYMBOL> --format json
 ```
 
-Run `longbridge finance-calendar --help` to see all available subcommands (report / dividend / split / ipo / macrodata / closed).
-
 ## Output
 
-Structure the morning brief in five concise sections (keep total length under 600 words):
+Keep the brief concise.
 
 **1. Overnight recap** (2–3 bullets)
 
@@ -68,7 +64,4 @@ Close with: _Data sourced from Longbridge Securities / 数据来源：长桥证�
 
 | Situation                        | Simplified Chinese                           | Traditional Chinese / English                                  |
 | -------------------------------- | -------------------------------------------- | -------------------------------------------------------------- |
-| `command not found: longbridge`  | 回退到 MCP；否则提示安装 longbridge-terminal | 回退到 MCP；否則提示安裝 / Fall back to MCP; prompt to install |
-| `not logged in` / `unauthorized` | 请运行 `longbridge auth login`               | 請運行 `longbridge auth login` / Run `longbridge auth login`   |
 | No symbols provided              | 请告知您的自选股或关注标的                   | 請告知您的自選股 / Please provide your watchlist symbols       |
-| Other stderr                     | 原样展示错误，不重试                         | 原樣展示，不重試 / Surface verbatim, no silent retry           |

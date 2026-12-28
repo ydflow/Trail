@@ -8,6 +8,8 @@ export const diagnostics = {
   copied: 'Copied',
   exportDiagnostics: 'Export Diagnostics',
   exporting: 'Exporting…',
+  exportSaved: 'Diagnostics file saved.',
+  exportFailed: 'Export failed. Try again or save to another location.',
   notAvailable: 'Diagnostics are not available yet — the diagnostics channel is not wired.',
   sectionApplication: 'Application',
   version: 'Version',
@@ -63,4 +65,6 @@ export const diagnostics = {
   piDegraded: 'Observability degraded',
   restartRuntime: 'Restart Runtime',
   restarting: 'Restarting…',
+  restartFailed: 'Could not restart the runtime. Try again later.',
+  restartUnsupported: 'Restarting the runtime is not supported in this environment.',
 } satisfies NamespaceResource;

@@ -1,15 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import React, { act } from 'react';
+import React, { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { ApiResult, ManualPortfolio, PortfolioImportDraft, PortfolioImportRow } from '@finagent/core';
 import { installHappyDom } from '../../test/setupHappyDom';
 import { withI18n } from '../../test/i18n';
-import { ImportDialog } from './ImportDialog';
 
 let dom: ReturnType<typeof installHappyDom>;
+let ImportDialog: typeof import('./ImportDialog').ImportDialog;
 
-beforeAll(() => {
+beforeAll(async () => {
   dom = installHappyDom();
+  ({ ImportDialog } = await import('./ImportDialog'));
 });
 
 afterAll(() => {
@@ -77,6 +78,35 @@ async function render(onImported: () => void = () => {}) {
     root.render(withI18n(<ImportDialog open onClose={() => {}} onImported={onImported} />));
   });
   return { container, root };
+}
+
+function ReopenableDialog({ onImported }: { onImported: () => void }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>Open again</button>
+      <ImportDialog open={open} onClose={() => setOpen(false)} onImported={onImported} />
+    </>
+  );
+}
+
+async function renderReopenable(onImported: () => void = () => {}) {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => root.render(withI18n(<ReopenableDialog onImported={onImported} />)));
+  const click = (label: string) =>
+    act(async () => {
+      Array.from(container.querySelectorAll('button'))
+        .find((item) => (item.getAttribute('aria-label') ?? item.textContent)?.includes(label))!
+        .click();
+    });
+  const paste = async (text: string) => {
+    await click('Paste holdings');
+    container.querySelector('textarea')!.value = text;
+    await click('Parse');
+  };
+  return { container, root, click, paste };
 }
 
 describe('ImportDialog', () => {
@@ -223,6 +253,74 @@ describe('ImportDialog', () => {
     }
   });
 
+  it('blocks confirming a CSV with an unclosed quote until the corrected file is previewed', async () => {
+    const broken = 'Symbol,Quantity,Cost,Name\n600519.SH,100,1450,贵州茅台\n300750.SZ,200,180.50,"宁德时代\n600276.SH,100,45,恒瑞医药\n';
+    const fixed = broken.replace('"宁德时代', '"宁德时代"');
+    const first = row({ symbol: '600519.SH', name: '贵州茅台', costPrice: 1450, currency: undefined });
+    const second = row({ symbol: '300750.SZ', name: '宁德时代', quantity: 200, currency: undefined });
+    const third = row({ symbol: '600276.SH', name: '恒瑞医药', costPrice: 45, currency: undefined });
+    const rowsByText: Record<string, PortfolioImportRow[]> = {
+      [broken]: [
+        first,
+        {
+          ...second,
+          name: '宁德时代\n600276.SH,100,45,恒瑞医药',
+          confidence: 0,
+          issues: ['Unterminated quoted field at line 3'],
+          unterminatedQuoteLine: 3,
+        },
+      ],
+      [fixed]: [first, second, third],
+    };
+    const confirmed: PortfolioImportDraft[] = [];
+    stubApi({
+      parse: async (input) => ({ ok: true, data: { ...makeDraft(), source: 'csv', rows: rowsByText[input.text] } }),
+      confirm: async (input) => {
+        confirmed.push(input.draft);
+        return { ok: true, data: { id: 'manual_1', name: input.name, holdings: [], updatedAt: 1_000 } };
+      },
+    });
+    const { container, root } = await render();
+    const button = (label: string) =>
+      Array.from(container.querySelectorAll('button')).find((item) => item.textContent === label)!;
+    const choose = async (text: string) => {
+      const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+      const transfer = new window.DataTransfer();
+      transfer.items.add(new window.File([text], 'holdings.csv', { type: 'text/csv' }));
+      input.files = transfer.files;
+      await act(async () => {
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        await dom.window.happyDOM.waitUntilComplete();
+      });
+    };
+
+    const previousReader = globalThis.FileReader;
+    globalThis.FileReader = window.FileReader;
+    try {
+      await choose(broken);
+      expect(container.querySelectorAll('tbody tr')).toHaveLength(2);
+      expect(container.textContent).toContain('贵州茅台');
+      expect(button('Confirm Import').disabled).toBe(true);
+      expect(container.textContent).toContain('starting at line 3 of the file has an unclosed quote');
+      await act(async () => button('Confirm Import').click());
+      expect(confirmed).toEqual([]);
+
+      await act(async () => button('Back').click());
+      expect(container.textContent).toContain('Import CSV file');
+      await choose(fixed);
+      expect(container.querySelectorAll('tbody tr')).toHaveLength(3);
+      expect(container.textContent).not.toContain('unclosed quote');
+      expect(button('Back')).toBeUndefined();
+      expect(button('Confirm Import').disabled).toBe(false);
+      await act(async () => button('Confirm Import').click());
+      expect(confirmed.map((draft) => draft.rows)).toEqual([[first, second, third]]);
+    } finally {
+      if (previousReader) globalThis.FileReader = previousReader;
+      else Reflect.deleteProperty(globalThis, 'FileReader');
+      await act(async () => root.unmount());
+    }
+  });
+
   it('runs the full paste → review → confirm flow through the stubbed client', async () => {
     let parsedSource = '';
     let confirmedName = '';
@@ -356,4 +454,83 @@ describe('ImportDialog', () => {
     });
     expect(container.textContent).toContain('not available in this build');
   });
+
+  it.each([
+    ['success', { ok: true, data: makeDraft() }],
+    ['error', { ok: false, error: { code: 'PARSE_FAILED', message: 'Parse failed' } }],
+  ] as Array<[string, ApiResult<PortfolioImportDraft>]>)(
+    'reopens on the source picker when a parse %s arrives after closing',
+    async (_outcome, result) => {
+      const pendingParse = Promise.withResolvers<ApiResult<PortfolioImportDraft>>();
+      let confirms = 0;
+      stubApi({
+        parse: () => pendingParse.promise,
+        confirm: async () => {
+          confirms += 1;
+          return { ok: false, error: { code: 'UNEXPECTED', message: 'Unexpected confirm' } };
+        },
+      });
+      const { container, root, click, paste } = await renderReopenable();
+
+      await paste('AAPL.US 100 180.5');
+      await click('Close dialog');
+      expect(container.querySelectorAll('[role="dialog"]').length).toBe(0);
+      await act(async () => pendingParse.resolve(result));
+      expect(container.querySelectorAll('[role="dialog"]').length).toBe(0);
+
+      await click('Open again');
+      const text = container.querySelector('[role="dialog"]')?.textContent ?? '';
+      expect(text).toContain('Paste holdings');
+      expect(text).toContain('Import CSV file');
+      expect(text).not.toContain('AAPL.US');
+      expect(text).not.toContain('not available in this build');
+      expect(confirms).toBe(0);
+      await act(async () => root.unmount());
+    }
+  );
+
+  it.each(['before', 'after'])(
+    'confirms only the reopened draft when the closed parse returns %s it',
+    async (order) => {
+      const closedParse = Promise.withResolvers<ApiResult<PortfolioImportDraft>>();
+      const currentParse = Promise.withResolvers<ApiResult<PortfolioImportDraft>>();
+      const closedDraft = makeDraft();
+      const currentDraft = { ...makeDraft(), id: 'draft_current', rows: [row({ symbol: '600519.SH' })] };
+      const confirmed: PortfolioImportDraft[] = [];
+      let imports = 0;
+      stubApi({
+        parse: ({ text }) => (text.startsWith('AAPL.US') ? closedParse.promise : currentParse.promise),
+        confirm: async (input) => {
+          confirmed.push(input.draft);
+          return { ok: true, data: { id: 'manual_1', name: input.name, holdings: [], updatedAt: 1_000 } };
+        },
+      });
+      const { container, root, click, paste } = await renderReopenable(() => {
+        imports += 1;
+      });
+
+      await paste('AAPL.US 100 180.5');
+      await click('Close dialog');
+      await click('Open again');
+      await paste('600519.SH 100 10');
+
+      if (order === 'before') {
+        await act(async () => closedParse.resolve({ ok: true, data: closedDraft }));
+        expect(container.querySelector('textarea')!.value).toBe('600519.SH 100 10');
+        await act(async () => currentParse.resolve({ ok: true, data: currentDraft }));
+      } else {
+        await act(async () => currentParse.resolve({ ok: true, data: currentDraft }));
+        await act(async () => closedParse.resolve({ ok: true, data: closedDraft }));
+      }
+      expect(container.textContent).toContain('600519.SH');
+      expect(container.textContent).not.toContain('AAPL.US');
+      expect(confirmed).toEqual([]);
+
+      await click('Confirm Import');
+      expect(confirmed).toEqual([currentDraft]);
+      expect(imports).toBe(1);
+      expect(container.querySelectorAll('[role="dialog"]').length).toBe(0);
+      await act(async () => root.unmount());
+    }
+  );
 });

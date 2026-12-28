@@ -17,6 +17,7 @@ import type {
   CustomProviderConfig,
   ProviderCheck,
   ProviderCheckResult,
+  ProviderDraft,
   FinancialProviderStatus,
   InvestmentThesis,
   LlmModel,
@@ -200,7 +201,7 @@ import {
   type FinancialProviderSummary,
 } from '@finagent/shared/diagnostics';
 import { CredentialStore, redactSecrets } from './credentialStore.ts';
-import { checkRemoteModel, invalid, listRemoteModels, isModelApi, modelId, modelTransport, providerId, validateConfig, validateDraft } from './modelApi.ts';
+import { checkRemoteModel, detectBase, invalid, listRemoteModels, isModelApi, modelId, modelTransport, providerId, validateConfig, validateDraft } from './modelApi.ts';
 import { isLlmProvider, providerStatuses } from './llmProviders.ts';
 import { executeLongBridge } from '@finagent/longbridge-tools';
 
@@ -223,6 +224,8 @@ interface ConnectionEntry {
   routingRole: 'primary' | 'fallback' | null;
   recentResult: ReturnType<ProviderRouter['lastResultFor']> | null;
 }
+
+type AiCheckStatus = 'local' | 'unconfigured' | 'unverified' | 'verified' | 'failed' | 'unavailable';
 
 const MASSIVE_CREDENTIAL_ID = 'financial:massive';
 const DEFAULT_PROVIDER_ROUTING = { primary: 'longbridge', fallback: 'massive' } as const;
@@ -279,6 +282,7 @@ export class AgentKernelHost {
   private readonly kernel: AgentKernel;
   private readonly credentials: CredentialStore;
   private readonly skillHub: SkillHub;
+  private readonly skillStateFile: string;
   /** Full Trail V3 capability registry: agent tools + UI + product workflows. */
   private readonly registry: CapabilityRegistry;
   private readonly executor: CapabilityExecutor;
@@ -328,6 +332,7 @@ export class AgentKernelHost {
   private evaluationRedactor: EvaluationRedactor;
   private traceCorrelation: TraceCorrelationService;
   private readonly evalRuns = new Map<string, PendingEvalRun>();
+  private readonly modelTests = new Map<string, boolean>();
   private unsubscribeEval: (() => void) | null = null;
 
   constructor() {
@@ -337,14 +342,15 @@ export class AgentKernelHost {
     // FINAGENT_PI_EXTENSION lets readDefaultPiArgs() supply the correct
     // --extension without duplicating the default arg list.
     process.env.FINAGENT_PI_EXTENSION = getPiExtensionEntry();
-    this.credentials = new CredentialStore(join(app.getPath('userData'), 'credentials.json'));
+    const userData = app.getPath('userData');
+    this.credentials = new CredentialStore(join(userData, 'credentials.json'));
+    this.skillStateFile = join(userData, 'skills-state.json');
     this.skillHub = new SkillHub({
       skillsDirectory: getSkillsDir(),
-      stateFile: join(app.getPath('userData'), 'skills-state.json'),
+      stateFile: this.skillStateFile,
     });
 
     const provider = readAgentProvider();
-    const userData = app.getPath('userData');
     this.usesPi = provider === 'pi-runtime';
     this.researchMemory = createMem0Memory({
       baseUrl: process.env.TRAIL_MEM0_URL,
@@ -1033,11 +1039,13 @@ export class AgentKernelHost {
 
   async studyStatements(input: unknown) {
     const { symbols, period, cutoffMs } = validateStudy(input);
+    const live = typeof input === 'object' && input !== null && 'cutoffMs' in input && input.cutoffMs === 'now';
     const rows = [];
     for (const symbol of symbols) {
       const scope = await this.announcements.trackingIds(symbol);
       const files = await this.filings.trackingSources(symbol, cutoffMs, scope);
-      rows.push({ symbol, series: buildSeries(symbol, files, period) });
+      const row = { symbol, series: buildSeries(symbol, files, period) };
+      rows.push(live ? { ...row, cutoffMs } : row);
     }
     return rows;
   }
@@ -1392,7 +1400,13 @@ export class AgentKernelHost {
     const signal = AbortSignal.timeout(20_000);
     if (request.action === 'list') return listRemoteModels(draft, request.api === 'auto', signal);
     if (request.action !== 'test' && request.action !== 'detect') invalid();
-    return checkRemoteModel(draft, modelId(request.modelId), request.action === 'detect', signal);
+    const id = modelId(request.modelId);
+    const result = await checkRemoteModel(draft, id, request.action === 'detect', signal);
+    for (const { api, ok } of result.tests ?? []) {
+      const baseUrl = draft.endpoints[api] ?? detectBase(draft.baseUrl, api);
+      this.modelTests.set(connectionKey({ ...draft, api, baseUrl }, id), ok);
+    }
+    return result;
   }
 
   async setCustomProvider(input: unknown): Promise<void> {
@@ -1429,11 +1443,22 @@ export class AgentKernelHost {
   async testProvider(input: unknown): Promise<LlmTestResult> {
     this.assertModelIdle();
     const request = requireObject(input);
-    return this.requireLlm().testProvider(
-      requireString(request.provider, 'provider'),
-      requireString(request.modelId, 'modelId')
-    );
+    const provider = requireString(request.provider, 'provider');
+    const id = requireString(request.modelId, 'modelId');
+    const connection = await this.modelConnection(provider, id);
+    const result = await this.requireLlm().testProvider(provider, id);
+    this.modelTests.set(connection, result.ok);
+    return result;
   }
+
+  private async modelConnection(provider: string, id: string): Promise<string> {
+    const config = await this.credentials.getCustomProvider(provider);
+    const entry = config?.models.find(item => item.id === id);
+    if (config && entry) return connectionKey({ ...config, ...modelTransport(config, entry) }, id);
+    const credential = (await this.listCredentials()).find(item => item.provider === provider);
+    return JSON.stringify([provider, id, credential?.updatedAt]);
+  }
+
   // -------------------------------------------------------------------------
   // Evaluation & observability (V7 spec §15, §52-63)
   // -------------------------------------------------------------------------
@@ -2001,8 +2026,10 @@ export class AgentKernelHost {
 
   /** V8.1 §40: restart the Pi runtime from Diagnostics. Best-effort. */
   async restartRuntime(): Promise<void> {
+    if (!(this.kernel.runtime instanceof PiRuntimeAdapter)) {
+      throw createCodeError('RUNTIME_RESTART_UNSUPPORTED', 'Only the Pi runtime can be restarted.');
+    }
     this.assertModelIdle();
-    if (!(this.kernel.runtime instanceof PiRuntimeAdapter)) return;
     await this.kernel.runtime.restart();
   }
 
@@ -2030,7 +2057,12 @@ export class AgentKernelHost {
   // -------------------------------------------------------------------------
 
   async checkHealth(): Promise<{
-    ai: { ok: boolean; detail: string | null; error: { code: string; message: string } | null };
+    ai: {
+      status: AiCheckStatus;
+      ok: boolean;
+      detail: string | null;
+      error: { code: string; message: string } | null;
+    };
     marketData: { ok: boolean; detail: string | null; error: { code: string; message: string } | null };
     skills: { ok: boolean; detail: string | null; error: { code: string; message: string } | null };
     agentRuntime: { ok: boolean; detail: string | null; error: { code: string; message: string } | null };
@@ -2041,15 +2073,21 @@ export class AgentKernelHost {
       error,
     });
 
-    let ai = item(false, null, { code: 'LLM_UNAVAILABLE', message: 'LLM control plane unavailable' });
+    const aiItem = (status: AiCheckStatus, ...rest: Parameters<typeof item>) => ({ status, ...item(...rest) });
+    let ai = aiItem('unavailable', false, null, { code: 'LLM_UNAVAILABLE', message: 'LLM control plane unavailable' });
     try {
-      const state = await this.requireLlm().getState();
-      if (state.runtimeProvider === 'local') {
-        ai = item(true, 'Local agent runtime (no LLM configured)');
+      const state = this.usesPi ? await this.requireLlm().getState() : undefined;
+      if (!state || state.runtimeProvider === 'local') {
+        ai = aiItem('local', true, 'Local agent runtime (no online model needed)');
       } else if (state.model) {
-        ai = item(true, `${state.model.provider} · ${state.model.id}`);
+        const { provider, id } = state.model;
+        const detail = `${provider} · ${id}`;
+        const passed = this.modelTests.get(await this.modelConnection(provider, id));
+        if (passed === undefined) ai = aiItem('unverified', true, detail);
+        else if (passed) ai = aiItem('verified', true, detail);
+        else ai = aiItem('failed', false, detail, { code: 'LLM_TEST_FAILED', message: 'Connection test failed' });
       } else {
-        ai = item(false, null, { code: 'LLM_NO_MODEL', message: 'No model selected' });
+        ai = aiItem('unconfigured', false, null, { code: 'LLM_NO_MODEL', message: 'No model selected' });
       }
     } catch {
       // ai stays failed.
@@ -2302,7 +2340,8 @@ export class AgentKernelHost {
     const probe = await provider.execute(
       'market.quote',
       { symbol: 'AAPL.US' },
-      AbortSignal.timeout(10_000)
+      AbortSignal.timeout(10_000),
+      { skipCache: true }
     );
     const health: ProviderHealth = probe.ok
       ? {
@@ -2530,6 +2569,13 @@ export class AgentKernelHost {
     const rows = Array.isArray(draft.rows) ? draft.rows : [];
     if (rows.length === 0) {
       throw createCodeError('IMPORT_EMPTY', 'Nothing to import — the draft has no rows.');
+    }
+    const unterminated = rows.find((row) => row.unterminatedQuoteLine !== undefined);
+    if (unterminated) {
+      throw createCodeError(
+        'IMPORT_UNTERMINATED_QUOTE',
+        `The record starting at line ${unterminated.unterminatedQuoteLine} has an unclosed quote. Fix the file and import it again.`
+      );
     }
     const holdings: Holding[] = rows
       .filter((row) => row.symbol && row.issues.length === 0)
@@ -2975,6 +3021,7 @@ export class AgentKernelHost {
       // The local memory service is called by Electron main, not Pi or its tools.
       TRAIL_MEM0_API_KEY: undefined,
       FINAGENT_SKILLS_DIR: getSkillsDir(),
+      FINAGENT_SKILLS_STATE_FILE: this.skillStateFile,
       FINAGENT_PROVIDER_OVERRIDES: overrides.length > 0 ? JSON.stringify(overrides) : '',
       // V7: the Finagent extension enforces tool-output privacy from this flag
       // (spec §60) — always set so the level is unambiguous.
@@ -3043,7 +3090,7 @@ export function toIpcError(error: unknown): IpcFailure['error'] {
     return {
       code: error.code,
       message: redactSecrets(error.message),
-      action: error.action,
+      action: typeof error.action === 'string' ? redactSecrets(error.action) : undefined,
     };
   }
   if (error instanceof Error) {
@@ -3079,6 +3126,11 @@ export async function toIpcResult<T>(operation: () => Promise<T> | T): Promise<I
     });
     return { ok: false, error: ipcError };
   }
+}
+
+function connectionKey(connection: ProviderDraft, id: string): string {
+  const { name, baseUrl, api, apiKey, headers = {} } = connection;
+  return createHash('sha256').update(JSON.stringify([name, id, api, baseUrl, apiKey, headers])).digest('hex');
 }
 
 function readAgentProvider() {

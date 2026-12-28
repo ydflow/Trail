@@ -222,3 +222,30 @@ describe('CapabilityExecutor.runAll', () => {
     expect(results.map((r) => r.record.status)).toEqual(['cancelled', 'cancelled', 'cancelled']);
   });
 });
+
+it('preserves ordered screening results and failures across batches, even with an invalid concurrency setting', async () => {
+  for (const concurrency of [20, 50, Number.NaN]) {
+    const executor = new CapabilityExecutor();
+    let active = 0;
+    let high = 0;
+    const calls: number[] = [];
+    const specs = Array.from({ length: 103 }, (_, i) => ({
+      input: {},
+      cap: makeCap('company.stock' + i, 'get_stock' + i, async () => {
+        high = Math.max(high, ++active);
+        calls.push(i);
+        await Promise.resolve();
+        active--;
+        if (i === 19) throw new Error('missing report');
+        return result({ i });
+      }),
+    }));
+    const rows = await executor.runAll(specs, { concurrency });
+    expect(calls).toHaveLength(103);
+    expect(new Set(calls).size).toBe(103);
+    expect(high).toBe(Number.isNaN(concurrency) ? 1 : concurrency);
+    expect(rows[19]?.record.status).toBe('failed');
+    expect(rows[20]?.result?.data).toEqual({ i: 20 });
+    expect(rows.at(-1)?.result?.data).toEqual({ i: 102 });
+  }
+});

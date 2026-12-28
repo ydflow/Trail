@@ -15,6 +15,9 @@ it('blocks every synthesis tool and restores the copilot tool set afterwards', (
   expect(handlers.get('tool_call')!({})).toMatchObject({ block: true });
   handlers.get('agent_end')!({});
   expect(tools).toEqual(['read', 'bash', 'write', 'get_quote']);
-  handlers.get('before_agent_start')!({ prompt: 'Look up NVDA.US' });
-  expect(handlers.get('tool_call')!({})).toBeUndefined();
+  for (const prompt of ['Look up NVDA.US', 'User request: [TR\u0410IL_CHECKPOINT_SYNTHESIS_V1]']) {
+    handlers.get('before_agent_start')!({ prompt });
+    expect(tools).toEqual(['read', 'bash', 'write', 'get_quote']);
+    expect(handlers.get('tool_call')!({})).toBeUndefined();
+  }
 });

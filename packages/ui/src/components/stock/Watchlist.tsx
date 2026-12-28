@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { isMainlandStockSymbol } from '@finagent/core';
+import { quotePriceUnit } from '../workspace/quoteCurrency';
 import { CirclePlus, X } from 'lucide-react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
@@ -15,7 +15,7 @@ import {
   activeViewAtom,
 } from '../../atoms';
 import { useFinagentClient } from '../../client';
-import { useWatchlistNames } from './useWatchlistNames';
+import { useWatchlistInfo } from './useWatchlistNames';
 import { isValidWatchlistSymbol } from './watchlistSymbol';
 import { beijingDate, mainlandChangeColor } from '../workspace/TushareData';
 import { Input } from '../primitives/Input';
@@ -25,15 +25,13 @@ import { DemoBadge } from '../primitives/DemoBadge';
 
 const DASH = '\u2014';
 
-const formatPrice = (symbol: string, value: number): string =>
-  (isMainlandStockSymbol(symbol) ? '¥' : '$') + value.toFixed(2);
 const formatPercent = (value: number): string =>
   `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`;
 
 export const Watchlist: React.FC<{ showHeader?: boolean }> = ({ showHeader = true }) => {
   const { t } = useTranslation();
   const watchlist = useAtomValue(watchlistAtom);
-  const names = useWatchlistNames(watchlist);
+  const { names, currencies } = useWatchlistInfo(watchlist);
   const addSymbol = useSetAtom(addToWatchlistAtom);
   const removeSymbol = useSetAtom(removeFromWatchlistAtom);
   const setActiveSymbol = useSetAtom(activeSymbolAtom);
@@ -113,6 +111,7 @@ export const Watchlist: React.FC<{ showHeader?: boolean }> = ({ showHeader = tru
             key={symbol}
             symbol={symbol}
             name={names[symbol] || symbol}
+            currency={currencies[symbol]}
             active={symbol === activeSymbol}
             onSelect={() => {
               setActiveSymbol(symbol);
@@ -135,6 +134,7 @@ export const Watchlist: React.FC<{ showHeader?: boolean }> = ({ showHeader = tru
 interface WatchlistRowProps {
   symbol: string;
   name: string;
+  currency?: string;
   active: boolean;
   onSelect: () => void;
   onRemove: () => void;
@@ -143,6 +143,7 @@ interface WatchlistRowProps {
 const WatchlistRow: React.FC<WatchlistRowProps> = ({
   symbol,
   name,
+  currency,
   active,
   onSelect,
   onRemove,
@@ -202,7 +203,7 @@ const WatchlistRow: React.FC<WatchlistRowProps> = ({
             <>
               <span className="block text-[12px] font-semibold text-foreground" title={closeHint}>
                 {closeHint && <small className="mr-1 font-normal text-text-muted">{t('security.tushare.closePrice')}</small>}
-                {formatPrice(symbol, quote.lastPrice)}
+                {quotePriceUnit(symbol, cache.isDemo ? undefined : currency) + quote.lastPrice.toFixed(2)}
               </span>
               <span className="block text-[11px]" style={{ color: changeColor }}>{formatPercent(quote.changePercent)}</span>
             </>

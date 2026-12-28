@@ -4,8 +4,6 @@
 // present, and a local agent run completes.
 //
 //   bun run test:package-smoke
-//
-// Prerequisite: `bun run package` must have produced dist/electron/mac*/Trail.app.
 
 import { execSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, statSync } from 'node:fs';
@@ -13,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { assertNoBundledLongBridge } from './longbridge-package.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright-core');
@@ -52,17 +51,18 @@ function fail(name, error) {
 }
 
 function findAppBinary() {
+  const { productName } = require('../package.json').build;
   if (!existsSync(distDir)) {
     throw new Error(`No dist output at ${distDir}. Run \`bun run package\` first.`);
   }
   for (const entry of readdirSync(distDir)) {
     if (!entry.startsWith('mac')) continue;
-    const candidate = join(distDir, entry, 'Trail.app', 'Contents', 'MacOS', 'Trail');
+    const candidate = join(distDir, entry, `${productName}.app`, 'Contents', 'MacOS', productName);
     if (existsSync(candidate) && statSync(candidate).isFile()) {
       return candidate;
     }
   }
-  throw new Error(`No Trail.app binary found under ${distDir}/mac*.`);
+  throw new Error(`No ${productName}.app binary found under ${distDir}/mac*.`);
 }
 
 async function waitForPage(context, timeoutMs) {
@@ -91,6 +91,7 @@ async function waitForCdp(timeoutMs) {
 
 async function main() {
   const appBinary = findAppBinary();
+  assertNoBundledLongBridge(dirname(dirname(appBinary)));
   console.log(`Launching ${appBinary}`);
   // Stale instances from interrupted runs hold the CDP port — kill first.
   try {

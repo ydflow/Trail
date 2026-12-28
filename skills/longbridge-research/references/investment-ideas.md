@@ -14,18 +14,8 @@ Surfaces actionable investment ideas through a multi-lens screening process: val
 5. For top 5–8 ideas, fetch news to validate the narrative.
 6. Output a ranked candidate list with rationale.
 
-## Screening lenses
-
-| Lens                    | Signal                                        | CLI data                                   |
-| ----------------------- | --------------------------------------------- | ------------------------------------------ |
-| Value                   | Low PE / PB vs industry median                | `longbridge industry-valuation`            |
-| Momentum                | Top 60-day price return in universe           | `longbridge kline --period day --count 60` |
-| Fundamental improvement | Revenue acceleration / margin expansion (QoQ) | `longbridge financial-report --kind IS`    |
-| Thematic                | Recent policy / product catalyst in news      | `longbridge news`                          |
-
+Use an industry peer set for valuation and check whether recent business improvements survive one-off adjustments. Look for contrary news before attributing a price move to a theme.
 ## CLI
-
-> If you're unsure of exact flag names or defaults, run `longbridge <subcommand> --help` first.
 
 ```bash
 # Fetch universe (index constituents)
@@ -35,7 +25,8 @@ longbridge constituent <INDEX_SYMBOL> --format json
 longbridge calc-index <SYMBOL> --format json
 
 # 60-day daily price for momentum calculation
-longbridge kline <SYMBOL> --period day --count 60 --format json
+longbridge kline <SYMBOL> --period day --count 61 --format json
+longbridge financial-report <SYMBOL> --kind IS --format json
 
 # News for narrative validation
 longbridge news <SYMBOL> --format json
@@ -63,7 +54,4 @@ For each top idea, add a one-paragraph 分析摘要 / Analysis summary covering:
 
 | Situation                        | Simplified Chinese                           | Traditional Chinese / English                                     |
 | -------------------------------- | -------------------------------------------- | ----------------------------------------------------------------- |
-| `command not found: longbridge`  | 回退到 MCP；否则提示安装 longbridge-terminal | 回退到 MCP；否則提示安裝 / Fall back to MCP; prompt to install    |
-| `not logged in` / `unauthorized` | 请运行 `longbridge auth login`               | 請運行 `longbridge auth login` / Run `longbridge auth login`      |
 | No market or theme specified     | 请告知目标市场和投资风格                     | 請告知目標市場和投資風格 / Please specify target market and style |
-| Other stderr                     | 原样展示错误，不重试                         | 原樣展示，不重試 / Surface verbatim, no silent retry              |

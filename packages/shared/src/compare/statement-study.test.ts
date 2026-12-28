@@ -95,6 +95,20 @@ test('an attached sign keeps its value and negative growth is not growth', () =>
   }
   for (const q of ['营收负增长','合同负债负增长','营收负增长5%','negative revenue growth']) expect(parseCriteria(q)).toEqual([]);
 });
+test('resolves a current study on the host clock and still rejects explicit future cutoffs', () => {
+  const input = { symbols: [symbol], period: '2025-09-30', cutoffMs: 'now' };
+  const start = Date.now();
+  const snapshot = validateStudy(input);
+  expect(snapshot.cutoffMs).toBeGreaterThanOrEqual(start);
+  expect(snapshot.cutoffMs).toBeLessThanOrEqual(Date.now());
+  expect(input.cutoffMs).toBe('now');
+  for (const cutoffMs of ['today', null, undefined, Date.now()+60000]) {
+    expect(() => validateStudy({ ...input, cutoffMs })).toThrow();
+  }
+  expect(() => validateStudy({ ...input, period: '2099-12-31' })).toThrow();
+  expect(() => validateStudy({ ...input, symbols: [symbol, symbol] })).toThrow();
+});
+
 test('disallow duplicate, future, invalid period and excessive scope', () => {
   const input = { symbols: [symbol], period: '2026-09-30', cutoffMs: Date.now()-100 };
   expect(validateStudy(input)).toEqual(input);

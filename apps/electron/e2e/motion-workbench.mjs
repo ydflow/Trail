@@ -1,24 +1,111 @@
 // Run after building. For A/B, set TRAIL_MOTION_RENDERER to a saved renderer
 // directory. --baseline records the old behavior without asserting new UX.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { frameMetrics, motionBudgets, observePaints } from './motion-budget.mjs';
+import { _electron } from 'playwright-core';
+import { closeOffline, offlineOptions, testProfile } from './offline-harness.mjs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const require = createRequire(join(appRoot, 'package.json'));
-const { _electron } = require('playwright-core');
-const profile = mkdtempSync(join(tmpdir(), 'trail-motion-'));
+const profile = testProfile('en-US');
+const hz = Number(process.env.TRAIL_FRAME_HZ || 60);
+assert.ok([60, 120].includes(hz), 'Expected 60 or 120 Hz');
 const rendererIndex = join(resolve(process.env.TRAIL_MOTION_RENDERER ?? join(appRoot, 'dist/renderer')), 'index.html');
 const baseline = process.argv.includes('--baseline');
-function frameMetrics(intervals, longTasks) {
-  intervals.sort((a, b) => a - b);
-  const percentile = p => Number(intervals[Math.floor((intervals.length - 1) * p)].toFixed(1));
-  return { frames: intervals.length, p50ms: percentile(.5), p95ms: percentile(.95), maxMs: percentile(1),
-    over25ms: intervals.filter(t => t > 25).length, over50ms: intervals.filter(t => t > 50).length,
-    longTasksOver50ms: longTasks.length, longestTaskMs: longTasks.length ? Math.max(...longTasks) : 0 };
+// NavigationStart and trace timestamps share Chromium's monotonic clock.
+// Other windows and unrelated frame sources must never supply ticks.
+async function startFrameTrace(page) {
+  const session = await page.context().newCDPSession(page);
+  await session.send('Performance.enable');
+  const { metrics } = await session.send('Performance.getMetrics');
+  const origin = Math.round(metrics.find(m => m.name === 'NavigationStart').value * 1e6);
+  const frames = [];
+  const tasks = [];
+  let browserMain;
+  let renderer;
+  session.on('Tracing.dataCollected', ({ value }) => {
+    for (const { name, ts, pid, tid, dur, args } of value) {
+      if (name === 'trail-frame-source') renderer = pid;
+      if (name === 'BeginFrame') frames.push({ pid, ts });
+      if (name === 'thread_name' && args?.name === 'CrBrowserMain') browserMain = { pid, tid };
+      if (name === 'ThreadControllerImpl::RunTask' && dur > 8000) tasks.push({ pid, tid, ts, dur });
+    }
+  });
+  await session.send('Tracing.start', { categories: '-*,disabled-by-default-devtools.timeline.frame,blink.user_timing,toplevel' });
+  await page.evaluate(() => performance.mark('trail-frame-source'));
+  return async () => {
+    const done = new Promise(resolve => session.once('Tracing.tracingComplete', resolve));
+    await session.send('Tracing.end');
+    const { dataLossOccurred } = await done;
+    await session.detach();
+    assert.ok(!dataLossOccurred && renderer && browserMain, 'Incomplete frame trace');
+    const ticks = frames.filter(f => f.pid === renderer).map(f => f.ts - origin).sort((a, b) => a - b);
+    const browserTasks = tasks.filter(t => t.pid === browserMain.pid && t.tid === browserMain.tid)
+      .map(t => ({ startUs: t.ts - origin, durationUs: t.dur }));
+    return { ticks, browserTasks };
+  };
+}
+
+const afterReflow = page => page.evaluate(() => new Promise(resolve =>
+  requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+async function checkDialogLayout(page, about, dialog, body, turns, closeDialog, resize) {
+  const snapshot = () => body.evaluate(el => {
+    const cards = [...el.querySelectorAll('.trail-chat-turn')];
+    return {
+      height: el.scrollHeight, position: el.scrollTop,
+      visible: cards.filter(card => card.firstElementChild.checkVisibility({ contentVisibilityAuto: true })).length,
+      reserved: cards.filter(card => card.style.contentVisibility || card.style.containIntrinsicBlockSize).length,
+    };
+  });
+  if (resize) await body.evaluate(el => { el.scrollTop = Math.floor((el.scrollHeight - el.clientHeight) / 2); });
+  await afterReflow(page);
+  const before = await snapshot();
+  assert.equal(before.visible, turns);
+  assert.equal(before.reserved, 0);
+  await about.click();
+  await dialog.waitFor();
+  await afterReflow(page);
+  const during = await snapshot();
+  assert.ok(during.visible > 0 && during.visible < turns, 'Skip offscreen messages behind the dialog');
+  assert.equal(during.height, before.height);
+  assert.ok(Math.abs(during.position - before.position) <= 1);
+  if (resize) {
+    assert.ok(before.position > 0);
+    await resize(900, 600);
+    assert.equal((await snapshot()).reserved, 0, 'Discard stale heights when the window reflows behind the dialog');
+    await resize(1440, 900);
+  }
+  await closeDialog();
+  await afterReflow(page);
+  assert.deepEqual(await snapshot(), before, 'Closing the dialog restores all turns and the reading position');
+}
+
+async function verifyReadingPosition(page, x, y) {
+  const turn = page.locator('[data-message-id="turn-59"]');
+  const offset = () => turn.evaluate(el =>
+    el.getBoundingClientRect().top - el.closest('.trail-agent-body').getBoundingClientRect().top);
+  await turn.evaluate(el => {
+    const body = el.closest('.trail-agent-body');
+    body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - 25;
+  });
+  await afterReflow(page);
+  const before = await offset();
+  assert.ok(Math.abs(before - 25) <= 1);
+  // Two separate releases force long answers to unfold and then collapse again.
+  const panel = page.getByTestId('agent-panel');
+  const width = () => panel.evaluate(el => el.getBoundingClientRect().width);
+  const original = await width();
+  for (const end of [x - 100, x]) {
+    await page.mouse.down();
+    await page.mouse.move(end, y, { steps: 16 });
+    await page.mouse.up();
+    await afterReflow(page);
+    assert.ok(Math.abs(await width() - (original + x - end)) <= 1, 'Panel follows each separate resize');
+    assert.ok(Math.abs(await offset() - before) <= 1, 'Resize keeps the same message in view');
+  }
 }
 
 async function measureDrag(page, paintCount) {
@@ -44,15 +131,14 @@ async function measureDrag(page, paintCount) {
   await page.evaluate(() => {
     const el = document.querySelector('[data-testid="agent-panel"]');
     const widths = new Set();
-    const resize = new ResizeObserver(() => widths.add(el.getBoundingClientRect().width));
+    const resize = new ResizeObserver(([entry]) => widths.add(entry.borderBoxSize[0].inlineSize));
     resize.observe(el);
     const times = [];
     const longTasks = [];
-    let last, raf, pointerMoves = 0;
+    let raf, pointerMoves = 0;
     function onMove(event) { if (event.isTrusted && event.buttons === 1) pointerMoves++; }
     function sample(t) {
-      if (last !== undefined) times.push(t - last);
-      last = t;
+      times.push(t);
       raf = requestAnimationFrame(sample);
     }
     document.addEventListener('pointermove', onMove, true);
@@ -70,12 +156,17 @@ async function measureDrag(page, paintCount) {
       return { durationMs, times, longTasks, pointerMoves, distinctWidths: widths.size };
     };
   });
+  const renderedTurns = () => page.locator('.trail-chat-turn > div').evaluateAll(turns =>
+    turns.filter(turn => turn.checkVisibility({ contentVisibilityAuto: true })).length);
+  const initialTurns = await renderedTurns();
   await page.mouse.down();
   const focusDuringDrag = await activeControl();
   await page.mouse.move(x - 100, y, { steps: 48 });
   const widest = await widthOfPanel();
+  const duringDrag = await renderedTurns();
   await page.mouse.move(x, y, { steps: 48 });
   await page.mouse.up();
+  await afterReflow(page);
   const { durationMs, times, longTasks, pointerMoves, distinctWidths } = await page.evaluate(() => window.endDragSample());
   const paints = (await paintCount()) - paintsBefore;
   const releasedWidth = await widthOfPanel();
@@ -87,11 +178,17 @@ async function measureDrag(page, paintCount) {
   assert.ok(Math.abs(settledWidth - oldWidth) <= 1 && Math.abs(settledWidth - releasedWidth) <= 1, 'Pane returned and held its final width');
   assert.ok(paints > 0 && times.length > 0);
   if (!baseline) {
+    assert.ok(duringDrag > 0 && duringDrag < initialTurns, 'Drag only lays out the active reading region');
+    assert.equal(await renderedTurns(), initialTurns, 'All messages resume normal layout on release');
     assert.equal(focusDuringDrag, focusBefore, 'Starting a sash drag retains the active composer');
     assert.equal(focusAfterRelease, focusBefore, 'Releasing the sash retains the active composer');
     assert.deepEqual(selectionAfter, selectionBefore, 'Sash drag retains the draft text selection');
+    const original = await input.inputValue();
+    await page.keyboard.insertText('verified');
+    assert.equal(await input.inputValue(), original.slice(0, 11) + 'verified' + original.slice(19));
+    await verifyReadingPosition(page, x, y);
   }
-  return { durationMs, ...frameMetrics(times, longTasks), paints, pointerMoves, distinctWidths, oldWidth, widest,
+  return { durationMs, initialTurns, duringDrag, times, longTasks, paints, pointerMoves, distinctWidths, oldWidth, widest,
     releasedWidth, settledWidth, focusBefore, focusDuringDrag, focusAfterRelease, selectionBefore, selectionAfter };
 }
 const logJson = (name, value) => writeFileSync(join(profile, name), JSON.stringify(value));
@@ -109,15 +206,14 @@ logJson('store/sessions.json', { sessions: [{
 }] });
 logJson('store/sessions/' + sessionId + '/messages.json', { messages });
 
-const app = await _electron.launch({
-  executablePath: require('electron'),
-  args: [join(appRoot, 'src/main/index.js'), '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-background-timer-throttling'],
-  env: { ...process.env, FINAGENT_AGENT_PROVIDER: 'local', FINAGENT_DEMO_DATA: '1',
-    FINAGENT_FORCE_PROD_LOAD: '1', FINAGENT_E2E_HIDDEN: '1', FINAGENT_E2E_VISIBLE: '0', FINAGENT_E2E: '1',
-    FINAGENT_USER_DATA_DIR: profile },
-});
+const options = offlineOptions(profile);
+options.args = options.args.filter(arg => arg !== '--disable-gpu');
+options.args.push('--disable-backgrounding-occluded-windows', '--js-flags=--expose-gc');
+options.env.FINAGENT_DEMO_DATA = '1';
+const app = await _electron.launch(options);
 try {
   const startupPage = await app.firstWindow();
+  assert.equal(await startupPage.evaluate(() => typeof globalThis.gc), 'undefined');
   await startupPage.goto('about:blank');
   const pageCreated = app.waitForEvent('window');
   const windowId = await app.evaluate(async ({ BrowserWindow }, options) => {
@@ -126,11 +222,11 @@ try {
       webPreferences: { offscreen: true, backgroundThrottling: false, preload: options.preload,
         contextIsolation: true, sandbox: true, nodeIntegration: false },
     });
-    offscreen.webContents.setFrameRate(60);
-    offscreen.webContents.on('paint', () => { offscreen.paintCount = (offscreen.paintCount ?? 0) + 1; });
+    offscreen.webContents.setFrameRate(options.hz);
     await offscreen.loadFile(options.index);
     return offscreen.id;
-  }, { index: rendererIndex, preload: join(appRoot, 'src/preload/index.cjs') });
+  }, { hz, index: rendererIndex, preload: join(appRoot, 'src/preload/index.cjs') });
+  await app.evaluate(observePaints, windowId);
   const page = await pageCreated;
   page.setDefaultTimeout(10000);
   const errors = [];
@@ -141,8 +237,9 @@ try {
     localStorage.setItem('trail.prefs.agentPanelVisible', 'true');
   });
   await page.reload();
-  const about = page.locator('.mac-titlebar button');
-  const dialog = page.getByRole('dialog');
+  assert.equal(await page.evaluate(() => typeof globalThis.gc), 'undefined');
+  const about = page.locator('.mac-titlebar').getByRole('button', { name: 'About Trail', exact: true });
+  const dialog = page.locator('[role="dialog"]');
   const body = page.locator('.trail-agent-body');
   async function closeDialog() {
     await page.keyboard.press('Escape');
@@ -157,15 +254,22 @@ try {
       throw new Error('Dialog exit failed: ' + JSON.stringify(state), { cause: error });
     }
   }
-  const paintCount = () => app.evaluate(({ BrowserWindow }, id) => BrowserWindow.fromId(id).paintCount ?? 0, windowId);
+  const paintStats = () => app.evaluate(({ BrowserWindow }, id) => BrowserWindow.fromId(id).paintStats, windowId);
+  const paintCount = async () => (await paintStats()).paints;
+  const finishTrace = await startFrameTrace(page);
   const output = [];
+  async function resize(width, height) {
+    await app.evaluate(({ BrowserWindow }, options) => {
+      BrowserWindow.fromId(options.id).setContentSize(options.width, options.height);
+    }, { id: windowId, width, height });
+    await page.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [width, height]);
+    await afterReflow(page);
+  }
   for (const [width, height, colorScheme, reducedMotion] of [
     [1440, 900, 'light', 'no-preference'], [900, 600, 'dark', 'no-preference'],
     [1440, 900, 'dark', 'reduce'], [900, 600, 'light', 'reduce'],
   ]) {
-    await app.evaluate(({ BrowserWindow }, options) => {
-      BrowserWindow.fromId(options.id).setContentSize(options.width, options.height);
-    }, { id: windowId, width, height });
+    await resize(width, height);
     await page.emulateMedia({ colorScheme, reducedMotion });
     await page.waitForFunction(dark => document.documentElement.classList.contains('dark') === dark, colorScheme === 'dark');
     await page.locator('.trail-chat-turn').first().waitFor();
@@ -185,10 +289,14 @@ try {
       }
       frame = requestAnimationFrame(tick);
     }));
-    assert.ok(cadence !== null && cadence > 12 && cadence < 22, '60Hz offscreen frame clock unavailable: ' + cadence);
-    await about.click();
-    await dialog.waitFor();
-    await closeDialog();
+    assert.ok(cadence !== null && Math.abs(cadence * hz / 1000 - 1) < 0.3, hz + 'Hz offscreen frame clock unavailable: ' + cadence);
+    if (baseline) {
+      await about.click();
+      await dialog.waitFor();
+      await closeDialog();
+    } else {
+      await checkDialogLayout(page, about, dialog, body, turns, closeDialog, output.length === 0 ? resize : undefined);
+    }
     const anchor = await body.evaluate(el => {
       el.scrollTop = Math.floor((el.scrollHeight - el.clientHeight) / 2);
       return el.scrollTop;
@@ -203,10 +311,9 @@ try {
       });
       taskObserver.observe({ type: 'longtask' });
       const transitioningFrames = { open: 0, closed: 0 };
-      let raf, previous;
+      let raf;
       function sample(now) {
-        if (previous !== undefined) times.push(now - previous);
-        previous = now;
+        times.push(now);
         const modal = document.querySelector('[role="dialog"]');
         if (modal) {
           // Intermediate visual values distinguish real transitions from a
@@ -237,7 +344,7 @@ try {
       await page.evaluate(() => new Promise(requestAnimationFrame));
       if (await about.evaluate(el => document.activeElement === el)) focusReturns++;
     }
-    const { times: intervals, longTasks, transitioningFrames } = await page.evaluate(() => window.endMotionSample());
+    const { times, longTasks, transitioningFrames } = await page.evaluate(() => window.endMotionSample());
     const paints = (await paintCount()) - paintsBefore;
     const openerDuration = await about.evaluate(el => getComputedStyle(el).transitionDuration);
     const readingDrift = Math.abs(await body.evaluate(el => el.scrollTop) - anchor);
@@ -247,7 +354,7 @@ try {
     assert.equal(geometry.horizontalOverflow, 0);
     assert.ok(readingDrift <= 1, 'Opening a dialog preserves the reading position');
     assert.ok(paints > 0, 'Electron produced real offscreen paint events');
-    assert.ok(intervals.length > 30, 'Sufficient samples on the 60Hz frame clock');
+    assert.ok(times.length > 31, 'Sufficient samples on the requested frame clock');
     if (!baseline) {
       assert.equal(focusReturns, 10, 'Every close restores focus to the opener');
       if (reducedMotion === 'reduce') {
@@ -260,15 +367,40 @@ try {
       }
     }
     const drag = width === 1440 && colorScheme === 'light' ? await measureDrag(page, paintCount) : undefined;
-    output.push({ ...geometry, colorScheme, reducedMotion, turns, ...frameMetrics(intervals, longTasks), paints,
+    output.push({ ...geometry, cadence, colorScheme, reducedMotion, turns, times, longTasks, paints,
       readingDrift, focusReturns, dialogDuration, openerDuration, transitioningFrames, drag });
   }
+  const { ticks, browserTasks } = await finishTrace();
+  const paint = await paintStats();
+  if (process.env.TRAIL_TEST_OUTPUT) {
+    mkdirSync(process.env.TRAIL_TEST_OUTPUT, { recursive: true });
+    writeFileSync(join(process.env.TRAIL_TEST_OUTPUT, 'clock-' + hz + '.json'), JSON.stringify({ ticks, browserTasks, paint, output }), { flag: 'wx' });
+  }
+  for (const row of output) {
+    for (const sample of [row, row.drag].filter(Boolean)) {
+      Object.assign(sample, frameMetrics(sample.times, sample.longTasks, ticks, browserTasks));
+      delete sample.times;
+      delete sample.longTasks;
+    }
+  }
   assert.deepEqual(errors, []);
+  assert.ok(!paint.error && paint.collections > 0, paint.error ?? 'No paint batches collected');
   const runtime = await app.evaluate(({ app }) => ({
     electron: process.versions.electron, chromium: process.versions.chrome, platform: process.platform,
     gpuCompositing: app.getGPUFeatureStatus().gpu_compositing,
   }));
-  console.log(JSON.stringify({ mode: '60Hz offscreen', baseline, runtime, output }, null, 2));
+  const run = { mode: hz + 'Hz offscreen', baseline, runtime, paint, output };
+  const reference = process.env.TRAIL_MOTION_REFERENCE;
+  const budgets = motionBudgets(run, reference ? JSON.parse(readFileSync(reference, 'utf8')) : undefined);
+  const json = JSON.stringify({ ...run, budgets }, null, 2);
+  if (process.env.TRAIL_TEST_OUTPUT) {
+    mkdirSync(process.env.TRAIL_TEST_OUTPUT, { recursive: true });
+    writeFileSync(join(process.env.TRAIL_TEST_OUTPUT, 'motion-' + hz + '.json'), json, { flag: 'wx' });
+  }
+  console.log(json);
+  if (process.argv.includes('--enforce-budget')) {
+    assert.ok(budgets.every(metric => metric.passed), 'Missed frame budget at ' + hz + ' Hz');
+  }
 } finally {
-  await app.close();
+  await closeOffline(app);
 }

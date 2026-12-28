@@ -38,6 +38,7 @@ export interface ResearchReplay {
   valid: boolean;
   /** Run ids by tool recall. Equal scores tie. Empty if any arm is invalid. */
   ranking: string[];
+  rankByRunId?: Record<string, number>;
 }
 
 // ── Benchmark cases ─────────────────────────────────────────────────────────
@@ -679,7 +680,7 @@ export interface EvaluationBaseline {
   experimentId: string;
   gitSha: string;
   createdAt: number;
-  metrics: Record<EvaluationMetricId, number>;
+  metrics: Partial<Record<EvaluationMetricId, number>>;
   /** Per-metric max |delta|; falls back to the metric definition default. */
   thresholds: Partial<Record<EvaluationMetricId, number>>;
 }

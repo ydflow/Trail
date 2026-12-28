@@ -135,6 +135,24 @@ describe('CredentialStore', () => {
     expect(await reloaded.getCredential('deepseek')).toBe('legacy-secret');
   });
 
+  it('preserves encrypted headers and key across a metadata edit, disable and re-enable', async () => {
+    const store = new CredentialStore(file);
+    const config = { name: 'proxy', displayName: 'Gateway', baseUrl: 'https://proxy.example', models: [{ id: 'm', name: 'M' }] };
+    const secrets = { apiKey: 'fixture-local-key', headers: { 'x-project': 'fixture-private' } };
+    await store.setCustomProvider({ ...config, ...secrets });
+    await store.setCustomProvider({ ...config, displayName: 'Edited' });
+    await store.setEnabled('proxy', false);
+    await store.setEnabled('proxy', true);
+    const reloaded = new CredentialStore(file);
+    expect(await reloaded.getCustomProvider('proxy')).toMatchObject({ ...secrets, displayName: 'Edited', enabled: true });
+    await reloaded.setCustomProvider({ ...config, headers: {} });
+    const cleared = await reloaded.getCustomProvider('proxy');
+    expect(cleared?.headers).toBeUndefined();
+    expect(cleared?.apiKey).toBe(secrets.apiKey);
+    await reloaded.removeCustomProvider('proxy');
+    expect(await reloaded.listCredentials()).toEqual([]);
+  });
+
   it('never replaces damaged or unknown vaults with empty credentials', async () => {
     for (const original of ['{', '{"version":2,"credentials":{}}', '{"version":1,"credentials":[]}']) {
       await writeFile(file, original);

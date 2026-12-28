@@ -12,8 +12,6 @@ Constructs a competitive landscape analysis for a company, covering Porter five-
 
 ## CLI
 
-> If you're unsure of exact flag names or defaults, run `longbridge <subcommand> --help` first.
-
 ```bash
 # Industry-level valuation (includes peer list and sector medians)
 longbridge industry-valuation <SYMBOL> --format json
@@ -58,7 +56,7 @@ Structure the competitive analysis report:
 **5. Moat assessment**:
 
 - **Type**: Network effects / Cost advantages / Switching costs / Intangibles / Efficient scale
-- **Strength**: Wide / Narrow / None
+- **Strength** — explain what would weaken or overturn the assessment.
 - **Durability**: 1–3 year evidence
 
 **6. Disruptor watch**:
@@ -74,8 +72,5 @@ Structure the competitive analysis report:
 
 | Situation                        | Simplified Chinese                           | Traditional Chinese / English                                     |
 | -------------------------------- | -------------------------------------------- | ----------------------------------------------------------------- |
-| `command not found: longbridge`  | 回退到 MCP；否则提示安装 longbridge-terminal | 回退到 MCP；否則提示安裝 / Fall back to MCP; prompt to install    |
-| `not logged in` / `unauthorized` | 请运行 `longbridge auth login`               | 請運行 `longbridge auth login` / Run `longbridge auth login`      |
 | Invalid symbol / `param_error`   | 请确认股票代码，如 NVDA.US                   | 請確認股票代碼 / Check symbol format e.g. NVDA.US                 |
 | Peer data partially unavailable  | 展示可用数据并标注缺失字段                   | 展示可用資料並標注缺失 / Show available data, flag missing fields |
-| Other stderr                     | 原样展示错误，不重试                         | 原樣展示，不重試 / Surface verbatim, no silent retry              |

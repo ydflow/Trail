@@ -25,6 +25,7 @@ export const navigation = {
   invalidSymbol: 'Include the market suffix, e.g. 600519.SH or 300750.SZ',
   ticker: 'Ticker',
   quoteSnapshot: 'Watchlist quotes',
+  partialDaily: 'Partial daily snapshot',
   missingQuote: 'No quote',
   noHistory: 'No daily prices',
   dailyPrices: 'Last {{count}} daily closes',

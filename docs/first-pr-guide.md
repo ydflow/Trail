@@ -35,142 +35,33 @@ Principles for writing a commit message:
 
 ## 3. What a PR must contain
 
-The PR description must say at least:
- 
-- what you changed;
-- why you changed it;
-- the related issue, if there is one;
-- what you did to verify it;
-- known unfinished items or follow-up work, if any.
+Use the [PR template](../.github/pull_request_template.md). Under 改动说明, explain what changed and why. Link the issue under 关联 Issue and describe any remaining work under Scope / 后续.
 
-If your PR completes only one independent part of a large issue, say so clearly in the scope section. You do not need to widen the change just to "close the whole issue".
- 
-The [PR template](../.github/pull_request_template.md) covers all of this. The guide below provides a guide of the headers in Chinese and what to write under them.
- 
-### 改动说明 (What changed)
- 
-Write what you changed and why.
- 
-### 关联 Issue (Related issue)
- 
-Write the issue your PR is for, for example `Closes #<issue number>` or `Related to #<issue number>`.
- 
-### 测试报告（正式审核前必填）(Test report, required before a formal review)
- 
-Fill in three parts:
- 
-- **环境** (Environment):
-	- your Bun version
-	- your operating system.
-- **实际执行命令与结果** (Commands actually run, and results): the real commands, with pass/fail counts.
-- **已知失败 / Baseline（如有）**(Known failures / baseline, if any): which tests fail, whether they also fail on `main`, and why they are unrelated to your PR.
-
-Tick the checkboxes that apply:
- 
-| Checkbox | Meaning |
-|---|---|
-| 已提供实际测试命令与 pass/fail 结果 | The actual test commands and their pass/fail results are provided. |
-| 已说明测试环境 | The test environment is stated. |
-| 如果存在已知 baseline / 环境失败，已提供 main 对照或说明 | If there are known baseline or environment failures, a comparison with `main` or an explanation is provided. |
-| 核心改动已有对应 focused test / smoke / integration 验证 | The core change has a matching focused test, smoke test or integration check. |
- 
-### UI 截图（仅可见 UI 变化时必填）(UI screenshots, required only for visible UI changes)
- 
-Tick the checkboxes that applies. Add Before / After images when your PR changes something users can see.
- The UI screenshots section has three checkboxes:
- 
-| Checkbox | Meaning |
-|---|---|
-| 本 PR 无可见 UI 变化（无需截图） | This PR has no visible UI change (no screenshot needed). |
-| 本 PR 有可见 UI 变化，已提供修改后的 UI 截图 | This PR has a visible UI change, and an After screenshot is provided. |
-| 已提供 Before / After 对比截图（适用时） | A Before / After comparison is provided (when it applies). |
- 
-### Scope / 后续 (Scope and follow-up)
- 
-Write what this PR does not cover, if it finishes only part of a larger issue.
+In 测试报告, include your OS, Bun version and the results of the commands you ran. For an existing failure, show a run on the same baseline and explain its relevance.
 
 ## 4. UI changes and screenshots
 
-**Screenshots are required only when your PR changes something users can see:** visible UI styling, layout, component appearance, how text is presented, or visible states.
-
-You **need** a screenshot when, for example:
-- the appearance or layout of a page, dialog, card, button or table changes;
-- a new visible component, page or state appears;
-- the styling of a visible state such as loading, success, error or empty changes;
-- fonts, colors, spacing, icons or formatted display change the visual result.
-
-You **do not need** a screenshot, and only have to state "no visible UI change" in the PR, when for example:
-- you adjust interaction logic but the final visual result stays the same;
-- you fix UI-layer logic such as URL or input validation, security policy or permission checks;
-- you change internal behavior such as data binding, state machines, event handling, background IPC, caching or persistence;
-- you add or change only UI unit tests, without changing what users see;
-- you do a pure internal refactor.
-
-When a screenshot is needed, the minimum is:
-- at least one screenshot of the UI **after** your change;
-- for changes to an existing screen, a **Before / After** comparison is preferred;
-- for a new page, dialog, state or component, there is no Before, so an After screenshot is enough;
-- if your PR changes several key visible states, cover the most important ones.
-
-Put the screenshots directly in the PR description or in a comment, so a maintainer can judge the result without running the project locally.
+Use the UI 截图 section to identify visible changes. Attach the updated screen in the PR or a comment. Include loading and error states where relevant. A before image can help reviewers compare an existing screen. Changes with no visible effect need no screenshots.
 
 ## 5. Tests and CI
 
-**Every PR that is ready for formal review must include a reproducible test report.** Writing only "tested", "unit tests cover ..." or "passes locally" does not count as a test report. **A PR without a test report will not be approved.**
-
-A test report must contain at least:
-
-- **Environment**: mention at least the Bun version and operating system.
-- **Commands actually run**: list the test / typecheck / smoke commands you actually ran.
-- **Results**: specify the pass, fail and skipped counts, or key output that can be checked.
-- **Explain failures**: if anything fails, say whether it also happens on the current `main`, or whether it is a known baseline or platform difference.
-- **Verification matching your change**: at least one set of tests that really covers the core behavior of your PR.
-
 ### A sample test that runs without a network connection
 
-Install [Bun](https://bun.sh) (CI uses version 1.4.2), then run `bun install` in the top-level folder of the repository, as in [Run from source](../README.en.md#run-from-source) in the README. The build step listed there is not needed for this example.
-
-Then run:
+Install [Bun](https://bun.sh) and dependencies with `bun install --frozen-lockfile` in the repository root.
 ```bash
 bun test packages/shared/src/symbol-validation.test.ts
 ```
 
-It runs five quick checks on how stock codes are validated, and it needs no internet connection once the dependencies are installed.
-
-An example test report:
-
-```text
-Environment: Bun 1.4.2 / Ubuntu 26.04.1 LTS (WSL2 on Windows)
-
-bun test packages/shared/src/symbol-validation.test.ts
-→ 5 passed / 0 failed
-```
+Use the counts from your own run in the test report.
 More commands are listed under [Development commands](../README.en.md#development-commands) in the README.
 
 ### What CI checks
 
-When a PR is merging into `main`, the PR must pass these GitHub checks:
-
-- typecheck;
-- focused tests for the workspaces your change touches;
-- a secret scan.
-
-A PR that changes **only** Markdown files, the `docs/` folder or the `artifacts/` folder still starts the `PR checks` workflow. The workflow looks at which files changed, skips these three checks, and the skipped result counts as meeting the merge requirement (see [`.github/workflows/pr.yml`](../.github/workflows/pr.yml)). A documentation-only PR still needs its test report, as described above.
-
-The full unit-test suite is shown on PRs as an advisory signal. If a failure comes from a known baseline, a platform difference or something unrelated to your PR, explain it in the test report. New regressions you cause should still be fixed.
+Merge to `main` through a PR. [PR checks](../.github/workflows/pr.yml) selects jobs based on changed paths. The full suite is advisory on PRs. Explain pre-existing failures and fix regressions introduced by your changes.
 
 ### When stronger verification is needed
 
-Provide stronger verification when your change involves:
-
-- financial calculations and data correctness;
-- secrets, privacy or permission boundaries;
-- data migration or persistence;
-- real connection to providers or external APIs;
-- key execution paths of agents, evaluations or tool calling;
-- changes that can lose data or cannot be undone.
-
-These PRs do not necessarily need a large, complete E2E test, but they should include at least a smoke or integration result that exercises the real boundary or the key integration path.
+For calculations, permissions, provider calls, data migration or agent tool use, include an integration test or a smoke check at the affected boundary. Explain which parts used fixtures.
 
 ## 6. Keeping changes easy to merge
 
@@ -184,3 +75,83 @@ These PRs do not necessarily need a large, complete E2E test, but they should in
 Do not commit real API keys, tokens, cookies, private keys, database connection strings, or screenshots and logs that contain sensitive information.
 
 To test secret redaction, use clearly fake fixtures and keep them inside test files.
+
+## 8. Adding a financial tool
+
+The agent's financial tools are generated from a shared list of capabilities. You do not write a tool file or call `registerTool` yourself. This section follows one existing tool: the capability `market.kline`, which the agent sees as `get_kline`. CONTRIBUTING.md has no matching section.
+
+### From capability to Pi tool
+
+1. **Definition.** [market-kline.ts](../packages/shared/src/capabilities/manifests/market-kline.ts) declares `id: 'market.kline'`, `toolName: 'get_kline'`, the `inputSchema` and the `execute` function. Trail uses the ID in its own code. The model calls the tool name.
+2. **List.** [manifests/index.ts](../packages/shared/src/capabilities/manifests/index.ts) includes it in `createPhaseOneCapabilities`. [capabilities/index.ts](../packages/shared/src/capabilities/index.ts) joins this list and the [phase-two list](../packages/shared/src/capabilities/manifests/phase-two.ts) into `fullCapabilities`.
+3. **Tool.** `createCapabilityTools` in [pi-tools.ts](../packages/shared/src/capabilities/pi-tools.ts) turns each capability into one tool. `toolName` becomes `name` and `inputSchema` becomes `parameters`.
+4. **Privacy.** The [Pi extension](../packages/pi-extension/src/index.ts) passes the generated tools through `wrapToolsWithPrivacy`. At the `minimal` and `standard` levels it removes the raw data of portfolio tools, which it recognizes by [their names](../packages/shared/src/evaluation/redactor.ts). `get_kline` is not a portfolio tool, so its output stays the same.
+5. **Registration.** `registerTools` in the same file registers every tool with Pi. The [extension entry](../.pi/extensions/finagent/index.ts) calls it. In the desktop app, `get_kline` for a mainland symbol such as `600519.SH` asks the app first, which answers if Tushare is enabled there. Otherwise the tool runs as described here, in the agent's own process.
+
+### Where the arguments come from
+
+For a question such as "Show the last 5 daily bars of 600519.SH", the model reads `parameters` and calls `get_kline` with `{ "symbol": "600519.SH", "period": "1d", "limit": 5 }`. The input is checked against `inputSchema` before `execute` runs.
+
+| Argument | `inputSchema` | `execute` |
+| --- | --- | --- |
+| `symbol` | Required string | Trims it and changes it to upper case |
+| `period` | Optional, one of `1m`, `5m`, `15m`, `1h`, `1d`, `1w` | Uses `1d` if it is missing |
+| `limit` | Optional whole number from 1 to 1000 | Uses `100` if it is missing |
+
+`execute` then passes the three values to a [fetcher](../packages/shared/src/capabilities/fetchers.ts). It uses `getKlineResult` if there is one, and `getKline` otherwise. The Pi extension builds its tools with the default fetchers, which call the Longbridge CLI.
+
+The desktop app has its own [router fetchers](../packages/shared/src/providers/router-fetchers.ts). It uses them for its screens and for the mainland requests that it answers itself. A change there does not affect the agent's other calls, such as `get_kline` for a US or Hong Kong symbol.
+
+### Steps for a new tool
+
+1. Check whether a fetcher already returns the data. If not, add one first, as described in [Adding a fetcher](#adding-a-fetcher).
+2. Add a factory such as `createMarketKlineCapability(fetchers)` in the `manifests` folder, with an `id` and a `toolName` that no other capability uses.
+3. If the tool returns account data, set `category: 'portfolio'` and `auth: 'account'`, and choose a name that the privacy check recognizes, for example one that contains `portfolio` or `position`. The check removes only the raw data. The model still receives the `summary` text, so leave private details out of it.
+4. Add the factory to one of the two lists. The Pi extension needs no change. For the phase-two list, also update the expected counts and `ID_TO_TOOL` in [phase-two.test.ts](../packages/shared/src/capabilities/phase-two.test.ts), and `ACCOUNT_IDS` if the tool returns account data.
+5. Test it with an injected fetcher, as in [manifests.test.ts](../packages/shared/src/capabilities/manifests.test.ts). Then run `bun test --isolate packages/shared/src/capabilities packages/shared/src/providers packages/pi-extension/src` and `bun run typecheck`. Neither needs an account, and the tests alone do not find type errors.
+
+### Adding a fetcher
+
+A new fetcher needs changes in several places:
+
+- **Data.** Write the function itself in the `longbridge-tools` package. `getKline`, for example, runs the CLI in [tools/kline.ts](../packages/longbridge-tools/src/tools/kline.ts), reads the output with a function in [parser.ts](../packages/longbridge-tools/src/parser.ts) and is exported from [index.ts](../packages/longbridge-tools/src/index.ts).
+- **Agent.** Add it to `CapabilityFetchers` and the default fetchers in [fetchers.ts](../packages/shared/src/capabilities/fetchers.ts), and to [MarketDataService](../packages/shared/src/agent/market-data-service.ts).
+- **Sample data.** Add it to `fetchers` in [research-replay.ts](../packages/shared/src/evaluation/research-replay.ts), `manifests.test.ts` and `phase-two.test.ts`.
+- **Desktop app.** Add it to the router fetchers, which only pass a capability ID on to a provider. For market data, add the new ID to `MARKET_DATA_CAPABILITIES` and `DISPATCH` in the [Longbridge adapter](../packages/shared/src/providers/longbridge/adapter.ts), and update the expected count in [longbridge.test.ts](../packages/shared/src/providers/longbridge/longbridge.test.ts). For account data, add it to `BROKER_CAPABILITY_IDS` in [coverage.ts](../packages/shared/src/providers/coverage.ts) and to `invokeBroker` in [router.ts](../packages/shared/src/providers/router.ts) instead.
+
+`bun run typecheck` reports a fetcher that is missing from any of these files. It does not report a missing ID. The tool then still works in Pi, but the app's own requests for it fail with `UNSUPPORTED_CAPABILITY`.
+
+### Try it without market data credentials
+
+This example replaces `getKline` with a function that returns one made-up bar. Save it as `kline-demo.ts` in the repository root, run `bun kline-demo.ts`, and delete the file afterwards.
+
+```ts
+import {
+  createCapabilityTools,
+  createPhaseOneCapabilities,
+  defaultCapabilityFetchers,
+} from './packages/shared/src/capabilities/index.ts';
+
+const capabilities = createPhaseOneCapabilities({
+  ...defaultCapabilityFetchers,
+  getKline: async (options) => {
+    console.log(options);
+    return [{ symbol: options.symbol, timestamp: 1710000000, open: 10, high: 12, low: 9, close: 11, volume: 100 }];
+  },
+});
+const tool = createCapabilityTools(capabilities).find(({ name }) => name === 'get_kline')!;
+const result = await tool.execute(
+  'demo-1',
+  { symbol: '600519.SH', period: '1d', limit: 5 },
+  new AbortController().signal
+);
+console.log(result.content[0].text);
+```
+
+The output starts with the arguments that reached the fetcher. The rest is the text the model receives.
+
+These tests check the capability with injected data and the registration with Pi. They need no account:
+
+```bash
+bun test --isolate packages/shared/src/capabilities/manifests.test.ts packages/pi-extension/src/index.test.ts
+```

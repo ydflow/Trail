@@ -1,21 +1,30 @@
 import { execa } from 'execa';
 import { LongBridgeError, isLongBridgeError } from './errors.ts';
+import { QuoteQueue } from './quote-queue.ts';
+
+const quotes = new QuoteQueue();
 
 export interface ExecutorOptions {
   timeout?: number;
+  /** Cancels a pending market read before the CLI launches. */
+  signal?: AbortSignal;
 }
 
 export async function executeLongBridge(
   args: string[],
   options: ExecutorOptions = {}
 ): Promise<string> {
+  if (!Array.isArray(args) || args.some(arg => typeof arg !== 'string')) {
+    throw new LongBridgeError('LongBridge requires an array of string arguments', 'INVALID_ARGUMENT');
+  }
   const { timeout = 30000 } = options;
 
+  const request = args.slice();
   try {
-    const { stdout } = await execa('longbridge', args, {
-      timeout,
-    });
-    return stdout;
+    return await quotes.run(request[0] ?? '', timeout, async budget => {
+      const { stdout } = await execa('longbridge', request, { shell: false, timeout: budget });
+      return stdout;
+    }, options.signal);
   } catch (error) {
     throw normalizeLongBridgeError(error);
   }
@@ -23,6 +32,9 @@ export async function executeLongBridge(
 
 interface ExecaLikeError extends Error {
   code?: string;
+  syscall?: string;
+  path?: string;
+  exitCode?: number;
   timedOut?: boolean;
   stderr?: string;
   stdout?: string;
@@ -37,8 +49,22 @@ export function normalizeLongBridgeError(error: unknown): LongBridgeError {
     const execaError = error as ExecaLikeError;
     const details = `${error.message}\n${execaError.stderr ?? ''}\n${execaError.stdout ?? ''}`.toLowerCase();
 
-    if (execaError.code === 'ENOENT' || details.includes('enoent')) {
-      return new LongBridgeError('LongBridge CLI is not installed or not on PATH', 'LONGBRIDGE_NOT_INSTALLED');
+    // On Windows a missing executable can reach cmd.exe. The program token survives
+    // even when the localized error uses a different encoding from the parent.
+    const windowsMissing = process.platform === 'win32' && execaError.exitCode === 1 &&
+      /^'"?longbridge(?:\.exe)?"?'[ \t]/i.test(execaError.stderr?.trimStart() ?? '');
+    if (
+      windowsMissing ||
+      (execaError.code === 'ENOENT' && /^spawn\b/i.test(execaError.syscall ?? '') &&
+        /^(?:.*[\\/])?longbridge(?:\.exe)?$/i.test(execaError.path ?? '')) ||
+      /\bspawn\s+longbridge(?:\.exe)?\s+enoent\b/.test(details) ||
+      /\b(?:command failed with enoent|command not found):[ \t]*longbridge(?:\.exe)?(?:[ \t]|$)/m.test(details) ||
+      /(?:^|:\s+)longbridge(?:\.exe)?:[ \t]*command not found\s*$/m.test(details)
+    ) {
+      return new LongBridgeError(
+        'LongBridge CLI is not on PATH. Install the CLI or check PATH. If your host has an authorized Longbridge MCP connection, you can use it instead.',
+        'LONGBRIDGE_NOT_INSTALLED'
+      );
     }
     if (execaError.timedOut || details.includes('timed out') || details.includes('timeout')) {
       return new LongBridgeError('LongBridge command timed out', 'LONGBRIDGE_TIMEOUT');
@@ -59,6 +85,7 @@ export function normalizeLongBridgeError(error: unknown): LongBridgeError {
     }
     if (
       details.includes('not authenticated') ||
+      /\bnot logged in\b/.test(details) ||
       details.includes('authentication failed') ||
       details.includes('auth required') ||
       details.includes('unauthorized') ||
@@ -66,10 +93,13 @@ export function normalizeLongBridgeError(error: unknown): LongBridgeError {
       details.includes('please login') ||
       details.includes('please log in')
     ) {
-      return new LongBridgeError('LongBridge authentication is required', 'LONGBRIDGE_NOT_AUTHED');
+      return new LongBridgeError('LongBridge authentication is required. Run longbridge auth login.', 'LONGBRIDGE_NOT_AUTHED');
     }
 
-    return new LongBridgeError(error.message, 'LONGBRIDGE_UNKNOWN');
+    // Execa messages can contain the command, stdout and stderr, including account details.
+    const exit = execaError.exitCode;
+    const suffix = Number.isSafeInteger(exit) ? ' (exit ' + exit + ')' : '';
+    return new LongBridgeError('LongBridge CLI failed' + suffix, 'LONGBRIDGE_UNKNOWN');
   }
 
   return new LongBridgeError('Unknown LongBridge failure', 'LONGBRIDGE_UNKNOWN');

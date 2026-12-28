@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'bun:test';
+import { createMarketKlineCapability } from '../capabilities/manifests/market-kline.ts';
+import { type CapabilityFetchers, defaultCapabilityFetchers } from '../capabilities/fetchers.ts';
 import type { MarketDataFetchers } from './market-data-service.ts';
 import { withDemoDataFallback } from './demo-market-data.ts';
 
@@ -137,5 +139,49 @@ describe('demo market data kline series', () => {
 
     const high = await series('AAPL.US', 9_999);
     expect(high.klines).toHaveLength(400);
+  });
+});
+
+describe('router-backed demo K-lines', () => {
+  const symbol = '600519.SH';
+  const unavailable = async (): Promise<never> => { throw new Error('no service'); };
+  const source: CapabilityFetchers = {
+    ...defaultCapabilityFetchers,
+    getKline: unavailable,
+    getKlineResult: unavailable,
+    getQuoteResult: unavailable,
+  };
+
+  it('keeps the chart with demo provenance when routing fails', async () => {
+    const fetchers = withDemoDataFallback(source);
+    const result = await createMarketKlineCapability(fetchers).execute({ symbol, period: '5m', limit: 18 }, {});
+    expect(result.data).toHaveLength(18);
+    const last = result.data.at(-1)!;
+    expect(last.close).toBe((await fetchers.getQuoteResult!(symbol)).data.lastPrice);
+    expect(last.timestamp - result.data[16]!.timestamp).toBe(300);
+    expect(result.provenance).toMatchObject({
+      provider: 'demo', providerId: 'demo', marketTime: last.timestamp * 1000,
+    });
+    expect(demoFetchers()).not.toHaveProperty('getKlineResult');
+  });
+
+  it('passes real results, including empty bars and stale flags, through untouched', async () => {
+    const result = { data: [], provenance: { providerId: 'cached', providerName: 'cache', fetchedAt: 1, stale: true } };
+    const fetchers = withDemoDataFallback<CapabilityFetchers>({ ...source, getKlineResult: async () => result });
+    expect(await fetchers.getKlineResult!({ symbol })).toBe(result);
+  });
+
+  it('does not simulate an arbitrary historical range or replace a cancelled request', async () => {
+    const fetchers = withDemoDataFallback(source);
+    for (const range of [{ start: 1 }, { end: 2 }]) {
+      await expect(fetchers.getKlineResult!({ symbol, ...range })).rejects.toThrow('no service');
+    }
+    const signal = AbortSignal.abort();
+    await expect(fetchers.getKlineResult!({ symbol }, signal)).rejects.toThrow();
+    await expect(fetchers.getQuoteResult!(symbol, signal)).rejects.toThrow();
+    const aborted = withDemoDataFallback<CapabilityFetchers>({
+      ...source, getKlineResult: async () => { throw new DOMException('cancelled', 'AbortError'); },
+    });
+    await expect(aborted.getKlineResult!({ symbol })).rejects.toThrow('cancelled');
   });
 });

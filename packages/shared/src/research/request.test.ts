@@ -72,6 +72,9 @@ describe('resolveResearchPlan', () => {
     rejects({ filingRefs: [ref] }, 'RESEARCH_PERMISSION_DENIED');
     rejects({ ...scope, filingRefs: [{ ...ref, text: 'private' }] }, 'RESEARCH_REQUEST_INVALID');
     rejects({ ...scope, filingRefs: [ref, ref] }, 'RESEARCH_REQUEST_INVALID');
+    const refs = Array.from({ length: 13 }, (_, i) => ({ ...ref, segmentId: 'p1-s' + (i + 1) }));
+    expect(plan({ ...scope, filingRefs: refs.slice(0, 12) }).request.filingRefs).toHaveLength(12);
+    rejects({ ...scope, filingRefs: refs }, 'RESEARCH_REQUEST_INVALID');
   });
 
   it('prioritizes the question in quick mode without expanding the strategy or sources', () => {

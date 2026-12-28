@@ -98,6 +98,10 @@ export function toFiniteNumber(value: unknown): number | undefined {
   if (trimmed === '') {
     return undefined
   }
+  const grouped = trimmed.replace(/\$/g, '').trim()
+  if (grouped.includes(',') && !/^[+-]?\s*([1-9]\d{0,2}(,\d{3})+|0(,000)+)(\.\d*)?$/.test(grouped)) {
+    return undefined
+  }
   const cleaned = trimmed.replace(/[,$\s]/g, '')
   // Number('') is zero, but formatting alone does not supply a numeric value.
   if (cleaned === '') {
@@ -109,9 +113,16 @@ export function toFiniteNumber(value: unknown): number | undefined {
 
 // ── CSV ────────────────────────────────────────────────────────────────────
 
-function splitCsvRowsInternal(text: string): { rows: string[]; unterminatedLine: number | null } {
+function hasMispairedQuotes(record: string): boolean {
+  const parts = `,${record},`.split(/("[^"]*(?:""[^"]*)*")/)
+  return parts.some((part, i) =>
+    i % 2 === 1 && part.includes('\n') && !(/[,\t]\s*$/.test(parts[i - 1]) && /^\s*[,\t]/.test(parts[i + 1]))
+  )
+}
+function splitCsvRowsInternal(text: string): { rows: string[]; unclosedLines: Map<number, number> } {
   const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n')
   const rows: string[] = []
+  const unclosedLines = new Map<number, number>()
   let current = '', startLine = 1, inQuotes = false
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
@@ -119,12 +130,16 @@ function splitCsvRowsInternal(text: string): { rows: string[]; unterminatedLine:
     else current = `${current}\n${line}`
     for (const ch of line) if (ch === '"') inQuotes = !inQuotes
     if (!inQuotes && current !== '') {
+      if (hasMispairedQuotes(current)) unclosedLines.set(rows.length, startLine)
       rows.push(current)
       current = ''
     }
   }
-  if (current !== '') rows.push(current)
-  return { rows, unterminatedLine: inQuotes ? startLine : null }
+  if (current !== '') {
+    unclosedLines.set(rows.length, startLine)
+    rows.push(current)
+  }
+  return { rows, unclosedLines }
 }
 /** Split CSV text into logical rows, honoring quoted fields spanning lines. */
 export function splitCsvRows(text: string): string[] {
@@ -319,13 +334,12 @@ export function flagDuplicates(rows: PortfolioImportRow[]): PortfolioImportRow[]
   return rows
 }
 
-function findFirstCsvRow(rawRows: string[], unterminatedIdx: number): number {
+function findFirstCsvRow(rawRows: string[], unclosedLines: Map<number, number>): number {
   // Empty logical records must not hide the real header or influence delimiter detection.
-  const idx = rawRows.findIndex((row) => splitCsvLine(row).some((cell) => cell.trim() !== ''))
-  return idx >= 0 ? idx : unterminatedIdx
+  return rawRows.findIndex((row, i) => unclosedLines.has(i) || splitCsvLine(row).some((cell) => cell.trim() !== ''))
 }
-function finalizeCsvRow(row: PortfolioImportRow, line: number | null): PortfolioImportRow {
-  return line === null ? row : { ...row, confidence: 0, issues: [...row.issues, `Unterminated quoted field at line ${line}`] }
+function finalizeCsvRow(row: PortfolioImportRow, line: number | undefined): PortfolioImportRow {
+  return line === undefined ? row : { ...row, confidence: 0, issues: [...row.issues, `Unterminated quoted field at line ${line}`], unterminatedQuoteLine: line }
 }
 /**
  * Parse CSV text into import rows. Auto-detects the header (EN + 中文 aliases,
@@ -333,19 +347,18 @@ function finalizeCsvRow(row: PortfolioImportRow, line: number | null): Portfolio
  * into `issues[]`, and flags duplicates. Never throws.
  */
 export function parseCsv(text: string, headerMapping?: CsvHeaderMapping): PortfolioImportRow[] {
-  const { rows: rawRows, unterminatedLine } = splitCsvRowsInternal(text)
-  const unterminatedIdx = unterminatedLine === null ? -1 : rawRows.length - 1
-  const firstRow = findFirstCsvRow(rawRows, unterminatedIdx)
+  const { rows: rawRows, unclosedLines } = splitCsvRowsInternal(text)
+  const firstRow = findFirstCsvRow(rawRows, unclosedLines)
   if (firstRow < 0) return []
   const delimiter = csvDelimiter(rawRows[firstRow])
   const columns = resolveCsvColumns(rawRows[firstRow], headerMapping, delimiter)
-  const start = firstRow + (columns.isHeader && firstRow !== unterminatedIdx ? 1 : 0)
+  const start = firstRow + (columns.isHeader && !unclosedLines.has(firstRow) ? 1 : 0)
   const rows: PortfolioImportRow[] = []
   for (let i = start; i < rawRows.length; i++) {
-    const isUnterminated = i === unterminatedIdx
+    const unclosedLine = unclosedLines.get(i)
     const cells = splitCsvLine(rawRows[i], delimiter)
-    if (!isUnterminated && cells.every((cell) => cell.trim() === '')) continue
-    rows.push(finalizeCsvRow(buildRow(fieldsFromCells(cells, columns.byIndex)), isUnterminated ? unterminatedLine : null))
+    if (unclosedLine === undefined && cells.every((cell) => cell.trim() === '')) continue
+    rows.push(finalizeCsvRow(buildRow(fieldsFromCells(cells, columns.byIndex)), unclosedLine))
   }
   return flagDuplicates(rows)
 }

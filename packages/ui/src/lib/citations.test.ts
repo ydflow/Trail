@@ -53,6 +53,21 @@ describe('collectCitationSources', () => {
     expect(source?.title).toContain('182.31');
   });
 
+  it('keeps the quote time, retrieval time and explicit delay of an envelope apart', () => {
+    const collect = (overrides: Partial<FinancialEvidenceEnvelope>) => collectCitationSources(message({
+      toolCalls: [{ id: 'get_quote-1', toolName: 'get_quote', args: {}, startedAt: 1, completedAt: 2, status: 'success' }],
+      financialEvidence: [envelope(overrides)],
+    })).sources[0];
+    const delayed = collect({ asOf: 1699999100000, delayed: true });
+    expect(delayed.retrievedAt! - delayed.asOf!).toBe(900000);
+    expect(delayed.delayed).toBe(true);
+    expect(delayed.stale).toBe(false);
+    expect(collect({ delayed: false }).delayed).toBe(false);
+    const unknown = collect({});
+    expect(unknown).not.toHaveProperty('asOf');
+    expect(unknown).not.toHaveProperty('delayed');
+  });
+
   it('maps non-financial successful tool calls to fallback kinds', () => {
     const index = collectCitationSources(message({
       toolCalls: [
@@ -108,4 +123,14 @@ describe('collectBlockEvidenceIds', () => {
     });
     expect(ids).toEqual(['a-1', 'b-2', 'c-3']);
   });
+});
+
+it('preserves distinct article URLs in order, omits unsafe targets and retains the first usable link', () => {
+  const sites = ['https://example.com/a', 'https://example.com/b'];
+  const data = ['file:///local', 'https://user:pass@example.com', 'https://', ...sites, sites[0]].map(url => ({ url }));
+  const source = collectCitationSources(message({ toolCalls: [
+    { id: 'news-1', toolName: 'get_news', args: {}, startedAt: 1, status: 'success', result: { data } },
+  ] })).sources[0];
+  expect(source.url).toBe(sites[0]);
+  expect(source.urls).toEqual(sites);
 });

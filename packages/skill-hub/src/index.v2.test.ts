@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { SkillHub, parseSkillMarkdown } from './index.ts';
+import { SkillHub, parseSkillMarkdown, skillCapabilityMap } from './index.ts';
 
 let dir = '';
 
@@ -19,25 +19,6 @@ async function writeFileAt(relativePath: string, contents: string) {
   await mkdir(join(full, '..'), { recursive: true });
   await writeFile(full, contents, 'utf8');
 }
-
-// Creating symlinks on Windows requires Developer Mode or administrator
-// privileges. Probe once at module load: when the host cannot create
-// symlinks (EPERM), the escape test must SKIP with a reason rather than
-// fail — skipping keeps CI green while the security path still runs
-// everywhere the primitive exists (including Windows dev-mode hosts).
-async function probeSymlinkSupport(): Promise<boolean> {
-  const probeDir = await mkdtemp(join(tmpdir(), 'skill-hub-symlink-probe-'));
-  try {
-    await symlink(join(probeDir, '.'), join(probeDir, 'probe-link'));
-    return true;
-  } catch {
-    return false;
-  } finally {
-    await rm(probeDir, { recursive: true, force: true });
-  }
-}
-
-const symlinkSupported = await probeSymlinkSupport();
 
 const SKILL_MD = [
   '---',
@@ -57,6 +38,24 @@ const SKILL_MD = [
 ].join('\n');
 
 describe('parseSkillMarkdown', () => {
+  it('reads literal and folded descriptions without consuming later fields or the body', () => {
+    for (const mode of ['|', '>']) {
+      const doc = [
+        '---', 'name: demo', 'description: ' + mode, '  Source: A', '  Second line',
+        '', '  Triggers: "股价", "two words"', 'license: MIT', 'metadata:',
+        '  requires_login: false', '---', 'text',
+      ].join('\r\n');
+      const { body, frontmatter } = parseSkillMarkdown('\uFEFF' + doc);
+      expect(frontmatter.description).toBe(
+        mode === '|' ? 'Source: A\nSecond line\n\nTriggers: "股价", "two words"'
+          : 'Source: A Second line\nTriggers: "股价", "two words"'
+      );
+      expect(frontmatter.license).toBe('MIT');
+      expect(frontmatter.metadata).toEqual({ requires_login: false });
+      expect(body).toBe('text');
+    }
+  });
+
   it('parses frontmatter and body', () => {
     const parsed = parseSkillMarkdown(SKILL_MD);
     expect(parsed.frontmatter.name).toBe('market-data');
@@ -96,6 +95,41 @@ describe('parseSkillMarkdown', () => {
 });
 
 describe('SkillHub V2', () => {
+  it('indexes the shipped descriptions and resolves Chinese market and earnings queries', async () => {
+    const hub = new SkillHub({
+      skillsDirectory: join(import.meta.dir, '../../../skills'),
+      stateFile: join(dir, 'state.json'),
+    });
+    await hub.loadSkills();
+    const entries = hub.listSkillMetadata();
+    expect(entries.map(entry => entry.id).sort()).toEqual(Object.keys(skillCapabilityMap).sort());
+    for (const entry of entries) {
+      expect(entry.description, entry.id).toMatch(/\p{L}/u);
+      expect(entry.description, entry.id).not.toContain('Triggers:');
+      if (entry.id !== 'longbridge') expect(entry.keywords.length, entry.id).toBeGreaterThan(0);
+      const body = hub.getSkill(entry.id)?.prompt?.system ?? '';
+      const paths = new Set((await hub.listSkillResources(entry.id)).map(file => file.path));
+      const references = body.match(/references\/[\w./-]+\.md/g) ?? [];
+      expect(references.length, entry.id).toBeGreaterThan(0);
+      for (const path of references) expect(paths.has(path), entry.id + '/' + path).toBe(true);
+    }
+    expect(hub.matchSkills('股价？').map(m => m.id)).toContain('longbridge-market-data');
+    expect(hub.matchSkills('财报前瞻').map(m => m.id)).toContain('longbridge-earnings');
+  });
+
+  it('preserves the last trigger in a long block after a blank line', async () => {
+    const words = Array.from({ length: 4096 }, (_, i) => '"term_' + i + '"');
+    await writeFileAt('large/SKILL.md', [
+      '---', 'name: large', 'description: |', '  Search', '',
+      '  Triggers: ' + words.join(',\n  '), '---', 'body',
+    ].join('\n'));
+    const hub = new SkillHub({ skillsDirectory: dir, stateFile: join(dir, 'state.json') });
+    await hub.loadSkills();
+    const matches = hub.matchSkills('term_4095');
+    expect(matches[0]?.keywords).toHaveLength(words.length);
+    expect(matches[0]?.keywords.at(-1)).toBe('term_4095');
+  });
+
   it('lists skill resources including references', async () => {
     await writeFileAt('market-data/SKILL.md', SKILL_MD);
     await writeFileAt('market-data/references/quote.md', '# Quote');
@@ -135,21 +169,42 @@ describe('SkillHub V2', () => {
     await expect(hub.readSkillResource('unknown-skill', 'SKILL.md')).rejects.toThrow('not found');
   });
 
-  (symlinkSupported ? it : it.skip)(
-    symlinkSupported
-      ? 'blocks symlink escapes outside the skill directory'
-      : 'blocks symlink escapes outside the skill directory (skipped: host cannot create symlinks — Windows requires Developer Mode or admin)',
-    async () => {
-      await writeFileAt('market-data/SKILL.md', SKILL_MD);
-      await writeFileAt('secret.txt', 'top secret');
-      await mkdir(join(dir, 'market-data', 'references'), { recursive: true });
-      await symlink(join(dir, 'secret.txt'), join(dir, 'market-data', 'references', 'leak.md'));
-      const hub = new SkillHub({ skillsDirectory: dir, stateFile: join(dir, 'state.json') });
-      await hub.loadSkills();
+  it('keeps resources inside their skill when a directory is linked to a sibling', async () => {
+    await writeFileAt('market-data/SKILL.md', SKILL_MD);
+    await writeFileAt('sibling/example.md', 'sibling resource');
+    const link = join(dir, 'market-data', 'references');
+    await symlink(join(dir, 'sibling'), link, process.platform === 'win32' ? 'junction' : 'dir');
+    const hub = new SkillHub({ skillsDirectory: dir, stateFile: join(dir, 'state.json') });
+    await hub.loadSkills();
+    await expect(hub.readSkillResource('market-data', 'references/example.md')).rejects.toThrow('escapes');
+    const resources = await hub.listSkillResources('market-data');
+    expect(resources.map(r => r.path)).not.toContain('references/example.md');
+  });
 
-      await expect(hub.readSkillResource('market-data', 'references/leak.md')).rejects.toThrow('escapes');
-    },
-  );
+  it('blocks symlink escapes outside the skill directory', async () => {
+    await writeFileAt('market-data/SKILL.md', SKILL_MD);
+    await writeFileAt('market-data/references/local.md', 'local');
+    // A sibling with the same prefix must still be outside the skill.
+    await writeFileAt('market-data-extra/leak.md', 'outside');
+    const root = join(dir, 'market-data');
+    const outside = join(dir, 'market-data-extra');
+    const target = join(outside, 'leak.md');
+    let resource = 'references/leak.md';
+    try {
+      await symlink(target, join(root, resource), 'file');
+    } catch (error) {
+      if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+      // A junction can cross the same boundary without Windows symlink privileges.
+      await symlink(outside, join(root, 'references', 'linked'), 'junction');
+      resource = 'references/linked/leak.md';
+    }
+    expect(await realpath(join(root, resource))).toBe(await realpath(target));
+    const hub = new SkillHub({ skillsDirectory: dir, stateFile: join(dir, 'state.json') });
+    await hub.loadSkills();
+    expect(await hub.readSkillResource('market-data', 'references/local.md')).toBe('local');
+    await expect(hub.resolveSkillResourcePath('market-data', resource)).rejects.toThrow('escapes');
+    await expect(hub.readSkillResource('market-data', resource)).rejects.toThrow('escapes');
+  });
 
   it('does not expose resources of disabled skills', async () => {
     await writeFileAt('market-data/SKILL.md', SKILL_MD);

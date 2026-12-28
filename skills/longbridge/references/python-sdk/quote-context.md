@@ -9,9 +9,9 @@
 ctx = QuoteContext(config)
 
 # Async — use classmethod, NOT constructor
-ctx = AsyncQuoteContext.create(config)
+async_ctx = AsyncQuoteContext.create(config)
 # or with explicit loop for async callbacks:
-ctx = AsyncQuoteContext.create(config, loop_=asyncio.get_running_loop())
+async_ctx = AsyncQuoteContext.create(config, loop_=asyncio.get_running_loop())
 ```
 
 ## Push Subscriptions
@@ -26,7 +26,13 @@ ctx.set_on_trades(lambda symbol, event: print(symbol, event))
 ctx.set_on_candlestick(lambda symbol, event: print(symbol, event))
 ```
 
-`AsyncQuoteContext` callbacks may be `async def` — they are scheduled on the running event loop.
+```python
+async def on_quote(symbol: str, event: PushQuote) -> None:
+    print(symbol, event.last_done)
+
+async_ctx = AsyncQuoteContext.create(config, loop_=asyncio.get_running_loop())
+async_ctx.set_on_quote(on_quote)
+```
 
 Push types: `PushQuote`, `PushDepth`, `PushBrokers`, `PushTrades`, `PushCandlestick`
 
@@ -35,14 +41,14 @@ Push types: `PushQuote`, `PushDepth`, `PushBrokers`, `PushTrades`, `PushCandlest
 ```python
 ctx.subscribe(["700.HK", "AAPL.US"], [SubType.Quote, SubType.Depth])
 ctx.unsubscribe(["AAPL.US"], [SubType.Quote])
-resp = ctx.subscriptions()  # List[Subscription]
+resp: list[Subscription] = ctx.subscriptions()
 ```
 
 ### subscribe_candlesticks
 
 ```python
 # Returns initial snapshot; push arrives via set_on_candlestick
-candles = ctx.subscribe_candlesticks("700.HK", Period.Min_1, TradeSessions.Intraday)
+candles: list[Candlestick] = ctx.subscribe_candlesticks("700.HK", Period.Min_1, TradeSessions.Intraday)
 ctx.unsubscribe_candlesticks("700.HK", Period.Min_1)
 ```
 
@@ -51,7 +57,7 @@ ctx.unsubscribe_candlesticks("700.HK", Period.Min_1)
 ### static_info
 
 ```python
-resp = ctx.static_info(["700.HK", "AAPL.US"])  # List[SecurityStaticInfo]
+resp: list[SecurityStaticInfo] = ctx.static_info(["700.HK", "AAPL.US"])
 # Fields: symbol, name_en, name_zh, exchange, currency, lot_size,
 #         total_shares, circulating_shares, eps, eps_ttm, bps, dividend_yield
 ```
@@ -59,16 +65,18 @@ resp = ctx.static_info(["700.HK", "AAPL.US"])  # List[SecurityStaticInfo]
 ### quote
 
 ```python
-resp = ctx.quote(["700.HK", "AAPL.US", "TSLA.US"])  # List[SecurityQuote]
-# Fields: symbol, last_done, prev_close_price, open, high, low, volume, turnover,
-#         trade_session, trade_status, pre_market_quote, post_market_quote
+resp: list[SecurityQuote] = ctx.quote(["700.HK", "AAPL.US", "TSLA.US"])
+for item in resp:
+    for session in (item.pre_market_quote, item.post_market_quote, item.overnight_quote):
+        if session is not None:
+            print(item.symbol, session.last_done)
 ```
 
 ### option_quote / warrant_quote
 
 ```python
-resp = ctx.option_quote(["AAPL230317P160000.US"])   # List[OptionQuote]
-resp = ctx.warrant_quote(["21125.HK"])              # List[WarrantQuote]
+options: list[OptionQuote] = ctx.option_quote(["AAPL230317P160000.US"])
+warrants: list[WarrantQuote] = ctx.warrant_quote(["21125.HK"])
 ```
 
 ### depth
@@ -89,19 +97,19 @@ resp = ctx.brokers("700.HK")   # SecurityBrokers
 ### participants
 
 ```python
-resp = ctx.participants()      # List[ParticipantInfo]  (HK only)
+resp: list[ParticipantInfo] = ctx.participants()
 ```
 
 ### trades
 
 ```python
-resp = ctx.trades("700.HK", 50)   # List[Trade], max count=1000
+resp: list[Trade] = ctx.trades("700.HK", 50)
 ```
 
 ### intraday
 
 ```python
-resp = ctx.intraday("700.HK")                                 # List[IntradayLine]
+resp: list[IntradayLine] = ctx.intraday("700.HK")
 resp = ctx.intraday("700.HK", TradeSessions.All)              # include pre/post
 ```
 
@@ -127,7 +135,7 @@ resp = ctx.history_candlesticks_by_offset(
 ### history_candlesticks_by_date
 
 ```python
-resp = ctx.history_candlesticks_by_date(
+resp: list[Candlestick] = ctx.history_candlesticks_by_date(
     "700.HK", Period.Day, AdjustType.ForwardAdjust,
     start=date(2024, 1, 1), end=date(2024, 12, 31)
 )
@@ -136,37 +144,38 @@ resp = ctx.history_candlesticks_by_date(
 ## Options
 
 ```python
-dates = ctx.option_chain_expiry_date_list("AAPL.US")    # List[date]
-strikes = ctx.option_chain_info_by_date("AAPL.US", date(2024, 1, 19))
-# List[StrikePriceInfo]: price, call_symbol, put_symbol, standard
+dates: list[date] = ctx.option_chain_expiry_date_list("AAPL.US")
+strikes: list[OptionChainContract] = ctx.option_chain_info_by_date("AAPL.US", date(2024, 1, 19))
 ```
 
 ## Warrants
 
 ```python
-issuers = ctx.warrant_issuers()  # List[IssuerInfo]
+issuers: list[IssuerInfo] = ctx.warrant_issuers()
 
-resp = ctx.warrant_list(
+resp: list[WarrantInfo] = ctx.warrant_list(
     "700.HK",
     sort_by=WarrantSortBy.LastDone,
     sort_order=SortOrderType.Ascending,
     warrant_type=[WarrantType.Call],     # optional filters
-)  # List[WarrantInfo]
+)
 ```
 
 ## Trading Calendar
 
+Import [the calendar helper](../../scripts/sdk_fields.py) from the skill’s scripts directory.
+
 ```python
-sessions = ctx.trading_session()   # List[MarketTradingSession]
-days = ctx.trading_days(Market.HK, date(2024, 1, 1), date(2024, 3, 31))
-# MarketTradingDays: trading_days: List[date], half_trading_days: List[date]
-# Constraint: interval < 1 month, only last year supported
+from sdk_fields import recent_week
+
+sessions: list[MarketTradingSession] = ctx.trading_session()
+days: MarketTradingDays = ctx.trading_days(Market.HK, *recent_week(date.today()))
 ```
 
 ## Capital & Indexes
 
 ```python
-flow = ctx.capital_flow("700.HK")          # List[CapitalFlowLine]
+flow: list[CapitalFlowLine] = ctx.capital_flow("700.HK")
 dist = ctx.capital_distribution("700.HK")  # CapitalDistributionResponse
 
 indexes = ctx.calc_indexes(
@@ -178,28 +187,27 @@ indexes = ctx.calc_indexes(
 ## Watchlist
 
 ```python
-groups = ctx.watchlist()   # List[WatchlistGroup]
+groups: list[WatchlistGroup] = ctx.watchlist()
 
-group_id = ctx.create_watchlist_group("My Group", securities=["700.HK", "AAPL.US"])
+def create_example(ctx: QuoteContext) -> int:
+    return ctx.create_watchlist_group("My Group", securities=["700.HK", "AAPL.US"])
 
-ctx.update_watchlist_group(
-    group_id,
-    name="Updated Name",
-    securities=["TSLA.US"],
-    mode=SecuritiesUpdateMode.Add    # Add | Remove | Replace
-)
+def update_example(ctx: QuoteContext, group_id: int) -> None:
+    ctx.update_watchlist_group(group_id, name="Updated Name", securities=["TSLA.US"],
+                               mode=SecuritiesUpdateMode.Add)
 
-ctx.delete_watchlist_group(group_id, purge=False)
+def delete_example(ctx: QuoteContext, group_id: int) -> None:
+    ctx.delete_watchlist_group(group_id, purge=False)
 ```
 
 ## Security List & Market Temperature
 
 ```python
-securities = ctx.security_list(Market.HK)                                   # List[Security]
+securities: list[Security] = ctx.security_list(Market.HK)
 securities = ctx.security_list(Market.US, SecurityListCategory.Overnight)
 
-temp = ctx.market_temperature(Market.HK)          # MarketTemperature: temperature (0-100)
-hist = ctx.history_market_temperature(            # HistoryMarketTemperatureResponse
+temp: MarketTemperature = ctx.market_temperature(Market.HK)
+hist: HistoryMarketTemperatureResponse = ctx.history_market_temperature(
     Market.HK, date(2024, 1, 1), date(2024, 3, 31)
 )
 ```
@@ -210,19 +218,20 @@ These return data from the local push cache without making a network call:
 
 ```python
 ctx.subscribe(["700.HK"], [SubType.Quote, SubType.Depth, SubType.Brokers, SubType.Trade])
-from time import sleep; sleep(2)
+candles: list[Candlestick] = ctx.subscribe_candlesticks("700.HK", Period.Min_1)
 
-quotes   = ctx.realtime_quote(["700.HK"])          # List[RealtimeQuote]
-depth    = ctx.realtime_depth("700.HK")            # SecurityDepth
-brokers  = ctx.realtime_brokers("700.HK")          # SecurityBrokers
-trades   = ctx.realtime_trades("700.HK", 100)      # List[Trade]
-candles  = ctx.realtime_candlesticks("AAPL.US", Period.Min_1, 50)  # List[Candlestick]
+# Read after receiving the relevant initial events.
+quotes: list[RealtimeQuote] = ctx.realtime_quote(["700.HK"])
+depth: SecurityDepth = ctx.realtime_depth("700.HK")
+brokers: SecurityBrokers = ctx.realtime_brokers("700.HK")
+trades: list[Trade] = ctx.realtime_trades("700.HK", 100)
+candles = ctx.realtime_candlesticks("700.HK", Period.Min_1, 50)
 ```
 
 ## Filings
 
 ```python
-items = ctx.filings("700.HK")   # List of filing objects
+items: list[FilingItem] = ctx.filings("700.HK")
 # Each item: symbol, name, title, lang, type, url, published_at
 ```
 
@@ -231,5 +240,5 @@ items = ctx.filings("700.HK")   # List of filing objects
 ```python
 member_id = ctx.member_id()                    # int
 level     = ctx.quote_level()                  # str (e.g. "2")
-packages  = ctx.quote_package_details()        # List[QuotePackageDetail]
+packages: list[QuotePackageDetail] = ctx.quote_package_details()
 ```

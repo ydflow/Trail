@@ -1,0 +1,2 @@
+longbridge cash-flow --format json
+# Synthetic data for offline parser tests.
