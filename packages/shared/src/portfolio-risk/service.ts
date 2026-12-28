@@ -404,16 +404,23 @@ function buildUpcomingEarningsSignal(
 
 function buildNewsExposureSignal(newsOutcomes: RunOutcome[], nowMs: number): RiskSignal | null {
   const windowStartMs = nowMs - NEWS_RECENT_MS;
-  let recent = 0;
+  // Several holdings can return the same article: count it once per source.
+  const articles = new Set<string>();
+  let withoutId = 0;
   for (const outcome of newsOutcomes) {
     if (!outcome?.result) continue;
-    const items = outcome.result.data;
+    const { data: items, provenance } = outcome.result;
     if (!isNewsItemArray(items)) continue;
+    const source = provenance.providerId ?? provenance.provider;
     for (const item of items) {
-      if (isRecentVerifiedNews(item, windowStartMs, nowMs)) recent += 1;
+      // Checked first, so that an untrusted copy can't stand in for a valid one.
+      if (!isRecentVerifiedNews(item, windowStartMs, nowMs)) continue;
+      if (hasArticleId(item)) articles.add(JSON.stringify([source, item.id.trim()]));
+      else withoutId += 1;
     }
   }
 
+  const recent = articles.size + withoutId;
   if (recent === 0) return null;
   const severity: RiskSeverity = recent >= 4 ? 'medium' : 'low';
   const plural = recent === 1 ? '' : 's';
@@ -437,6 +444,14 @@ function isRecentVerifiedNews(item: NewsItem, windowStartMs: number, nowMs: numb
   if (!Number.isFinite(item.timestamp)) return false;
   const publishedAtMs = item.timestamp * 1000;
   return publishedAtMs >= windowStartMs && publishedAtMs <= nowMs;
+}
+
+/**
+ * Whether `id` identifies the article. The news parser stringifies a missing id
+ * to 'undefined' or 'null', which different articles would share.
+ */
+function hasArticleId(item: NewsItem): boolean {
+  return typeof item.id === 'string' && !['', 'undefined', 'null'].includes(item.id.trim());
 }
 
 function buildDrawdownSignals(
