@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, expect, it } from 'bun:test';
 import React, { act } from 'react';
 import { Provider, createStore } from 'jotai';
-import type { ArchiveItem } from '@finagent/core';
+import type { ArchiveItem, ResearchReport } from '@finagent/core';
 import type { SupportedLocale } from '@finagent/i18n';
+import { desktopPageAtom, selectedReportAtom } from '../../../atoms';
 import { FinagentClientProvider, fallbackClient } from '../../../client';
 import { withI18n } from '../../../test/i18n';
 import { installHappyDom } from '../../../test/setupHappyDom';
@@ -229,3 +230,100 @@ for (const [locale, tab, none, start] of [
     } finally { await view.close(); }
   });
 }
+
+const symbol = '600519.SH';
+const body = (id: string, generatedAt: number, summary: string) => ({ id, symbol, generatedAt, summary }) as ResearchReport;
+const older = body('r1', 1, '回款放缓');
+const newer = body('r2', 2, '库存稳定');
+
+async function openArchive(bodies: ResearchReport[], ready = Promise.resolve()) {
+  const { createRoot } = await import('react-dom/client');
+  const { Archive } = await import('./Archive');
+  const { useResearchIndex } = await import('./useDesktopData');
+  const versions = [newer, older].map(({ id, symbol, generatedAt }) => ({ id, symbol, generatedAt }));
+  const reads: string[] = [];
+  const client = { ...fallbackClient, research: {
+    ...fallbackClient.research!,
+    listReportVersions: async () => ({ ok: true, data: versions }),
+    review: async ({ action }: Request) => action === 'index'
+      ? { ok: true, data: { index: versions.map(v => ({ ...v, group: '白酒', pending: 0 })) } } : refused,
+    getReport: async ({ reportId }: { reportId: string }) => {
+      reads.push(reportId);
+      if (reportId === 'r1') await ready;
+      return { ok: true, data: bodies.find(item => item.id === reportId) };
+    },
+  } } as unknown as typeof fallbackClient;
+  function Page() {
+    return <Archive index={useResearchIndex()} names={{ [symbol]: '贵州茅台' }} aside={null} company={symbol}/>;
+  }
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const store = createStore();
+  store.set(desktopPageAtom, 'archive');
+  await act(async () => root.render(withI18n(<Provider store={store}>
+    <FinagentClientProvider client={client}><Page/></FinagentClientProvider>
+  </Provider>, 'zh-CN')));
+  const rows = () => Array.from(container.querySelectorAll<HTMLElement>('[data-testid="desktop-list-archive"] [data-report-id]'));
+  return {
+    reads, rows,
+    text: () => container.textContent,
+    selected: () => store.get(selectedReportAtom),
+    open: () => act(async () => container.querySelector<HTMLElement>('[data-testid="archive-open"]')!.click()),
+    search: async (query: string) => {
+      const input = container.querySelector<HTMLInputElement>('[data-testid="archive-search"]')!;
+      for (let end = 0; end <= query.length; end++) await act(async () => {
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!.call(input, query.slice(0, end));
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      return rows().map(row => row.dataset.reportId);
+    },
+    async close() {
+      await act(async () => root.unmount());
+      container.remove();
+    },
+  };
+}
+
+it('finds each version by its own summary, opens it, and reads no report while typing', async () => {
+  const view = await openArchive([newer, older]);
+  try {
+    const reads = [...view.reads];
+    expect(await view.search('回款放缓')).toEqual(['r1']);
+    await view.open();
+    expect(view.selected()).toEqual({ symbol, reportId: 'r1' });
+    expect(await view.search('库存稳定')).toEqual(['r2']);
+    await act(async () => view.rows()[0].click());
+    expect(view.selected()).toEqual({ symbol, reportId: 'r2' });
+    expect(await view.search('r1')).toEqual(['r1']);
+    expect(await view.search('贵州茅台')).toEqual(['r2', 'r1']);
+    expect(view.reads).toEqual(reads);
+  } finally { await view.close(); }
+});
+
+it('does not lend a summary to a version whose own body is missing', async () => {
+  for (const [bodies, found] of [[[newer], ['r2']], [[older], []]] satisfies [ResearchReport[], string[]][]) {
+    const view = await openArchive(bodies);
+    try {
+      expect(await view.search('库存稳定')).toEqual(found);
+      for (const query of ['600519', '贵州茅台', '白酒']) expect(await view.search(query)).toEqual(['r2', 'r1']);
+      for (const id of ['r1', 'r2']) expect(await view.search(id)).toEqual([id]);
+    } finally { await view.close(); }
+  }
+});
+
+it('lists every version and reports loading until the older summaries arrive', async () => {
+  let release!: () => void;
+  const view = await openArchive([newer, older], new Promise<void>(resolve => { release = resolve; }));
+  try {
+    expect(view.rows().map(row => row.dataset.reportId)).toEqual(['r2', 'r1']);
+    expect(await view.search('库存稳定')).toEqual(['r2']);
+    expect(await view.search('回款放缓')).toEqual([]);
+    expect(view.text()).toContain('读取中…');
+    expect(view.text()).not.toContain('没有符合当前条件的报告');
+    await act(async () => release());
+    expect(view.rows().map(row => row.dataset.reportId)).toEqual(['r1']);
+    expect(await view.search('没有这句')).toEqual([]);
+    expect(view.text()).toContain('没有符合当前条件的报告');
+  } finally { await view.close(); }
+});

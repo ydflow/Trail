@@ -32,13 +32,12 @@ export function Archive({ index, names, aside, company }: Pick<DeskProps, 'index
   const groups = [...new Set(archive.map(v => v.group).filter(Boolean))];
   const stocks = [...new Set(archive.map(v => v.symbol))];
   const versions = archive.filter(v => {
-    const report = index.reports?.find(r => r.symbol === v.symbol);
     const tracked = index.tracking?.rules.some(r => r.reportId === v.id && r.state === 'active');
     if (tab === 'bookmarked' && !bookmarks.has(v.id)) return false;
     if (tab === 'pending' && !v.pending) return false;
     if (tab === 'tracked' && !tracked) return false;
     return (!group || v.group === group) &&
-      [v.symbol, names[v.symbol], v.group, v.id, report?.summary].join(' ').toLowerCase().includes(query.trim().toLowerCase());
+      [v.symbol, names[v.symbol], v.group, v.id, index.summaries?.get(v.id)].join(' ').toLowerCase().includes(query.trim().toLowerCase());
   });
   if (sort === 'company') versions.sort((a,b) => a.symbol.localeCompare(b.symbol));
   const item = versions.find(v => v.id === target) ?? versions.find(v => v.symbol === company) ?? versions[0];
@@ -48,6 +47,7 @@ export function Archive({ index, names, aside, company }: Pick<DeskProps, 'index
   const effective = [...pair?.history ?? [], ...decisions].filter(h => series.some(v => v.id === h.reportId) &&
     series.findIndex(v => v.id === h.reportId) <= series.findIndex(v => v.id === item?.id)).sort((a,b) => b.at-a.at)[0];
   const list = new Set(versions.map(v => v.id));
+  const searching = !!query.trim() && index.versions?.some(v => index.summaries?.has(v.id) === false);
   async function apply() {
     if (!edit) return;
     // The shown company can change while editing, so the edit keeps the one it was opened for.
@@ -116,7 +116,7 @@ export function Archive({ index, names, aside, company }: Pick<DeskProps, 'index
     </article>}
     {pair && <PairAssistant key={pair.current.reportId} pair={pair} aside={aside}/>}
     {archive.length > 0 && !versions.length ? <div className="ws-filter" data-testid="desktop-list-archive">
-      <Search size={22}/><p role="status">{t(tab === 'pending' ? 'workspaceStart.noPending' : 'workspaceStart.noResults')}</p>
+      <Search size={22}/><p role="status">{t(searching ? 'navigation.pending' : tab === 'pending' ? 'workspaceStart.noPending' : 'workspaceStart.noResults')}</p>
       <button className="td-outline" onClick={() => { filter('all'); search(''); groupBy(''); change(undefined); }}>
         {t('workspaceStart.reset')}
       </button>
