@@ -12,6 +12,7 @@ import {
   type NewsItem,
   type PortfolioSnapshot,
   type ProviderError,
+  type ProviderFailoverStep,
   type ProviderResult,
   type ProviderProvenance,
   type Quote,
@@ -46,6 +47,7 @@ export class ProviderFetchError extends Error {
   readonly retryable?: boolean;
   /** Present when `code` is `AMBIGUOUS_INSTRUMENT`. */
   readonly candidates?: InstrumentCandidateSummary[];
+  readonly failoverTrail?: ProviderFailoverStep[];
 
   constructor(error: ProviderError) {
     super(error.message);
@@ -53,6 +55,7 @@ export class ProviderFetchError extends Error {
     this.code = error.code;
     this.retryable = error.retryable;
     this.candidates = error.candidates;
+    this.failoverTrail = error.failoverTrail;
   }
 }
 

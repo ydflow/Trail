@@ -240,6 +240,7 @@ export const settings = {
     saveKey: "Save key",
     runtime: "Runtime unavailable. You can still edit providers and fetch models.",
     repair: "Restart Pi",
+    restartUnsupported: "Restarting Pi is not supported in this environment.",
     missing: "Default model {{id}} unavailable. Add credentials or choose another model.",
     active: "Active",
     saved: "Saved",

@@ -143,6 +143,7 @@ export const agent = {
     lineage: '证据链',
     snapshot: '查询与快照',
     noEnvelope: '该来源没有结构化证据记录，仅有工具调用信息。',
+    openArticle: '打开原文',
     kind: {
       financial: '金融数据（{{count}}）',
       news: '新闻（{{count}}）',

@@ -3,6 +3,7 @@ import { atomFamily } from 'jotai/utils';
 import { DEFAULT_WATCHLIST_SYMBOLS, isMainlandStockSymbol, type Quote } from '@finagent/core';
 import type { FinagentClient } from '../client';
 import { demoQuote, hasDemoQuote } from '../demo/demoData';
+import { persistedAtom } from '../lib/persistedPrefs';
 
 const CACHE_TTL = 30 * 1000; // 30 seconds
 
@@ -11,6 +12,7 @@ interface QuoteCache {
   timestamp: number;
   loading: boolean;
   error: string | null;
+  timedOut?: boolean;
   /** True when `data` is built-in sample data (no live provider available). */
   isDemo: boolean;
 }
@@ -25,7 +27,7 @@ export const mainlandDirectoryRevisionAtom = atom(0);
 export const mainlandSourceRevisionAtom = atom(0);
 
 // Watchlist atoms
-export const watchlistAtom = atom<string[]>([...DEFAULT_WATCHLIST_SYMBOLS]);
+export const watchlistAtom = persistedAtom<string[]>('watchlist', [...DEFAULT_WATCHLIST_SYMBOLS]);
 
 /** Latest provider timestamp (epoch seconds), excluding generated sample quotes. */
 export const watchlistLatestTimestampAtom = atom<number | undefined>((get) => {
@@ -72,10 +74,12 @@ const requestQuoteAtom = atom(
       loading: true,
     }));
 
+    let timedOut = false;
     try {
       const result = await client.market.getQuote(symbol);
       if (superseded()) return null;
       if (!result.ok) {
+        timedOut = result.error.code === 'TIMEOUT';
         throw new Error(result.error.message);
       }
       const quote = result.data;
@@ -85,6 +89,7 @@ const requestQuoteAtom = atom(
         timestamp: Date.now(),
         loading: false,
         error: null,
+        timedOut,
         isDemo: false,
       });
 
@@ -93,9 +98,9 @@ const requestQuoteAtom = atom(
       if (superseded()) return null;
       const errorMessage = error instanceof Error ? error.message : 'Failed to fetch quote';
       set(quoteCacheAtomFamily(symbol), (cache) => {
-        if (cache.data && !(mainland && cache.isDemo)) return { ...cache, loading: false, error: errorMessage };
+        if (cache.data && !(mainland && cache.isDemo)) return { ...cache, loading: false, error: errorMessage, timedOut };
         const demo = !mainland && hasDemoQuote(symbol) ? demoQuote(symbol) : null;
-        return { ...cache, data: demo, isDemo: demo != null, loading: false, error: errorMessage };
+        return { ...cache, data: demo, isDemo: demo != null, loading: false, error: errorMessage, timedOut };
       });
       return null;
     }

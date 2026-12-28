@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ResearchSection } from '@finagent/core';
+import { formatDateTime } from '@finagent/i18n';
 import { semanticCapabilityLabelKey } from '../../lib/agentPresentation';
 
 /**
@@ -23,7 +24,7 @@ export const EvidenceList: React.FC<{ section: ResearchSection }> = ({ section }
           >
             <span className="trail-pilot-evidence-claim">{ref.claim}</span>
             <span className="trail-pilot-evidence-meta">
-              {label} · {new Date(ref.fetchedAt).toLocaleTimeString()}
+              {label} · {formatDateTime(ref.fetchedAt)}
               {ref.summary ? ` · ${ref.summary}` : ''}
             </span>
           </div>

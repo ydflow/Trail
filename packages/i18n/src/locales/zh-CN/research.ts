@@ -239,6 +239,9 @@ export const research = {
     unchanged: '未变',
     new: '新增',
     removed: '移除',
+    interrupted: '数据中断',
+    restored: '数据恢复',
+    incomparable: '无法比较',
   },
   impact: {
     invalidated: '逻辑失效',

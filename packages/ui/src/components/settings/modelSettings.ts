@@ -52,6 +52,7 @@ export function modelError(code: string) {
     MODEL_DUPLICATE: 'duplicate', MODEL_NETWORK: 'network', MODEL_TIMEOUT: 'timeout',
     MODEL_HTTP_401: 'auth', MODEL_HTTP_403: 'auth', MODEL_HTTP_429: 'rate',
     MODEL_HTTP_404: 'noList', MODEL_HTTP_405: 'noList', MODEL_NO_LIST: 'noList',
+    RUNTIME_RESTART_UNSUPPORTED: 'restartUnsupported',
   };
   return 'settings.model.' + (errors[code] ?? 'requestFailed');
 }

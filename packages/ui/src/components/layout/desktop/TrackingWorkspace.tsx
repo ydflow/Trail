@@ -101,14 +101,20 @@ function Editor({ index, route, name, aside, rows }: Props & { rows: Judgment[] 
   const valueUnit = spec.field === 'method' ? '' : spec.field === 'advance' ? '%' : unit;
   const action = rule?.state === 'active' ? 'pause' : 'resume';
   const [attempt, rerun] = useState(0);
+  const [failed, fail] = useState(false);
+  const { threshold } = spec;
+  const invalid = !(threshold >= 0 && threshold <= 10000 && Number(threshold.toFixed(2)) === threshold);
   useEffect(() => {
     let current = true;
     show([]);
+    fail(false);
+    if (invalid) return;
     research?.tracking?.({ action: 'trial', spec }).then(res => {
-      if (current && res.ok) show(res.data.trial ?? []);
-    }).catch(() => { if (current) tell('error'); });
+      if (!res.ok || !res.data.trial?.length) throw Error();
+      if (current) show(res.data.trial);
+    }).catch(() => { if (current) fail(true); });
     return () => { current = false; };
-  }, [attempt, spec, research]);
+  }, [attempt, spec, invalid, research]);
   function patch(p: Partial<TrackingSpec>) { set(old => ({ ...old, ...p })); tell(''); }
   async function parse() {
     const result = await run({ action: 'parse', text });
@@ -159,20 +165,24 @@ function Editor({ index, route, name, aside, rows }: Props & { rows: Judgment[] 
       {option('field', spec.key === 'terms' ? ['advance','deadline','method','balance'] : ['balance'])}
       {spec.field !== 'method' && <>{option('direction',['changed','up','down'])}
       <label>{tx('threshold')} <input data-testid="track-threshold" type="number" min={0} max={10000} step={0.01}
-        value={spec.threshold} onChange={e => patch({ threshold: Number(e.target.value) })}/>{deltaUnit}</label></>}
+        aria-invalid={invalid || undefined} aria-describedby={invalid ? 'track-threshold-hint' : undefined}
+        value={Number.isNaN(threshold) ? '' : threshold}
+        onChange={e => patch({ threshold: e.target.value ? Number(e.target.value) : NaN })}/>{deltaUnit}</label></>}
       {option('scope',['local','authorized'])}
     </div>}
+    {invalid && <p className="ft-error" id="track-threshold-hint" role="alert">{tx('thresholdInvalid')}</p>}
     <div className="td-row"><h2>{tx('flow')}</h2>{option('cadence',['arrival','day','week'])}</div>
     <div className="ft-steps">{[FileSearch, CheckSquare, Bell].map((Icon,i) => <React.Fragment key={i}>
       {!!i && <ArrowRight size={17}/>}<article><strong><Icon size={19}/>{tx(['check','compare','ask'][i]!)}</strong>
         <p>{tx(['find','unique','keep'][i]!)}</p></article></React.Fragment>)}</div>
     <div className="td-row"><h2>{tx('try')}　<small>{tx('simulation')}</small></h2>
-      <button className="td-link" onClick={() => rerun(n => n+1)} data-testid="track-trial"><Play size={15}/>{tx('trial')}</button></div>
-    <div className="ft-trials">{trial.map((item,i) => <div key={i} data-testid="track-sample">
+      <button className="td-link" disabled={invalid} onClick={() => rerun(n => n+1)} data-testid="track-trial"><Play size={15}/>{tx('trial')}</button></div>
+    {failed && <p className="ft-error" role="alert">{tx('trialFailed')}</p>}
+    {!!trial.length && <><div className="ft-trials">{trial.map((item,i) => <div key={i} data-testid="track-sample">
       <span>{tx(['sample','copy','other'][i]!)}</span>
       <span>{i ? tx(i === 1 ? 'copied' : 'unrelatedText') : tx(spec.field)+'　'+item.from+valueUnit+' → '+item.to+valueUnit}</span>
       <b data-kind={item.result}>{tx(item.result)}</b></div>)}</div>
-    <p>{tx('isolated')}</p>
+    <p>{tx('isolated')}</p></>}
     {aside ? createPortal(right, aside) : right}
     <TrackingInbox index={index} reportId={route.reportId}/>
     <div className="rv-actions">
@@ -190,7 +200,7 @@ function Editor({ index, route, name, aside, rows }: Props & { rows: Judgment[] 
       <label><input data-testid="track-desktop" type="checkbox" checked={spec.desktop}
         onChange={e => patch({ desktop: e.target.checked })}/> {tx('desktop')}</label></>}
       {status && <b data-testid="track-status" role="status">{tx(status)}</b>}
-      {!closed && (!rule || rule.state === 'draft') && <button className="td-outline" disabled={busy} data-testid="track-draft"
+      {!closed && (!rule || rule.state === 'draft') && <button className="td-outline" disabled={busy || invalid} data-testid="track-draft"
         onClick={() => save('draft')}>{tx('draftSave')}</button>}
       {!closed && <button className="td-primary" disabled={busy || !trial.length} data-testid="track-activate"
         onClick={() => save('activate')}>{tx(!rule || rule.state === 'draft' ? 'activate' : 'apply')}</button>}

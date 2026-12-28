@@ -81,7 +81,7 @@
 
 ## 离线体验
 
-[导入自己的财报](#用自己的财报做研究)或从下面的内置案例开始。
+[导入自己的财报](#用自己的财报做研究)或从下面的内置案例开始。也可以免安装阅读[合成数据的 A 股研究报告](docs/examples/a-share-report/report.md)，沿运行 ID 找到输入，再在本地重建。
 
 ### 合同负债下降 32%，需求走弱了吗？
 
@@ -201,7 +201,7 @@ Windows 上使用当前主线的 2.0 构建时，双击 `start-trail.cmd`，选�
 | 这段行情比指数强多少？ | 框选一段日 K 线，与[同期沪深 300](packages/ui/src/components/markets/IntervalSummary.tsx)对照。按披露时间拆分行情，把区间收藏到研究档案。 |
 | 只查一个数字，还是核对多种解释？ | 选择快查、标准研究或争议深研，再按[研究策略](packages/shared/src/strategies/presets.ts)检查资料来源和预算。有分歧时可启用[多跳检索与一次补查](docs/evidence/local-filing-decisions.md)。 |
 | 下次发生什么变化才需要重看？ | 为合同负债、预付比例或付款期限设置[跟踪条件](packages/shared/src/research/tracking.ts)。新资料触发复核时，对照[判断版本](packages/core/src/judgments.ts)和修改理由。 |
-| 一只股票会给组合带来多大影响？ | 读取已授权账户，或导入 [CSV / TSV 持仓](packages/shared/src/portfolio-import/holdings-book.ts)。可隐藏金额，分别模拟[单股和多股价格变化](packages/ui/src/components/markets/HoldingStress.tsx)。 |
+| 一只股票会给组合带来多大影响？ | 读取已授权账户，或导入 [CSV / TSV 持仓](packages/shared/src/portfolio-import/holdings-book.ts)，可先用[虚构示例](docs/holdings-csv.zh-CN.md)试一次预览。可隐藏金额，分别模拟[单股和多股价格变化](packages/ui/src/components/markets/HoldingStress.tsx)。 |
 | 怎样不用鼠标找到股票、页面或操作？ | 按 Ctrl + K（Mac 按 ⌘K）打开搜索，用前缀缩小范围。见[搜索快捷键](docs/command-palette.md#中文)。 |
 | 怎样把结果交给同事复核？ | 从报告[导出 Markdown 或 SVG 分享卡片](packages/ui/src/components/research/ExportMenu.tsx)。分享前核对引用、数据授权和敏感信息。 |
 
@@ -426,6 +426,8 @@ $env:FINAGENT_AGENT_PROVIDER = 'pi-runtime'
 ```
 
 要保留此设置，可在 `%LOCALAPPDATA%\研迹2.0\trail.env` 中设置 `FINAGENT_AGENT_PROVIDER=pi-runtime`。当前终端的同名环境变量优先。API Key 在界面中填写，切勿写入仓库。[启动选项和排查步骤](docs/model-services.zh-CN.md#配置和故障排查)
+
+遇到空白页、缺少构建产物、模型无法连接或行情异常时，见[源码启动与排查手册](docs/source-troubleshooting.zh-CN.md)。
 
 ### 验证改动
 

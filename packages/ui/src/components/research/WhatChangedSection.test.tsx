@@ -163,3 +163,36 @@ it('shows non-material changes without assigning a material flag in read-only re
   expect(text).toContain('+1');
   expect(text).not.toContain('No material changes');
 });
+
+describe('data gaps', () => {
+  const gaps = diff({
+    changes: [
+      { category: 'valuation', label: 'Verdict', before: 'negative', after: 'unavailable', direction: 'interrupted', material: false, evidence: [] },
+      { category: 'momentum', label: 'Verdict', before: 'unavailable', after: 'positive', direction: 'restored', material: false, evidence: [] },
+      { category: 'technical', label: 'Verdict', before: 'positive', after: 'unavailable', direction: 'incomparable', material: false, evidence: [] },
+      { category: 'growth', label: 'Catalyst', after: 'New catalyst', direction: 'new', material: false, evidence: [] },
+    ],
+  });
+
+  it('shows data gaps even without material changes', () => {
+    const text = renderText(<WhatChangedSection diff={gaps} />);
+    expect(text).toContain('No material changes');
+    expect(text).toContain('negative→unavailable');
+    expect(text).toContain('Data interrupted');
+    expect(text).toContain('unavailable→positive');
+    expect(text).toContain('Data restored');
+    expect(text).toContain('positive→unavailable');
+    expect(text).toContain('Not comparable');
+    expect(text).not.toContain('Improved');
+    expect(text).not.toContain('Worsened');
+    expect(text).not.toContain('New catalyst');
+  });
+
+  it('labels interrupted, restored and incomparable data in read-only review', () => {
+    const text = renderText(<WhatChangedSection review diff={gaps} />);
+    expect(text).toContain('Data interrupted');
+    expect(text).toContain('Data restored');
+    expect(text).toContain('Not comparable');
+    expect(text).toContain('New catalyst');
+  });
+});

@@ -44,3 +44,58 @@ it('automatically distinguishes daily prices, failed refreshes and recovered pro
   store.set(watchlistAtom, []);
   expect(store.get(deskFeedAtom)).toBeNull();
 });
+
+const offline = { data: null, timestamp: 0, loading: false, isDemo: false, error: 'OFFLINE' };
+
+it('reports missing quotes even if the failed symbol never had a cached price', () => {
+  const store = createStore();
+  store.set(watchlistAtom, ['600519.SH', '300750.SZ']);
+  const a = quoteCacheAtomFamily('600519.SH');
+  const b = quoteCacheAtomFamily('300750.SZ');
+  const live = provider('600519.SH');
+  const other = provider('300750.SZ');
+  store.set(a, live);
+  store.set(b, offline);
+  expect(store.get(deskFeedAtom)).toEqual({ kind: 'provider', partial: true, stamp: 1700000000, rows: [live.data] });
+  store.set(b, { ...other, error: 'OFFLINE' });
+  expect(store.get(deskFeedAtom)).toEqual({ kind: 'provider', partial: true, stamp: 1700000000, rows: [live.data] });
+  store.set(b, other);
+  expect(store.get(deskFeedAtom)).toMatchObject({ kind: 'provider', partial: false, rows: [live.data, other.data] });
+  store.set(a, provider('600519.SH', { source: 'tushare' }));
+  store.set(b, offline);
+  expect(store.get(deskFeedAtom)).toMatchObject({ kind: 'daily', partial: true });
+});
+
+it('treats a first request as pending and a retry after a failure as still missing', () => {
+  const store = createStore();
+  store.set(watchlistAtom, ['600519.SH', '300750.SZ']);
+  const b = quoteCacheAtomFamily('300750.SZ');
+  store.set(quoteCacheAtomFamily('600519.SH'), provider('600519.SH'));
+  expect(store.get(deskFeedAtom)?.partial).toBe(false);
+  store.set(b, { ...offline, loading: true, error: null });
+  expect(store.get(deskFeedAtom)?.partial).toBe(false);
+  store.set(b, { ...offline, loading: true });
+  expect(store.get(deskFeedAtom)?.partial).toBe(true);
+});
+
+it('counts a failure replaced by a sample price without using that price', () => {
+  const store = createStore();
+  store.set(watchlistAtom, ['600519.SH', 'AAPL.US']);
+  const live = provider('600519.SH');
+  store.set(quoteCacheAtomFamily('600519.SH'), live);
+  store.set(quoteCacheAtomFamily('AAPL.US'), {
+    ...provider('AAPL.US', { timestamp: 1700000009 }), isDemo: true, error: 'OFFLINE',
+  });
+  expect(store.get(deskFeedAtom)).toEqual({ kind: 'provider', partial: true, stamp: 1700000000, rows: [live.data] });
+});
+
+it('has no feed without any usable quote and keeps old prices marked as cached', () => {
+  const store = createStore();
+  store.set(watchlistAtom, ['600519.SH', '300750.SZ']);
+  const a = quoteCacheAtomFamily('600519.SH');
+  store.set(a, offline);
+  store.set(quoteCacheAtomFamily('300750.SZ'), offline);
+  expect(store.get(deskFeedAtom)).toBeNull();
+  store.set(a, { ...provider('600519.SH'), error: 'OFFLINE' });
+  expect(store.get(deskFeedAtom)).toMatchObject({ kind: 'cached', partial: false });
+});

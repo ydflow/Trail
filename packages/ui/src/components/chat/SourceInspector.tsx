@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CitationSource, FinancialEvidenceEnvelope, Message, Quote } from '@finagent/core';
-import { AlertTriangle, Check, ChevronDown } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, ExternalLink } from 'lucide-react';
+import { Button } from '../primitives/Button';
 import { Dialog } from '../primitives/Dialog';
 import { DataFreshness } from '../primitives/DataFreshness';
 import { collectCitationSources, type CitationIndex } from '../../lib/citations';
+import { useFinagentClient } from '../../client';
+import { hasOpenExternal, openExternalUrl } from '../../client/connections';
 
 type SourceGroup = 'financial' | 'news' | 'document' | 'tool';
 
@@ -95,7 +98,11 @@ export const SourceInspector: React.FC<{
               );
             })}
             {selected && (
-              <SourceDetails source={selected} envelope={selectedEnvelope} />
+              <SourceDetails
+                source={selected}
+                envelope={selectedEnvelope}
+                articleUrl={selected.kind === 'news' && selected.singleItem ? selected.url : undefined}
+              />
             )}
           </div>
         )}
@@ -141,8 +148,10 @@ const SourceTimes: React.FC<{
 const SourceDetails: React.FC<{
   source: CitationSource;
   envelope: FinancialEvidenceEnvelope | undefined;
-}> = ({ source, envelope }) => {
+  articleUrl: string | undefined;
+}> = ({ source, envelope, articleUrl }) => {
   const { t } = useTranslation();
+  const client = useFinagentClient();
   const [snapshotOpen, setSnapshotOpen] = useState(false);
 
   if (!envelope) {
@@ -151,6 +160,12 @@ const SourceDetails: React.FC<{
       <div className="rounded-[10px] border mac-list-row p-3" data-testid="source-details">
         <div className="font-mono text-[11px] text-foreground/60">{source.id}</div>
         <p className="mt-1 text-[11.5px] text-foreground/52">{t('agent.sources.noEnvelope')}</p>
+        {articleUrl && hasOpenExternal(client) && (
+          <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void openExternalUrl(client, articleUrl)}>
+            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            {t('agent.sources.openArticle')}
+          </Button>
+        )}
       </div>
     );
   }

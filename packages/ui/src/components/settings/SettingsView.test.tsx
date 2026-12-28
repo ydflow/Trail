@@ -76,6 +76,49 @@ describe('SettingsView tabs', () => {
     }
   });
 
+  for (const [locale, repair, unsupported] of [
+    ['zh-CN', '重启 Pi', '当前环境不支持重启 Pi。'],
+    ['en-US', 'Restart Pi', 'Restarting Pi is not supported in this environment.'],
+  ] as const) {
+    it(`does not blame the model settings when the runtime cannot be restarted (${locale})`, async () => {
+      const { ModelsTab } = await import('./ModelsTab');
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const root = createRoot(container);
+      const unavailable = async () => ({ ok: false as const, error: { code: 'LLM_UNAVAILABLE', message: 'Pi only' } });
+      const client = {
+        ...fallbackClient,
+        llm: {
+          ...fallbackClient.llm,
+          getState: unavailable, getProviders: unavailable, listCredentials: unavailable, listModels: unavailable,
+        },
+        diagnostics: {
+          collect: unavailable,
+          export: unavailable,
+          restartRuntime: async () => ({
+            ok: false as const,
+            error: { code: 'RUNTIME_RESTART_UNSUPPORTED', message: 'Only the Pi runtime can be restarted.' },
+          }),
+        },
+      };
+      try {
+        await act(async () => root.render(withI18n(
+          <Provider store={createStore()}><FinagentClientProvider client={client}>
+            <ModelsTab compact />
+          </FinagentClientProvider></Provider>, locale
+        )));
+        const button = container.querySelector<HTMLButtonElement>('.ms-ask button');
+        expect(button?.textContent).toBe(repair);
+        await act(async () => button!.click());
+        expect(container.querySelector('[role="alert"]')?.textContent).toBe(unsupported);
+        expect(button?.disabled).toBe(false);
+      } finally {
+        await act(async () => root.unmount());
+        container.remove();
+      }
+    });
+  }
+
   it('points every tab at a real tabpanel that names the active tab', async () => {
     const container = document.createElement('div');
     document.body.appendChild(container);

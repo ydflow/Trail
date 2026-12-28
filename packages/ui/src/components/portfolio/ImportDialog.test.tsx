@@ -253,6 +253,74 @@ describe('ImportDialog', () => {
     }
   });
 
+  it('blocks confirming a CSV with an unclosed quote until the corrected file is previewed', async () => {
+    const broken = 'Symbol,Quantity,Cost,Name\n600519.SH,100,1450,贵州茅台\n300750.SZ,200,180.50,"宁德时代\n600276.SH,100,45,恒瑞医药\n';
+    const fixed = broken.replace('"宁德时代', '"宁德时代"');
+    const first = row({ symbol: '600519.SH', name: '贵州茅台', costPrice: 1450, currency: undefined });
+    const second = row({ symbol: '300750.SZ', name: '宁德时代', quantity: 200, currency: undefined });
+    const third = row({ symbol: '600276.SH', name: '恒瑞医药', costPrice: 45, currency: undefined });
+    const rowsByText: Record<string, PortfolioImportRow[]> = {
+      [broken]: [
+        first,
+        {
+          ...second,
+          name: '宁德时代\n600276.SH,100,45,恒瑞医药',
+          confidence: 0,
+          issues: ['Unterminated quoted field at line 3'],
+          unterminatedQuoteLine: 3,
+        },
+      ],
+      [fixed]: [first, second, third],
+    };
+    const confirmed: PortfolioImportDraft[] = [];
+    stubApi({
+      parse: async (input) => ({ ok: true, data: { ...makeDraft(), source: 'csv', rows: rowsByText[input.text] } }),
+      confirm: async (input) => {
+        confirmed.push(input.draft);
+        return { ok: true, data: { id: 'manual_1', name: input.name, holdings: [], updatedAt: 1_000 } };
+      },
+    });
+    const { container, root } = await render();
+    const button = (label: string) =>
+      Array.from(container.querySelectorAll('button')).find((item) => item.textContent === label)!;
+    const choose = async (text: string) => {
+      const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+      const transfer = new window.DataTransfer();
+      transfer.items.add(new window.File([text], 'holdings.csv', { type: 'text/csv' }));
+      input.files = transfer.files;
+      await act(async () => {
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        await dom.window.happyDOM.waitUntilComplete();
+      });
+    };
+
+    const previousReader = globalThis.FileReader;
+    globalThis.FileReader = window.FileReader;
+    try {
+      await choose(broken);
+      expect(container.querySelectorAll('tbody tr')).toHaveLength(2);
+      expect(container.textContent).toContain('贵州茅台');
+      expect(button('Confirm Import').disabled).toBe(true);
+      expect(container.textContent).toContain('starting at line 3 of the file has an unclosed quote');
+      await act(async () => button('Confirm Import').click());
+      expect(confirmed).toEqual([]);
+
+      await act(async () => button('Back').click());
+      expect(container.textContent).toContain('Import CSV file');
+      await choose(fixed);
+      expect(container.querySelectorAll('tbody tr')).toHaveLength(3);
+      expect(container.textContent).not.toContain('unclosed quote');
+      expect(button('Back')).toBeUndefined();
+      expect(button('Confirm Import').disabled).toBe(false);
+      await act(async () => button('Confirm Import').click());
+      expect(confirmed.map((draft) => draft.rows)).toEqual([[first, second, third]]);
+    } finally {
+      if (previousReader) globalThis.FileReader = previousReader;
+      else Reflect.deleteProperty(globalThis, 'FileReader');
+      await act(async () => root.unmount());
+    }
+  });
+
   it('runs the full paste → review → confirm flow through the stubbed client', async () => {
     let parsedSource = '';
     let confirmedName = '';

@@ -1,0 +1,44 @@
+{
+  "notice": "证券名称沿用 Trail 2.0 离线案例，金额、时间、判断和运行 ID 均为虚构，不构成投资建议。",
+  "report": {
+    "id": "report-demo-600519-2026q3",
+    "symbol": "600519.SH",
+    "generatedAt": "2026-11-02T01:30:00Z",
+    "stance": "neutral",
+    "confidence": 0.5,
+    "conclusion": "两条线索方向相反，暂时不能断定终端需求走弱。",
+    "bullCase": ["销售收现仍在增长，与“回款放缓”的推测不符。"],
+    "bearCase": ["合同负债明显减少，预收款带来的缓冲变薄。"],
+    "catalysts": ["下一期财报的合同负债和销售收现，看背离是否延续。"],
+    "risks": [
+      "把预收款减少直接当成需求走弱，可能误判。",
+      "渠道库存、批价和终端销量尚未核实，结论可能改变。"
+    ]
+  },
+  "runs": [
+    {
+      "runId": "demo-balance-sheet",
+      "capabilityId": "company.financials",
+      "fetchedAt": "2026-11-02T01:20:00Z",
+      "statement": "资产负债表",
+      "item": "合同负债",
+      "unit": "亿元",
+      "current": { "period": "2026 年 9 月末", "value": 156.4 },
+      "prior": { "period": "2025 年 9 月末", "value": 230 },
+      "verdict": "negative",
+      "note": "这是期末余额，单凭这一项看不出终端销量是否下降。"
+    },
+    {
+      "runId": "demo-cash-flow",
+      "capabilityId": "company.financials",
+      "fetchedAt": "2026-11-02T01:21:00Z",
+      "statement": "现金流量表",
+      "item": "销售收现",
+      "unit": "亿元",
+      "current": { "period": "2026 年 1–9 月", "value": 551.2 },
+      "prior": { "period": "2025 年 1–9 月", "value": 520 },
+      "verdict": "positive",
+      "note": "这是公司整体的累计收现，看不出某个经销商是否按期付款。"
+    }
+  ]
+}

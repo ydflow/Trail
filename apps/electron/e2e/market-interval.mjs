@@ -44,7 +44,8 @@ await marketSession(profile,async ctx=>{
   await page.locator('.td-scroll').evaluate(el=>el.scrollTop=0);
   await shot('13-stock');
   await id('interval-only').click();assert.equal(await id('interval-news').count(),0);
-  await id('range-start').selectOption('2026-10-29');await id('interval-filing').click();
+  await id('range-start').selectOption('2026-10-29');
+  assert.equal(await page.locator('.mi-event',{has:id('interval-filing')}).getAttribute('data-selected'),'true');
   const result=await id('interval-answer').innerText();save('split',{result});
   assert.match(result,/100\.00 → 121\.00/);assert.match(result,/\+21\.00%/);
   assert.match(result,/\+1\.00%/);assert.equal(result.match(/\+10\.00%/g)?.length,2);

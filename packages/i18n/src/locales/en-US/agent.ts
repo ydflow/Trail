@@ -143,6 +143,7 @@ export const agent = {
     lineage: 'Lineage',
     snapshot: 'Query & snapshot',
     noEnvelope: 'No structured evidence record for this origin — only the tool call is available.',
+    openArticle: 'Open original article',
     kind: {
       financial: 'Financial data ({{count}})',
       news: 'News ({{count}})',
