@@ -8,6 +8,9 @@ import type {
 } from '@finagent/core'
 import { buildDiff, diffIdFor, thesisImpactFromDiff } from './diff-service.ts'
 import { createMarketIntradayCapability } from '../capabilities/manifests/market-intraday.ts'
+import { createMarketKlineCapability } from '../capabilities/manifests/market-kline.ts'
+import { createMarketQuoteCapability } from '../capabilities/manifests/market-quote.ts'
+import { createCompanyRatingsCapability, createMarketTradesCapability } from '../capabilities/manifests/phase-two.ts'
 import { createCapabilityRegistry } from '../capabilities/index.ts'
 import { createAgentSynthesizer, parseSynthesisJson } from '../research/agent-synth.ts'
 import { CAPABILITY_TITLES } from '../research/planner.ts'
@@ -828,5 +831,104 @@ describe('buildDiff price from intraday summary', () => {
       await build('cur-empty', []),
     )
     expect(emptySummary.changes.find((c) => c.label === 'Price')).toBeUndefined()
+  })
+})
+
+describe('buildDiff price across summary formats', () => {
+  const day = 1_717_918_200
+  const single = (capabilityId: string, id: string, summary = '') => report(id, {
+    sections: [section('technical', 'neutral', 'Technical', 'Price', [evidence(capabilityId, id, summary)])],
+  })
+
+  async function summaries(symbol: string, price: number) {
+    const bar = { symbol, timestamp: day, open: 1, high: 999, low: 1, close: price, volume: 1000 }
+    const fetchers = {
+      getQuote: async () => ({ ...bar, lastPrice: price, prevClose: 1, change: 1, changePercent: 1 }),
+      getKline: async () => [{ ...bar, close: 5 }, bar],
+      getIntraday: async () => [{ symbol, timestamp: day, price: 5, volume: 1.5 }, { symbol, timestamp: day + 60, price, volume: 2.5 }],
+      getTrades: async () => [{ timestamp: day, price, volume: 10 }],
+      getInstitutionRating: async () => ({ symbol, recommend: 'buy', target: price }),
+    } as never
+    const capabilities = [
+      createMarketQuoteCapability(fetchers), createMarketKlineCapability(fetchers), createMarketIntradayCapability(fetchers),
+      createMarketTradesCapability(fetchers), createCompanyRatingsCapability(fetchers),
+    ]
+    return Promise.all(capabilities.map(async cap => ({
+      id: cap.id, summary: (await cap.execute({ symbol } as never, { now: () => day * 1000 })).summary ?? '',
+    })))
+  }
+
+  for (const [symbol, unit] of [
+    ['600519.SH', '¥'], ['0700.HK', 'HK$'], ['AAPL.US', '$'], ['C6L.SG', ''], ['BABA.HAS', ''], ['000001.SH', ''],
+  ]) {
+    it(`compares ${symbol} between the dollar format and the current one`, async () => {
+      const former = (text: string) => unit
+        ? text.replaceAll(unit, '$')
+        : text.replace(/(: |[OHLC]|@ |target )(?=\d+\.\d{2}\b)/g, '$1$')
+      const before = await summaries(symbol, 414.2)
+      const after = await summaries(symbol, 420.5)
+      for (const [index, { id, summary }] of before.entries()) {
+        const old = single(id, 'old', former(summary))
+        expect(old.sections[0].evidence[0].summary).toContain('$414.20')
+        expect(summary).toContain(`${unit}414.20`)
+        expect(buildDiff(old, single(id, 'same', summary)).changes).toEqual([])
+        expect(buildDiff(old, single(id, 'new', after[index].summary)).changes).toMatchObject([{
+          label: id === 'company.ratings' ? 'Target price' : 'Price', before: 414.2, after: 420.5, direction: 'improved',
+        }])
+      }
+    })
+  }
+
+  it.each([
+    [
+      'NVDA.US K-Line (1d)\n10/13: O$70 H$105 L$50 C$100 V300',
+      'NVDA.US K-Line (1d)\n10/14: O$80.00 H$110.00 L$70.00 C$100.00 V400',
+      'NVDA.US K-Line (1d)\n10/15: O$90.00 H$112.00 L$80.00 C$104.50 V500',
+    ],
+    [
+      'NVDA.US K-Line (1d)\n10/13: O$70 H$105 L$50 C$90.50 V300\n10/14: O$80 H$110 L$70 C$100 V400',
+      'NVDA.US K-Line (1d)\n10/14: O$80.00 H$110.00 L$70.00 C$97.25 V400\n10/15: O$90.00 H$112.00 L$80.00 C$100.00 V500',
+      'NVDA.US K-Line (1d)\n10/15: O$90.00 H$112.00 L$80.00 C$100.00 V500\n10/16: O$95.00 H$115.00 L$85.00 C$104.50 V600',
+    ],
+    [
+      '0700.HK K-Line (1d)\n10/13: O$70 H$105 L$50 C$100 V300',
+      '0700.HK K-Line (1d)\n10/14: OHK$80 HHK$110 LHK$70 CHK$100 V400',
+      '0700.HK K-Line (1d)\n10/15: OHK$90.00 HHK$112.00 LHK$80.00 CHK$104.50 V500',
+    ],
+    [
+      'NVDA.US Intraday\n09:30: $70\n09:31: $100',
+      'NVDA.US Intraday\n09:30: $80.00 (V: 300)\n09:31: $100.00 (V: 400)',
+      'NVDA.US Intraday\n09:30: $90.00 (V: 300)\n09:31: $104.50 (V: 400)',
+    ],
+  ])('reads the latest price when an older report wrote it without decimals: %j', (old, same, moved) => {
+    const id = old.includes('Intraday') ? 'market.intraday' : 'market.kline'
+    expect(buildDiff(single(id, 'old', old), single(id, 'same', same)).changes).toEqual([])
+    expect(buildDiff(single(id, 'old', old), single(id, 'moved', moved)).changes).toMatchObject([
+      { label: 'Price', before: 100, after: 104.5, direction: 'improved' },
+    ])
+  })
+
+  it('reads the price that ends a point-in-time quote summary', () => {
+    const cutoff = (symbol: string, price: string) =>
+      `${symbol} · 1 available · 0 excluded · 2026-11-02T08:00:00.000Z · ${price}`
+    for (const [symbol, price] of [['0700.HK', 'HK$420.50'], ['BABA.HAS', '420.50'], ['300750.SZ', '¥420.50'], ['399001.SZ', '420.50']]) {
+      const diff = buildDiff(
+        single('market.quote', 'old', cutoff(symbol, '$414.20')),
+        single('market.quote', 'new', cutoff(symbol, price)),
+      )
+      expect(diff.changes).toMatchObject([{ label: 'Price', before: 414.2, after: 420.5 }])
+    }
+  })
+
+  it('does not read a price from a summary without one', () => {
+    for (const [id, summary] of [
+      ['market.kline', 'C38U.SG K-Line (1d)\n-----------------'],
+      ['market.kline', 'C52.SG K-Line (1d)\n-----------------'],
+      ['market.intraday', 'C38U.SG Intraday\n-----------------'],
+      ['market.trades', '0 recent trades for C38U.SG.'],
+      ['market.kline', '300750.SZ · 5 available · 0 excluded · 2026-11-02T08:00:00.000Z'],
+    ]) {
+      expect(buildDiff(single(id, 'old', 'C38U.SG: $2.10'), single(id, 'new', summary)).changes).toEqual([])
+    }
   })
 })

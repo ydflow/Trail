@@ -19,6 +19,7 @@ import {
   RATING_LABEL,
   VERDICT_CHANGE_LABEL,
 } from './materiality.ts'
+import { readMarketPrice } from '../capabilities/format-price.ts'
 
 /**
  * Structured research diff (spec §17–20).
@@ -283,7 +284,7 @@ function extractReportMetrics(report: ResearchReport): Partial<Record<MetricKind
         if (rating !== undefined) found.rating = { kind: 'rating', value: rating, source: sourceOf(ref) }
       }
       if (found.targetPrice === undefined) {
-        const target = extractNumber(summary, /\btarget\s*(?:price\s*)?(?:[:=]\s*)?[$¥]?([0-9]+(?:\.[0-9]+)?)/i)
+        const target = extractNumber(summary, /\btarget\s*(?:price\s*)?(?:[:=]\s*)?(?:HK)?[$¥]?([0-9]+(?:\.[0-9]+)?)/i)
         if (target !== undefined) {
           found.targetPrice = { kind: 'targetPrice', value: target, source: sourceOf(ref) }
         }
@@ -306,18 +307,17 @@ function extractPrice(summary: string): number | undefined {
   if (/target\b/i.test(summary)) return undefined
   // Kline summaries render one row per day, oldest first, with closes as C$123.45.
   // The latest close is the last row, so take the last match.
-  const closes = [...summary.matchAll(/\bC[$¥]([0-9]+(?:\.[0-9]+)?)/gi)]
+  const closes = [...summary.matchAll(/\bC(?:(?:HK)?[$¥]|(?=[0-9]+\.[0-9]))([0-9]+(?:\.[0-9]+)?)/gi)]
   const latestClose = closes.at(-1)
   if (latestClose) return Number(latestClose[1])
   // Intraday summaries render one row per tick, oldest first; the latest price is the last row.
   if (/\bIntraday\b/.test(summary)) {
-    const prices = [...summary.matchAll(/[$¥]([0-9]+(?:\.[0-9]+)?)/g)]
+    const prices = [...summary.matchAll(/(?:[$¥]|: (?=[0-9.]+ \(V))([0-9]+(?:\.[0-9]+)?)/g)]
     const latest = prices.at(-1)
     return latest ? Number(latest[1]) : undefined
   }
   // Quote summaries lead with the last price, e.g. "[up] NVDA.US: $128.45".
-  const amount = /[$¥]([0-9]+(?:\.[0-9]+)?)/.exec(summary)
-  return amount ? Number(amount[1]) : undefined
+  return readMarketPrice(summary)
 }
 
 function extractRating(summary: string): string | undefined {

@@ -271,3 +271,23 @@ it('labels mainland quotes and bars in yuan while keeping numeric prices unchang
   expect(bars.summary).toContain('C¥200.00');
   expect(bars.summary).not.toContain('$');
 });
+
+it('labels every quoted price in its listing currency and leaves unknown currencies unmarked', async () => {
+  const prices = { lastPrice: 414.2, change: 4.2, changePercent: 1.02, open: 411.5, high: 418, low: 409.4, prevClose: 410 };
+  for (const [symbol, unit] of [
+    ['600519.SH', '¥'], ['0700.HK', 'HK$'], ['9988.HK', 'HK$'], ['8083.HK', 'HK$'], ['AAPL.US', '$'], ['BTCUSD.HAS', '$'],
+    ['D05.SG', ''], ['H78.SG', ''], ['80700.HK', ''], ['9834.HK', ''], ['09067.HK', ''], ['HSI.HK', ''], ['.SPX.US', ''], ['000001.SH', ''], ['BABA.HAS', ''],
+  ]) {
+    const listing = { symbol, volume: 1234, timestamp: 1710000000, ...prices };
+    const result = await createMarketQuoteCapability(fetchers({ getQuote: async () => ({ ...listing }) })).execute({ symbol }, {});
+    expect(result.data).toEqual(listing);
+    expect(result.summary?.split('\n')).toEqual([
+      `[up] ${symbol}: ${unit}414.20`,
+      'Change: +4.20 (+1.02%)',
+      'Volume: 1,234',
+      `High: ${unit}418.00 | Low: ${unit}409.40`,
+      `Open: ${unit}411.50 | Prev Close: ${unit}410.00`,
+      expect.stringMatching(/^As of: /),
+    ]);
+  }
+});
