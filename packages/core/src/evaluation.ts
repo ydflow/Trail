@@ -453,6 +453,20 @@ export const EVALUATION_METRICS: readonly EvaluationMetric[] = [
   },
 ] as const;
 
+/**
+ * Scores are floats, so a drop that is exactly the allowed delta can land a few
+ * ulps past it (`0.82 - 0.87 = -0.050000000000000044`). Slack applies only when
+ * the allowed delta is positive, matching the previous gate. A zero threshold
+ * stays strict, and a non-finite delta or threshold counts as a regression.
+ */
+export const REGRESSION_DELTA_TOLERANCE = Number.EPSILON;
+
+/** True when a metric dropped past its allowed delta. Exactly at the limit is not a regression. */
+export function exceedsMaxDelta(delta: number, maxDelta: number): boolean {
+  if (!Number.isFinite(delta) || !Number.isFinite(maxDelta)) return true;
+  return delta < -maxDelta && (maxDelta <= 0 || -delta - maxDelta > REGRESSION_DELTA_TOLERANCE);
+}
+
 export type EvaluationScoreMap = Partial<Record<EvaluationMetricId, number | null>>;
 
 export interface EvaluationScore {
