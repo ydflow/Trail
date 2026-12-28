@@ -28,7 +28,7 @@ import type {
   MetricAggregate,
   RegressionResult,
 } from '@finagent/core';
-import { EVALUATION_METRICS, isRuntimeInfraCode } from '@finagent/core';
+import { EVALUATION_METRICS, exceedsMaxDelta, isRuntimeInfraCode } from '@finagent/core';
 
 type FailureModeDisposition = 'fail' | 'partial' | 'not-applicable';
 
@@ -295,9 +295,7 @@ export function compareToBaseline(
     const passed =
       delta === null || baselineValue === null || currentValue === null
         ? true
-        // Scores are normalized to [0, 1]. A decimal subtraction can exceed
-        // an inclusive positive bound by a rounding error (0.91 - 0.89).
-        : delta >= -maxDelta || (maxDelta > 0 && -delta - maxDelta <= Number.EPSILON);
+        : !exceedsMaxDelta(delta, maxDelta);
     return {
       metric: aggregate.metric,
       baseline: baselineValue,

@@ -570,6 +570,31 @@ describe('compareToBaseline / gatePassed (spec §76-77)', () => {
     expect(gatePassed(compareToBaseline(summaryWith(1), decimal))).toBe(true);
   });
 
+  it('passes an exact drop of the allowed delta despite float error', () => {
+    // 0.82 - 0.87 computes to -0.050000000000000044, a hair past the 0.05 limit.
+    const near = makeBaseline({
+      metrics: makeBaselineMetrics({ task_completion: 0.87 }),
+      thresholds: { task_completion: 0.05 },
+    });
+    const passed = (score: number) =>
+      compareToBaseline(summaryWith(score), near).find((r) => r.metric === 'task_completion')?.passed;
+    expect(passed(0.8201)).toBe(true);
+    expect(passed(0.82)).toBe(true);
+    expect(passed(0.8199)).toBe(false);
+  });
+
+  it('does not pass a malformed stored score or threshold', () => {
+    const invalid = 'not a number' as unknown as number;
+    for (const [score, limit] of [[invalid, 0.05], [0.87, invalid]]) {
+      const stored = makeBaseline({
+        metrics: makeBaselineMetrics({ task_completion: score }),
+        thresholds: { task_completion: limit },
+      });
+      const result = compareToBaseline(summaryWith(0.82), stored);
+      expect(result.find(r => r.metric === 'task_completion')?.passed).toBe(false);
+    }
+  });
+
   it('passes a regression within the threshold', () => {
     const [tm] = compareToBaseline(summaryWith(0.96), baseline).filter(
       (r) => r.metric === 'task_completion'
