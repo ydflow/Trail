@@ -176,7 +176,9 @@ export const CaseDetail: React.FC<{
   const { experiment, runs, results } = detail;
   const matchingRuns = runs.filter((run) => run.caseId === caseRef.caseId);
   const run = matchingRuns[matchingRuns.length - 1];
-  const result = results.find((entry) => entry.caseId === caseRef.caseId);
+  const result = results.find(
+    (entry) => entry.caseId === caseRef.caseId && (!run || entry.runId === run.id)
+  );
   if (!run && !result) {
     return (
       <div className="flex h-full flex-col bg-[#f6f8fb]" data-testid="case-detail">
