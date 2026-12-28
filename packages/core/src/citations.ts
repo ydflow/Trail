@@ -56,6 +56,7 @@ export interface CitationSource {
   urls?: readonly string[];
   retrievedAt?: number;
   asOf?: number;
+  delayed?: boolean;
   stale?: boolean;
   status: 'success' | 'error';
 }

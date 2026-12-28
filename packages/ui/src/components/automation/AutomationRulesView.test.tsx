@@ -151,6 +151,52 @@ describe('AutomationRulesView', () => {
     })
     container.remove()
   })
+
+  it.each([
+    ['Asia/Shanghai', 'en-US', ['Mon 16:30', 'Sun, Wed, Sat 16:30', 'Daily 16:30', 'Weekdays 16:30']],
+    ['Asia/Shanghai', 'zh-CN', ['周一 16:30', '周日, 周三, 周六 16:30', '每日 16:30', '工作日 16:30']],
+    ['America/Los_Angeles', 'en-US', ['Mon 16:30', 'Sun, Wed, Sat 16:30', 'Daily 16:30', 'Weekdays 16:30']],
+    ['America/Los_Angeles', 'zh-CN', ['周一 16:30', '周日, 周三, 周六 16:30', '每日 16:30', '工作日 16:30']],
+  ] as const)('shows the configured weekdays in %s for %s', async (timeZone, locale, summaries) => {
+    const originalTimeZone = process.env.TZ
+    process.env.TZ = timeZone
+    const { client } = clientWithRules({
+      rules: [[1], [0, 3, 6], [0, 1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5]].map((days, index) => ({
+        ...RULE,
+        id: `rule-${index}`,
+        hour: 16.5,
+        days,
+      })),
+    })
+    const { container, root } = render(client)
+
+    try {
+      await act(async () => {
+        root.render(
+          withI18n(
+            <FinagentClientProvider client={client}>
+              <AutomationRulesView />
+            </FinagentClientProvider>,
+            locale
+          )
+        )
+      })
+      await flushAsync()
+
+      const shown = Array.from(container.querySelectorAll('div'))
+        .filter((node) => node.childElementCount === 0)
+        .map((node) => node.textContent ?? '')
+        .filter((text) => text.endsWith('16:30'))
+      expect(shown).toEqual([...summaries])
+    } finally {
+      await act(async () => {
+        root.unmount()
+      })
+      container.remove()
+      if (originalTimeZone === undefined) delete process.env.TZ
+      else process.env.TZ = originalTimeZone
+    }
+  })
   
 
   it('shows an explicit no-material-change outcome for a completed run', async () => {

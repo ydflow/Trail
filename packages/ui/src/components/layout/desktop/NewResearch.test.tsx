@@ -268,6 +268,141 @@ it('does not enter the native dictation bridge before confirmation and discards 
   }
 });
 
+async function openDictationDraft() {
+  const { createRoot } = await import('react-dom/client');
+  const { NewResearch } = await import('./NewResearch');
+  const store = createStore();
+  const previews: ResearchRequestV1[] = [];
+  const pending: ((text: string) => void)[] = [];
+  const cancelled: number[] = [];
+  const client: FinagentClient = {
+    ...fallbackClient,
+    dictation: {
+      start: () => new Promise(resolve => pending.push(text => resolve({ status: 'ok', text }))),
+      cancel: async () => { cancelled.push(pending.length); },
+    },
+    research: {
+      ...fallbackClient.research!,
+      preview: async request => {
+        previews.push(request);
+        return { ok: true, data: {
+          request: { ...request, permissions: { ...request.permissions, personalNotes: true },
+            options: { ...request.options, tools: ['company.valuation'] } },
+          id: 'reviewed', version: 1, strategyVersion: '1', snapshotId: 'test',
+          model: { provider: 'local', model: 'local', config: 'test' }, capabilityIds: ['company.valuation'],
+        } };
+      },
+    },
+  };
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const field = (id: string) => container.querySelector<HTMLInputElement>('[data-testid="' + id + '"]')!;
+  const click = (id: string) => act(async () => field(id).click());
+  const fill = (id: string, value: string) => act(async () => {
+    const node = field(id);
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(node), 'value')!.set!.call(node, value);
+    node.dispatchEvent(new Event(node.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+  });
+  const show = () => act(async () => root.render(withI18n(<Provider store={store}>
+    <FinagentClientProvider client={client}>
+      <NewResearch index={{ reports: [], runs: [], versions: [], reviews: 0, loading: false, incomplete: false }}
+        names={{}} watchlist={[]} series={{}} />
+    </FinagentClientProvider>
+  </Provider>, 'zh-CN')));
+  await show();
+  await fill('entry-ticker', '600519.SH');
+  await fill('entry-question', '核对');
+  return {
+    container, previews, cancelled, field, click, fill, show,
+    leave: () => act(async () => root.render(null)),
+    listen: async () => { await click('entry-mic'); await click('entry-mic-check'); },
+    reply: (index: number, text: string) => act(async () => pending[index](text)),
+    close: async () => { await act(async () => root.unmount()); container.remove(); },
+  };
+}
+
+it('adds a dictated question to the draft without undoing the cutoff, budget and sources changed meanwhile', async () => {
+  const entry = await openDictationDraft();
+  const { container, previews, field, click, fill, listen, reply } = entry;
+  try {
+    await click('entry-preview');
+    await click('plan-back');
+    await click('entry-date');
+    expect(field('entry-budget').value).toBe('16');
+    await listen();
+    await fill('entry-cutoff', '2025-11-06T15:00');
+    await fill('entry-budget', '3');
+    await click('entry-source-market');
+    await reply(0, '合同负债');
+    expect(field('entry-question').value).toBe('核对合同负债');
+    expect(field('entry-cutoff').value).toBe('2025-11-06T15:00');
+    expect(field('entry-budget').value).toBe('3');
+    expect(field('entry-source-market').checked).toBe(false);
+    expect(field('entry-source-company').checked).toBe(true);
+
+    await listen();
+    await fill('entry-budget', '4');
+    await reply(1, '长'.repeat(995));
+    expect(field('entry-question').value).toBe('核对合同负债');
+    expect(container.querySelector('[role="alert"]')).toBeTruthy();
+    expect(field('entry-budget').value).toBe('4');
+
+    await click('entry-preview');
+    await click('plan-back');
+    await listen();
+    await fill('entry-budget', '5');
+    await reply(2, '变化');
+    await click('entry-preview');
+    expect(previews).toHaveLength(3);
+    expect(previews[2]).toMatchObject({
+      symbol: '600519.SH', question: '核对合同负债变化', cutoff: '2025-11-06T15:00',
+      allowedSources: ['company', 'research'], budget: { toolCalls: 5, modelCalls: 1 },
+      permissions: { personalNotes: false, portfolio: false, externalModel: false },
+    });
+    expect(previews[2].options?.tools).toBeUndefined();
+  } finally {
+    await entry.close();
+  }
+});
+
+it('drops a dictated reply that arrives after cancelling, switching the ticker or leaving the draft', async () => {
+  const entry = await openDictationDraft();
+  const { cancelled, field, click, fill, listen, reply } = entry;
+  try {
+    await click('entry-date');
+    await listen();
+    await fill('entry-cutoff', '2025-11-06T15:00');
+    await fill('entry-budget', '3');
+    await click('entry-mic');
+    expect(cancelled).toEqual([1]);
+    await reply(0, '已取消');
+    expect(field('entry-question').value).toBe('核对');
+    expect(field('entry-cutoff').value).toBe('2025-11-06T15:00');
+    expect(field('entry-budget').value).toBe('3');
+
+    await listen();
+    await fill('entry-ticker', '300750.SZ');
+    expect(cancelled).toEqual([1, 2]);
+    await reply(1, '旧标的');
+    expect(field('entry-ticker').value).toBe('300750.SZ');
+    expect(field('entry-question').value).toBe('核对');
+
+    await listen();
+    await entry.leave();
+    expect(cancelled).toEqual([1, 2, 3]);
+    await reply(2, '已离开');
+    await entry.show();
+    await click('entry-date');
+    expect(field('entry-ticker').value).toBe('300750.SZ');
+    expect(field('entry-question').value).toBe('核对');
+    expect(field('entry-cutoff').value).toBe('2025-11-06T15:00');
+    expect(field('entry-budget').value).toBe('3');
+  } finally {
+    await entry.close();
+  }
+});
+
 it('distinguishes namesakes, deduplicates listings by ticker and accepts full codes outside the cache', async () => {
   const { searchListings } = await import('./EntryTools');
   const rows = [
@@ -290,6 +425,74 @@ it('distinguishes namesakes, deduplicates listings by ticker and accepts full co
   expect(searchListings('600276.sh', [], {}, [])).toEqual([{ symbol: '600276.SH', name: '600276.SH' }]);
   expect(searchListings('INVALID.SH', [], {}, [])).toEqual([]);
   expect(searchListings('', ['600519.SH'], { '600519.SH': '贵州茅台' }, [])[0].name).toBe('贵州茅台');
+});
+
+it('leaves out other markets before the first 20 matches are taken when only mainland stocks can be picked', async () => {
+  const { createRoot } = await import('react-dom/client');
+  const { ListingPicker, searchListings } = await import('./EntryTools');
+  const mainland = ['600519.SH', '300750.SZ'];
+  const directory = [...Array.from({ length: 20 }, (_, i) => String(i + 1).padStart(4, '0') + '.HK'), ...mainland]
+    .map(symbol => ({ symbol, name: '研究' + symbol.slice(0, -3) }));
+  for (const query of ['', '研究']) {
+    expect(searchListings(query, [], {}, directory, true).map(stock => stock.symbol)).toEqual(mainland);
+    expect(searchListings(query, [], {}, directory)).toEqual(directory.slice(0, 20));
+  }
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const picks = () => Array.from(container.querySelectorAll('[data-testid^="entry-pick-"]'))
+    .map(node => node.getAttribute('data-testid')!.slice('entry-pick-'.length));
+  async function open(others: number, mainlandOnly: boolean, run: (picked: string[], search: (value: string) => Promise<void>, enter: () => Promise<void>) => Promise<void>) {
+    const watchlist = [...Array.from({ length: others }, (_, i) => String(i + 1).padStart(4, '0') + '.HK'), ...mainland];
+    const names = Object.fromEntries(watchlist.map(symbol => [symbol, '研究' + symbol.slice(0, -3)]));
+    const picked: string[] = [];
+    const root = createRoot(container);
+    const input = () => container.querySelector<HTMLInputElement>('[data-testid="entry-search"]')!;
+    try {
+      await act(async () => root.render(withI18n(<Provider store={createStore()}>
+        <FinagentClientProvider client={fallbackClient}>
+          <ListingPicker watchlist={watchlist} names={names} mainlandOnly={mainlandOnly} close={() => {}}
+            onPick={stock => picked.push(stock.symbol)} />
+        </FinagentClientProvider>
+      </Provider>, 'zh-CN')));
+      await run(picked, value => act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), value);
+        input().dispatchEvent(new Event('input', { bubbles: true }));
+      }), () => act(async () => {
+        input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      }));
+    } finally {
+      await act(async () => root.unmount());
+      // The dialog gives the focus back in a timer, which needs the DOM of this file.
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+  }
+  try {
+    for (const others of [19, 20]) {
+      await open(others, true, async (picked, search, enter) => {
+        expect(picks()).toEqual(mainland);
+        await search('研究');
+        expect(picks()).toEqual(mainland);
+        await enter();
+        expect(picked).toEqual([]);
+        await search('0001.HK');
+        expect(picks()).toEqual([]);
+        await enter();
+        expect(picked).toEqual([]);
+        await search('300750.SZ');
+        await enter();
+        expect(picked).toEqual(['300750.SZ']);
+      });
+    }
+    await open(20, false, async (_, search) => {
+      expect(picks()).toHaveLength(20);
+      expect(picks()[0]).toBe('0001.HK');
+      await search('研究');
+      expect(picks()).toHaveLength(20);
+      expect(picks()[0]).toBe('0001.HK');
+    });
+  } finally {
+    container.remove();
+  }
 });
 
 it('keeps a quote with trend context in standard mode and suggests a deeper review for disputed explanations', async () => {

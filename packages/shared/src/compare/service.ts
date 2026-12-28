@@ -146,7 +146,7 @@ function buildRows(
     const quote = isRecord(data['market.quote']) ? data['market.quote'] : undefined;
     const valuation = isRecord(data['company.valuation']) ? data['company.valuation'] : undefined;
     const financials = extractFinancials(data['company.financials']);
-    const dividendYield = extractDividendYield(data['company.dividends']);
+    const dividendYield = extractDividendYield(data['company.dividends']) ?? toFiniteNumber(valuation?.dpsRate);
     const klines = extractKlines(data['market.kline']);
     const rating = extractRatingLabel(data['company.ratings']);
 
