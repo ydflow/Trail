@@ -35,11 +35,14 @@ export const CandidateCard: React.FC<CandidateCardProps> = ({ candidate, onActio
   const menuRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
 
-  // Close the More menu on outside click or Escape (mirrors ExportMenu).
+  // Close the More menu on outside click, on Escape, or when focus moves outside it.
   useEffect(() => {
     if (!menuOpen) return
     menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
     const onPointerDown = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false)
+    }
+    const onFocusIn = (event: FocusEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false)
     }
     const onKeyDown = (event: KeyboardEvent) => {
@@ -49,9 +52,11 @@ export const CandidateCard: React.FC<CandidateCardProps> = ({ candidate, onActio
       if (active === document.body || menuRef.current?.contains(active)) triggerRef.current?.focus()
     }
     document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('focusin', onFocusIn)
     document.addEventListener('keydown', onKeyDown)
     return () => {
       document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('focusin', onFocusIn)
       document.removeEventListener('keydown', onKeyDown)
     }
   }, [menuOpen])
