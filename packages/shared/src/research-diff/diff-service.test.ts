@@ -473,6 +473,67 @@ describe('thesisImpactFromDiff', () => {
   })
 })
 
+describe('buildDiff rating from ratings evidence', () => {
+  const news = (runId: string, headline: string) =>
+    evidence('research.news', runId, `600519.SH News\n-----------------\n- ${headline} (1/2/2026, 9:30:00 AM)`)
+  const ratings = (runId: string, consensus: string) =>
+    evidence('company.ratings', runId, `Ratings for 600519.SH: consensus ${consensus}.`)
+  const build = (id: string, refs: EvidenceRef[]) =>
+    report(id, {
+      symbol: '600519.SH',
+      sections: refs.map((ref) => section(ref.capabilityId, 'neutral', ref.capabilityId, 'summary', [ref])),
+    })
+  const previousNews = news('news-prev', 'Investors sell shares after update')
+  const currentNews = news('news-cur', 'Investors buy shares after update')
+  const previousHold = ratings('ratings-prev', 'hold')
+
+  it('ignores buy and sell in headlines when the consensus stays hold in any evidence order', () => {
+    const currentHold = ratings('ratings-cur', 'hold')
+    for (const { prev, cur } of [
+      { prev: [previousNews, previousHold], cur: [currentNews, currentHold] },
+      { prev: [previousHold, previousNews], cur: [currentHold, currentNews] },
+      { prev: [previousNews, previousHold], cur: [currentHold, currentNews] },
+    ]) {
+      const diff = buildDiff(build('prev', prev), build('cur', cur))
+      expect(diff.changes).toEqual([])
+      expect(diff.material).toBe(false)
+    }
+  })
+
+  it('reports no rating change when a report has news but no rating', () => {
+    for (const { prev, cur } of [
+      { prev: [previousNews], cur: [currentNews] },
+      { prev: [previousNews], cur: [currentNews, ratings('ratings-cur', 'buy')] },
+      { prev: [previousNews, previousHold], cur: [currentNews] },
+    ]) {
+      const diff = buildDiff(build('prev', prev), build('cur', cur))
+      expect(diff.changes.find((c) => c.label === 'Rating')).toBeUndefined()
+      expect(diff.material).toBe(false)
+    }
+  })
+
+  it('keeps a hold to buy change and cites the current ratings run in any evidence order', () => {
+    const currentBuy = ratings('ratings-cur', 'buy')
+    for (const { prev, cur } of [
+      { prev: [previousNews, previousHold], cur: [currentNews, currentBuy] },
+      { prev: [previousHold, previousNews], cur: [currentBuy, currentNews] },
+    ]) {
+      const diff = buildDiff(build('prev', prev), build('cur', cur))
+      expect(diff.changes).toEqual([
+        {
+          category: 'analyst-rating',
+          label: 'Rating',
+          before: 'Hold',
+          after: 'Buy',
+          direction: 'improved',
+          material: true,
+          evidence: ['capability:company.ratings run:ratings-cur fetchedAt:1700000000000'],
+        },
+      ])
+    }
+  })
+})
+
 describe('buildDiff price from K-line summary', () => {
   it('reads the latest close from a multi-line K-line summary', () => {
     const klineSummary = (closes: string[]) =>
