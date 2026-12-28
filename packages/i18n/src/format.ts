@@ -40,6 +40,12 @@ function isValidDateTimestamp(ts: number | undefined): ts is number {
   return typeof ts === 'number' && ts > 0 && ts <= MAX_DATE_TIMESTAMP;
 }
 
+/** Compare the formatter's own zero so custom digits, precision and bidi marks are preserved. */
+function rounded(formatter: Intl.NumberFormat, value: number): string {
+  const text = formatter.format(value);
+  return value <= 0 && text === formatter.format(-0) ? formatter.format(0) : text;
+}
+
 /** Grouped number; undefined/NaN → em dash. */
 export function formatNumber(
   value: number | undefined,
@@ -47,10 +53,10 @@ export function formatNumber(
   options?: Intl.NumberFormatOptions
 ): string {
   if (value === undefined || !Number.isFinite(value)) return '—';
-  return new Intl.NumberFormat(localeOf(locale), {
+  return rounded(new Intl.NumberFormat(localeOf(locale), {
     maximumFractionDigits: 2,
     ...options,
-  }).format(value);
+  }), value);
 }
 
 /** Locale-compact notation (en: 1.2B / zh: 12亿). Never hardcode K/M/B. */
@@ -75,12 +81,12 @@ export function formatCurrency(
   const code = (currency ?? '').trim().toUpperCase();
   if (code !== '') {
     try {
-      return new Intl.NumberFormat(localeOf(locale), { style: 'currency', currency: code }).format(value);
+      return rounded(new Intl.NumberFormat(localeOf(locale), { style: 'currency', currency: code }), value);
     } catch {
       // Unknown/non-ISO currency code → grouped number + code.
     }
   }
-  return `${new Intl.NumberFormat(localeOf(locale), { maximumFractionDigits: 2 }).format(value)}${code !== '' ? ` ${code}` : ''}`;
+  return `${rounded(new Intl.NumberFormat(localeOf(locale), { maximumFractionDigits: 2 }), value)}${code !== '' ? ` ${code}` : ''}`;
 }
 
 /** Money with explicit `+`/`−` sign for gains/losses. */
@@ -90,8 +96,8 @@ export function formatSignedCurrency(
   locale?: SupportedLocale
 ): string {
   if (value === undefined || !Number.isFinite(value)) return '—';
-  const sign = value > 0 ? '+' : '';
-  return `${sign}${formatCurrency(value, currency, locale)}`;
+  const amount = formatCurrency(value, currency, locale);
+  return value > 0 && amount !== formatCurrency(0, currency, locale) ? '+' + amount : amount;
 }
 
 /**
@@ -100,20 +106,17 @@ export function formatSignedCurrency(
  */
 export function formatPercent(value: number | undefined, locale?: SupportedLocale): string {
   if (value === undefined || !Number.isFinite(value)) return '—';
-  const sign = value > 0 ? '+' : '';
-  return `${sign}${new Intl.NumberFormat(localeOf(locale), {
-    style: 'percent',
-    maximumFractionDigits: 2,
-  }).format(value / 100)}`;
+  const text = formatPercentRatio(value / 100, locale);
+  return value > 0 && text !== formatPercentRatio(0, locale) ? '+' + text : text;
 }
 
 /** Ratio in 0..1 (0.235 → "23.5%"). See ratio rule above. */
 export function formatPercentRatio(ratio: number | undefined, locale?: SupportedLocale): string {
   if (ratio === undefined || !Number.isFinite(ratio)) return '—';
-  return new Intl.NumberFormat(localeOf(locale), {
+  return rounded(new Intl.NumberFormat(localeOf(locale), {
     style: 'percent',
     maximumFractionDigits: 2,
-  }).format(ratio);
+  }), ratio);
 }
 
 /** Date only. en: `Aug 18, 2026` · zh: `2026年8月18日`. */
