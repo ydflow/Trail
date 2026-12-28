@@ -6,6 +6,9 @@ import { syncBuiltinESMExports } from 'node:module';
 import { restrictNetwork } from './loopback-only.mjs';
 import { fileURLToPath } from 'node:url';
 
+// The motion test collects offscreen bitmaps in this process only.
+if (app.commandLine.getSwitchValue('js-flags') === '--expose-gc') app.commandLine.removeSwitch('js-flags');
+
 const audit = globalThis.offlineAudit = { network: 0, rejectedCommands: 0, fixtures: {} };
 const deny = () => {
   audit.network++;

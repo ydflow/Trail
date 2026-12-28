@@ -1,10 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { parseFinancialReportResponse } from '../../../longbridge-tools/src/parser.ts';
+import {
+  parseCalcIndexResponse,
+  parseDividendResponse,
+  parseFinancialReportResponse,
+} from '../../../longbridge-tools/src/parser.ts';
 import { Type } from '@sinclair/typebox';
 import { describe, expect, it } from 'bun:test';
 import type { Comparison, FinanceCapability } from '@finagent/core';
 import { defineCapability } from '../capabilities/define.ts';
+import { defaultCapabilityFetchers } from '../capabilities/fetchers.ts';
+import { createCompanyValuationCapability } from '../capabilities/manifests/company-valuation.ts';
 import { createCapabilityRegistry } from '../capabilities/registry.ts';
 import { buildComparison } from './service.ts';
 
@@ -141,6 +147,29 @@ describe('buildComparison', () => {
     expect(cell(comparison, 'Revenue Growth', 'NVDA.US')?.value).toBe(0);
     expect(cell(comparison, 'Gross Margin', 'NVDA.US')?.display).toBe('\u2014');
     expect(cell(comparison, 'ROE', 'NVDA.US')?.display).toBe('\u2014');
+  });
+
+  const history = parseDividendResponse(JSON.stringify({ list: [{ id: '1', ex_date: '2026.06.04' }] }));
+  const explicitYield = (dividendYield: number) => [{ ...history[0], dividendYield }];
+
+  it.each([
+    ['uses the valuation dpsRate as a percent', '2.5', history, { value: 2.5, display: '2.5%', missing: false }],
+    ['keeps a zero valuation dpsRate', '0', history, { value: 0, display: '0.0%', missing: false }],
+    ['stays missing when neither source has a value', undefined, history, { display: '\u2014', missing: true }],
+    ['uses the explicit dividendYield', undefined, explicitYield(3.2), { value: 3.2, display: '3.2%', missing: false }],
+    ['prefers the explicit dividendYield over dpsRate', '2.5', explicitYield(3.2), { value: 3.2, display: '3.2%', missing: false }],
+    ['prefers an explicit zero dividendYield over dpsRate', '2.5', explicitYield(0), { value: 0, display: '0.0%', missing: false }],
+  ])('Dividend Yield %s', async (_name, dpsRate, dividends, expected) => {
+    const registry = createCapabilityRegistry([
+      createCompanyValuationCapability({
+        ...defaultCapabilityFetchers,
+        getCalcIndex: async (symbol) => parseCalcIndexResponse(JSON.stringify([{ symbol, dps_rate: dpsRate }])),
+      }),
+      makeCap('company.dividends', 'get_dividends', () => dividends),
+    ]);
+    const comparison = await buildComparison(['600519.SH'], registry, { now: () => 1 });
+    expect(comparison.errors).toEqual({});
+    expect(cell(comparison, 'Dividend Yield', '600519.SH')).toEqual(expected);
   });
 
   it('labels A-share prices and market caps in yuan without converting amounts or changing US cells', async () => {

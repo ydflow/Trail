@@ -8,8 +8,8 @@ for downstream tool wrappers to code against without hitting the live CLI.
 - Account commands (`positions`, `assets`, `cash-flow`, `portfolio`) use no symbol and
   reflect the authenticated account at capture time — **their raw captures are gitignored
   and do not exist in a clean checkout** (`loadFixture` throws `ENOENT`). For CI and
-  offline tests, use the tracked sanitized sample `portfolio.sample.json` instead; field
-  shapes are the contract, values are sample data.
+  offline tests, each command has a tracked `<command>.sample.json`. Local captures
+  run alongside those samples when present.
 - Regenerate: `bash capture.sh` from `packages/longbridge-tools/src/testing/` (requires
   the CLI, auth, and `jq`).
 
