@@ -2,9 +2,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
-import type { Message } from '@finagent/core';
+import type { FinancialEvidenceEnvelope, Message } from '@finagent/core';
 import { installHappyDom } from '../../test/setupHappyDom';
 import { makeAnswerBlockTestI18n } from '../../test/answerBlockI18nTest';
+import { makeTestI18n } from '../../test/i18nTest';
 import { I18nextProvider } from 'react-i18next';
 import { AnswerContent } from './AnswerContent';
 import { answerForClipboard, tableForClipboard } from './CopyAnswer';
@@ -68,11 +69,13 @@ const MESSAGE: Message = {
 const ANSWER = `AAPL last traded at 182.31 USD.⟦cite:get_quote-1⟧ More text.`;
 const FABRICATED = `Claim.⟦cite:made-up-id⟧`;
 
-async function renderElement(element: React.ReactElement): Promise<HTMLElement> {
+async function renderElement(
+  element: React.ReactElement,
+  i18n = makeAnswerBlockTestI18n('en-US')
+): Promise<HTMLElement> {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
-  const i18n = makeAnswerBlockTestI18n('en-US');
   await act(async () => {
     root.render(<I18nextProvider i18n={i18n}>{element}</I18nextProvider>);
   });
@@ -330,5 +333,83 @@ describe('SourceInspector', () => {
     });
     expect(second?.getAttribute('aria-current')).toBe('true');
     expect(first?.getAttribute('aria-current')).toBeNull();
+  });
+});
+
+describe.each([
+  {
+    locale: 'zh-CN' as const, quoteTime: '行情时点', unknown: '行情时点未知',
+    retrieved: '取数时间', delayedLabel: '延迟行情', staleLabel: '已过期',
+  },
+  {
+    locale: 'en-US' as const, quoteTime: 'Quote time', unknown: 'Quote time unknown',
+    retrieved: 'Retrieved', delayedLabel: 'Delayed', staleLabel: 'Stale',
+  },
+])('SourceInspector quote times in $locale', ({ locale, quoteTime, unknown, retrieved, delayedLabel, staleLabel }) => {
+  const retrievedAt = 1_700_002_200_000;
+  const asOf = retrievedAt - 900_000;
+  const clock = { hour: '2-digit', minute: '2-digit', second: '2-digit' } as const;
+  const day = { year: 'numeric', month: '2-digit', day: '2-digit' } as const;
+  const time = (at: number) => new Date(at).toLocaleString(locale, clock);
+  const dateTime = (at: number) => new Date(at).toLocaleString(locale, { ...day, ...clock });
+
+  const open = async (evidence: Partial<FinancialEvidenceEnvelope>) => {
+    const message: Message = {
+      ...MESSAGE,
+      financialEvidence: [{ ...MESSAGE.financialEvidence![0], instrumentId: '600519.SH', retrievedAt, ...evidence }],
+    };
+    const container = await renderElement(
+      <SourceInspector message={message} onClose={() => {}} />, makeTestI18n(locale)
+    );
+    return {
+      row: container.querySelector('[data-source-id="get_quote-1"]')!.textContent!,
+      details: container.querySelector('[data-testid="source-details"]')!.textContent!,
+    };
+  };
+
+  it.each([
+    { state: 'delayed but not stale', delayed: true, stale: false },
+    { state: 'stale but not delayed', delayed: undefined, stale: true },
+    { state: 'explicitly not delayed', delayed: false, stale: false },
+    { state: 'delayed and stale', delayed: true, stale: true },
+  ])('shows both times and separate labels when $state', async ({ delayed, stale }) => {
+    const { row, details } = await open({ asOf, delayed, stale });
+    const suffix = delayed ? ` · ${delayedLabel}` : '';
+    expect(row).toContain(`${quoteTime} ${time(asOf)}${suffix}${retrieved} ${time(retrievedAt)}`);
+    expect(details).toContain(`${quoteTime} ${dateTime(asOf)}${suffix}${retrieved} ${dateTime(retrievedAt)}`);
+    for (const text of [row, details]) {
+      expect(text.split(delayedLabel)).toHaveLength(delayed ? 2 : 1);
+      expect(text.split(staleLabel)).toHaveLength(stale ? 2 : 1);
+    }
+  });
+
+  it('adds the dates to the row when the quote is from another day', async () => {
+    const earlier = retrievedAt - 3 * 86_400_000;
+    const { row } = await open({ asOf: earlier, delayed: true });
+    expect(row).toContain(
+      `${quoteTime} ${dateTime(earlier)} · ${delayedLabel}${retrieved} ${dateTime(retrievedAt)}`
+    );
+  });
+
+  it('keeps a missing quote time unknown and still shows the delay', async () => {
+    const { row, details } = await open({ delayed: true });
+    expect(row).toContain(`${unknown} · ${delayedLabel}${retrieved} ${time(retrievedAt)}`);
+    expect(row.split(time(retrievedAt))).toHaveLength(2);
+    expect(details).toContain(`${unknown} · ${delayedLabel}${retrieved} ${dateTime(retrievedAt)}`);
+    expect(details.split(dateTime(retrievedAt))).toHaveLength(2);
+  });
+
+  it('keeps a quote time that the provider could not verify unknown', async () => {
+    const { row, details } = await open({ asOf, resultSnapshot: { timestamp: asOf / 1000, timestampUnverified: true } });
+    expect(row).toContain(`${unknown}${retrieved} ${time(retrievedAt)}`);
+    expect(details).toContain(`${unknown}${retrieved} ${dateTime(retrievedAt)}`);
+    for (const text of [row, details]) expect(text).not.toContain(time(asOf));
+  });
+
+  it('does not present the first bar of a price history as a quote time', async () => {
+    const { row, details } = await open({ kind: 'historical', asOf: asOf / 1000, delayed: true });
+    for (const text of [row, details]) expect(text).not.toContain(quoteTime);
+    expect(row).toContain(`${retrieved} ${time(retrievedAt)} · ${delayedLabel}`);
+    expect(details).toContain(`${retrieved} ${dateTime(retrievedAt)} · ${delayedLabel}`);
   });
 });

@@ -53,6 +53,21 @@ describe('collectCitationSources', () => {
     expect(source?.title).toContain('182.31');
   });
 
+  it('keeps the quote time, retrieval time and explicit delay of an envelope apart', () => {
+    const collect = (overrides: Partial<FinancialEvidenceEnvelope>) => collectCitationSources(message({
+      toolCalls: [{ id: 'get_quote-1', toolName: 'get_quote', args: {}, startedAt: 1, completedAt: 2, status: 'success' }],
+      financialEvidence: [envelope(overrides)],
+    })).sources[0];
+    const delayed = collect({ asOf: 1699999100000, delayed: true });
+    expect(delayed.retrievedAt! - delayed.asOf!).toBe(900000);
+    expect(delayed.delayed).toBe(true);
+    expect(delayed.stale).toBe(false);
+    expect(collect({ delayed: false }).delayed).toBe(false);
+    const unknown = collect({});
+    expect(unknown).not.toHaveProperty('asOf');
+    expect(unknown).not.toHaveProperty('delayed');
+  });
+
   it('maps non-financial successful tool calls to fallback kinds', () => {
     const index = collectCitationSources(message({
       toolCalls: [

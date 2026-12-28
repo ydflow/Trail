@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { FinancialEvidenceEnvelope, Message } from '@finagent/core';
+import type { CitationSource, FinancialEvidenceEnvelope, Message, Quote } from '@finagent/core';
 import { AlertTriangle, Check, ChevronDown } from 'lucide-react';
 import { Dialog } from '../primitives/Dialog';
 import { DataFreshness } from '../primitives/DataFreshness';
@@ -83,9 +83,9 @@ export const SourceInspector: React.FC<{
                           {source.provider && (
                             <span className="shrink-0 text-[10.5px] text-foreground/44">{source.provider}</span>
                           )}
-                          {source.retrievedAt !== undefined && (
-                            <DataFreshness updatedAtMs={source.retrievedAt} className="shrink-0" />
-                          )}
+                          <span className="flex shrink-0 flex-col items-end">
+                            <SourceTimes source={source} envelope={envelopeById.get(source.id)} />
+                          </span>
                           <ChevronDown className={`h-3 w-3 shrink-0 text-foreground/34 transition-transform ${active ? 'rotate-180' : ''}`} />
                         </button>
                       );
@@ -95,7 +95,7 @@ export const SourceInspector: React.FC<{
               );
             })}
             {selected && (
-              <SourceDetails sourceId={selected.id} envelope={selectedEnvelope} />
+              <SourceDetails source={selected} envelope={selectedEnvelope} />
             )}
           </div>
         )}
@@ -104,10 +104,44 @@ export const SourceInspector: React.FC<{
   );
 };
 
-const SourceDetails: React.FC<{
-  sourceId: string;
+const SourceTimes: React.FC<{
+  source: CitationSource;
   envelope: FinancialEvidenceEnvelope | undefined;
-}> = ({ sourceId, envelope }) => {
+  detailed?: boolean;
+}> = ({ source, envelope, detailed = false }) => {
+  const { t } = useTranslation();
+  const isQuote = envelope?.kind === 'quote';
+  const unverified = (envelope?.resultSnapshot as Partial<Quote> | undefined)?.timestampUnverified;
+  const quoteTime = isQuote && !unverified ? source.asOf : undefined;
+  const showDate = detailed || (
+    quoteTime !== undefined && source.retrievedAt !== undefined &&
+    new Date(quoteTime).toDateString() !== new Date(source.retrievedAt).toDateString()
+  );
+  return (
+    <>
+      {isQuote && (
+        <DataFreshness
+          label={t('agent.sources.quoteTime')}
+          unknownLabel={t('agent.sources.quoteTimeUnknown')}
+          updatedAtMs={quoteTime}
+          delayed={source.delayed}
+          showDate={showDate}
+        />
+      )}
+      <DataFreshness
+        label={t('agent.sources.retrievedAt')}
+        updatedAtMs={source.retrievedAt}
+        delayed={!isQuote && source.delayed}
+        showDate={showDate}
+      />
+    </>
+  );
+};
+
+const SourceDetails: React.FC<{
+  source: CitationSource;
+  envelope: FinancialEvidenceEnvelope | undefined;
+}> = ({ source, envelope }) => {
   const { t } = useTranslation();
   const [snapshotOpen, setSnapshotOpen] = useState(false);
 
@@ -115,7 +149,7 @@ const SourceDetails: React.FC<{
     // Non-financial origin (e.g. news): only the tool-call record backs it.
     return (
       <div className="rounded-[10px] border mac-list-row p-3" data-testid="source-details">
-        <div className="font-mono text-[11px] text-foreground/60">{sourceId}</div>
+        <div className="font-mono text-[11px] text-foreground/60">{source.id}</div>
         <p className="mt-1 text-[11.5px] text-foreground/52">{t('agent.sources.noEnvelope')}</p>
       </div>
     );
@@ -136,6 +170,10 @@ const SourceDetails: React.FC<{
         )}
         <span className="font-mono text-foreground/54">{envelope.id}</span>
         <span className="font-mono text-foreground/34">{envelope.resultHash}</span>
+        <div className="flex basis-full flex-wrap items-center gap-x-3 gap-y-1">
+          <SourceTimes source={source} envelope={envelope} detailed />
+          {envelope.stale && <span className="text-warning">{t('agent.sources.stale')}</span>}
+        </div>
       </div>
 
       {envelope.values.length > 0 && (
