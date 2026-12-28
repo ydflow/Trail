@@ -83,18 +83,44 @@ export function pickShareSections(report: ResearchReport): ResearchSection[] {
   return [...chosen, ...rest].slice(0, 3)
 }
 
+const RISK_LINE_CHARS = 56
+const RISK_LINE_PX = 576
+const RISK_FONT_PX = 13
+const WIDE_CHAR_WIDTH = (RISK_LINE_CHARS * RISK_FONT_PX) / RISK_LINE_PX
+
+const graphemes = new Intl.Segmenter('zh-CN', { granularity: 'grapheme' })
+const NO_BREAK_PAIR = /^[\p{Ps}\p{Pi}]|[\p{Pe}\p{Pf}\p{Po}]$/u
+
+function isWide(char: string): boolean {
+  return (char.codePointAt(0) ?? 0) >= 0x2e80
+}
+
+function textWidth(text: string): number {
+  let width = 0
+  for (const { segment } of graphemes.segment(text)) width += isWide(segment) ? WIDE_CHAR_WIDTH : 1
+  return width
+}
+
+function canBreakBetween(previous: string, next: string): boolean {
+  return next === ' ' || ((isWide(previous) || isWide(next)) && !NO_BREAK_PAIR.test(previous + next))
+}
+
 /** Split text into lines of at most `maxChars` (word-boundary aware). */
 export function wrapText(text: string, maxChars: number): string[] {
   const lines: string[] = []
   let current = ''
-  for (const word of text.split(/\s+/).filter(Boolean)) {
-    const candidate = current ? `${current} ${word}` : word
-    if (candidate.length <= maxChars || !current) {
-      current = candidate
-    } else {
-      lines.push(current)
-      current = word
+  let previous = ''
+  let breakAt = 0
+  for (const { segment } of graphemes.segment(text.trim().replace(/\s+/g, ' '))) {
+    if (canBreakBetween(previous, segment)) breakAt = current.length
+    if (current && segment !== ' ' && textWidth(current + segment) > maxChars) {
+      const end = breakAt || current.length
+      lines.push(current.slice(0, end).trimEnd())
+      current = current.slice(end).trimStart()
+      breakAt = 0
     }
+    current += segment
+    previous = segment
   }
   if (current) lines.push(current)
   return lines
@@ -104,10 +130,10 @@ export function wrapText(text: string, maxChars: number): string[] {
 function keyRiskLines(report: ResearchReport): string[] {
   const risk = report.risks[0]
   if (!risk) return []
-  const MAX_CHARS = 112
-  const truncated =
-    risk.length > MAX_CHARS ? `${risk.slice(0, MAX_CHARS).replace(/\s+\S*$/, '')}…` : risk
-  return wrapText(truncated, 56)
+  const lines = wrapText(risk, RISK_LINE_CHARS)
+  if (lines.length <= 2) return lines
+  const [first, second] = lines
+  return [first, `${wrapText(second, RISK_LINE_CHARS - 1)[0]}…`]
 }
 
 export function reportToShareCard(report: ResearchReport): ShareCard {
