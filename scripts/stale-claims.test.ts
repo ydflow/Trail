@@ -54,7 +54,7 @@ async function sweep(state: State, day: number): Promise<void> {
     paginate: async (_fn: unknown, params: any) => {
       if ('labels' in params) return state.issues;
       if ('issue_number' in params) return state.comments;
-      return state.pulls;
+      return state.pulls.filter(pr => pr.state === params.state);
     },
     rest: {
       pulls: { list: () => undefined },
@@ -130,10 +130,36 @@ test('long reply on day 8 also restarts the clock: reminder on day 15', async ()
 });
 
 test('linked open PR keeps the claim alive on day 7 and day 10', async () => {
-  const pr = { user: { login: 'alice' }, title: 'Fix login', body: 'Closes #470' };
+  const pr = { state: 'open', user: { login: 'alice' }, title: 'Fix login', body: 'Closes #470' };
   const s = newState([claim], [pr]);
   await sweep(s, 7);
   await sweep(s, 10);
   expect(s.actions).toEqual([]);
   expect(s.issues[0].assignees.length).toBe(1);
 });
+
+for (const [description, pr, protectedClaim] of [
+  ['short reference in title', { title: 'Fix #470' }, true],
+  ['short reference in body', { body: 'Closes #470' }, true],
+  ['issue URL in title', { title: 'Fix https://github.com/o/r/issues/470' }, true],
+  ['Markdown issue URL in body', { body: '[Issue](https://github.com/O/R/issues/470)' }, true],
+  ['other repository', { body: 'Fixes https://github.com/o/other/issues/470' }, false],
+  ['longer issue number', { body: 'Fixes https://github.com/o/r/issues/4700' }, false],
+  ['longer short reference', { title: 'Fix #4700' }, false],
+  ['different author', { author: 'bob', body: 'Fixes https://github.com/o/r/issues/470' }, false],
+  ['closed PR', { state: 'closed', body: 'Fixes https://github.com/o/r/issues/470' }, false],
+] as const) {
+  test(`release deadline: ${description}`, async () => {
+    const s = newState([claim]);
+    await sweep(s, 7);
+    s.pulls.push({
+      state: 'open',
+      user: { login: 'author' in pr ? pr.author : 'alice' },
+      ...pr,
+    });
+    await sweep(s, 10);
+    expect(s.actions).toEqual(protectedClaim ? ['comment:7'] : ['comment:7', 'release:10', 'comment:10']);
+    expect(s.issues[0].assignees).toEqual(protectedClaim ? [{ login: 'alice' }] : []);
+    expect(s.issues[0].labels).toEqual(protectedClaim ? [{ name: 'claimed' }] : []);
+  });
+}
