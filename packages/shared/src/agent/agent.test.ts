@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { ANSWER_BLOCK_FENCE_LANG, parseAnswerBlock, type ComparisonTableBlock, type Kline, type PortfolioSnapshot, type Quote } from '@finagent/core';
 import { LocalFinanceAgentBackend } from './local-finance-agent-backend.ts';
 import { MarketDataService } from './market-data-service.ts';
-import { routeFinanceIntent } from './intent-router.ts';
+import { routeFinanceIntent, unsupportedFinanceMessage } from './intent-router.ts';
 
 const quote: Quote = {
   symbol: 'AAPL.US',
@@ -141,6 +141,16 @@ describe('routeFinanceIntent', () => {
     expect(routeFinanceIntent('分析我的组合风险')).toMatchObject({
       intent: 'portfolio_risk',
     });
+  });
+
+  it('routes the example questions from the unsupported message', () => {
+    const examples = [...unsupportedFinanceMessage().matchAll(/「(.+?)」/g)].map((match) => match[1]!);
+
+    expect(examples).toEqual(['600519.SH 分时', '分析我的组合风险']);
+    expect(examples.map((example) => routeFinanceIntent(example))).toEqual([
+      { intent: 'intraday', text: '600519.SH 分时', symbol: '600519.SH' },
+      { intent: 'portfolio_risk', text: '分析我的组合风险' },
+    ]);
   });
 });
 
@@ -359,7 +369,11 @@ describe('LocalFinanceAgentBackend', () => {
     expect(response.content).toContain('当前 MVP 支持');
     expect(response.content).toContain('600519.SH');
     expect(response.content).toContain('300750.SZ');
+    expect(response.content).toContain('个股查询');
+    expect(response.content).toContain('组合查询');
+    expect(response.content).toContain('分时和持仓数据需要先连接长桥');
     expect(response.toolName).toBeUndefined();
+    expect(response.toolCalls).toEqual([]);
   });
 
   it('analyzes portfolio risk with portfolio, quote, and kline tool calls', async () => {
