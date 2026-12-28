@@ -6,8 +6,22 @@
 
 - 使用提问、需求场景与尚待确定的技术方案，先到 [Discussions](https://github.com/ydflow/Trail/discussions) 交流；[社区导航](https://github.com/ydflow/Trail/discussions/38) 汇总了问答、产品构想、研究与成果展示入口。
 - 可复现缺陷、数据错误及已有明确验收标准的开发工作，使用 [Issue 表单](https://github.com/ydflow/Trail/issues/new/choose)。讨论形成实施范围后，链接已有 Issue 或创建小任务，保留决策上下文。
-- 优先从已有 Issue 开始；准备处理某个 Issue 时，可在 Issue 下评论 `/claim` 或直接说明“我想认领/我来处理”。
+- 优先从已有 Issue 开始。可以从[可认领的入门任务](https://github.com/ydflow/Trail/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+-linked%3Apr)中挑一个空闲任务；动手前先查看 Issue 的 Assignees、`claimed` 标签以及侧栏中是否已有对应的分支或 PR，确认还没人认领。
+- 准备处理某个 Issue 时，在 Issue 下评论，第一行单独写 `/claim`，下一行写清你打算负责的范围：
+
+  ```text
+  /claim
+  我负责补充中文贡献指南里的认领与进度说明。
+  ```
+
+  如果还没有人被分配，机器人会把 Issue 分配给你并加上 `claimed` 标签；如果已经有人认领，机器人会回复并说明当前认领者。
 - 如果 Issue 已被其他贡献者认领，请先沟通，避免重复实现。
+- 认领后需要暂时放下时，在当前 Issue 评论的第一行写 `/release` 或 `/unclaim` 即可让出任务，Issue 仍保持开放。
+- 认领后请持续更新进度。如果没有关联的开放 PR 且连续 7 天没有新的进度评论，定时检查会发提醒；提醒后再过 3 天仍无回复，认领才可能被释放。收到提醒后回复一条简短的进度说明即可重新计时，例如：
+
+  ```text
+  已复现问题，正在补回归测试，预计周五提交 PR。
+  ```
 - 大 Issue 可以拆成多个可独立合入的小 PR，不要求一次完成全部 roadmap。
 
 ## 2. Commit 规范
