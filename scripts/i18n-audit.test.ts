@@ -5,7 +5,7 @@ import { expect, test } from 'bun:test';
 import { join } from 'node:path';
 
 const script = join(import.meta.dir, 'i18n-audit.ts');
-const sample = 'packages/ui/src/components/Sample.tsx';
+const sample = join('packages', 'ui', 'src', 'components', 'Sample.tsx');
 
 function audit(lines: string[]) {
   const root = mkdtempSync(join(tmpdir(), 'trail-i18n-audit-'));
