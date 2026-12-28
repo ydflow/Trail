@@ -3,6 +3,7 @@ import type { NamespaceResource } from '../keys.ts';
 /** Automation slice (spec §21–25, §33, §47–48, §80). */
 export const automation = {
   loading: 'Loading…',
+  saveFailed: 'Could not save the rule change. Please try again.',
   noRules: 'No automation rules yet. The five default rules are seeded by the app on first run.',
   footer:
     'Automations run after market close (16:30 local, weekdays) and on earnings events. Only material changes trigger deep research.',

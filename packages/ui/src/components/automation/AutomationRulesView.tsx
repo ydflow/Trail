@@ -9,6 +9,7 @@ import {
   loadAutomationRulesAtom,
   runRuleAtom,
   runningRulesAtom,
+  savingRuleIdsAtom,
   toggleAutomationRuleAtom,
 } from '../../atoms/automationAtoms'
 import { RuleCard } from './RuleCard'
@@ -27,6 +28,8 @@ export const AutomationRulesView: React.FC = () => {
   const toggleRule = useSetAtom(toggleAutomationRuleAtom)
   const runRule = useSetAtom(runRuleAtom)
   const running = useAtomValue(runningRulesAtom)
+  const saving = useAtomValue(savingRuleIdsAtom)
+  const [saveFailed, setSaveFailed] = useState(false)
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'paused'>('all')
 
@@ -35,7 +38,11 @@ export const AutomationRulesView: React.FC = () => {
   }, [client, loadRules])
 
   const handleToggle = (rule: AutomationRule): void => {
-    void toggleRule({ client, rule })
+    setSaveFailed(false)
+    void toggleRule({ client, rule }).then((saved) => {
+      // The atom already rolled the rule back; tell the user why it did.
+      if (saved === false) setSaveFailed(true)
+    })
   }
 
   const handleRun = (ruleId: string): void => {
@@ -99,6 +106,15 @@ export const AutomationRulesView: React.FC = () => {
         </div>
       </div>
 
+      {saveFailed && (
+        <div
+          role="alert"
+          className="rounded-[10px] border border-negative/20 bg-negative/5 px-4 py-3 text-[12px] text-negative"
+        >
+          {t('automation.saveFailed')}
+        </div>
+      )}
+
       {filteredRules.length === 0 && (
         <div className="rounded-[10px] border border-dashed border-border bg-surface-raised px-4 py-8 text-center text-[12px] text-foreground/45">
           {t('automation.noRules')}
@@ -111,6 +127,7 @@ export const AutomationRulesView: React.FC = () => {
           rule={rule}
           lastRun={runs.find((run) => run.ruleId === rule.id)}
           running={running.has(rule.id)}
+          saving={saving.has(rule.id)}
           onToggle={handleToggle}
           onRun={handleRun}
         />

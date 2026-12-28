@@ -45,6 +45,8 @@ interface SaveRecord {
 
 function clientWithRules(options: {
   save?: (rule: AutomationRule) => void
+  saveOk?: boolean
+  saveGate?: Promise<void>
   finish?: (id: string) => Promise<AutomationRun>
   run?: AutomationRun
   rules?: AutomationRule[]
@@ -63,7 +65,10 @@ function clientWithRules(options: {
       saveRule: async (rule: AutomationRule) => {
         saveCalls.push({ rule, calls: saveCalls.length + 1 })
         options.save?.(rule)
-        return { ok: true, data: rule }
+        if (options.saveGate) await options.saveGate
+        return options.saveOk === false
+          ? { ok: false as const, error: { code: 'SAVE_FAILED', message: 'disk is read-only' } }
+          : { ok: true as const, data: rule }
       },
       removeRule: async () => ({ ok: true, data: undefined }),
       runRule: async (input: { ruleId: string }) => {
@@ -261,11 +266,80 @@ describe('AutomationRulesView', () => {
     expect(saveCalls).toHaveLength(1)
     expect(saveCalls[0]?.rule.id).toBe('rule-1')
     expect(saveCalls[0]?.rule.enabled).toBe(false)
+    expect(container.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('false')
+    expect(container.querySelector('[role="alert"]')).toBeNull()
 
     await act(async () => {
       root.unmount()
     })
     container.remove()
+  })
+
+  it('restores the previous toggle state and explains a failed save', async () => {
+    const { client, saveCalls } = clientWithRules({ saveOk: false })
+    const { container, root } = render(client)
+
+    await act(async () => {
+      root.render(
+        withI18n(
+          <FinagentClientProvider client={client}>
+            <AutomationRulesView />
+          </FinagentClientProvider>
+        )
+      )
+    })
+    await flushAsync()
+
+    const toggle = container.querySelector('[role="switch"]')
+    expect(toggle?.getAttribute('aria-checked')).toBe('true')
+    await act(async () => {
+      ;(toggle as HTMLElement).click()
+    })
+    await flushAsync()
+
+    expect(saveCalls).toHaveLength(1)
+    expect(saveCalls[0]?.rule.enabled).toBe(false)
+    expect(container.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('true')
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      'Could not save the rule change. Please try again.'
+    )
+
+    await act(async () => {
+      root.unmount()
+    })
+    container.remove()
+  })
+
+  it('allows one pending save per rule and restores each failed toggle', async () => {
+    let finish!: () => void
+    const saveGate = new Promise<void>((resolve) => { finish = resolve })
+    const { client, saveCalls } = clientWithRules({
+      saveGate, saveOk: false, rules: [RULE, { ...RULE, id: 'rule-2' }],
+    })
+    const { container, root } = render(client)
+    const switches = () => Array.from(container.querySelectorAll<HTMLButtonElement>('[role="switch"]'))
+    try {
+      await act(async () => root.render(withI18n(
+        <FinagentClientProvider client={client}><AutomationRulesView /></FinagentClientProvider>
+      )))
+      await flushAsync()
+      await act(async () => { switches()[0].click() })
+      expect(switches().map(button => button.disabled)).toEqual([true, false])
+      await act(async () => {
+        switches()[0].click()
+        switches()[1].click()
+      })
+      expect(saveCalls.map(entry => entry.rule.id)).toEqual(['rule-1', 'rule-2'])
+      await act(async () => { finish(); await saveGate })
+      await flushAsync()
+      expect(switches().map(button => button.disabled)).toEqual([false, false])
+      expect(switches().map(button => button.getAttribute('aria-checked'))).toEqual(['true', 'true'])
+      expect(container.querySelector('[role="alert"]')).not.toBeNull()
+    } finally {
+      finish()
+      await act(async () => root.unmount())
+      container.remove()
+    }
   })
 
   it('Run now calls runRule with the rule id', async () => {
