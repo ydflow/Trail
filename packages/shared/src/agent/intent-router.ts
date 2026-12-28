@@ -58,7 +58,13 @@ export function unsupportedFinanceMessage() {
 }
 
 export function extractSymbol(text: string) {
-  return text.match(SYMBOL_REGEX)?.[0].toUpperCase();
+  return toHalfWidthSymbolChars(text).match(SYMBOL_REGEX)?.[0].toUpperCase();
+}
+
+// Chinese input methods can type codes as ６００５１９．ＳＨ. Only letters, digits and the full stop are
+// mapped, so other full-width punctuation keeps acting as a boundary.
+function toHalfWidthSymbolChars(text: string) {
+  return text.replace(/[０-９Ａ-Ｚａ-ｚ．]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0));
 }
 
 function hasAny(text: string, needles: string[]) {

@@ -106,6 +106,20 @@ describe('routeFinanceIntent', () => {
     });
   });
 
+  it('recognizes symbols typed with full-width letters, digits and full stops', () => {
+    const session = { id: 's1', recentSymbols: ['TSLA.US'], toolCalls: [] };
+    for (const [message, intent, symbol] of [
+      ['６００５１９．ＳＨ 股价', 'quote', '600519.SH'],
+      ['ＢＲＫ．Ｂ．ＵＳ K线', 'kline', 'BRK.B.US'],
+      ['０７００．ＨＫ 分时', 'intraday', '0700.HK'],
+      ['（６００５１９.ｓｈ），行情？', 'quote', '600519.SH'],
+    ] as const) {
+      expect(routeFinanceIntent(message)).toEqual({ intent, text: message, symbol });
+      expect(routeFinanceIntent(message, session)).toEqual({ intent, text: message, symbol });
+    }
+    expect(routeFinanceIntent('查一下报价。', session)).toMatchObject({ intent: 'quote', symbol: 'TSLA.US' });
+  });
+
   it('prefers an explicit full symbol over recent session symbols', () => {
     expect(routeFinanceIntent('BRK.B.US 行情', {
       id: 's1',
