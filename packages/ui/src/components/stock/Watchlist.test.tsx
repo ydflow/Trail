@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, it } from 'bun:test';
+import { afterAll, beforeAll, expect, it, setSystemTime } from 'bun:test';
 import React, { act } from 'react';
 import { Provider, createStore } from 'jotai';
 import { FinagentClientProvider, fallbackClient, type FinagentClient } from '../../client';
@@ -237,4 +237,64 @@ it('shows the trading currency with the original price and requests each profile
     }
     expect(lookups.sort()).toEqual(symbols.filter(symbol => symbol !== '600519.SH').sort());
   } finally { await act(async () => root.unmount()); }
+});
+
+it('retries a failed name after cooldown even when the quote timestamp stays zero', async () => {
+  const { createRoot } = await import('react-dom/client');
+  const { Watchlist } = await import('./Watchlist');
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => { finish = resolve; });
+  const store = createStore();
+  store.set(watchlistAtom, ['AAPL.US']);
+  let calls = 0;
+  const client = {
+    ...fallbackClient,
+    market: {
+      ...fallbackClient.market,
+      getQuote: async () => {
+        return { ok: true as const, data: { ...demoQuote('AAPL.US')!, timestamp: 0, timestampUnverified: true as const } };
+      },
+      getStaticInfo: async () => {
+        calls += 1;
+        if (calls === 1) {
+          await pending;
+          throw new Error('offline');
+        }
+        return { ok: true as const, data: { symbol: 'AAPL.US', name: 'Apple', currency: 'USD' } };
+      },
+    },
+  };
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(
+      <Provider store={store}><TestI18n><FinagentClientProvider client={client}>
+        <Watchlist showHeader={false} />
+      </FinagentClientProvider></TestI18n></Provider>
+    ));
+    const row = container.querySelector<HTMLButtonElement>('[data-testid="watchlist-row-AAPL.US"]')!;
+    // Share the first pending request across a list update.
+    await act(async () => { store.set(watchlistAtom, ['AAPL.US']); });
+    expect(calls).toBe(1);
+    await act(async () => { finish(); await pending; });
+    expect(row.textContent).toContain('AAPL.US');
+    expect(row.textContent).not.toContain('Apple');
+    expect(calls).toBe(1);
+    // A quote refresh inside the cooldown re-renders but does not fire a second lookup.
+    await act(async () => { await store.set(fetchQuoteAtom, { client, symbol: 'AAPL.US' }); });
+    expect(calls).toBe(1);
+    // Once the cooldown has passed, the next quote refresh retries and the name appears.
+    setSystemTime(Date.now() + 31_000);
+    await act(async () => { await store.set(fetchQuoteAtom, { client, symbol: 'AAPL.US' }); });
+    expect(calls).toBe(2);
+    expect(row.textContent).toContain('Apple');
+    setSystemTime(Date.now() + 31_000);
+    await act(async () => { await store.set(fetchQuoteAtom, { client, symbol: 'AAPL.US' }); });
+    expect(calls).toBe(2);
+  } finally {
+    setSystemTime();
+    await act(async () => root.unmount());
+    container.remove();
+  }
 });
