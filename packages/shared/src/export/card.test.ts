@@ -125,6 +125,10 @@ describe('reportToShareCard', () => {
       expect(text).not.toContain('Invalid Date')
       expect(svg).not.toContain('Current sources')
       expect(text).not.toContain('Current sources')
+      // Invalid cutoff must not drop a still-valid generatedAt.
+      const generated = new Date(reportFixture().generatedAt).toISOString()
+      expect(svg).toContain(generated)
+      expect(text).toContain(`Generated ${generated}`)
     }
   })
 
@@ -132,11 +136,15 @@ describe('reportToShareCard', () => {
     const now = new Date()
     const today = now.toISOString().slice(0, 10)
     const fullIso = now.toISOString()
+    const fixtureGenerated = new Date(reportFixture().generatedAt).toISOString()
     const invalidGenerated = reportFixture({ generatedAt: 1e16 })
     const firstGenerated = reportToShareCard(invalidGenerated)
     const secondGenerated = reportToShareCard(invalidGenerated)
     expect(firstGenerated.svg).toBe(secondGenerated.svg)
     expect(firstGenerated.text).toBe(secondGenerated.text)
+    // generatedAt is omitted from its own slot; the rest of the card has no date.
+    expect(firstGenerated.svg).not.toContain('y="96"')
+    expect(firstGenerated.text).not.toContain('Generated')
     expect(firstGenerated.svg).not.toContain(today)
     expect(firstGenerated.text).not.toContain(today)
     expect(firstGenerated.svg).not.toContain(fullIso)
@@ -151,10 +159,16 @@ describe('reportToShareCard', () => {
     const secondCutoff = reportToShareCard(invalidCutoff)
     expect(firstCutoff.svg).toBe(secondCutoff.svg)
     expect(firstCutoff.text).toBe(secondCutoff.text)
-    expect(firstCutoff.svg).not.toContain(today)
-    expect(firstCutoff.text).not.toContain(today)
-    expect(firstCutoff.svg).not.toContain(fullIso)
-    expect(firstCutoff.text).not.toContain(fullIso)
+    // Assert the cutoff/as-of slot and the preserved generatedAt separately.
+    // The fixture date may equal "today" under a frozen clock, so the whole
+    // card must not be required to exclude that date.
+    const cutoffLine = firstCutoff.svg.split('\n').find((line) => line.includes('y="78"'))
+    expect(cutoffLine).toContain('>Unknown</text>')
+    expect(cutoffLine).not.toContain(today)
+    expect(cutoffLine).not.toContain(fullIso)
+    expect(firstCutoff.text.split('\n')[0]).toBe('AAPL.US — LOCAL FACTS · Unknown')
+    expect(firstCutoff.svg).toContain(fixtureGenerated)
+    expect(firstCutoff.text).toContain(`Generated ${fixtureGenerated}`)
   })
 
   it('keeps valid epoch timestamps, omitted cutoff, and the default fixture output', () => {
