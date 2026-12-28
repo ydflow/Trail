@@ -380,6 +380,25 @@ it('preserves a pending question once, restores its raw draft on rejection and e
   expect(container.querySelector('[role="alert"]')?.textContent).toContain('Offline');
 });
 
+it('keeps an unsent draft when a starter prompt is picked, and fills the empty composer instead', async () => {
+  store.set(runViewAtom, null);
+  store.set(sessionInteractionLockedAtom, false);
+  store.set(navSectionAtom, 'research');
+  const draft = '我想继续核对经营现金流';
+  await render();
+  await act(async () => store.set(sessionDraftAtomFamily(run.sessionId), draft));
+  const suggestion = () => container.querySelector<HTMLButtonElement>('[data-testid="agent-suggestions"] button');
+  await act(async () => suggestion()?.click());
+  expect(store.get(sessionDraftAtomFamily(run.sessionId))).toBe(draft);
+  expect(textbox().value).toBe(draft);
+  expect(suggestion()).toBeNull();
+  await act(async () => store.set(sessionDraftAtomFamily(run.sessionId), ''));
+  const prompt = suggestion()!.textContent;
+  await act(async () => suggestion()!.click());
+  expect(textbox().value).toBe(prompt);
+  expect(store.get(sessionDraftAtomFamily(run.sessionId))).toBe(prompt);
+});
+
 //regression test
 for (const locale of ['en-US', 'zh-CN'] as const) {
   it(`associates follow-up actions with their prompts in ${locale}`, async () => {
