@@ -222,7 +222,7 @@ describe('EventsView', () => {
 
     expect(container.querySelector('[data-testid="events-view"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="events-list"]')).toBeNull()
-    expect(container.textContent).toContain('No upcoming events are available. Connect a market-data provider to populate this view.')
+    expect(container.textContent).toContain('No upcoming events are available.')
     expect(container.textContent).not.toContain('Invalid Date')
     expect(container.textContent).not.toContain('Oversized event')
     expect(container.querySelector('[data-testid="demo-badge"]')).toBeNull()

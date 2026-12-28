@@ -97,7 +97,7 @@ describe('buildComparison', () => {
     expect(comparison.symbols).toEqual(['AAPL.US', 'MSFT.US']);
     expect(comparison.errors).toEqual({});
 
-    expect(cell(comparison, 'Price', 'AAPL.US')).toMatchObject({ value: 100.5, display: '$100.50', missing: false });
+    expect(cell(comparison, 'Price', 'AAPL.US')).toMatchObject({ value: 100.5, display: 'USD 100.50', missing: false });
     expect(cell(comparison, 'Market Cap', 'AAPL.US')?.display).toBe('$5.45T');
     expect(cell(comparison, 'PE', 'AAPL.US')?.display).toBe('34.12');
     expect(cell(comparison, 'PB', 'AAPL.US')?.display).toBe('27.86');
@@ -172,7 +172,7 @@ describe('buildComparison', () => {
     expect(cell(comparison, 'Dividend Yield', '600519.SH')).toEqual(expected);
   });
 
-  it('labels A-share prices and market caps in yuan without converting amounts or changing US cells', async () => {
+  it('labels prices in CNY and USD while preserving market cap amounts and symbols', async () => {
     const registry = createCapabilityRegistry([
       makeCap('market.quote', 'get_quote', symbol => ({ symbol, lastPrice: 100.5 })),
       makeCap('company.valuation', 'get_valuation', symbol => ({
@@ -180,11 +180,11 @@ describe('buildComparison', () => {
       })),
     ]);
     const comparison = await buildComparison(['600519.SH', '300750.SZ', 'AAPL.US'], registry);
-    expect(cell(comparison, 'Price', '600519.SH')).toEqual({ value: 100.5, display: '¥100.50', missing: false });
+    expect(cell(comparison, 'Price', '600519.SH')).toEqual({ value: 100.5, display: 'CNY 100.50', missing: false });
     expect(cell(comparison, 'Market Cap', '600519.SH')).toEqual({ value: 1.23e12, display: '¥1.23T', missing: false });
-    expect(cell(comparison, 'Price', '300750.SZ')?.display).toBe('¥100.50');
+    expect(cell(comparison, 'Price', '300750.SZ')?.display).toBe('CNY 100.50');
     expect(cell(comparison, 'Market Cap', '300750.SZ')?.display).toBe('¥670.00B');
-    expect(cell(comparison, 'Price', 'AAPL.US')?.display).toBe('$100.50');
+    expect(cell(comparison, 'Price', 'AAPL.US')?.display).toBe('USD 100.50');
     expect(cell(comparison, 'Market Cap', 'AAPL.US')?.display).toBe('$1.23T');
   });
 
@@ -216,7 +216,7 @@ describe('buildComparison', () => {
 
     expect(comparison.errors['BROKEN.US']).toBe('quote down');
     expect(comparison.errors['AAPL.US']).toBeUndefined();
-    expect(cell(comparison, 'Price', 'BROKEN.US')?.missing).toBe(true);
+    expect(cell(comparison, 'Price', 'BROKEN.US')).toMatchObject({ missing: true, display: '—' });
     expect(cell(comparison, 'Price', 'AAPL.US')?.missing).toBe(false);
     // The failed quote does not poison the valuation row for the same symbol.
     expect(cell(comparison, 'PE', 'BROKEN.US')?.display).toBe('34.12');
@@ -266,5 +266,16 @@ describe('buildComparison', () => {
 
     expect(cell(comparison, '1M Return', 'AAPL.US')?.missing).toBe(true);
     expect(cell(comparison, '1Y Return', 'AAPL.US')?.missing).toBe(true);
+  });
+
+  it('labels Price cells with each listing trading currency (USD, HKD, CNY) and handles unknown currency', async () => {
+    const registry = createCapabilityRegistry([
+      makeCap('market.quote', 'get_quote', () => ({ lastPrice: 120 })),
+    ]);
+    const comparison = await buildComparison(['AAPL.US', '0700.HK', '600519.SH', 'RAW'], registry, { now: () => 1 });
+    expect(cell(comparison, 'Price', 'AAPL.US')?.display).toBe('USD 120.00');
+    expect(cell(comparison, 'Price', '0700.HK')?.display).toBe('HKD 120.00');
+    expect(cell(comparison, 'Price', '600519.SH')?.display).toBe('CNY 120.00');
+    expect(cell(comparison, 'Price', 'RAW')?.display).toBe('120.00');
   });
 });
