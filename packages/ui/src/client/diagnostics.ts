@@ -127,3 +127,17 @@ export async function exportDiagnosticsBundle(
     return null;
   }
 }
+
+export type RuntimeRestartOutcome = 'restarted' | 'failed' | 'unsupported';
+
+export async function restartDiagnosticsRuntime(client: FinagentClient): Promise<RuntimeRestartOutcome> {
+  const restart = channel(client).restartRuntime;
+  if (typeof restart !== 'function') return 'unsupported';
+  try {
+    const result = await restart();
+    if (result.ok) return 'restarted';
+    return result.error.code === 'RUNTIME_RESTART_UNSUPPORTED' ? 'unsupported' : 'failed';
+  } catch {
+    return 'failed';
+  }
+}

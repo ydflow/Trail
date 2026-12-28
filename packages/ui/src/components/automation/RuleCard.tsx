@@ -41,7 +41,7 @@ function daySummary(days: number[], t: TFunc): string {
   // Arbitrary weekday subset — locale-aware short names via a reference Sunday.
   const names = days.map(
     (day) =>
-      new Intl.DateTimeFormat(i18nCurrentLocale(), { weekday: 'short' }).format(
+      new Intl.DateTimeFormat(i18nCurrentLocale(), { weekday: 'short', timeZone: 'UTC' }).format(
         new Date(Date.UTC(2026, 0, 4 + day))
       )
   )
@@ -79,6 +79,7 @@ export const RuleCard: React.FC<RuleCardProps> = ({
 }) => {
   const { t } = useTranslation()
   const label = t(AUTOMATION_TYPE_KEYS[rule.type])
+  const runLabel = running ? t('automation.run.running') : t('automation.run.runNow')
   const outcomeKey = lastRun?.outcome === 'material_update'
     ? 'automation.run.outcome.materialUpdate'
     : lastRun?.outcome === 'no_material_update'
@@ -144,11 +145,12 @@ export const RuleCard: React.FC<RuleCardProps> = ({
         </div>
         <button
           type="button"
+          aria-label={`${label} ${runLabel}`}
           onClick={() => onRun(rule.id)}
           disabled={running || !rule.enabled}
           className="rounded-[7px] bg-primary px-2.5 py-1.5 text-[11px] font-medium text-primary-foreground transition-colors hover:bg-primary/88 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {running ? t('automation.run.running') : t('automation.run.runNow')}
+          {runLabel}
         </button>
       </div>
     </div>

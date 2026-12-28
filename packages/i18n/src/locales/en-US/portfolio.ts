@@ -57,6 +57,8 @@ export const portfolio = {
     sourceCsv: 'CSV file',
     reviewRequired: 'review required',
     lowConfidence: 'Low-confidence rows need your review before importing.',
+    unterminatedQuote:
+      'The record starting at line {{line}} of the file has an unclosed quote, so lines after it may have been merged into that row and nothing can be imported yet. Add the missing quote or remove the extra one in the file, save it, then click Back to import it again.',
     portfolioName: 'Portfolio name',
     portfolioNameDefault: 'Manual Portfolio',
     portfolioNamePlaceholder: 'e.g. My Portfolio',

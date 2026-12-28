@@ -54,4 +54,19 @@ describe('DataFreshness', () => {
   it('renders nothing for a finite timestamp outside the Date range', () => {
     expect(renderText(<DataFreshness providerName="Longbridge" updatedAtMs={8_640_000_000_000_001} delayed />)).toBe('');
   });
+
+  it('uses a custom label and adds the date on request', () => {
+    const at = 1_700_000_000_000;
+    const time = new Date(at).toLocaleString('zh-CN', {
+      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+    });
+    expect(renderText(<DataFreshness label="行情时点" updatedAtMs={at} showDate />, 'zh-CN')).toBe(`行情时点 ${time}`);
+  });
+
+  it('shows the unknown label without a valid timestamp and keeps the Delayed marker', () => {
+    for (const at of [undefined, NaN, 0, 8_640_000_000_000_001]) {
+      expect(renderText(<DataFreshness label="Quote time" unknownLabel="Quote time unknown" updatedAtMs={at} delayed />))
+        .toBe('Quote time unknown · Delayed');
+    }
+  });
 });

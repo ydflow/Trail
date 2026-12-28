@@ -48,7 +48,7 @@ it('keeps the last report when a newer attempt fails, reuses it across pages, an
       <FinagentClientProvider client={client}><Probe /></FinagentClientProvider>
     </Provider>));
     expect(node.textContent).toBe('failed/latest');
-    await act(async () => { store.set(desktopPageAtom, 'archive'); });
+    await act(async () => { store.set(desktopPageAtom, 'tasks'); });
     expect(reads).toEqual(['latest']);
     symbol = 'TSLA.US';
     await act(async () => { store.set(workspaceRefreshAtom, 1); });
@@ -63,6 +63,54 @@ it('keeps the last report when a newer attempt fails, reuses it across pages, an
     });
     expect(node.textContent).toBe('failed/latest/graph:older');
     expect(reads.at(-1)).toBe('older');
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it('keeps archive summaries across pages and refreshes, retries unreadable versions, and previews only the latest report', async () => {
+  const symbol = '600519.SH';
+  const versions = [3, 2, 1].map(n => ({ id: 'r' + n, symbol, generatedAt: n }));
+  const reads: string[] = [];
+  const client: FinagentClient = {
+    ...fallbackClient,
+    research: {
+      ...fallbackClient.research!,
+      listReportVersions: async () => ({ ok: true, data: versions }),
+      getReport: async ({ reportId }) => {
+        reads.push(reportId);
+        const id = reportId === 'r1' ? 'r2' : reportId;
+        return { ok: true, data: { symbol, id, generatedAt: 1, summary: 'summary ' + id } as ResearchReport };
+      },
+    },
+  };
+  let index!: ReturnType<typeof useResearchIndex>;
+  function Probe() {
+    index = useResearchIndex();
+    return null;
+  }
+  const store = createStore();
+  store.set(desktopPageAtom, 'tasks');
+  const root = createRoot(document.createElement('div'));
+  try {
+    await act(async () => root.render(<Provider store={store}>
+      <FinagentClientProvider client={client}><Probe /></FinagentClientProvider>
+    </Provider>));
+    expect(reads).toEqual(['r3']);
+    await act(async () => { store.set(desktopPageAtom, 'archive'); });
+    expect(reads).toEqual(['r3', 'r2', 'r1']);
+    expect(versions.map(item => index.summaries?.get(item.id))).toEqual(['summary r3', 'summary r2', undefined]);
+    expect(index.reports?.map(item => item.id)).toEqual(['r3']);
+    expect(index.incomplete).toBe(false);
+    reads.length = 0;
+    await act(async () => { store.set(desktopPageAtom, 'tasks'); });
+    expect(reads).toEqual([]);
+    await act(async () => { store.set(desktopPageAtom, 'archive'); });
+    expect(reads).toEqual(['r1']);
+    reads.length = 0;
+    await act(async () => { store.set(workspaceRefreshAtom, 1); });
+    expect(reads).toEqual(['r3', 'r1']);
+    expect(index.summaries?.get('r2')).toBe('summary r2');
   } finally {
     await act(async () => root.unmount());
   }

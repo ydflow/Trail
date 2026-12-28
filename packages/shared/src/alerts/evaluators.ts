@@ -303,9 +303,9 @@ async function evaluateNews(
 ): Promise<AlertTriggerEvent | null> {
   const items = await run<NewsItem[]>(registry, 'research.news', { symbol: rule.symbol }, ctx.now);
   if (!items || items.length === 0) return null;
-  const cursorMs = rule.lastCheckedAt ?? rule.lastTriggeredAt ?? 0;
+  const cursorMs = rule.lastCheckedAt ?? rule.lastTriggeredAt ?? rule.createdAt;
   const fresh = items
-    .filter((item) => secondsToMs(item.timestamp) > cursorMs)
+    .filter((item) => !item.timestampUnverified && secondsToMs(item.timestamp) > cursorMs)
     .sort((a, b) => b.timestamp - a.timestamp);
   if (fresh.length === 0) return null;
   const newest = fresh.slice(0, 3).map((item) => ({ id: item.id, title: item.title }));

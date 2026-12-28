@@ -58,12 +58,13 @@ it('rejects pre-cancelled and rate-limited reads without consuming a launch', as
 });
 
 it('paces a burst across a rolling second in FIFO order, including failed launches and mixed verbs', async () => {
-  const queue = new QuoteQueue();
+  let now = 0;
+  const queue = new QuoteQueue(() => now = performance.now());
   const started: number[] = [];
   const order: number[] = [];
   const jobs = Array.from({ length: 20 }, (_, i) =>
     queue.run(i % 2 ? 'quote' : 'kline', 5000, async () => {
-      started.push(performance.now());
+      started.push(now);
       order.push(i);
       if (i % 3 === 0) throw new Error('upstream');
       return String(i);
@@ -71,7 +72,7 @@ it('paces a burst across a rolling second in FIFO order, including failed launch
   const outcomes = await Promise.allSettled(jobs);
   expect(outcomes.filter(s => s.status === 'rejected')).toHaveLength(7);
   expect(order).toEqual(Array.from({ length: 20 }, (_, i) => i));
-  for (let i = 10; i < started.length; i++) expect(started[i]! - started[i - 10]!).toBeGreaterThanOrEqual(998);
+  for (let i = 10; i < started.length; i++) expect(started[i]!).toBeGreaterThanOrEqual(started[i - 10]! + 1000);
 });
 
 it('does not queue account, setup or calendar commands behind quote data', async () => {

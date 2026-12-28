@@ -2005,8 +2005,10 @@ export class AgentKernelHost {
 
   /** V8.1 §40: restart the Pi runtime from Diagnostics. Best-effort. */
   async restartRuntime(): Promise<void> {
+    if (!(this.kernel.runtime instanceof PiRuntimeAdapter)) {
+      throw createCodeError('RUNTIME_RESTART_UNSUPPORTED', 'Only the Pi runtime can be restarted.');
+    }
     this.assertModelIdle();
-    if (!(this.kernel.runtime instanceof PiRuntimeAdapter)) return;
     await this.kernel.runtime.restart();
   }
 
@@ -2306,7 +2308,8 @@ export class AgentKernelHost {
     const probe = await provider.execute(
       'market.quote',
       { symbol: 'AAPL.US' },
-      AbortSignal.timeout(10_000)
+      AbortSignal.timeout(10_000),
+      { skipCache: true }
     );
     const health: ProviderHealth = probe.ok
       ? {
@@ -2534,6 +2537,13 @@ export class AgentKernelHost {
     const rows = Array.isArray(draft.rows) ? draft.rows : [];
     if (rows.length === 0) {
       throw createCodeError('IMPORT_EMPTY', 'Nothing to import — the draft has no rows.');
+    }
+    const unterminated = rows.find((row) => row.unterminatedQuoteLine !== undefined);
+    if (unterminated) {
+      throw createCodeError(
+        'IMPORT_UNTERMINATED_QUOTE',
+        `The record starting at line ${unterminated.unterminatedQuoteLine} has an unclosed quote. Fix the file and import it again.`
+      );
     }
     const holdings: Holding[] = rows
       .filter((row) => row.symbol && row.issues.length === 0)

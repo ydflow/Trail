@@ -139,7 +139,8 @@ export class MassiveFinancialDataProvider implements FinancialDataProvider {
   async execute<T>(
     capabilityId: CapabilityId,
     input: unknown,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    options?: { skipCache?: boolean }
   ): Promise<ProviderResult<T>> {
     if (signal?.aborted) return { ok: false, error: ABORTED }
     if (!CAPABILITIES.includes(capabilityId)) return { ok: false, error: UNSUPPORTED }
@@ -173,7 +174,7 @@ export class MassiveFinancialDataProvider implements FinancialDataProvider {
     if (!apiKey) return { ok: false, error: CONFIG_MISSING }
 
     const cacheKey = `${capabilityId}:${bound.instrumentId ?? symbol}:${JSON.stringify(bound.input)}`
-    const cached = this.cache.get(cacheKey)
+    const cached = options?.skipCache ? undefined : this.cache.get(cacheKey)
     if (cached) return cached as ProviderResult<T>
 
     try {

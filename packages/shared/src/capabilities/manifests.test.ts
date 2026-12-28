@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, setSystemTime } from 'bun:test';
+import { parseNewsResponse } from '@finagent/longbridge-tools';
 import { createMarketQuoteCapability } from './manifests/market-quote.ts';
 import { createMarketKlineCapability } from './manifests/market-kline.ts';
 import { createMarketIntradayCapability } from './manifests/market-intraday.ts';
@@ -209,6 +210,49 @@ describe('provenance.marketTime is epoch milliseconds', () => {
     expect(lines).toContain('PE: 1234.57');
     expect(lines).toContain('YTD change: -0.01%');
     expect(lines).toContain('Turnover: 0.00%');
+  });
+});
+
+describe('research.news with unverified publication times', () => {
+  const FETCHED_S = 1_700_000_060;
+  const PUBLISHED_S = 1_699_990_000;
+
+  afterEach(() => {
+    setSystemTime();
+  });
+
+  const run = (entries: object[]) => {
+    setSystemTime(new Date(FETCHED_S * 1000));
+    const news = parseNewsResponse(JSON.stringify(entries));
+    return createResearchNewsCapability(fetchers({ getNews: async () => news })).execute({ symbol: 'AAPL.US' }, {});
+  };
+
+  it.each([undefined, null, '', 'not-a-date'])(
+    'keeps the title and link but reports no publication time for %p',
+    async (published_at) => {
+      const result = await run([{ id: 'n-1', title: 'Undated fixture', url: 'https://example.com/n-1', published_at }]);
+      expect(result.data[0]).toMatchObject({ title: 'Undated fixture', url: 'https://example.com/n-1' });
+      expect(result.summary).toContain('- Undated fixture (Publication time unknown)');
+      expect(result.provenance.marketTime).toBeUndefined();
+      expect(result.provenance.fetchedAt).toBe(FETCHED_S * 1000);
+    }
+  );
+
+  it('takes the source time of a mixed list from the first item with a real date', async () => {
+    const result = await run([
+      { id: 'undated', title: 'Undated' },
+      { id: 'dated', title: 'Dated', published_at: String(PUBLISHED_S) },
+      { id: 'invalid', title: 'Invalid', published_at: 'not-a-date' },
+      { id: 'older', title: 'Older', published_at: String(PUBLISHED_S - 60) },
+    ]);
+    expect(result.data.map((item) => item.id)).toEqual(['undated', 'dated', 'invalid', 'older']);
+    expect(result.summary?.split('\n').slice(2)).toEqual([
+      '- Undated (Publication time unknown)',
+      `- Dated (${new Date(PUBLISHED_S * 1000).toLocaleString()})`,
+      '- Invalid (Publication time unknown)',
+      `- Older (${new Date((PUBLISHED_S - 60) * 1000).toLocaleString()})`,
+    ]);
+    expect(result.provenance.marketTime).toBe(PUBLISHED_S * 1000);
   });
 });
 

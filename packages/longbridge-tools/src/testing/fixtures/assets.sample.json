@@ -1,0 +1,10 @@
+[
+  {
+    "currency": "USD", "net_assets": "2500.75", "total_cash": "500", "buy_power": "700",
+    "init_margin": "50", "maintenance_margin": "25",
+    "cash_infos": [
+      { "currency": "USD", "available_cash": "480", "frozen_cash": "20", "settling_cash": "0", "withdraw_cash": "450" },
+      { "currency": "HKD", "available_cash": 0, "frozen_cash": null, "settling_cash": "-10", "withdraw_cash": "0" }
+    ]
+  }
+]

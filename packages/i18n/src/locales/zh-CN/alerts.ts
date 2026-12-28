@@ -6,6 +6,7 @@ export const alerts = {
   saveFailed: '提醒修改未保存，请重试。',
   count: '提醒（{{count}}）',
   new: '+ 新建',
+  statusFilter: '提醒状态',
   loading: '加载提醒中…',
   noAlerts: '尚未配置提醒',
   createFirst: '创建你的第一个提醒',

@@ -67,6 +67,7 @@ export const ThesisEditor: React.FC<{
       risks: splitLines(risks),
       ...(Number.isFinite(parsedPrice) && targetPrice.trim() !== '' ? { targetPrice: parsedPrice } : {}),
     };
+    if (targetPrice.trim() === '') delete edited.targetPrice;
     const saved = await updateThesis(edited);
     savePending.current = false;
     setSaving(false);

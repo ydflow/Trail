@@ -245,6 +245,9 @@ export const research = {
     unchanged: 'Unchanged',
     new: 'New',
     removed: 'Removed',
+    interrupted: 'Data interrupted',
+    restored: 'Data restored',
+    incomparable: 'Not comparable',
   },
   impact: {
     invalidated: 'INVALIDATED',

@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:te
 import { join } from 'node:path';
 import type { AgentEvent, AutomationRule, WorkspaceContext } from '@finagent/core';
 import type { AnyProvider, ConnectionState } from '@finagent/shared';
+import { createDraft, parseCsv, type ManualPortfolioInput } from '@finagent/shared/portfolio-import';
 import { buildDiff } from '@finagent/shared/research-diff';
 import { MarketDataService as RealMarketDataService } from '../../../../packages/shared/src/agent/market-data-service.ts';
+import { MassiveFinancialDataProvider as RealMassiveProvider } from '../../../../packages/shared/src/providers/massive/adapter.ts';
 import type { LoginOutcome, StartLoginOptions } from '../../../../packages/shared/src/providers/longbridge/auth.ts';
 
 let lastKernelOptions: Record<string, unknown> | null = null;
@@ -22,6 +24,7 @@ let startedContexts: (WorkspaceContext | undefined)[] = [];
 let recallRequests: Array<(() => Promise<string[]>) | undefined> = [];
 let storedReports: TestReport[] = [];
 let savedThesisSources: TestReport[] = [];
+let savedPortfolios: ManualPortfolioInput[] = [];
 let cachedDiff: ReturnType<typeof buildDiff> | undefined;
 const routerFetchers = { getQuote: async () => ({ symbol: 'AAPL.US' }) };
 
@@ -91,6 +94,7 @@ const fakeRuns = {
     return { id: 'r1', sessionId, status: 'running', input: content, startedAt: 1 };
   },
   cancelRun: async () => undefined,
+  isRunning: () => false,
   replayStream: (_runId: string, _lastSequence: number) => ({ recoverable: false, events: [], atEnd: true }),
 };
 
@@ -166,6 +170,7 @@ mock.module('@finagent/shared', () => ({
     command() { throw new Error('Unexpected decision write during host test'); }
   },
   ResearchService: class {
+    hasActiveRuns = () => false;
     control = async (id: string, command: unknown) => ({ id, command });
     start = async () => undefined;
     cancel = async () => undefined;
@@ -272,11 +277,11 @@ mock.module('@finagent/shared', () => ({
   },
   ManualPortfolioRepository: class {
     list = async () => [];
-    create = async () => undefined;
+    create = async (input: ManualPortfolioInput) => { savedPortfolios.push(input); };
   },
   buildDiff,
-  createDraft: () => ({ rows: [], warnings: [] }),
-  parseCsv: () => [],
+  createDraft,
+  parseCsv,
   parsePaste: () => [],
   isRecord: (value: unknown) => typeof value === 'object' && value !== null,
   PulseService: class {
@@ -417,6 +422,7 @@ beforeEach(() => {
   storedReports = [];
   cachedDiff = undefined;
   savedThesisSources = [];
+  savedPortfolios = [];
   lastKernelOptions = null;
   lastMarketData = null;
   lastAutomationContext = null;
@@ -511,6 +517,31 @@ describe('AgentKernelHost', () => {
       await expect(host.thesisSaveFromReport({ symbol: 'AAPL.US', reportId: 'missing' }))
         .rejects.toMatchObject({ code: 'REPORT_NOT_FOUND' });
       expect(savedThesisSources.map((source) => source.id)).toEqual(['R1', 'R2']);
+    } finally { await host.dispose(); }
+  });
+
+  it('refuses to save a CSV draft with an unclosed quote and saves every row once it is fixed', async () => {
+    const host = new AgentKernelHost();
+    const header = 'Symbol,Quantity,Cost,Name\n';
+    const broken = `${header}600519.SH,100,1450,贵州茅台\n300750.SZ,200,180.50,"宁德时代\n600276.SH,100,45,恒瑞医药\n`;
+    const confirm = async (text: string) =>
+      host.importConfirm({ draft: await host.importParse({ source: 'csv', text }), name: '自选' });
+    try {
+      for (const text of [
+        broken,
+        `${header}300750.SZ,200,180.50,"宁德时代\n600276.SH,100,45,恒瑞医药\n`,
+        broken.replace('贵州茅台', '"贵州茅台'),
+      ]) {
+        await expect(confirm(text)).rejects.toMatchObject({ code: 'IMPORT_UNTERMINATED_QUOTE' });
+      }
+      expect(savedPortfolios).toEqual([]);
+
+      await confirm(broken.replace('"宁德时代', '"宁德时代"'));
+      await confirm(`${header}300750.SZ,200,180.50,"宁德\n时代"\n600276.SH,100,45,"恒瑞""医药"""\n`);
+      expect(savedPortfolios.map(({ holdings }) => holdings.map(({ symbol, name }) => [symbol, name]))).toEqual([
+        [['600519.SH', '贵州茅台'], ['300750.SZ', '宁德时代'], ['600276.SH', '恒瑞医药']],
+        [['300750.SZ', '宁德\n时代'], ['600276.SH', '恒瑞"医药"']],
+      ]);
     } finally { await host.dispose(); }
   });
 
@@ -919,6 +950,44 @@ describe('AgentKernelHost', () => {
     });
   });
 
+  it('probes Massive with the current settings on every connection test and keeps ordinary quotes cached', async () => {
+    let status = 200;
+    let endpoint = 'https://first.example';
+    const urls: string[] = [];
+    const request = spyOn(globalThis, 'fetch').mockImplementation((async (url: string) => {
+      urls.push(url);
+      return Response.json({ ticker: { lastTrade: { p: 120, t: 1_699_559_040_000 }, prevDay: { c: 119 } } }, { status });
+    }) as unknown as typeof fetch);
+    const massive = new RealMassiveProvider({ getApiKey: async () => 'test-key', getEndpoint: async () => endpoint });
+    listedProviders = [massive];
+    const host = new AgentKernelHost();
+    const test = () => host.testProviderConnection({ providerId: 'massive' });
+    const quote = () => massive.execute('market.quote', { symbol: 'AAPL.US' });
+    try {
+      expect(await test()).toMatchObject({ status: 'connected', diagnostic: 'healthy' });
+      expect(urls).toHaveLength(1);
+      expect(await quote()).toMatchObject({ ok: true });
+      expect(await quote()).toMatchObject({ ok: true });
+      expect(urls).toHaveLength(1);
+
+      status = 503;
+      endpoint = 'https://second.example';
+      expect(await test()).toMatchObject({ status: 'error', diagnostic: 'unreachable' });
+      expect(urls).toHaveLength(2);
+      expect(urls[1]).toStartWith('https://second.example/');
+      expect(await quote()).toMatchObject({ ok: true });
+      expect(urls).toHaveLength(2);
+
+      status = 200;
+      expect(await test()).toMatchObject({ status: 'connected', diagnostic: 'healthy' });
+      expect(urls).toHaveLength(3);
+      expect(connectionUpdates.map((update) => update.status)).toEqual(['connected', 'error', 'connected']);
+    } finally {
+      request.mockRestore();
+      host.dispose();
+    }
+  });
+
   it('uses the provider-router fetchers for renderer market data', () => {
     const host = new AgentKernelHost();
 
@@ -948,6 +1017,17 @@ describe('AgentKernelHost', () => {
     await expect(context?.portfolioSnapshot?.()).resolves.toEqual({
       symbols: ['AAPL.US'],
       fetchedAt: 1_700_000_000_000,
+    });
+    host.dispose();
+  });
+
+  it('reports an unsupported restart instead of success when the runtime is not Pi', async () => {
+    const host = new AgentKernelHost();
+    const { toIpcResult } = await import('./kernelHost.ts');
+
+    await expect(toIpcResult(() => host.restartRuntime())).resolves.toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: 'RUNTIME_RESTART_UNSUPPORTED' }),
     });
     host.dispose();
   });
