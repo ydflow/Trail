@@ -71,6 +71,7 @@ function RowLine({ row }: { row: PortfolioImportRow }) {
 
 export interface ImportDraftReviewProps {
   draft: PortfolioImportDraft;
+  onBack: () => void;
   onCancel: () => void;
   onConfirm: (name: string) => void;
   confirming?: boolean;
@@ -79,6 +80,7 @@ export interface ImportDraftReviewProps {
 
 export const ImportDraftReview: React.FC<ImportDraftReviewProps> = ({
   draft,
+  onBack,
   onCancel,
   onConfirm,
   confirming = false,
@@ -87,6 +89,7 @@ export const ImportDraftReview: React.FC<ImportDraftReviewProps> = ({
   const { t } = useTranslation();
   const nameRef = useRef<HTMLInputElement>(null);
   const needsReview = draft.rows.some((row) => row.confidence < 1);
+  const unterminatedQuoteLine = draft.rows.find((row) => row.unterminatedQuoteLine !== undefined)?.unterminatedQuoteLine;
   const sourceKey =
     draft.source === 'paste' ? 'portfolio.import.sourcePasted' : 'portfolio.import.sourceCsv';
 
@@ -95,6 +98,12 @@ export const ImportDraftReview: React.FC<ImportDraftReviewProps> = ({
       <div className="text-[13px] text-foreground/70">
         {t('portfolio.import.rowsParsed', { count: draft.rows.length, source: t(sourceKey) })}
       </div>
+
+      {unterminatedQuoteLine !== undefined && (
+        <div className="rounded-[10px] bg-[var(--mac-red)]/12 px-3 py-2 text-[12px] text-foreground/80">
+          {t('portfolio.import.unterminatedQuote', { line: unterminatedQuoteLine })}
+        </div>
+      )}
 
       {draft.warnings.length > 0 && (
         <div className="rounded-[10px] bg-[var(--mac-yellow)]/12 px-3 py-2 text-[12px] text-foreground/80">
@@ -167,10 +176,15 @@ export const ImportDraftReview: React.FC<ImportDraftReviewProps> = ({
         <Button variant="secondary" size="sm" onClick={onCancel} disabled={confirming}>
           {t('common.cancel')}
         </Button>
+        {unterminatedQuoteLine !== undefined && (
+          <Button variant="secondary" size="sm" onClick={onBack}>
+            {t('common.back')}
+          </Button>
+        )}
         <Button
           size="sm"
           onClick={() => onConfirm(nameRef.current?.value ?? t('portfolio.import.portfolioNameDefault'))}
-          disabled={confirming || draft.rows.length === 0}
+          disabled={confirming || draft.rows.length === 0 || unterminatedQuoteLine !== undefined}
         >
           {confirming ? t('portfolio.import.importing') : t('portfolio.import.confirmImport')}
         </Button>

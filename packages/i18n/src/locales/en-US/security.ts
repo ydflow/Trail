@@ -22,6 +22,7 @@ export const security = {
     volume: 'Volume',
     turnover: 'Turnover',
     quoteUnavailable: 'Quote unavailable: {{error}}',
+    quoteTimeout: 'Quote request timed out, you can retry: {{error}}',
   },
   chart: {
     selectSymbol: 'Select a symbol to view its chart',

@@ -208,7 +208,8 @@ export interface FinancialDataProvider {
   execute<T>(
     capabilityId: CapabilityId,
     input: unknown,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    options?: { skipCache?: boolean }
   ): Promise<ProviderResult<T>>;
 }
 

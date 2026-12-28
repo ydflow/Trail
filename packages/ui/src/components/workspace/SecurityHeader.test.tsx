@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import React, { act } from 'react';
 import { createStore, Provider } from 'jotai';
-import type { ApiResult, ProviderProvenance, Quote } from '@finagent/core';
+import type { ApiError, ApiResult, ProviderProvenance, Quote } from '@finagent/core';
 import { activeSymbolAtom, fetchQuoteAtom } from '../../atoms';
 import { fallbackClient, FinagentClientProvider, type FinagentClient } from '../../client';
 import { installHappyDom } from '../../test/setupHappyDom';
 import { withI18n } from '../../test/i18n';
 import { SecurityHeader } from './SecurityHeader';
 
-const symbol = 'AAPL.US';
+const usSymbol = 'AAPL.US';
 const timestamp = Date.UTC(2026, 8, 30, 15) / 1000;
 const longbridge: ProviderProvenance = {
   providerId: 'longbridge', providerName: 'Longbridge', fetchedAt: timestamp * 1000, stale: false,
@@ -19,7 +19,7 @@ const massive: ProviderProvenance = {
 const offline: ApiResult<Quote> = { ok: false, error: { code: 'TIMEOUT', message: 'offline' } };
 const reply = (lastPrice: number, provenance?: ProviderProvenance, changes: Partial<Quote> = {}): ApiResult<Quote> => ({
   ok: true,
-  data: { symbol, lastPrice, change: 1, changePercent: 1, volume: 1, timestamp, high: 1, low: 1, open: 1, prevClose: 1,
+  data: { symbol: usSymbol, lastPrice, change: 1, changePercent: 1, volume: 1, timestamp, high: 1, low: 1, open: 1, prevClose: 1,
     provenance, ...changes },
 });
 
@@ -38,7 +38,7 @@ async function mount(first: ApiResult<Quote>, locale: 'zh-CN' | 'en-US' = 'zh-CN
     market: { ...fallbackClient.market, getQuote: async () => next },
   };
   const store = createStore();
-  store.set(activeSymbolAtom, symbol);
+  store.set(activeSymbolAtom, usSymbol);
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -51,7 +51,7 @@ async function mount(first: ApiResult<Quote>, locale: 'zh-CN' | 'en-US' = 'zh-CN
     text: () => container.textContent ?? '',
     refresh: async (result: ApiResult<Quote>) => {
       next = result;
-      await act(async () => { await store.set(fetchQuoteAtom, { client, symbol }); });
+      await act(async () => { await store.set(fetchQuoteAtom, { client, symbol: usSymbol }); });
     },
     open: async (ticker: string, result: Promise<ApiResult<Quote>>) => {
       next = result;
@@ -157,3 +157,51 @@ describe('SecurityHeader quote source', () => {
     } finally { await ui.cleanup(); }
   });
 });
+
+const symbol = '00700.HK';
+const timeout = { code: 'TIMEOUT', message: 'Longbridge request timed out.' };
+const unsupported = { code: 'UNSUPPORTED_CAPABILITY', message: 'Massive only provides US market data' };
+const quote: Quote = {
+  symbol, lastPrice: 600, change: 6, changePercent: 1, volume: 1000, timestamp: 1_790_000_000,
+  high: 610, low: 590, open: 595, prevClose: 594,
+};
+
+async function mountReplies(locale: 'zh-CN' | 'en-US', replies: (ApiError | Quote)[]) {
+  const client = { ...fallbackClient, market: { ...fallbackClient.market, getQuote: async () => {
+    const reply = replies.shift()!;
+    return 'code' in reply ? { ok: false as const, error: reply } : { ok: true as const, data: reply };
+  } } };
+  const store = createStore();
+  store.set(activeSymbolAtom, symbol);
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  await act(async () => root.render(withI18n(
+    <Provider store={store}><FinagentClientProvider client={client}><SecurityHeader /></FinagentClientProvider></Provider>, locale,
+  )));
+  return {
+    container,
+    refresh: () => act(async () => { await store.set(fetchQuoteAtom, { client, symbol }); }),
+    cleanup: () => act(async () => root.unmount()),
+  };
+}
+
+for (const [locale, retry, limit] of [
+  ['zh-CN', '报价请求超时，可重试：Longbridge request timed out.', '报价不可用：Massive only provides US market data'],
+  ['en-US', 'Quote request timed out, you can retry: Longbridge request timed out.', 'Quote unavailable: Massive only provides US market data'],
+] as const) {
+  it(`tells a retryable timeout from missing market coverage in ${locale}`, async () => {
+    const ui = await mountReplies(locale, [timeout, unsupported, timeout, quote]);
+    try {
+      expect(ui.container.textContent).toBe(symbol + retry);
+      await ui.refresh();
+      expect(ui.container.textContent).toBe(symbol + limit);
+      await ui.refresh();
+      expect(ui.container.textContent).toBe(symbol + retry);
+      await ui.refresh();
+      expect(ui.container.textContent).toContain('600.00');
+      expect(ui.container.textContent).not.toContain('timed out');
+    } finally {
+      await ui.cleanup();
+    }
+  });
+}

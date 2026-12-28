@@ -9,6 +9,8 @@ export const diagnostics = {
   copied: '已复制',
   exportDiagnostics: '导出诊断',
   exporting: '正在导出…',
+  exportSaved: '诊断文件已保存。',
+  exportFailed: '导出失败，请重试或换一个位置保存。',
   notAvailable: '诊断当前不可用——诊断通道尚未接入。',
   sectionApplication: '应用',
   version: '版本',
@@ -64,4 +66,6 @@ export const diagnostics = {
   piDegraded: '观测降级',
   restartRuntime: '重启运行时',
   restarting: '重启中…',
+  restartFailed: '重启运行时失败，请稍后重试。',
+  restartUnsupported: '当前环境不支持重启运行时。',
 } satisfies SameKeysAs<typeof enDiagnostics>;

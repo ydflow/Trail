@@ -49,6 +49,13 @@ Lead 审校过的方向;feature 迁移必须遵循,避免「研究/分析/调查
 | Day PnL | 当日盈亏 | |
 | Total PnL | 累计盈亏 | |
 | Positions | 持仓 | |
+| Risk summary | 风险摘要 | `portfolio.riskSummary` |
+| Concentration | 集中度 | `portfolio.concentration`; section heading for the three measures below |
+| Top position | 最大持仓 | `portfolio.topPosition`; largest single holding weight |
+| Top five | 前五持仓 | `portfolio.topFive`; combined weight of the five largest holdings |
+| Herfindahl | 赫芬达尔指数 | `portfolio.herfindahl`; sum of squared holding weights, so two equal holdings give 0.5 |
+| Allocation | 配置 | `portfolio.allocation` |
+| Upcoming earnings | 即将到来的财报 | `portfolio.upcomingEarnings` |
 | Risk | 风险 | |
 | Quantity | 数量 | |
 | Average Cost | 成本价 | |

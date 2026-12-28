@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { atom, useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useTranslation } from 'react-i18next';
 import { ArrowRight, ChevronDown, Database, Orbit, Radio, Sparkles } from 'lucide-react';
 import { agentPanelVisibleAtom, desktopPageAtom, deskPreview, personalDesk, settingsTabAtom, showcase, workspaceRefreshAtom } from '../../../atoms';
 import { persistedAtom } from '../../../lib/persistedPrefs';
@@ -14,6 +15,7 @@ const hideSamples = showcase || personalDesk
   : persistedAtom<boolean | null>('hideDeskSamples', null);
 
 export function useDeskMode(index: DesktopIndex) {
+  const { t } = useTranslation();
   const feed = useAtomValue(deskFeedAtom);
   const [hidden, setHidden] = useAtom(hideSamples);
   const page = useAtomValue(desktopPageAtom);
@@ -34,7 +36,7 @@ export function useDeskMode(index: DesktopIndex) {
   const ownData = !!(index.versions?.length || index.runs?.length || index.reviews || index.tracking?.events.length);
   const available = !feed && !ownData && !index.incomplete && !index.loading;
   const sample = deskPreview && (hidden === null ? available : !hidden);
-  const feedLabel = feed ? feed.kind === 'cached' ? '上次行情' : feed.kind === 'daily' ? '日线快照'
+  const feedLabel = feed ? feed.kind === 'cached' ? '上次行情' : feed.kind === 'daily' ? feed.partial ? t('navigation.partialDaily') : '日线快照'
     : feed.partial ? '部分行情已连接' : '行情已连接' : '本地资料';
   return { sample, setHidden, label: sample ? '离线演示' : feedLabel, feedLabel, feed, ai };
 }

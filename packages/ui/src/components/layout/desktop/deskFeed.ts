@@ -11,8 +11,10 @@ export function isDeskQuote(data: Quote | null, symbol: string): data is Quote {
 export const deskFeedAtom = atom(get => {
   const current: Quote[] = [];
   const cached: Quote[] = [];
+  let failed = false;
   for (const symbol of get(watchlistAtom)) {
     const { data, isDemo, error } = get(quoteCacheAtomFamily(symbol));
+    if (error) failed = true;
     if (isDemo || !isDeskQuote(data, symbol)) continue;
     (error ? cached : current).push(data);
   }
@@ -20,5 +22,5 @@ export const deskFeedAtom = atom(get => {
   const rows = current.length ? current : cached;
   const stamp = Math.max(...rows.map(q => q.timestamp));
   const kind = !current.length ? 'cached' : current.every(q => q.source === 'tushare') ? 'daily' : 'provider';
-  return { kind, stamp, rows, partial: cached.length > 0 && current.length > 0 };
+  return { kind, stamp, rows, partial: failed && current.length > 0 };
 });

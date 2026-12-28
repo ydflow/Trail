@@ -3,7 +3,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createStore, Provider, useAtomValue } from 'jotai';
 import { I18nextProvider } from 'react-i18next';
-import { createSyncI18n, i18nCurrentLocale, i18nSetCurrentLocale } from '@finagent/i18n';
+import { createSyncI18n, formatDateTime, i18nCurrentLocale, i18nSetCurrentLocale } from '@finagent/i18n';
 import type { CheckCommand, CheckedClaim, ReportChecks, ResearchReport } from '@finagent/core';
 import { researchDetailAtom } from '../../atoms/workspaceAtoms';
 import { desktopPageAtom } from '../../atoms';
@@ -328,5 +328,45 @@ for (const width of [1536, 900]) it(`reuses the archived check and returns to th
   } finally {
     await act(async () => root.unmount());
     container.remove();
+  }
+});
+
+for (const [locale, dated] of [
+  ['zh-CN', / · 2026年10月\d+日 \d{2}:\d{2}/],
+  ['en-US', / · Oct \d+, 2026, \d{2}:\d{2}\s[AP]M/],
+] as const) it(`dates every evidence row of the full report in ${locale}`, async () => {
+  const previous = i18nCurrentLocale();
+  const i18n = createSyncI18n({ locale });
+  const synthetic = { capabilityId: 'company.profile', runId: 'synthetic', claim: '公司资料 / Profile',
+    fetchedAt: Date.parse('2026-10-19T10:00:00+08:00') };
+  const archived = { capabilityId: 'company.valuation', runId: 'run-company.valuation-1792399347249-2',
+    claim: 'Valuation reads neutral.', fetchedAt: 1792399348313, instrumentId: 'XNAS:AAPL',
+    summary: 'Valuation\n-----------------\nSymbol: AAPL.US\nPE: 38.88\nPB: 46.62\nDividend yield: 0.31%\nTurnover: 0.41%' };
+  const invalid = [NaN, Infinity, 8_640_000_000_000_001].map(fetchedAt => ({ ...synthetic, runId: 'invalid-' + fetchedAt, fetchedAt }));
+  const evidence = [synthetic, archived, ...invalid];
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(
+      <I18nextProvider i18n={i18n}><Provider><FinagentClientProvider client={fallbackClient}>
+        <documentViews.ResearchDocument report={{ ...report, verification: undefined, sections: [{ ...report.sections[0], evidence }] }}
+          picker={null} comparison={null} save={null} onConfigure={() => {}} onRevision={() => {}} />
+      </FinagentClientProvider></Provider></I18nextProvider>));
+    const full = Array.from(container.querySelectorAll<HTMLButtonElement>('.td-doc-tabs button'))
+      .find(button => button.textContent === i18n.t('research.fullReport'))!;
+    await act(async () => full.click());
+    const texts = (part: string) => Array.from(container.querySelectorAll('.trail-pilot-evidence-' + part), node => node.textContent);
+    const profile = i18n.t('research.capabilities.companyProfile');
+    const [first, second, ...rest] = texts('meta');
+    expect(first).toMatch(dated);
+    expect(first).toBe(`${profile} · ${formatDateTime(synthetic.fetchedAt, locale)}`);
+    expect(second).toMatch(dated);
+    expect(second).toContain(` · ${formatDateTime(archived.fetchedAt, locale)} · ${archived.summary}`);
+    expect(rest).toEqual(invalid.map(() => `${profile} · —`));
+    expect(texts('claim')).toEqual(evidence.map(ref => ref.claim));
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    i18nSetCurrentLocale(previous);
   }
 });

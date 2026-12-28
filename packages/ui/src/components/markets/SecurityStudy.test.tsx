@@ -5,10 +5,14 @@ import type { Kline } from '@finagent/core';
 import { FinagentClientProvider, fallbackClient, type FinagentClient } from '../../client';
 import { withI18n } from '../../test/i18n';
 import { installHappyDom } from '../../test/setupHappyDom';
+import { bookmarksAtom, returnRangeAtom, type Anchor } from './intervalState';
 
+let brush: (range: [number, number]) => void;
 mock.module('../chart/FinancialKLineChart', () => ({
-  FinancialKLineChart: ({ period, bars }: { period: string; bars: { close: number }[] }) =>
-    <div data-testid="chart-data" data-period={period}>{bars.map(b => b.close).join(',')}</div>,
+  FinancialKLineChart: ({ period, bars, study }: { period: string; bars: { close: number }[]; study: { choose: typeof brush } }) => {
+    brush = study.choose;
+    return <div data-testid="chart-data" data-period={period}>{bars.map(b => b.close).join(',')}</div>;
+  },
 }));
 let restore: () => void;
 beforeAll(() => { restore = installHappyDom().restore; });
@@ -222,4 +226,161 @@ it.each([
       expect(field('interval-selected')).toBeNull();
     } else checkDaily();
   } finally { act(() => root.unmount()); }
+});
+
+async function mountNotices(anchor?: Anchor, ready = Promise.resolve()) {
+  const { createRoot } = await import('react-dom/client');
+  const { SecurityStudy } = await import('./SecurityStudy');
+  const symbol = '600519.SH';
+  const store = createStore();
+  store.set(bookmarksAtom, []);
+  store.set(returnRangeAtom, anchor ?? null);
+  const toolbar = document.createElement('div');
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const bars: Kline[] = [100, 102, 101, 110, 121].map((close, i) => ({
+    symbol, source: 'tushare', open: close, high: close, low: close, close, volume: 1,
+    timestamp: Date.parse('2025-11-03T15:00+08:00') / 1000 + i * 86400,
+  }));
+  const notice = (id: string, published: string) => ({ id, published, name: id, period: '2025-09-30' });
+  const source = {
+    notices: [notice('first', '2025-11-05T10:00'), notice('second', '2025-11-05T10:00'), notice('evening', '2025-11-06T16:00')],
+  };
+  const client: FinagentClient = { ...fallbackClient,
+    filings: {
+      command: async () => { throw Error('Unexpected command'); },
+      drop: async () => { throw Error('Unexpected drop'); },
+      disclosures: async () => { await ready; return { ok: true, data: source.notices }; },
+    },
+    market: {
+      ...fallbackClient.market,
+      getNews: async () => ({ ok: true, data: [] }),
+      getQuote: async () => ({ ok: true, data: { ...bars[4]!, lastPrice: 121, prevClose: 110, change: 11, changePercent: 10 } }),
+      getKline: async () => ({ ok: true, data: bars }),
+    },
+  };
+  const field = <T extends HTMLElement = HTMLButtonElement,>(id: string) => container.querySelector<T>(`[data-testid="${id}"]`)!;
+  const click = (button: HTMLElement) => act(async () => button.click());
+  const view = {
+    source, field, click,
+    render: () => act(async () => root.render(withI18n(<Provider store={store}>
+      <FinagentClientProvider client={client}>
+        <SecurityStudy symbol={symbol} watchlist={[]} names={{}} series={{}} toolbar={toolbar} aside={null}
+          index={{ versions: null, reports: null, runs: null, reviews: null, loading: false, incomplete: false }} />
+      </FinagentClientProvider>
+    </Provider>, 'en-US'))),
+    select: (id: string, value: string) => act(async () => {
+      const input = field<HTMLSelectElement>(id);
+      input.value = value;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }),
+    notice: (id: string) => click(Array.from(container.querySelectorAll<HTMLElement>('[data-testid="interval-filing"]'))
+      .find(button => button.querySelector('strong')!.textContent === id)!),
+    refresh: () => click(toolbar.querySelector<HTMLButtonElement>('[aria-label="Refresh"]')!),
+    selected: () => Array.from(container.querySelectorAll('[data-selected="true"] strong')).map(title => title.textContent),
+    answer: () => field('interval-answer').textContent,
+    context: () => field('context-chip').textContent,
+    saved: async () => { await click(field('interval-save')); return store.get(bookmarksAtom)[0]!; },
+    unavailable: () => container.textContent!.includes('Range or event no longer available'),
+    close: () => act(() => root.unmount()),
+  };
+  await view.render();
+  return view;
+}
+
+it('keeps the chosen announcement and recalculates its split when either endpoint moves', async () => {
+  const view = await mountNotices();
+  let bookmark: Anchor;
+  try {
+    await view.click(view.field('interval-select'));
+    await view.select('range-end', '2025-11-06');
+    await view.notice('second');
+    expect(view.answer()).toContain('Before · 2025-11-04+2.00%');
+    expect(view.answer()).toContain('After · 2025-11-05+7.84%');
+    await view.select('range-start', '2025-11-04');
+    expect(view.selected()).toEqual(['second']);
+    expect(view.answer()).toContain('102.00 → 110.00');
+    expect(view.answer()).toContain('Before · 2025-11-040.00%');
+    expect(view.answer()).toContain('After · 2025-11-05+7.84%');
+    expect(view.context()).toContain('2025-11-05T10:00');
+    await view.select('range-end', '2025-11-07');
+    expect(view.selected()).toEqual(['second']);
+    expect(view.answer()).toContain('After · 2025-11-05+18.63%');
+    await act(async () => brush([0, 3]));
+    expect(view.selected()).toEqual(['second']);
+    expect(view.answer()).toContain('Before · 2025-11-04+2.00%');
+    expect(view.field('interval-start').disabled).toBe(false);
+    bookmark = await view.saved();
+    expect(bookmark).toEqual({ symbol: '600519.SH', start: '2025-11-03', end: '2025-11-06', basis: 'none', event: 'second' });
+  } finally { view.close(); }
+  const restored = await mountNotices(bookmark);
+  try {
+    expect(restored.selected()).toEqual(['second']);
+    await restored.select('range-start', '2025-11-04');
+    expect(restored.selected()).toEqual(['second']);
+    expect(restored.context()).toContain('2025-11-05T10:00');
+    expect(await restored.saved()).toEqual({ ...bookmark, start: '2025-11-04' });
+  } finally { restored.close(); }
+});
+
+it.each(['moved out', 'unavailable', 'cleared'])('drops the announcement from the range, context and bookmark (%s)', async reason => {
+  const view = await mountNotices();
+  try {
+    await view.click(view.field('interval-select'));
+    await view.select('range-start', '2025-11-04');
+    await view.notice('second');
+    expect(view.selected()).toEqual(['second']);
+    if (reason === 'moved out') {
+      await view.select('range-start', '2025-11-06');
+      expect(view.unavailable()).toBe(false);
+    }
+    if (reason === 'unavailable') {
+      view.source.notices = view.source.notices.filter(notice => notice.id !== 'second');
+      await view.refresh();
+      expect(view.unavailable()).toBe(true);
+    }
+    if (reason === 'cleared') {
+      await view.click(view.field('interval-clear'));
+      await view.click(view.field('interval-select'));
+    }
+    await view.select('range-start', '2025-11-03');
+    expect(view.selected()).toEqual([]);
+    expect(view.unavailable()).toBe(false);
+    expect(view.answer()).not.toContain('Before');
+    expect(view.context()).not.toContain('T10:00');
+    expect(view.field('interval-start').disabled).toBe(false);
+    expect((await view.saved()).event).toBeUndefined();
+  } finally { view.close(); }
+});
+
+it('keeps the after-hours and missing-close notes while the range moves', async () => {
+  const view = await mountNotices();
+  try {
+    await view.click(view.field('interval-select'));
+    await view.select('range-start', '2025-11-04');
+    await view.notice('evening');
+    expect(view.answer()).toContain('After close');
+    expect(view.answer()).toContain('After · 2025-11-07+10.00%');
+    await view.select('range-end', '2025-11-06');
+    expect(view.selected()).toEqual(['evening']);
+    expect(view.answer()).toContain('After close');
+    expect(view.answer()).toContain('No subsequent close');
+    expect(view.context()).toContain('2025-11-06T16:00 Disclosure 2025-09-30 No subsequent close');
+    await view.select('range-end', '2025-11-07');
+    expect(view.answer()).toContain('After · 2025-11-07+10.00%');
+  } finally { view.close(); }
+});
+
+it.each(['inside', 'outside'])('checks a restored announcement again when the range moves before the events load (%s)', async place => {
+  let release!: () => void;
+  const ready = new Promise<void>(resolve => { release = resolve; });
+  const view = await mountNotices({ symbol: '600519.SH', start: '2025-11-03', end: '2025-11-07', basis: 'none', event: 'second' }, ready);
+  try {
+    await view.select('range-start', place === 'inside' ? '2025-11-04' : '2025-11-06');
+    await act(async () => release());
+    expect(view.selected()).toEqual(place === 'inside' ? ['second'] : []);
+    expect(view.unavailable()).toBe(false);
+    expect(view.field('interval-start').disabled).toBe(false);
+    expect((await view.saved()).event).toBe(place === 'inside' ? 'second' : undefined);
+  } finally { view.close(); }
 });

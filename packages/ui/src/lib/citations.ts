@@ -32,6 +32,7 @@ export function collectCitationSources(message: Pick<Message, 'toolCalls' | 'fin
       ...extractUrl(toolCall.result),
       retrievedAt: envelope?.retrievedAt ?? toolCall.completedAt ?? toolCall.startedAt,
       ...(envelope?.asOf !== undefined ? { asOf: envelope.asOf } : {}),
+      ...(envelope?.delayed !== undefined ? { delayed: envelope.delayed } : {}),
       ...(envelope ? { stale: envelope.stale } : {}),
       status: toolCall.status,
     });
@@ -94,7 +95,7 @@ function summarizeToolCall(toolCall: Message['toolCalls'] extends (infer T)[] | 
 }
 
 /** Best-effort URL extraction from a tool result payload (never throws). */
-function extractUrl(result: unknown): Pick<CitationSource, 'url' | 'urls'> {
+function extractUrl(result: unknown): Pick<CitationSource, 'url' | 'urls' | 'singleItem'> {
   try {
     const record = result && typeof result === 'object' && !Array.isArray(result) ? result as Record<string, unknown> : {};
     const data = Array.isArray(record.data) ? record.data : result;
@@ -105,7 +106,7 @@ function extractUrl(result: unknown): Pick<CitationSource, 'url' | 'urls'> {
       if (isCitationUrl(raw)) links.add(raw);
     }
     const urls = [...links];
-    if (urls.length) return { url: urls[0], ...(urls.length > 1 ? { urls } : {}) };
+    if (urls.length) return { url: urls[0], ...(urls.length > 1 ? { urls } : {}), ...(items.length === 1 ? { singleItem: true } : {}) };
   } catch {
     // Provenance labels are best-effort; a malformed payload stays silent.
   }

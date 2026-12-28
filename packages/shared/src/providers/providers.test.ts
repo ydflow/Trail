@@ -19,6 +19,7 @@ import { JsonFileStore } from '../storage/json-file-store.ts';
 import { ConnectionStore } from './connection.ts';
 import { BROKER_CAPABILITY_IDS, capabilityMapping } from './coverage.ts';
 import { healthAll } from './health.ts';
+import { MassiveFinancialDataProvider } from './massive/index.ts';
 import { ProviderRegistry } from './registry.ts';
 import { ProviderFetchError, createRouterFetchers } from './router-fetchers.ts';
 import { ProviderRouter } from './router.ts';
@@ -735,6 +736,46 @@ describe('createRouterFetchers', () => {
       expect(caught.code).toBe('RATE_LIMITED');
       expect(caught.message).toBe('slow down');
     }
+  });
+
+  it('surfaces the primary timeout and both attempts when the fallback does not cover Hong Kong', async () => {
+    const router = new ProviderRouter();
+    router.register(
+      new FakeFinancialDataProvider('longbridge', 'Longbridge', ['market.quote'], async () => ({
+        ok: false,
+        error: { code: 'TIMEOUT', message: 'Longbridge request timed out.', retryable: true },
+      }))
+    );
+    router.register(new MassiveFinancialDataProvider({ getApiKey: async () => 'fixture' }));
+    router.setRouting({ primary: 'longbridge', fallback: 'massive' });
+
+    const error = await createRouterFetchers(router).getQuote('00700.HK').catch((reason: unknown) => reason);
+    expect(error).toBeInstanceOf(ProviderFetchError);
+    expect(error).toMatchObject({
+      code: 'TIMEOUT',
+      message: 'Longbridge request timed out.',
+      retryable: true,
+      failoverTrail: [
+        { providerId: 'longbridge', code: 'TIMEOUT', kind: 'timeout', attempts: 1 },
+        { providerId: 'massive', code: 'UNSUPPORTED_CAPABILITY', kind: 'unsupported', attempts: 1 },
+      ],
+    });
+  });
+
+  it('reports the market limit when every candidate is unsupported', async () => {
+    const router = new ProviderRouter();
+    router.register(
+      new FakeFinancialDataProvider('primary', 'Primary', ['market.quote'], async () =>
+        failure('UNSUPPORTED_CAPABILITY', 'not covered')
+      )
+    );
+    router.register(new MassiveFinancialDataProvider({ getApiKey: async () => 'fixture' }));
+    router.setRouting({ primary: 'primary', fallback: 'massive' });
+
+    await expect(createRouterFetchers(router).getQuote('00700.HK')).rejects.toMatchObject({
+      code: 'UNSUPPORTED_CAPABILITY',
+      message: 'Massive only provides US market data',
+    });
   });
 });
 

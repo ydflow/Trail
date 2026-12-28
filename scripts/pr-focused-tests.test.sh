@@ -66,3 +66,44 @@ if ! git diff --name-only main "$HEAD" | grep -Fx 'packages/shared/unrelated.ts'
   exit 1
 fi
 echo 'PASS: comparing branch tips includes packages/shared/unrelated.ts'
+
+bun() { echo "RUN bun $*"; }
+export -f bun
+
+check_targets() {
+  local scenario=$1 expected=$2 path step output actual
+  shift 2
+  git switch -q --detach main^
+  for path in "$@"; do
+    mkdir -p "$(dirname "$path")"
+    echo 'export {}' > "$path"
+  done
+  git add -- "$@"
+  git commit -qm "$scenario"
+  step=$(focused_step | sed \
+    -e '1,/^        run: |$/d' \
+    -e 's/^          //' \
+    -e "s|\${{ github.event.pull_request.base.sha }}|$(git rev-parse main)|" \
+    -e "s|\${{ github.event.pull_request.head.sha }}|$(git rev-parse HEAD)|" \
+    -e "s|/tmp/changed-files.txt|changed-files.txt|g")
+  output=$(bash -c "$step")
+  actual=$(sed -n '/^RUN /s///p; /skipping focused tests\.$/p' <<< "$output")
+  if [[ $actual != "$expected" ]]; then
+    printf 'FAIL: %s expected:\n%s\ngot:\n%s\n' "$scenario" "$expected" "$actual" >&2
+    exit 1
+  fi
+  echo "PASS: $scenario"
+}
+
+check_targets 'C (documentation only)' 'No package/app workspace changed; skipping focused tests.' \
+  README.md docs/EVALUATION.md
+check_targets 'D (evaluation only)' 'bun test scripts/eval --isolate' \
+  scripts/eval/select-cases.ts scripts/eval/select-cases.test.ts
+check_targets 'E (evaluation, bench and workspaces)' 'bun test apps/electron --isolate
+bun test packages/shared --isolate
+bun test scripts/bench --isolate
+bun test scripts/eval --isolate' \
+  scripts/eval/select-cases.ts scripts/eval/select-cases.test.ts \
+  scripts/bench/a.ts scripts/bench/a.test.ts \
+  packages/shared/src/demo.ts packages/shared/src/demo.test.ts \
+  apps/electron/src/demo.ts apps/electron/src/demo.test.tsx

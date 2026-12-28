@@ -17,6 +17,7 @@ import {
 import type { ScreeningChannel, ScreeningRunRequest } from '../../client/screening'
 import { installHappyDom } from '../../test/setupHappyDom'
 import { makeTestI18n, I18nextProvider } from '../../test/i18nTest'
+import { CandidateCard } from './CandidateCard'
 import { DiscoverView } from './DiscoverView'
 
 let restoreDom: (() => void) | undefined
@@ -379,6 +380,118 @@ describe('DiscoverView', () => {
     expect(resultText).not.toContain('3.6824877250409163')
     expect(container.querySelector('[data-testid="discover-provider-warning"]')?.textContent).toContain('部分行情数据可能不可用')
     expect(container.querySelector('[data-testid="discover-goto-connections"]')?.textContent).toContain('前往连接设置')
+  })
+})
+
+describe('CandidateCard More menu', () => {
+  const symbols = ['600519.SH', '000858.SZ']
+
+  function renderCards(locale: 'en-US' | 'zh-CN' = 'zh-CN') {
+    const container = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(container)
+    const actions: string[] = []
+    act(() => {
+      root.render(
+        <I18nextProvider i18n={makeTestI18n(locale)}>
+          {symbols.map((symbol) => (
+            <CandidateCard
+              key={symbol}
+              candidate={{ ...RUN.candidates[0], symbol }}
+              watched={false}
+              locale={locale}
+              onAction={(action, candidate) => actions.push(`${action} ${candidate.symbol}`)}
+            />
+          ))}
+        </I18nextProvider>
+      )
+    })
+    const more = (symbol: string) => container.querySelector<HTMLButtonElement>(`[data-testid="candidate-more-${symbol}"]`)!
+    const expanded = () => symbols.filter((symbol) => more(symbol).getAttribute('aria-expanded') === 'true')
+    const cleanup = () => {
+      act(() => root.unmount())
+      container.remove()
+    }
+    return { container, actions, more, expanded, cleanup }
+  }
+
+  function focused(): string | null | undefined {
+    return document.activeElement?.getAttribute('data-testid')
+  }
+
+  function press(key: string, init: KeyboardEventInit = {}): boolean {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+    act(() => {
+      document.activeElement?.dispatchEvent(event)
+    })
+    return event.defaultPrevented
+  }
+
+  for (const locale of ['zh-CN', 'en-US'] as const) {
+    it(`moves focus with the arrow keys and returns it to the same card on Escape (${locale})`, () => {
+      const { container, actions, more, expanded, cleanup } = renderCards(locale)
+      for (const symbol of symbols) {
+        more(symbol).focus()
+        click(container, `candidate-more-${symbol}`)
+        expect(expanded()).toEqual([symbol])
+        expect(focused()).toBe(`candidate-compare-${symbol}`)
+        for (const [key, item] of [['ArrowDown', 'watch'], ['ArrowUp', 'compare'], ['ArrowUp', 'watch'], ['ArrowDown', 'compare']]) {
+          expect(press(key)).toBe(true)
+          expect(focused()).toBe(`candidate-${item}-${symbol}`)
+        }
+
+        press('Escape')
+        expect(expanded()).toEqual([])
+        expect(container.querySelector('[role="menu"]')).toBeNull()
+        expect(focused()).toBe(`candidate-more-${symbol}`)
+        expect(actions).toEqual([])
+
+        for (const item of ['compare', 'watch']) {
+          click(container, `candidate-more-${symbol}`)
+          click(container, `candidate-${item}-${symbol}`)
+          expect(expanded()).toEqual([])
+        }
+        expect(actions.splice(0)).toEqual([`compare ${symbol}`, `watch ${symbol}`])
+      }
+      cleanup()
+    })
+  }
+
+  it('leaves focus on another card when Escape closes the menu', () => {
+    const { container, more, expanded, cleanup } = renderCards()
+    click(container, 'candidate-more-600519.SH')
+    more('000858.SZ').focus()
+    press('Escape')
+    expect(expanded()).toEqual([])
+    expect(focused()).toBe('candidate-more-000858.SZ')
+    cleanup()
+  })
+
+  it('returns focus to the same card when Escape is pressed with focus on the page body', () => {
+    const { container, actions, more, expanded, cleanup } = renderCards()
+    more('000858.SZ').focus()
+    click(container, 'candidate-more-000858.SZ')
+    act(() => (document.activeElement as HTMLElement).blur())
+    expect(document.activeElement).toBe(document.body)
+    expect(expanded()).toEqual(['000858.SZ'])
+    press('Escape')
+    expect(expanded()).toEqual([])
+    expect(focused()).toBe('candidate-more-000858.SZ')
+    expect(actions).toEqual([])
+    cleanup()
+  })
+
+  it('ignores a held Enter and arrow keys with a modifier', () => {
+    const { container, more, cleanup } = renderCards()
+    more('600519.SH').focus()
+    expect(press('ArrowDown')).toBe(false)
+    click(container, 'candidate-more-600519.SH')
+    expect(press('Enter', { repeat: true })).toBe(true)
+    expect(press('Enter')).toBe(false)
+    for (const modifier of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }]) {
+      expect(press('ArrowDown', modifier)).toBe(false)
+      expect(focused()).toBe('candidate-compare-600519.SH')
+    }
+    cleanup()
   })
 })
 

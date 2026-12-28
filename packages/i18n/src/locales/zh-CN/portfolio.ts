@@ -58,6 +58,8 @@ export const portfolio = {
     sourceCsv: 'CSV 文件',
     reviewRequired: '需复核',
     lowConfidence: '低置信度行需要你在导入前复核。',
+    unterminatedQuote:
+      '文件中从第 {{line}} 行开始的记录缺少结束引号，其后的行可能被并入了这一行，暂时不能导入。请在原文件中补上缺少的引号或删除多余的引号，保存后点击「返回」重新导入。',
     portfolioName: '投资组合名称',
     portfolioNameDefault: '手动投资组合',
     portfolioNamePlaceholder: '例如 我的投资组合',

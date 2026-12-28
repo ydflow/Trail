@@ -54,8 +54,10 @@ export interface CitationSource {
   url?: string;
   /** Distinct usable article links when one tool returned several sources. */
   urls?: readonly string[];
+  singleItem?: boolean;
   retrievedAt?: number;
   asOf?: number;
+  delayed?: boolean;
   stale?: boolean;
   status: 'success' | 'error';
 }

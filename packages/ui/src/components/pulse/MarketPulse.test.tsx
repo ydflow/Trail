@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { ScreeningCandidate } from '@finagent/core'
+import type { SupportedLocale } from '@finagent/i18n'
 import { fallbackClient, FinagentClientProvider, type FinagentClient } from '../../client'
 import { partitionPulseMovers, type MarketPulseSnapshot } from '../../client/pulse'
 import { installHappyDom } from '../../test/setupHappyDom'
@@ -79,12 +80,12 @@ function clientWithPulse(snapshot: MarketPulseSnapshot | null): FinagentClient {
   } as unknown as FinagentClient
 }
 
-async function renderPulse(client: FinagentClient): Promise<void> {
+async function renderPulse(client: FinagentClient, locale?: SupportedLocale): Promise<void> {
   root = createRoot(container)
   await act(async () => {
     root.render(
       <FinagentClientProvider client={client}>
-        {withI18n(<MarketPulse />)}
+        {withI18n(<MarketPulse />, locale)}
       </FinagentClientProvider>
     )
   })
@@ -144,6 +145,49 @@ describe('MarketPulse', () => {
     expect(container.querySelectorAll('[data-testid="pulse-impact-row"]').length).toBe(2)
     expect(container.querySelector('[data-testid="pulse-failures-note"]')).toBeNull()
   })
+
+  for (const [locale, watchlistTitle, portfolioTitle] of [
+    ['zh-CN', '自选权重占比', '组合敞口'],
+    ['en-US', 'Watchlist weight share', 'Portfolio exposure'],
+  ] as const) {
+    it(`names both exposure values in their tooltips in ${locale}`, async () => {
+      await renderPulse(
+        clientWithPulse({
+          ...SNAPSHOT,
+          personalImpact: {
+            scope: 'watchlist',
+            items: [
+              {
+                symbol: '600519.SH',
+                changePercent: 1.2,
+                watchlistExposurePercent: 33.33,
+                portfolioExposurePercent: 15,
+                impact: 'positive',
+              },
+              {
+                symbol: '000001.SZ',
+                changePercent: -0.8,
+                watchlistExposurePercent: 33.33,
+                impact: 'negative',
+              },
+            ],
+          },
+        }),
+        locale
+      )
+      const exposures = Array.from(container.querySelectorAll('[data-testid="pulse-impact-row"]'), (row) =>
+        Array.from(row.querySelectorAll('[title]'), (value) => [value.getAttribute('title'), value.textContent])
+      )
+
+      expect(exposures).toEqual([
+        [
+          [watchlistTitle, '33.3%'],
+          [portfolioTitle, '15.0%'],
+        ],
+        [[watchlistTitle, '33.3%']],
+      ])
+    })
+  }
 
   it('renders honest empty states when the snapshot is empty', async () => {
     await renderPulse(

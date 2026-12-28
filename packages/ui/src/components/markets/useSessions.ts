@@ -14,7 +14,7 @@ export function useSessions(symbol:string, minute:boolean, basis:PriceBasis, com
   const [daily, days] = useState<Kline[]>();
   const [minutes, ticks] = useState<Kline[]>();
   const [minuteStatus, setMinuteStatus] = useState<'idle'|'loading'|'unsupported'|'empty'|'error'>('idle');
-  const [events, collect] = useState<MarketEvent[]>([]);
+  const [events, collect] = useState<MarketEvent[]>();
   const [incomplete, warn] = useState(false);
   const [factors, adjust] = useState<ReferenceSeries>();
   const [benchmark, index] = useState<BenchmarkState>();
@@ -23,7 +23,7 @@ export function useSessions(symbol:string, minute:boolean, basis:PriceBasis, com
     days(undefined);
     ticks(undefined);
     setMinuteStatus('idle');
-    collect([]);
+    collect(undefined);
     warn(false);
     adjust(undefined);
     index(undefined);
@@ -116,5 +116,5 @@ export function useSessions(symbol:string, minute:boolean, basis:PriceBasis, com
     [symbol,minute,minutes,daily,basis,factors]);
   const loading = minute ? !minutes : !daily || (tushare && basis!=='none' && !factors);
   const activeBenchmark = compare && benchmark?.scope===scope && benchmark?.attempt===benchmarkAttempt ? benchmark : undefined;
-  return { ...data, events, incomplete, benchmark:activeBenchmark, retryBenchmark: () => retryBenchmark(n => n + 1), loading, tushare, minuteStatus, refreshSessions, retryMinute };
+  return { ...data, events: events ?? [], eventsLoading: !events, incomplete, benchmark:activeBenchmark, retryBenchmark: () => retryBenchmark(n => n + 1), loading, tushare, minuteStatus, refreshSessions, retryMinute };
 }

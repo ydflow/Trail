@@ -24,6 +24,7 @@
 .ft-aside form { margin-top:auto; }
 .ft-conditions { font-size:14px; }
 .ft-conditions input { width:90px; }
+.ft p.ft-error { color:var(--td-blocked); }
 .ft .rv-edit { margin-top:18px; }
 .ft :is(.rv-new,.rv-old) { flex-wrap:wrap; }
 .ft :is(.rv-new,.rv-old) button { margin-left:auto; }

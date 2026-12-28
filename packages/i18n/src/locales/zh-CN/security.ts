@@ -19,6 +19,7 @@ export const security = {
     volume: '成交量',
     turnover: '成交额',
     quoteUnavailable: '报价不可用：{{error}}',
+    quoteTimeout: '报价请求超时，可重试：{{error}}',
   },
   chart: {
     selectSymbol: '请选择一个标的以查看其图表',

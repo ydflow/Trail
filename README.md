@@ -11,17 +11,17 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ydflow/Trail/releases/tag/v2.0.2-windows"><img src="https://img.shields.io/badge/release-v2.0.2-0d8468?style=flat-square&amp;logo=github&amp;logoColor=white" alt="研迹 v2.0.2 正式版" /></a>
+  <a href="https://github.com/ydflow/Trail/releases/tag/v2.0.3-windows"><img src="https://img.shields.io/badge/release-v2.0.3-0d8468?style=flat-square&amp;logo=github&amp;logoColor=white" alt="研迹 v2.0.3 正式版" /></a>
   <a href="https://github.com/ydflow/Trail/actions/workflows/pr.yml"><img src="https://img.shields.io/github/actions/workflow/status/ydflow/Trail/pr.yml?branch=main&amp;label=CI&amp;style=flat-square&amp;logo=githubactions&amp;logoColor=white" alt="main 分支 CI 状态" /></a>
   <a href="#系统架构"><img src="https://img.shields.io/badge/Electron-45.8.2-267b99?style=flat-square&amp;logo=electron&amp;logoColor=9fe6f6" alt="Electron 45.8.2" /></a>
   <a href="#验证改动"><img src="https://img.shields.io/badge/TypeScript-5.9.3-3178c6?style=flat-square&amp;logo=typescript&amp;logoColor=white" alt="TypeScript 5.9.3" /></a>
-  <a href="#从源码运行"><img src="https://img.shields.io/badge/Bun-1.4.2-996529?style=flat-square&amp;logo=bun&amp;logoColor=white" alt="Bun 1.4.2" /></a>
+  <a href="#从源码运行"><img src="https://img.shields.io/badge/Bun-1.4.5-996529?style=flat-square&amp;logo=bun&amp;logoColor=white" alt="Bun 1.4.5" /></a>
   <a href="https://github.com/ydflow/Trail/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-6755b4?style=flat-square&amp;logo=github&amp;logoColor=white" alt="研迹社区讨论" /></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/ydflow/Trail/releases/download/v2.0.2-windows/Trail-2.0.2-windows-x64-setup.exe"><img src="docs/assets/readme-v2/download-setup.svg" width="140" alt="下载 Windows x64 安装版" /></a>&nbsp;
-  <a href="https://github.com/ydflow/Trail/releases/download/v2.0.2-windows/Trail-2.0.2-windows-x64-portable.exe"><img src="docs/assets/readme-v2/download-portable.svg" width="140" alt="下载 Windows x64 便携版" /></a>
+  <a href="https://github.com/ydflow/Trail/releases/download/v2.0.3-windows/Trail-2.0.3-windows-x64-setup.exe"><img src="docs/assets/readme-v2/download-setup.svg" width="140" alt="下载 Windows x64 安装版" /></a>&nbsp;
+  <a href="https://github.com/ydflow/Trail/releases/download/v2.0.3-windows/Trail-2.0.3-windows-x64-portable.exe"><img src="docs/assets/readme-v2/download-portable.svg" width="140" alt="下载 Windows x64 便携版" /></a>
 </p>
 
 <p align="center">
@@ -81,7 +81,7 @@
 
 ## 离线体验
 
-[导入自己的财报](#用自己的财报做研究)或从下面的内置案例开始。
+[导入自己的财报](#用自己的财报做研究)或从下面的内置案例开始。也可以免安装阅读[合成数据的 A 股研究报告](docs/examples/a-share-report/report.md)，沿运行 ID 找到输入，再在本地重建。
 
 ### 合同负债下降 32%，需求走弱了吗？
 
@@ -108,7 +108,7 @@
 
 ## 接入自己的模型
 
-在 [Windows 2.0.2 正式版](#安装与校验)或[源码工作台](#从源码运行)中打开 **设置 → 模型服务**。支持 **OpenAI Chat Completions、OpenAI Responses、Anthropic Messages、Gemini** 四种协议。
+在 [Windows 2.0.3 正式版](#安装与校验)或[源码工作台](#从源码运行)中打开 **设置 → 模型服务**。支持 **OpenAI Chat Completions、OpenAI Responses、Anthropic Messages、Gemini** 四种协议。
 
 1. **填写连接信息。** 选用 8 个预设之一，只需填入 API Key。自定义接口请点「添加供应商」，填写 Base URL 和 API Key。
 2. **获取模型。** 在密钥框按 Enter 或点「获取模型」，按名称或 ID 搜索并勾选。没有模型目录时可「手动添加」。
@@ -201,7 +201,7 @@ Windows 上使用当前主线的 2.0 构建时，双击 `start-trail.cmd`，选�
 | 这段行情比指数强多少？ | 框选一段日 K 线，与[同期沪深 300](packages/ui/src/components/markets/IntervalSummary.tsx)对照。按披露时间拆分行情，把区间收藏到研究档案。 |
 | 只查一个数字，还是核对多种解释？ | 选择快查、标准研究或争议深研，再按[研究策略](packages/shared/src/strategies/presets.ts)检查资料来源和预算。有分歧时可启用[多跳检索与一次补查](docs/evidence/local-filing-decisions.md)。 |
 | 下次发生什么变化才需要重看？ | 为合同负债、预付比例或付款期限设置[跟踪条件](packages/shared/src/research/tracking.ts)。新资料触发复核时，对照[判断版本](packages/core/src/judgments.ts)和修改理由。 |
-| 一只股票会给组合带来多大影响？ | 读取已授权账户，或导入 [CSV / TSV 持仓](packages/shared/src/portfolio-import/holdings-book.ts)。可隐藏金额，分别模拟[单股和多股价格变化](packages/ui/src/components/markets/HoldingStress.tsx)。 |
+| 一只股票会给组合带来多大影响？ | 读取已授权账户，或导入 [CSV / TSV 持仓](packages/shared/src/portfolio-import/holdings-book.ts)，可先用[虚构示例](docs/holdings-csv.zh-CN.md)试一次预览。可隐藏金额，分别模拟[单股和多股价格变化](packages/ui/src/components/markets/HoldingStress.tsx)。 |
 | 怎样不用鼠标找到股票、页面或操作？ | 按 Ctrl + K（Mac 按 ⌘K）打开搜索，用前缀缩小范围。见[搜索快捷键](docs/command-palette.md#中文)。 |
 | 怎样把结果交给同事复核？ | 从报告[导出 Markdown 或 SVG 分享卡片](packages/ui/src/components/research/ExportMenu.tsx)。分享前核对引用、数据授权和敏感信息。 |
 
@@ -390,23 +390,23 @@ console.log(result.checks)
 
 | Windows x64 | 适用场景与启动方式 |
 | --- | --- |
-| [下载 2.0.2 安装版](https://github.com/ydflow/Trail/releases/download/v2.0.2-windows/Trail-2.0.2-windows-x64-setup.exe) | 适合日常使用。安装后从开始菜单打开 **Trail 2** |
-| [下载 2.0.2 便携版](https://github.com/ydflow/Trail/releases/download/v2.0.2-windows/Trail-2.0.2-windows-x64-portable.exe) | 免安装试用。双击下载的便携版程序 |
+| [下载 2.0.3 安装版](https://github.com/ydflow/Trail/releases/download/v2.0.3-windows/Trail-2.0.3-windows-x64-setup.exe) | 适合日常使用。安装后从开始菜单打开 **Trail 2** |
+| [下载 2.0.3 便携版](https://github.com/ydflow/Trail/releases/download/v2.0.3-windows/Trail-2.0.3-windows-x64-portable.exe) | 免安装试用。双击下载的便携版程序 |
 
-两个文件均未签名。请从[正式发布页](https://github.com/ydflow/Trail/releases/tag/v2.0.2-windows)下载，在下载目录打开 PowerShell，计算文件哈希，与 [SHA256SUMS.txt](https://github.com/ydflow/Trail/releases/download/v2.0.2-windows/SHA256SUMS.txt) 的同名条目比对。使用便携版时将文件名中的 `setup` 改为 `portable`。
+两个文件均未签名。请从[正式发布页](https://github.com/ydflow/Trail/releases/tag/v2.0.3-windows)下载，在下载目录打开 PowerShell，计算文件哈希，与 [SHA256SUMS.txt](https://github.com/ydflow/Trail/releases/download/v2.0.3-windows/SHA256SUMS.txt) 的同名条目比对。使用便携版时将文件名中的 `setup` 改为 `portable`。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\Trail-2.0.2-windows-x64-setup.exe
+Get-FileHash -Algorithm SHA256 .\Trail-2.0.3-windows-x64-setup.exe
 ```
 
 - **进入全屏助手**　新档案首次打开时，点右上角「离线演示」→「退出离线演示」。在研迹助手中点「放大」，输入 `/` 选择研究指令。
 - **档案与升级**　安装版与便携版沿用 2.0.0 的 `%APPDATA%\Trail 2\profile-v2`。切换前先退出程序。2.0 正式版可与 Beta 和旧版并存，旧档案不会自动迁入。升级前先备份自己的档案。
-- **模型与行情**　Windows 2.0.2 发布包内置 Pi，可在设置中接入自己的模型和 Tushare。长桥需要另行安装 CLI 并完成[授权](docs/longbridge-auth.zh-CN.md)。只体验离线案例可以跳过这些设置。
-- **核对版本**　在「关于」中查看版本、通道和源码提交，与 [BUILDINFO.json](https://github.com/ydflow/Trail/releases/download/v2.0.2-windows/BUILDINFO.json) 对照。左下角「返回旧版」可切换到经典界面。
+- **模型与行情**　Windows 2.0.3 发布包内置 Pi，可在设置中接入自己的模型和 Tushare。长桥需要另行安装 CLI 并完成[授权](docs/longbridge-auth.zh-CN.md)。只体验离线案例可以跳过这些设置。
+- **核对版本**　在「关于」中查看版本、通道和源码提交，与 [BUILDINFO.json](https://github.com/ydflow/Trail/releases/download/v2.0.3-windows/BUILDINFO.json) 对照。左下角「返回旧版」可切换到经典界面。
 
 ## 从源码运行
 
-在 Windows x64 上准备 Git、Node.js 24 和 Bun 1.4.2。在 PowerShell 中运行以下命令。如果已有源码，请在仓库根目录从 `bun install` 开始。复现正式版时可在克隆命令中加上 `--branch v2.0.2-windows`。
+在 Windows x64 上准备 Git、Node.js 24 和 Bun 1.4.5。在 PowerShell 中运行以下命令。如果已有源码，请在仓库根目录从 `bun install` 开始。复现正式版时请改用 Bun 1.4.2，并在克隆命令中加上 `--branch v2.0.3-windows`。
 
 ```powershell
 git clone https://github.com/ydflow/Trail.git
@@ -427,6 +427,8 @@ $env:FINAGENT_AGENT_PROVIDER = 'pi-runtime'
 
 要保留此设置，可在 `%LOCALAPPDATA%\研迹2.0\trail.env` 中设置 `FINAGENT_AGENT_PROVIDER=pi-runtime`。当前终端的同名环境变量优先。API Key 在界面中填写，切勿写入仓库。[启动选项和排查步骤](docs/model-services.zh-CN.md#配置和故障排查)
 
+遇到空白页、缺少构建产物、模型无法连接或行情异常时，见[源码启动与排查手册](docs/source-troubleshooting.zh-CN.md)。
+
 ### 验证改动
 
 ```powershell
@@ -441,7 +443,7 @@ bun run i18n:check
 bun run test:unit
 ```
 
-[复现 Windows 正式版构建与独立档案冒烟测试](docs/releases/v2.0.2-windows.md) · [打包脚本](scripts/package-windows.cjs) · [启动与档案配置](scripts/windows-entry.cjs)
+[复现 Windows 正式版构建与独立档案冒烟测试](docs/releases/v2.0.3-windows.md) · [打包脚本](scripts/package-windows.cjs) · [启动与档案配置](scripts/windows-entry.cjs)
 
 ### 仓库导航
 
@@ -477,4 +479,4 @@ bun run test:unit
 
 研迹用于整理和核验研究资料。示例、模型输出与情景测算均不构成投资建议。使用前请回到原始披露文件与数据源核实。
 
-<p align="center"><a href="#受控-rsi">回到 RSI 实验</a> · <a href="#离线体验">离线示例</a> · <a href="https://github.com/ydflow/Trail/releases/tag/v2.0.2-windows">下载 Trail 2</a></p>
+<p align="center"><a href="#受控-rsi">回到 RSI 实验</a> · <a href="#离线体验">离线示例</a> · <a href="https://github.com/ydflow/Trail/releases/tag/v2.0.3-windows">下载 Trail 2</a></p>

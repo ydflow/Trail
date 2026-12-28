@@ -238,6 +238,33 @@ describe('MassiveFinancialDataProvider', () => {
     expect(calls).toHaveLength(1)
   })
 
+  it('sends a real request when the cache is skipped and keeps ordinary quotes cached', async () => {
+    let status = 200
+    const payload = snapshotPayload()
+    const calls = installFetch(() => jsonResponse(payload, status))
+    const provider = makeProvider('key')
+    const input = { symbol: 'AAPL.US' }
+    const quote = () => provider.execute<Quote>('market.quote', input)
+    const probe = () => provider.execute<Quote>('market.quote', input, undefined, { skipCache: true })
+
+    await quote()
+    expect(await quote()).toMatchObject({ ok: true, data: { lastPrice: 120.42 } })
+    expect(calls).toHaveLength(1)
+
+    status = 503
+    expect(await probe()).toMatchObject({ ok: false, error: { code: 'UNKNOWN', retryable: true } })
+    expect(calls).toHaveLength(2)
+    expect(await quote()).toMatchObject({ ok: true, data: { lastPrice: 120.42 } })
+    expect(calls).toHaveLength(2)
+
+    status = 200
+    payload.ticker.lastTrade.p = 130
+    expect(await probe()).toMatchObject({ ok: true, data: { lastPrice: 130 } })
+    expect(calls).toHaveLength(3)
+    expect(await quote()).toMatchObject({ ok: true, data: { lastPrice: 130 } })
+    expect(calls).toHaveLength(3)
+  })
+
   it('keeps fifty entries for five minutes and evicts the oldest distinct key first', () => {
     const now = spyOn(Date, 'now').mockReturnValue(0)
     try {
@@ -270,7 +297,7 @@ describe('MassiveFinancialDataProvider', () => {
     router.setRouting({ primary: 'primary', fallback: 'massive' })
     for (const symbol of ['00700.HK', '600519.SH', '000001.SZ', 'D05.SG']) {
       const result = await router.execute('market.quote', { symbol })
-      expect(result).toMatchObject({ ok: false, error: { code: 'UNSUPPORTED_CAPABILITY', failoverTrail: [
+      expect(result).toMatchObject({ ok: false, error: { code: 'TIMEOUT', failoverTrail: [
         { providerId: 'primary', code: 'TIMEOUT' },
         { providerId: 'massive', code: 'UNSUPPORTED_CAPABILITY' },
       ] } })

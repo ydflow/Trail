@@ -50,6 +50,25 @@ describe('WorkspaceContext → agent run (local)', () => {
     expect(answers.join('')).toContain('NVDA');
   });
 
+  it('quotes an explicit full-width symbol instead of the active workspace symbol', async () => {
+    for (const [content, expected] of [
+      ['６００５１９．ＳＨ 股价', '600519.SH'],
+      ['600519.SH 股价', '600519.SH'],
+      ['查一下报价', 'TSLA.US'],
+    ] as const) {
+      const requested: Array<string | undefined> = [];
+      const marketData = fakeMarketData() as { getQuote: (symbol?: string) => Promise<unknown> };
+      const { getQuote } = marketData;
+      marketData.getQuote = async (symbol) => {
+        requested.push(symbol);
+        return getQuote(symbol);
+      };
+      const backend = new LocalFinanceAgentBackend({ marketData: marketData as never });
+      await backend.send({ sessionId: 'fixture', content, context: { activeSymbol: 'TSLA.US' } });
+      expect(requested).toEqual([expected]);
+    }
+  });
+
   it('locates selected evidence without looking up current prices or remembering it after clearing', async () => {
     const adapter = new LocalRuntimeAdapter({ backend: new LocalFinanceAgentBackend({ marketData: fakeMarketData() }) });
     const research = { runId: 'run-B', reportId: 'report-B', evidenceRunId: 'source-2', evidenceIndex: 1 };

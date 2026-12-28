@@ -22,7 +22,7 @@ const EXTS = new Set(['.tsx', '.ts']);
 // JSX text/attribute contexts likely user-facing.
 const RESUMED_PATTERNS: Array<[RegExp, string]> = [
   [/>\s*["'`]?([A-Z][a-zA-Z]+(?: [A-Za-z0-9$%&'\-–—/.,()]+){0,6})["'`]?\s*<\//g, 'jsx-text'],
-  [/\b(placeholder|title|aria-label|description|label|message|hint|prompt|subtitle|summary)=\{?"?`?(["']?)([A-Z][a-zA-Z]+(?: [A-Za-z0-9$%&'\-–—/.,()]{1,}){0,5})(?:["'`]?)\}/g, 'attr'],
+  [/(?<![\w-])(?:placeholder|title|aria-label|description|label|message|hint|prompt|subtitle|summary)=(?:(["'])(?<quoted>[A-Z].*?)\1|\{\s*(["'`])(?<braced>[A-Z](?:\\.|(?!\3|\$\{).)*)\3\s*\})/g, 'attr'],
   [/\btoast\.(?:success|error|info|warning)\(\s*["'`]([A-Z][^"'`]{4,80})/g, 'toast'],
 ];
 
@@ -59,7 +59,7 @@ for (const file of files) {
     const line = lines[i];
     for (const [re, kind] of RESUMED_PATTERNS) {
       for (const m of line.matchAll(re)) {
-        const text = (m[1] ?? m[3] ?? '').trim();
+        const text = (m.groups?.quoted ?? m.groups?.braced ?? m[1] ?? '').trim();
         if (!text || text.length < 3) continue;
         if (text.length > 80) continue;
         if (DOTTED_KEY_RE.test(text)) continue;
