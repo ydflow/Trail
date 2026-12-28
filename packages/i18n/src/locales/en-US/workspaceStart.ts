@@ -70,6 +70,7 @@ export const workspaceStart = {
   tasksTitle: "From a question to your first report",
   tasksText: "No tasks yet. Write a question and confirm the plan to follow each step here.",
   noResults: "No reports match these filters",
+  noPending: "No reports pending review match these filters",
   reset: "Clear filters",
   noQuotes: "Watchlist quotes unavailable",
   thesisTitle: "Save a judgment to revisit",

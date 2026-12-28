@@ -73,6 +73,7 @@ export const workspaceStart = {
   tasksTitle: "从问题到第一份报告",
   tasksText: "还没有运行过研究。先写下想核查的问题，确认计划后，任务进度就会出现在这里。",
   noResults: "没有符合当前条件的报告",
+  noPending: "当前筛选下没有待复核的报告",
   reset: "清除筛选",
   noQuotes: "自选行情暂不可用",
   thesisTitle: "留下一条可以复核的判断",

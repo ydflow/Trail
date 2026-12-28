@@ -1,0 +1,5 @@
+[
+  { "time": "1710000000123", "business_time": 1700000000, "balance": "-12.25", "currency": "USD", "symbol": "DEMO.US", "business_type": "trade" },
+  { "time": "0", "business_time": "1710003600", "balance": "8.50", "currency": "HKD", "flow_name": "股息" },
+  { "time": "unknown", "balance": "", "currency": "USD" }
+]
