@@ -5,6 +5,7 @@ import type { ResearchReport, ResearchSection } from '@finagent/core';
 import { EvidenceList } from './EvidenceList';
 import { ExportMenu } from './ExportMenu';
 import { MarkdownContent } from '../chat/MarkdownContent';
+import { stanceLabelKey } from './stanceLabel';
 
 const STANCE_TONE: Record<ResearchReport['stance'], string> = {
   bullish: 'text-positive',
@@ -39,7 +40,7 @@ export const ResearchReportView: React.FC<{
               {t('research.reportFor', { symbol: report.symbol })}
             </div>
             <h3 className={`mt-1 text-[17px] font-bold ${STANCE_TONE[report.stance]}`}>
-              {report.plan ? t('research.planSynthesis') : t(`research.stance.${report.stance}`)}
+              {t(stanceLabelKey(report))}
             </h3>
           </div>
           <div className="flex items-start gap-3">

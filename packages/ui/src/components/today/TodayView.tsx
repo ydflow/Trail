@@ -35,6 +35,7 @@ import { SectionState, TodaySection } from './TodaySection'
 import { DailyBriefSection } from './DailyBriefSection'
 import { AutomationRulesView } from '../automation/AutomationRulesView'
 import { MarketPulse } from '../pulse/MarketPulse'
+import { stanceLabelKey } from '../research/stanceLabel'
 
 const MOVER_ROWS = 5
 const EVENT_ROWS = 10
@@ -280,7 +281,7 @@ export const TodayView: React.FC = () => {
           <li key={report.id} className="flex items-start justify-between gap-3 py-2 first:pt-0 last:pb-0">
             <div className="min-w-0">
               <div className="truncate text-[12.5px] font-medium text-foreground">
-                {report.symbol} · <span className="capitalize">{report.stance}</span> · {new Date(report.generatedAt).toLocaleString()}
+                {report.symbol} · {t(stanceLabelKey(report))} · {new Date(report.generatedAt).toLocaleString()}
               </div>
               <div className="truncate text-[12px] text-foreground/54">{report.summary}</div>
             </div>
