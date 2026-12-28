@@ -151,44 +151,6 @@ it('requires consent per file, keeps date-only precision, and releases unused gr
   expect(calls.at(-1)).toEqual({ action: 'release', tickets: ['grant-b'] });
 });
 
-it('checks the report cutoff, discards late reads and suppresses inaccessible source text', async () => {
-  const { createRoot } = await import('react-dom/client');
-  const { FilingReferences } = await import('./FilingReferences');
-  const calls: FilingCommand[] = [];
-  let resolveLate!: (value: FilingResponse) => void;
-  const first = new Promise<FilingResponse>(resolve => { resolveLate = resolve; });
-  const api = {
-    command: async (input: FilingCommand) => {
-      calls.push(input);
-      if (calls.length === 1) return { ok: true as const, data: await first };
-      return { ok: false as const, error: { code: 'FILING_NOT_FOUND', message: 'Private path' } };
-    },
-    drop: async () => { throw new Error('Unexpected drop'); },
-  };
-  const container = document.createElement('div');
-  const root = createRoot(container);
-  const render = (item: FilingReference) => act(async () => root.render(withI18n(
-    <FinagentClientProvider client={{ ...fallbackClient, filings: api }}>
-      <FilingReferences symbol={symbol} context="report" refs={[item]} cutoffMs={100} open={() => {}} />
-    </FinagentClientProvider>,
-  )));
-  try {
-    await render(ref);
-    await render(second);
-    expect(calls).toEqual([ref, second].map(item => ({ action: 'open', ...item, symbol, cutoffMs: 100 })));
-    await act(async () => resolveLate({
-      document: { id: ref.documentId, symbol, name: 'Private.pdf', hash: 'hash', bytes: 3, pageCount: 1,
-        segmentCount: 1, warnings: [], importedAt: 0, source: 'local', access: 'local-only', published: '2026-01-01' },
-      page: 1,
-      segments: [{ id: ref.segmentId, text: 'Private quote', paragraph: 1, kind: 'paragraph', page: 1,
-        bounds: { x: 0, y: 0, width: 1, height: 0.2 } }],
-    }));
-    expect(container.querySelector('button')?.disabled).toBe(true);
-    expect(container.querySelector('[data-testid="filing-unavailable"]')).toBeTruthy();
-    expect(container.innerHTML).not.toContain('Private');
-  } finally { await act(async () => root.unmount()); }
-});
-
 for (const [locale, remove, confirm, warning] of [
   ['zh-CN', '删除副本', '确认删除', '原始文件保留'],
   ['en-US', 'Delete copy', 'Confirm deletion', 'The original file stays intact'],

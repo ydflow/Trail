@@ -1,10 +1,13 @@
 // Test-only entry. Install the guards before loading the normal compiled main.
 // No test data or switches are shipped in src/ or the renderer.
-import { app, shell } from 'electron';
+import { app, ipcMain, shell } from 'electron';
 import childProcess from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
 import { restrictNetwork } from './loopback-only.mjs';
 import { fileURLToPath } from 'node:url';
+
+// The motion test collects offscreen bitmaps in this process only.
+if (app.commandLine.getSwitchValue('js-flags') === '--expose-gc') app.commandLine.removeSwitch('js-flags');
 
 const audit = globalThis.offlineAudit = { network: 0, rejectedCommands: 0, fixtures: {} };
 const deny = () => {
@@ -63,4 +66,20 @@ for (const method of ['exec', 'execFile', 'execFileSync', 'execSync', 'spawnSync
   childProcess[method] = rejectCommand;
 }
 syncBuiltinESMExports();
-await import('../src/main/index.js');
+
+// Let the research test hold a metadata read without replacing its result
+// or the production handler's ownership and cutoff checks.
+const handle = ipcMain.handle;
+ipcMain.handle = function (channel, listener) {
+  if (channel !== 'filings:command') return handle.call(this, channel, listener);
+  return handle.call(this, channel, async (event, input) => {
+    const gate = globalThis.offlineCitationGate;
+    if (gate && input?.action === 'open' && !input.includeBytes && input.segmentId === gate.segmentId) {
+      gate.blocked = true;
+      await gate.promise;
+    }
+    return listener(event, input);
+  });
+};
+try { await import('../src/main/index.js'); }
+finally { ipcMain.handle = handle; }

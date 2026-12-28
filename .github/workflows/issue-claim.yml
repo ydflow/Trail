@@ -229,10 +229,12 @@ jobs:
                 );
                 const claimAt = new Date(claim.created_at).getTime();
 
+                const issueUrl = RegExp.escape(`https://github.com/${owner}/${repo}/issues/${issue.number}`);
+                const fullReference = new RegExp(String.raw`(?:^|[\s(<\[])${issueUrl}(?=$|[\s)#?.,!:;>\]])`, 'i');
                 const linkedOpenPr = openPrs.some(pr => {
                   if (pr.user?.login !== login) return false;
                   const text = `${pr.title || ''}\n${pr.body || ''}`;
-                  return new RegExp(`(^|\\s|[([])#${issue.number}(?!\\d)`).test(text);
+                  return new RegExp(`(^|\\s|[([])#${issue.number}(?!\\d)`).test(text) || fullReference.test(text);
                 });
                 if (linkedOpenPr) continue;
 

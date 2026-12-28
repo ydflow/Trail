@@ -86,7 +86,7 @@ export function Archive({ index, names, aside, company }: Pick<DeskProps, 'index
       <button className="td-primary" data-testid="archive-apply">{tr('apply')}</button>
       {failed && <span role="alert">{tr('unavailable')}</span>}</form>}
     <nav>{['all','pending','tracked','bookmarked'].map(k => <button key={k} aria-pressed={tab === k} data-testid={'archive-'+k}
-      onClick={() => { filter(k); change(undefined); }}>{tr(k)} {k === 'pending' && index.reviews}</button>)}
+      onClick={() => { filter(k); change(undefined); }}>{tr(k)} {k === 'pending' && index.archive?.reduce((n, v) => n + v.pending, 0)}</button>)}
       <select aria-label={tr('sort')} value={sort} onChange={e => order(e.target.value)}>
         {['newest','company'].map(k => <option key={k} value={k}>{tr(k)}</option>)}
       </select></nav>
@@ -116,7 +116,7 @@ export function Archive({ index, names, aside, company }: Pick<DeskProps, 'index
     </article>}
     {pair && <PairAssistant key={pair.current.reportId} pair={pair} aside={aside}/>}
     {archive.length > 0 && !versions.length ? <div className="ws-filter" data-testid="desktop-list-archive">
-      <Search size={22}/><p role="status">{t('workspaceStart.noResults')}</p>
+      <Search size={22}/><p role="status">{t(tab === 'pending' ? 'workspaceStart.noPending' : 'workspaceStart.noResults')}</p>
       <button className="td-outline" onClick={() => { filter('all'); search(''); groupBy(''); change(undefined); }}>
         {t('workspaceStart.reset')}
       </button>

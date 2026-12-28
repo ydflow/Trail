@@ -20,7 +20,7 @@ concurrency:
 
 env:
   # 固定已在当前 main 验证通过的版本，避免 latest 漂移导致随机 CI 回归。
-  BUN_VERSION: '1.4.2'
+  BUN_VERSION: '1.4.5'
 
 jobs:
   contracts:
@@ -41,6 +41,8 @@ jobs:
       - run: bun run i18n:check
       - run: bun node_modules/typescript/bin/tsc --project scripts/contracts/tsconfig.json
       - run: bun run test:contracts
+      - name: Require offline account and skill link cases
+        run: python3 -B scripts/contracts/check_offline_cases.py
       - name: Check motion, benchmarks, release gates and offline evaluation
         run: |
           bun node_modules/typescript/bin/tsc --project scripts/bench/tsconfig.json
@@ -160,8 +162,33 @@ jobs:
       - run: node apps/electron/e2e/assistant-workspace.mjs
         env:
           TRAIL_TEST_OUTPUT: ${{ runner.temp }}/assistant
-      - run: node apps/electron/e2e/motion-workbench.mjs
+      - name: Check direct research from holdings
+        env:
+          TRAIL_TEST_OUTPUT: ${{ runner.temp }}/market-holdings
+        run: node apps/electron/e2e/market-holdings.mjs
       - run: node apps/electron/e2e/product-flows.mjs
+      - name: Check workbench frame budgets at 60 Hz
+        id: motion60
+        env:
+          TRAIL_FRAME_HZ: '60'
+          TRAIL_TEST_OUTPUT: ${{ runner.temp }}/motion-frames
+        run: node apps/electron/e2e/motion-workbench.mjs --enforce-budget
+      - name: Check workbench frame budgets at 120 Hz
+        if: ${{ !cancelled() && steps.motion60.outcome != 'skipped' }}
+        env:
+          TRAIL_FRAME_HZ: '120'
+          TRAIL_TEST_OUTPUT: ${{ runner.temp }}/motion-frames
+        run: node apps/electron/e2e/motion-workbench.mjs --enforce-budget
+      - name: Retain offscreen frame timings
+        if: ${{ !cancelled() && steps.motion60.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: motion-frames
+          path: |
+            ${{ runner.temp }}/motion-frames/clock-*.json
+            ${{ runner.temp }}/motion-frames/motion-*.json
+          retention-days: 7
+          if-no-files-found: error
       - name: Verify preview staging without installers
         run: |
           node scripts/package-windows.cjs --preview --prepare-only
@@ -201,8 +228,14 @@ jobs:
           TRAIL_DESK_V2: '1'
       - run: bun run --cwd apps/electron build:extension
       - run: bun test --isolate packages/longbridge-tools/src/cli-discovery.test.ts
+      - name: Require offline account and skill link cases on Windows
+        run: python -B scripts/contracts/check_offline_cases.py
       - run: node scripts/contracts/windows-pi.mjs
       - run: node apps/electron/e2e/windows-launcher.mjs
+      - name: Check holdings research before and after welcome acceptance
+        env:
+          TRAIL_TEST_OUTPUT: ${{ runner.temp }}/market-holdings
+        run: node apps/electron/e2e/market-holdings.mjs
       - run: node apps/electron/e2e/market-study.mjs
         env:
           TRAIL_TEST_OUTPUT: ${{ runner.temp }}/market-study
@@ -402,13 +435,14 @@ jobs:
         run: |
           cp ../../../skills/longbridge/scripts/examples.go .
           go test -mod=readonly -count=1 -v .
+          go mod verify
           go doc -all github.com/longbridge/openapi-go/trade > "$RUNNER_TEMP/trade.txt"
           grep -q OutsideRTHAny "$RUNNER_TEMP/trade.txt"
           if grep -qi 'OutsideRTH.*Overnight' "$RUNNER_TEMP/trade.txt"; then exit 1; fi
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - name: Check packaged Python samples without running the SDK
+      - name: Check packaged Python samples and Go dependency versions
         run: |
           python -m pip install --only-binary=:all: longbridge==5.8.0 mypy==1.18.2
           python -B scripts/contracts/sdk/check_python.py
