@@ -167,6 +167,8 @@ export function VoiceInput({ append, disabled, focus }: {
   const { dictation } = useFinagentClient();
   const [state, setState] = useState('');
   const active = useRef<symbol | null>(null);
+  const latestAppend = useRef(append);
+  latestAppend.current = append;
   const listening = state === 'listening';
 
   function cancel() {
@@ -197,7 +199,7 @@ export function VoiceInput({ append, disabled, focus }: {
       if (active.current !== request) return;
       if (result.status === 'ok') {
         setState('');
-        append(result.text);
+        latestAppend.current(result.text);
       } else {
         setState(result.status === 'denied' ? 'voiceDenied'
           : result.status === 'empty' ? 'voiceRetry' : 'voiceUnavailable');
