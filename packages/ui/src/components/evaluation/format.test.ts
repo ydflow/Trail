@@ -159,6 +159,62 @@ describe('model grouping (spec §67)', () => {
     expect(rows[1].cells[1]?.score).toBe(0.8);
   });
 
+  it('omits a metric that no model has a score for', () => {
+    const a = experiment(
+      'a',
+      { config: { mode: 'fixture', model: 'A' } },
+      [aggregate('groundedness', null, 0)]
+    );
+    const b = experiment(
+      'b',
+      { config: { mode: 'fixture', model: 'B' } },
+      [aggregate('groundedness', null, 0)]
+    );
+    expect(buildModelMetricRows(groupExperimentsByModel([a, b]))).toEqual([]);
+  });
+
+  it('keeps a row whose only score is zero, with the empty cell of the other model', () => {
+    const a = experiment(
+      'a',
+      { config: { mode: 'fixture', model: 'A' } },
+      [aggregate('groundedness', null, 0)]
+    );
+    const b = experiment(
+      'b',
+      { config: { mode: 'fixture', model: 'B' } },
+      [aggregate('groundedness', 0, 1)]
+    );
+    const rows = buildModelMetricRows(groupExperimentsByModel([a, b]));
+    expect(rows.map((row) => row.metricId)).toEqual(['groundedness']);
+    expect(rows[0].cells).toEqual([null, { score: 0, sampleCount: 1 }]);
+  });
+
+  it('drops only the unscored metrics and keeps the other rows and columns in place', () => {
+    const a = experiment(
+      'a',
+      { config: { mode: 'fixture', model: 'A' } },
+      [
+        aggregate('groundedness', null, 0),
+        aggregate('evidence_presence', null, 0),
+        aggregate('task_completion', 0.9, 5),
+      ]
+    );
+    const b = experiment(
+      'b',
+      { config: { mode: 'fixture', model: 'B' } },
+      [
+        aggregate('groundedness', 0.6, 2),
+        aggregate('evidence_presence', null, 0),
+        aggregate('task_completion', null, 0),
+      ]
+    );
+    const rows = buildModelMetricRows(groupExperimentsByModel([a, b]));
+    expect(rows.map((row) => [row.metricId, row.cells])).toEqual([
+      ['task_completion', [{ score: 0.9, sampleCount: 5 }, null]],
+      ['groundedness', [null, { score: 0.6, sampleCount: 2 }]],
+    ]);
+  });
+
   it('averages repeated experiments in the same group (weighted by sample count)', () => {
     const a = experiment(
       'a',

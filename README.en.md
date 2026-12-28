@@ -13,7 +13,7 @@
 </p>
 <p align="center">
   <a href="https://github.com/ydflow/Trail/actions/workflows/pr.yml"><img src="https://github.com/ydflow/Trail/actions/workflows/pr.yml/badge.svg?branch=main" alt="Main checks" /></a>
-  <img src="https://img.shields.io/badge/channel-2.0.2--stable-0f5749" alt="2.0.2 stable" />
+  <img src="https://img.shields.io/badge/channel-2.0.3--stable-0f5749" alt="2.0.3 stable" />
   <img src="https://img.shields.io/badge/Electron-React%20%2B%20TypeScript-477b74" alt="Electron, React and TypeScript" />
 </p>
 
@@ -37,7 +37,7 @@ In Trail 2.0’s offline example, contract liabilities fell **32%** while cash c
 
 ### Connect your model
 
-Open **Settings → Model services** in [Trail 2.0.2 for Windows](#windows-downloads) or in your [local build](#run-from-source). Choose one of eight presets or add a custom endpoint. Trail supports **OpenAI Chat Completions, OpenAI Responses, Anthropic Messages and Gemini**.
+Open **Settings → Model services** in [Trail 2.0.3 for Windows](#windows-downloads) or in your [local build](#run-from-source). Choose one of eight presets or add a custom endpoint. Trail supports **OpenAI Chat Completions, OpenAI Responses, Anthropic Messages and Gemini**.
 
 1. Enter your Base URL and API key. Presets fill in the address for you.
 2. Select **Get models** or press Enter in the key field. Search by name or ID and select the models you use. If the provider has no catalog, use **Add manually**.
@@ -198,7 +198,7 @@ flowchart TB
 
 ### Windows downloads
 
-Get **v2.0.2** · [Installer](https://github.com/ydflow/Trail/releases/download/v2.0.2-windows/Trail-2.0.2-windows-x64-setup.exe) · [Portable](https://github.com/ydflow/Trail/releases/download/v2.0.2-windows/Trail-2.0.2-windows-x64-portable.exe) · [Release notes and SHA-256](https://github.com/ydflow/Trail/releases/tag/v2.0.2-windows).
+Get **v2.0.3** · [Installer](https://github.com/ydflow/Trail/releases/download/v2.0.3-windows/Trail-2.0.3-windows-x64-setup.exe) · [Portable](https://github.com/ydflow/Trail/releases/download/v2.0.3-windows/Trail-2.0.3-windows-x64-portable.exe) · [Release notes and SHA-256](https://github.com/ydflow/Trail/releases/tag/v2.0.3-windows).
 
 Start with the offline example or configure your own model and data sources in Settings. Both Windows downloads include Pi and are unsigned. Exit the offline demo to use the full-screen assistant.
 
@@ -206,7 +206,7 @@ Select **Try with my stock** in the offline example. Only the editable question 
 
 ### Run from source
 
-On Windows x64, install Git, [Bun](https://bun.sh) 1.4.2 and Node.js 24. Run these commands in PowerShell to open your personal workspace. If you already have the source, start with the install step at the repository root.
+On Windows x64, install Git, [Bun](https://bun.sh) 1.4.5 and Node.js 24. Run these commands in PowerShell to open your personal workspace. If you already have the source, start with the install step at the repository root.
 
 ```powershell
 git clone https://github.com/ydflow/Trail.git
@@ -285,7 +285,7 @@ Use `bun run typecheck` and `bun run i18n:check` for static verification before 
 - Resuming may repeat an unfinished remote read. The original attempt still counts against the budget.
 - Tracing is off by default. Check its privacy settings before enabling it.
 - Check the source and timestamp before comparing delayed, pre-market and current quotes.
-- [Trail 2.0 for Windows](docs/releases/v2.0.2-windows.md) · [Screenshot record](docs/screenshots/README.md)
+- [Trail 2.0 for Windows](docs/releases/v2.0.3-windows.md) · [Screenshot record](docs/screenshots/README.md)
 
 ## Documentation and contributing
 

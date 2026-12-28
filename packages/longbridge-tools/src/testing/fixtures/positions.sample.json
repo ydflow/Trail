@@ -1,0 +1,5 @@
+[
+  { "symbol": "DEMO.US", "name": "Demo", "market": "US", "currency": "USD", "quantity": "3.5", "available": "2", "cost_price": "12.25" },
+  { "symbol": "0001.HK", "name": "示例", "market": "HK", "currency": "HKD", "quantity": 100, "available": "0", "cost_price": null },
+  { "symbol": "", "quantity": "1" }
+]

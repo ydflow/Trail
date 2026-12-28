@@ -29,6 +29,25 @@ test('strict headers, currencies, time and instruments, distinguish missing from
   expect(result.impact).toBeUndefined();expect(result.total).toBeUndefined();
   expect(result.rows.every(r=>r.weight===undefined)).toBe(true);
 });
+test('quotes must wrap a whole field, legal quoting keeps the same quantity, name and valuation',()=>{
+  const tsv=(text:string)=>text.replaceAll(',','\t');
+  for(const [from,to] of [['260','2"6"0'],['260','"2"60'],['260','26"0"'],['260','"2"6"0"'],['100','1"00"'],
+    ['98','9"8"'],['CNY','C"NY"'],['600519','600"519"'],['贵州茅台','贵州"茅台"'],['贵州茅台','"贵州"茅台']]) {
+    expect(()=>parseHoldings(header+a.replace(from,to),now)).toThrow('invalid');
+    expect(()=>parseHoldings(tsv(header+a.replace(from,to)),now)).toThrow('invalid');
+  }
+  expect(()=>parseHoldings(header.replace('持仓数量','持仓"数量"')+a,now)).toThrow('invalid');
+  expect(()=>parseHoldings([header+a,b.replace('660','6"6"0'),cash].join('\n'),now)).toThrow('invalid');
+  for(const [quantity,total] of [['"260"',26000],[' "260" ',26000],['"1,000"',100000]] as const) {
+    const {snapshot}=parseHoldings(header+a.replace('260',quantity),now);
+    expect(snapshot.lots[0].quantity).toBe(total/100);
+    expect(valueHoldings(snapshot,{},false).total).toBe(total);
+  }
+  const named=header.replace('证券名称','"证券名称"')+a.replace('贵州茅台','"贵州 ""茅台"", A"').replace('260','"260"');
+  expect(valueHoldings(parseHoldings(named,now).snapshot,{},false)).toMatchObject({total:26000,rows:[{name:'贵州 "茅台", A',quantity:260}]});
+  const quoted=tsv(header+a).split('\n').map(row=>row.split('\t').map(cell=>`"${cell}"`).join('\t')).join('\n');
+  expect(parseHoldings(quoted,now).snapshot).toEqual(parseHoldings(header+a,now).snapshot);
+});
 test('foreign snapshot converts each position and cash at the explicit rate and never assumes a missing rate',()=>{
   const text=header+'00700.HK,HK,10,100,HKD,0.9,2026-11-02T15:00,\nCASH,,100,,CNY,1,2026-11-02T15:00,';
   const snapshot=parseHoldings(text,now).snapshot;
@@ -83,6 +102,17 @@ test('preview/cancel/duplicate are side-effect free, confirmation and undo prese
   for(const action of ['order','trade','write','sync'])await expect(run({action})).rejects.toThrow();
   await expect(run({action:'shock',symbol:'600519.SH',value:-101})).rejects.toThrow();
   await expect(run({action:'shock',symbol:'600519.SH',value:5,quantity:21})).rejects.toThrow();
+});
+test('a misplaced quote is reported without a preview and leaves the saved holdings unchanged',async()=>{
+  const s=setup(), run=s.book.run.bind(s.book);
+  await run({action:'pick'},async()=>csv);
+  const {current}=await run({action:'confirm'}), saved=s.stored();
+  for(const text of [csv.replace('260','2"6"0'),csv.replace('100','1"00"')]) {
+    const view=await run({action:'pick'},async()=>text);
+    expect(view.notice).toBe('invalid');expect(view.preview).toBeUndefined();
+    expect(view.current).toEqual(current);expect(s.stored()).toBe(saved);
+    await expect(run({action:'confirm'})).rejects.toThrow('No preview');
+  }
 });
 test('quote revaluation checks timestamp and identifier, cannot silently fall back or use stale data',async()=>{
   const s=setup(), run=s.book.run.bind(s.book);

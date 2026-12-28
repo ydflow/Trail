@@ -13,7 +13,7 @@
 </p>
 <p align="center">
   <a href="https://github.com/ydflow/Trail/actions/workflows/pr.yml"><img src="https://github.com/ydflow/Trail/actions/workflows/pr.yml/badge.svg?branch=main" alt="Main checks" /></a>
-  <img src="https://img.shields.io/badge/channel-2.0.2--stable-0f5749" alt="2.0.2 stable" />
+  <img src="https://img.shields.io/badge/channel-2.0.3--stable-0f5749" alt="2.0.3 stable" />
   <img src="https://img.shields.io/badge/Electron-React%20%2B%20TypeScript-477b74" alt="Electron, React and TypeScript" />
 </p>
 
@@ -37,7 +37,7 @@ Trail 2.0’ın çevrimdışı örneğinde sözleşme yükümlülükleri **%32 a
 
 ### Kendi modelinizi bağlayın
 
-Windows 2.0.2 sürümünde veya [kaynaktan derlediğiniz uygulamada](#kaynaktan-çalıştırma) kişisel çalışma alanını açıp **Settings → Model services** bölümüne gidin. Sekiz hazır sağlayıcıdan birini seçebilir veya kendi API adresinizi ekleyebilirsiniz. Trail **OpenAI Chat Completions, OpenAI Responses, Anthropic Messages ve Gemini** protokollerini destekler.
+Windows 2.0.3 sürümünde veya [kaynaktan derlediğiniz uygulamada](#kaynaktan-çalıştırma) kişisel çalışma alanını açıp **Settings → Model services** bölümüne gidin. Sekiz hazır sağlayıcıdan birini seçebilir veya kendi API adresinizi ekleyebilirsiniz. Trail **OpenAI Chat Completions, OpenAI Responses, Anthropic Messages ve Gemini** protokollerini destekler.
 
 1. Base URL ve API anahtarınızı girin. Hazır bir sağlayıcı seçtiğinizde adres otomatik olarak doldurulur.
 2. **Get models** düğmesine tıklayın veya anahtar alanında Enter tuşuna basın. Ada veya kimliğe göre arayıp modelleri seçin. Sağlayıcı liste sunmuyorsa **Add manually** seçeneğini kullanın.
@@ -197,13 +197,13 @@ flowchart TB
 
 ### Windows indirmeleri
 
-**v2.0.2** sürümünü edinin · [Yükleyici](https://github.com/ydflow/Trail/releases/download/v2.0.2-windows/Trail-2.0.2-windows-x64-setup.exe) · [Taşınabilir](https://github.com/ydflow/Trail/releases/download/v2.0.2-windows/Trail-2.0.2-windows-x64-portable.exe) · [Sürüm notları](https://github.com/ydflow/Trail/releases/tag/v2.0.2-windows) · [SHA-256](https://github.com/ydflow/Trail/releases/download/v2.0.2-windows/SHA256SUMS.txt).
+**v2.0.3** sürümünü edinin · [Yükleyici](https://github.com/ydflow/Trail/releases/download/v2.0.3-windows/Trail-2.0.3-windows-x64-setup.exe) · [Taşınabilir](https://github.com/ydflow/Trail/releases/download/v2.0.3-windows/Trail-2.0.3-windows-x64-portable.exe) · [Sürüm notları](https://github.com/ydflow/Trail/releases/tag/v2.0.3-windows) · [SHA-256](https://github.com/ydflow/Trail/releases/download/v2.0.3-windows/SHA256SUMS.txt).
 
 Çevrimdışı örneği açabilir veya Ayarlar bölümünden kendi modelinizi ve veri kaynaklarınızı yapılandırabilirsiniz. Her iki Windows paketi de Pi içerir ve dijital olarak imzalanmamıştır. Tam ekran asistanı kullanmak için çevrimdışı demodan çıkın.
 
 ### Kaynaktan çalıştırma
 
-Windows x64 için Git, [Bun](https://bun.sh) 1.4.2 ve Node.js 24 kurun. Kişisel çalışma alanını açmak için PowerShell’de aşağıdaki komutları çalıştırın. Kaynak kod elinizdeyse depo kök dizininde kurulum adımından başlayın.
+Windows x64 için Git, [Bun](https://bun.sh) 1.4.5 ve Node.js 24 kurun. Kişisel çalışma alanını açmak için PowerShell’de aşağıdaki komutları çalıştırın. Kaynak kod elinizdeyse depo kök dizininde kurulum adımından başlayın.
 
 ```powershell
 git clone https://github.com/ydflow/Trail.git
@@ -272,7 +272,7 @@ Windows başlatıcısı örnek verileri kişisel çalışma alanından ayrı tut
 - Çalışmaya devam ettiğinizde tamamlanmamış bir uzak sorgu tekrarlanabilir. İlk deneme bütçeden düşülür.
 - İzleme varsayılan olarak kapalıdır. Açmadan önce gizlilik ayarlarını gözden geçirin.
 - Gecikmeli, piyasa öncesi ve güncel fiyatları karşılaştırırken kaynağı ve zaman damgasını kontrol edin.
-- [Windows için Trail 2.0](docs/releases/v2.0.2-windows.md) · [Ekran görüntüleri](docs/screenshots/README.md)
+- [Windows için Trail 2.0](docs/releases/v2.0.3-windows.md) · [Ekran görüntüleri](docs/screenshots/README.md)
 
 ## Dokümantasyon ve katkıda bulunma
 
