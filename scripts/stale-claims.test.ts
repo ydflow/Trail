@@ -163,3 +163,78 @@ for (const [description, pr, protectedClaim] of [
     expect(s.issues[0].labels).toEqual(protectedClaim ? [{ name: 'claimed' }] : []);
   });
 }
+
+const claimScript: string = workflow.jobs.claim.steps[0].with.script;
+const runClaimScript = new AsyncFunction('github', 'context', 'core', claimScript);
+
+async function commentOnIssue(body: string, assignees: string[] = [], state = 'open') {
+  let current = assignees.map(login => ({ login }));
+  const writes: string[] = [];
+  const failures: string[] = [];
+  const github = {
+    rest: {
+      issues: {
+        get: async () => ({ data: { assignees: current } }),
+        getLabel: async () => ({}),
+        createLabel: async () => { writes.push('createLabel'); },
+        addAssignees: async (params: { assignees: string[] }) => {
+          current = [...current, ...params.assignees.map(login => ({ login }))];
+          writes.push(`assign:${params.assignees}`);
+        },
+        removeAssignees: async (params: { assignees: string[] }) => {
+          current = current.filter(a => !params.assignees.includes(a.login));
+          writes.push(`unassign:${params.assignees}`);
+        },
+        addLabels: async ({ labels }: { labels: string[] }) => { writes.push(`label:${labels}`); },
+        removeLabel: async ({ name }: { name: string }) => { writes.push(`unlabel:${name}`); },
+        createComment: async () => { writes.push('comment'); },
+      },
+    },
+  };
+  const payload = { issue: { number: 470, state }, comment: { user: { login: 'alice' }, body } };
+  await runClaimScript(
+    github,
+    { repo: { owner: 'o', repo: 'r' }, payload },
+    { setFailed: (message: string) => failures.push(message) }
+  );
+  expect(failures).toEqual([]);
+  return writes;
+}
+
+const claimed = ['assign:alice', 'label:claimed', 'comment'];
+
+test.each([
+  ['/claim', claimed],
+  ['我想认领', claimed],
+  ['我来处理', claimed],
+  ['我来处理。', claimed],
+  ['我来处理\n\n先补回归测试，再改匹配逻辑。', claimed],
+  ['我来处理\r\n这个范围合适吗？', claimed],
+  ['我来处理这个吗', []],
+  ['我来处理？', []],
+  ['我来处理这类问题时会先看日志', []],
+  ['> 我来处理\n\n请问还在跟进吗？', []],
+  ['可以考虑拆成两步\n我来处理', []],
+  ['/release', ['comment']],
+])('claim job and stale check agree on %j', async (body, writes) => {
+  expect(await commentOnIssue(body)).toEqual(writes);
+
+  const s = newState([reply(1, 0, body)]);
+  await sweep(s, 7);
+  expect(reminderCount(s)).toBe(writes.includes('assign:alice') ? 1 : 0);
+});
+
+test('「我来处理」 keeps the existing claim guards', async () => {
+  expect(await commentOnIssue('我来处理', ['bob'])).toEqual(['comment']);
+  expect(await commentOnIssue('我来处理', ['alice'])).toEqual(['label:claimed', 'comment']);
+  expect(await commentOnIssue('我来处理', [], 'closed')).toEqual([]);
+});
+
+test('an issue claimed with 「我来处理」 can be released by its assignee or the stale check', async () => {
+  expect(await commentOnIssue('/release', ['alice'])).toEqual(['unassign:alice', 'unlabel:claimed', 'comment']);
+
+  const s = newState([reply(1, 0, '我来处理')]);
+  await sweep(s, 7);
+  await sweep(s, 10);
+  expect(s.actions).toEqual(['comment:7', 'release:10', 'comment:10']);
+});
