@@ -14,6 +14,9 @@ const DIRECTION_META: Record<DiffDirection, { arrow: string; tone: string }> = {
   unchanged: { arrow: '=', tone: 'text-text-muted' },
   new: { arrow: '+', tone: 'text-positive' },
   removed: { arrow: '−', tone: 'text-text-muted' },
+  interrupted: { arrow: '○', tone: 'text-text-muted' },
+  restored: { arrow: '●', tone: 'text-text-muted' },
+  incomparable: { arrow: '?', tone: 'text-text-muted' },
 };
 
 type ImpactDirection = NonNullable<ResearchDiff['thesisImpact']>['direction'];
@@ -40,7 +43,10 @@ export interface WhatChangedSectionProps {
  */
 export const WhatChangedSection: React.FC<WhatChangedSectionProps> = ({ diff, previousReport, review }) => {
   const { t } = useTranslation();
-  const materialRows = diff.changes.filter((change) => change.material);
+  const hasMaterial = diff.changes.some((change) => change.material);
+  const rows = hasMaterial
+    ? diff.changes
+    : diff.changes.filter(({ direction }) => ['interrupted', 'restored', 'incomparable'].includes(direction));
   const impact = diff.thesisImpact;
   if (review) return <ReviewChanges diff={diff} />;
   return (
@@ -73,11 +79,12 @@ export const WhatChangedSection: React.FC<WhatChangedSectionProps> = ({ diff, pr
         </div>
       )}
 
-      {materialRows.length === 0 ? (
+      {!hasMaterial && (
         <p className="mt-3 text-[12px] text-text-muted">{t('research.noMaterialChanges')}</p>
-      ) : (
+      )}
+      {rows.length > 0 && (
         <div className="mt-3 flex flex-col gap-1.5" data-testid="change-rows">
-          {diff.changes.map((change, index) => (
+          {rows.map((change, index) => (
             <ChangeRow key={`${change.category}-${change.label}-${index}`} change={change} index={index} />
           ))}
         </div>

@@ -65,6 +65,7 @@ export function isMaterial(change: ResearchChange): boolean {
     return move.times(100).gte(base.abs().times(MATERIAL_PRICE_MOVE_PCT))
   }
   if (change.label === CONFIDENCE_LABEL) {
+    if (change.direction === 'interrupted' || change.direction === 'restored') return false
     const before = asFiniteNumber(change.before)
     const after = asFiniteNumber(change.after)
     if (before === null || after === null) return false

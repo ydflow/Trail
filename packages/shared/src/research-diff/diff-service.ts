@@ -10,6 +10,7 @@ import type {
   ResearchSection,
   ResearchVerdict,
 } from '@finagent/core'
+import { isRuleReport, isVerdictPoint } from '../research/synthesizer-local.ts'
 import {
   CONFIDENCE_LABEL,
   isMaterial,
@@ -80,12 +81,10 @@ const SECTION_KEY_CATEGORIES: Record<string, DiffCategory> = {
 // A monetary amount in a rating or financial report is not a traded price.
 const PRICE_CAPABILITIES = new Set(['market.quote', 'market.kline', 'market.intraday', 'market.trades'])
 
-const VERDICT_SCORE: Record<ResearchVerdict, number> = {
+const VERDICT_SCORE: Record<Exclude<ResearchVerdict, 'unavailable'>, number> = {
   positive: 1,
   neutral: 0,
   negative: -1,
-  // No directional signal — treat as neutral for ordering purposes.
-  unavailable: 0,
 }
 
 export interface BuildDiffOptions {
@@ -152,32 +151,35 @@ function compareSections(previous: ResearchReport, current: ResearchReport): Res
     currentKeys.add(currentSection.key)
     const previousSection = previousByKey.get(currentSection.key)
     if (previousSection === undefined) {
+      if (lacksData(current, currentSection.key)) continue
       changes.push(
         change(
           category,
           'Section',
           undefined,
           currentSection.title,
-          'new',
+          dataGap(previous, current, currentSection.key) ?? 'new',
           evidenceForSection(currentSection)
         )
       )
       continue
     }
-    const verdictChange = compareVerdict(category, previousSection, currentSection)
+    const gap = dataGap(previous, current, currentSection.key)
+    const verdictChange = compareVerdict(category, previousSection, currentSection, gap)
     if (verdictChange) changes.push(verdictChange)
   }
 
   for (const previousSection of previous.sections) {
     const category = SECTION_KEY_CATEGORIES[previousSection.key]
     if (category === undefined || currentKeys.has(previousSection.key)) continue
+    if (lacksData(previous, previousSection.key)) continue
     changes.push(
       change(
         category,
         'Section',
         previousSection.title,
         undefined,
-        'removed',
+        dataGap(previous, current, previousSection.key) ?? 'removed',
         evidenceForSection(previousSection)
       )
     )
@@ -188,19 +190,37 @@ function compareSections(previous: ResearchReport, current: ResearchReport): Res
 function compareVerdict(
   category: DiffCategory,
   previous: ResearchSection,
-  current: ResearchSection
+  current: ResearchSection,
+  gap: DiffDirection | undefined
 ): ResearchChange | undefined {
-  if (previous.verdict === current.verdict) return undefined
-  const delta = VERDICT_SCORE[current.verdict] - VERDICT_SCORE[previous.verdict]
-  if (delta === 0) return undefined
+  const direction = gap ?? verdictDirection(previous.verdict, current.verdict)
+  if (direction === undefined) return undefined
   return change(
     category,
     VERDICT_CHANGE_LABEL,
     previous.verdict,
     current.verdict,
-    delta > 0 ? 'improved' : 'worsened',
+    direction,
     evidenceForSection(current)
   )
+}
+
+function verdictDirection(before: ResearchVerdict, after: ResearchVerdict): DiffDirection | undefined {
+  if (before === after) return undefined
+  if (before === 'unavailable' || after === 'unavailable') return 'incomparable'
+  return VERDICT_SCORE[after] > VERDICT_SCORE[before] ? 'improved' : 'worsened'
+}
+
+function dataGap(previous: ResearchReport, current: ResearchReport, key: string): DiffDirection | undefined {
+  const lost = lacksData(current, key)
+  if (lost === lacksData(previous, key)) return undefined
+  return lost ? 'interrupted' : 'restored'
+}
+
+function lacksData({ sections, capabilityRuns, runStatus }: ResearchReport, key: string): boolean {
+  const section = sections.find((item) => item.key === key)
+  if (!section) return capabilityRuns.some((run) => run.capabilityId === key && run.status !== 'success')
+  return section.verdict === 'unavailable' && section.evidence.length === 0 && runStatus !== 'completed'
 }
 
 // ── Key metrics (regex over evidence summaries) ────────────────────────────
@@ -385,13 +405,15 @@ function compareNumberMetric(
 
 function compareConfidence(previous: ResearchReport, current: ResearchReport): ResearchChange[] {
   if (previous.confidence === current.confidence) return []
+  const coverageOnly = isRuleReport(previous) && isRuleReport(current)
+  const [up, down] = coverageOnly ? (['restored', 'interrupted'] as const) : (['improved', 'worsened'] as const)
   return [
     change(
       'sentiment',
       CONFIDENCE_LABEL,
       previous.confidence,
       current.confidence,
-      current.confidence > previous.confidence ? 'improved' : 'worsened',
+      current.confidence > previous.confidence ? up : down,
       evidenceFromRuns(current)
     ),
   ]
@@ -411,14 +433,18 @@ function compareList(
   const changes: ResearchChange[] = []
   const previousItems = new Set(previous[key])
   const currentItems = new Set(current[key])
+  const gapBehind = (point: string, { sections }: ResearchReport) => {
+    const section = sections.find((item) => isVerdictPoint(point, item))
+    return section && dataGap(previous, current, section.key)
+  }
   for (const item of currentItems) {
     if (!previousItems.has(item)) {
-      changes.push(change(category, label, undefined, item, 'new', []))
+      changes.push(change(category, label, undefined, item, gapBehind(item, current) ?? 'new', []))
     }
   }
   for (const item of previousItems) {
     if (!currentItems.has(item)) {
-      changes.push(change(category, label, item, undefined, 'removed', []))
+      changes.push(change(category, label, item, undefined, gapBehind(item, previous) ?? 'removed', []))
     }
   }
   return changes
