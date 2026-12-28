@@ -427,6 +427,8 @@ $env:FINAGENT_AGENT_PROVIDER = 'pi-runtime'
 
 要保留此设置，可在 `%LOCALAPPDATA%\研迹2.0\trail.env` 中设置 `FINAGENT_AGENT_PROVIDER=pi-runtime`。当前终端的同名环境变量优先。API Key 在界面中填写，切勿写入仓库。[启动选项和排查步骤](docs/model-services.zh-CN.md#配置和故障排查)
 
+遇到空白页、缺少构建产物、模型无法连接或行情异常时，见[源码启动与排查手册](docs/source-troubleshooting.zh-CN.md)。
+
 ### 验证改动
 
 ```powershell
