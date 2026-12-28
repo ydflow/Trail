@@ -80,7 +80,7 @@ export const SecurityHeader: React.FC = () => {
           {symbol}
         </div>
         <div className="mt-1 text-[12px] text-foreground/54">
-          {t('security.header.quoteUnavailable', { error })}
+          {t(cache.timedOut ? 'security.header.quoteTimeout' : 'security.header.quoteUnavailable', { error })}
         </div>
       </div>
     );
