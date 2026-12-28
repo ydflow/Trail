@@ -89,6 +89,9 @@ test('checks quoted prices and closes with or without a currency sign and claims
       expect(altered.claims.filter(c => c.status === 'contradicted').map(c => c.id)).toEqual(['lastPrice0', 'close1']);
       const former = verify(text => text.replace(/(^| )(?=4\d\d\.)/g, '$1$'));
       expect(former.claims.map(c => c.status)).toEqual(Array(4).fill('supported'));
+      const introduced = verify(text => '1.02% higher on 2026-11-02 12.35 points above the average. ' + text);
+      expect(introduced.claims.map(c => [c.id, c.status, c.draft])).toEqual(checks.claims.map(c => [c.id, c.status, c.draft]));
+      expect(verify(() => '4.20 points above the average on 2026-11-02 12.35.')).toMatchObject({ blocked: false, claims: [{ id: 'section-0' }, { id: 'section-1' }] });
     }
   }
 });
