@@ -4,6 +4,7 @@ import type { AgentEvent, AutomationRule, WorkspaceContext } from '@finagent/cor
 import type { AnyProvider, ConnectionState } from '@finagent/shared';
 import { buildDiff } from '@finagent/shared/research-diff';
 import { MarketDataService as RealMarketDataService } from '../../../../packages/shared/src/agent/market-data-service.ts';
+import { MassiveFinancialDataProvider as RealMassiveProvider } from '../../../../packages/shared/src/providers/massive/adapter.ts';
 import type { LoginOutcome, StartLoginOptions } from '../../../../packages/shared/src/providers/longbridge/auth.ts';
 
 let lastKernelOptions: Record<string, unknown> | null = null;
@@ -919,6 +920,44 @@ describe('AgentKernelHost', () => {
       expect(calls).toHaveLength(2);
       host.dispose();
     });
+  });
+
+  it('probes Massive with the current settings on every connection test and keeps ordinary quotes cached', async () => {
+    let status = 200;
+    let endpoint = 'https://first.example';
+    const urls: string[] = [];
+    const request = spyOn(globalThis, 'fetch').mockImplementation((async (url: string) => {
+      urls.push(url);
+      return Response.json({ ticker: { lastTrade: { p: 120, t: 1_699_559_040_000 }, prevDay: { c: 119 } } }, { status });
+    }) as unknown as typeof fetch);
+    const massive = new RealMassiveProvider({ getApiKey: async () => 'test-key', getEndpoint: async () => endpoint });
+    listedProviders = [massive];
+    const host = new AgentKernelHost();
+    const test = () => host.testProviderConnection({ providerId: 'massive' });
+    const quote = () => massive.execute('market.quote', { symbol: 'AAPL.US' });
+    try {
+      expect(await test()).toMatchObject({ status: 'connected', diagnostic: 'healthy' });
+      expect(urls).toHaveLength(1);
+      expect(await quote()).toMatchObject({ ok: true });
+      expect(await quote()).toMatchObject({ ok: true });
+      expect(urls).toHaveLength(1);
+
+      status = 503;
+      endpoint = 'https://second.example';
+      expect(await test()).toMatchObject({ status: 'error', diagnostic: 'unreachable' });
+      expect(urls).toHaveLength(2);
+      expect(urls[1]).toStartWith('https://second.example/');
+      expect(await quote()).toMatchObject({ ok: true });
+      expect(urls).toHaveLength(2);
+
+      status = 200;
+      expect(await test()).toMatchObject({ status: 'connected', diagnostic: 'healthy' });
+      expect(urls).toHaveLength(3);
+      expect(connectionUpdates.map((update) => update.status)).toEqual(['connected', 'error', 'connected']);
+    } finally {
+      request.mockRestore();
+      host.dispose();
+    }
   });
 
   it('uses the provider-router fetchers for renderer market data', () => {

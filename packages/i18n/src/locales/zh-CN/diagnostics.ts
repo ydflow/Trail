@@ -9,6 +9,8 @@ export const diagnostics = {
   copied: '已复制',
   exportDiagnostics: '导出诊断',
   exporting: '正在导出…',
+  exportSaved: '诊断文件已保存。',
+  exportFailed: '导出失败，请重试或换一个位置保存。',
   notAvailable: '诊断当前不可用——诊断通道尚未接入。',
   sectionApplication: '应用',
   version: '版本',

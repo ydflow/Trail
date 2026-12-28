@@ -36,6 +36,7 @@ export const DiagnosticsTab: React.FC = () => {
   const [bundle, setBundle] = useState<DiagnosticsBundle | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [exportNotice, setExportNotice] = useState<'exportSaved' | 'exportFailed' | null>(null);
   const [copied, setCopied] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const [restartOutcome, setRestartOutcome] = useState<RuntimeRestartOutcome | null>(null);
@@ -58,8 +59,11 @@ export const DiagnosticsTab: React.FC = () => {
 
   const onExport = useCallback(async () => {
     setExporting(true);
+    setExportNotice(null);
     try {
-      await exportDiagnosticsBundle(client);
+      const result = await exportDiagnosticsBundle(client);
+      if (!result) setExportNotice('exportFailed');
+      else if (!result.canceled) setExportNotice('exportSaved');
     } finally {
       setExporting(false);
     }
@@ -111,6 +115,13 @@ export const DiagnosticsTab: React.FC = () => {
           </Button>
         </div>
       </div>
+
+      {exportNotice === 'exportSaved' && (
+        <p role="status" className="text-xs text-accent">{t('diagnostics.exportSaved')}</p>
+      )}
+      {exportNotice === 'exportFailed' && (
+        <p role="alert" className="text-xs text-destructive">{t('diagnostics.exportFailed')}</p>
+      )}
 
       {error && (
         <div className="rounded-[10px] border border-[color-mix(in_srgb,var(--info)_30%,transparent)] bg-[color-mix(in_srgb,var(--info)_10%,transparent)] px-4 py-3 text-[12px] text-foreground/78">

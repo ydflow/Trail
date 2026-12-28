@@ -187,3 +187,54 @@ it('labels mixed quote sources without a header and separates keyboard removal f
     container.remove();
   }
 });
+
+it('shows the trading currency with the original price and requests each profile once', async () => {
+  const { createRoot } = await import('react-dom/client');
+  const { Watchlist } = await import('./Watchlist');
+  const store = createStore();
+  const sample = demoQuote('TSLA.US')!.lastPrice.toFixed(2);
+  const rows = [
+    ['600519.SH', '¥380.00', 'Refresh failed'], ['603259.SH', '¥380.00', 'Refresh failed'],
+    ['0700.HK', 'HK$380.00', 'Refresh failed'], ['80700.HK', '¥380.00', 'Refresh failed'],
+    ['AAPL.US', '$380.00', 'Refresh failed'], ['TEST.XX', '380.00', 'Refresh failed'],
+    ['9988.HK', '—', ''], ['TSLA.US', '$' + sample, 'Sample data'],
+  ] as const;
+  const currencies: Record<string, string> = {
+    '603259.SH': 'HKD', '0700.HK': 'HKD', '80700.HK': 'CNY', 'AAPL.US': 'USD', '9988.HK': 'HKD', 'TSLA.US': 'CNY',
+  };
+  const symbols = rows.map(([symbol]) => symbol);
+  store.set(watchlistAtom, symbols);
+  const lookups: string[] = [];
+  let online = true;
+  const client: FinagentClient = { ...fallbackClient, market: { ...fallbackClient.market,
+    getQuote: async symbol => online && !['9988.HK', 'TSLA.US'].includes(symbol)
+      ? { ok: true, data: { ...demoQuote('AAPL.US')!, symbol, lastPrice: 380 } }
+      : { ok: false, error: { code: 'OFFLINE', message: 'Offline' } },
+    getStaticInfo: async symbol => {
+      lookups.push(symbol);
+      return { ok: true, data: { symbol, name: symbol, currency: currencies[symbol] } };
+    },
+  } };
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const row = (symbol: string) => container.querySelector(`[data-testid="watchlist-row-${symbol}"]`)!;
+  const prices = () => symbols.map(symbol => row(symbol).querySelector('.tabular-nums')!.firstElementChild!.textContent);
+  try {
+    await act(async () => root.render(
+      <Provider store={store}><TestI18n><FinagentClientProvider client={client}>
+        <Watchlist />
+      </FinagentClientProvider></TestI18n></Provider>
+    ));
+    expect(prices()).toEqual(rows.map(([, price]) => price));
+    expect(container.textContent).not.toContain('Refresh failed');
+    online = false;
+    await act(async () => { await Promise.all(symbols.map(symbol => store.set(fetchQuoteAtom, { client, symbol }))); });
+    await act(async () => { store.set(watchlistAtom, [...symbols].reverse()); });
+    expect(prices()).toEqual(rows.map(([, price]) => price));
+    for (const [symbol, , status] of rows) {
+      const hint = row(symbol).getAttribute('aria-describedby');
+      expect(hint ? row(symbol).querySelector(`[id="${hint}"]`)!.textContent : '', symbol).toBe(status);
+    }
+    expect(lookups.sort()).toEqual(symbols.filter(symbol => symbol !== '600519.SH').sort());
+  } finally { await act(async () => root.unmount()); }
+});

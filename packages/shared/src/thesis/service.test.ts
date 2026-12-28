@@ -286,6 +286,19 @@ describe('ThesisService', () => {
     expect(edited.updatedAt).toBe(3000);
     expect(edited.createdAt).toBe(1000);
   });
+
+  it('updateThesis stores a cleared target price as absent and keeps the evidence', async () => {
+    const { service } = buildService();
+    const thesis = await service.saveFromReport(makeReport());
+    const stored = async () => (await new ThesisRepository({ storageDir: dir }).get(thesis.id))!;
+
+    await service.updateThesis({ ...thesis, targetPrice: 123 });
+    expect((await stored()).targetPrice).toBe(123);
+    await service.updateThesis({ ...thesis, evidenceRefs: [] });
+
+    expect(await stored()).not.toHaveProperty('targetPrice');
+    expect((await stored()).evidenceRefs).toEqual(thesis.evidenceRefs);
+  });
 });
 
 it('labels external news without disabling the local thesis invalidation signal', async () => {
