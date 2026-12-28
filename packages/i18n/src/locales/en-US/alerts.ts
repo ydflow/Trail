@@ -4,6 +4,7 @@ import type { NamespaceResource } from '../keys.ts';
 export const alerts = {
   count: 'Alerts ({{count}})',
   new: '+ New',
+  statusFilter: 'Alert status',
   loading: 'Loading alerts...',
   noAlerts: 'No alerts configured',
   saveFailed: 'Could not save the alert change. Try again.',

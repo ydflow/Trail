@@ -11,15 +11,17 @@ import { TushareError } from '../../workspace/TushareData';
 
 export { normalizeListing };
 
-export function searchListings(query: string, watchlist: string[], names: Record<string, string>, stocks: TushareStock[]): TushareStock[] {
-  const directory = new Map<string, TushareStock>(watchlist.map(symbol => [symbol, { symbol, name: names[symbol] || symbol }]));
-  for (const stock of stocks) directory.set(stock.symbol, stock);
+export function searchListings(query: string, watchlist: string[], names: Record<string, string>, stocks: TushareStock[], mainlandOnly = false): TushareStock[] {
+  // Other markets are left out first, so they cannot use up the 20 places of the result.
+  const allowed = (symbol: string) => !mainlandOnly || isMainlandStockSymbol(symbol);
+  const directory = new Map<string, TushareStock>(watchlist.filter(allowed).map(symbol => [symbol, { symbol, name: names[symbol] || symbol }]));
+  for (const stock of stocks) if (allowed(stock.symbol)) directory.set(stock.symbol, stock);
   const needle = normalizeListing(query);
   if (!needle) return [...directory.values()].slice(0, 20);
   const exact = directory.get(needle);
   if (exact) return [exact];
   if (/^(?:\d{6}\.(?:SH|SZ)|[A-Z0-9]{1,6}\.(?:US|HK|SG|HAS))$/.test(needle)) {
-    return [{ symbol: needle, name: needle }];
+    return allowed(needle) ? [{ symbol: needle, name: needle }] : [];
   }
   return addStockCommands([], directory, needle, '').flatMap(item => item.stock ? [item.stock] : []);
 }
@@ -56,8 +58,7 @@ export function ListingPicker({ names, watchlist, onPick, close, mainlandOnly, i
       });
     return () => { disposed = true; };
   }, [tushare, request, refreshNames]);
-  const matches = searchListings(query, watchlist, names, stocks)
-    .filter(stock => !mainlandOnly || isMainlandStockSymbol(stock.symbol));
+  const matches = searchListings(query, watchlist, names, stocks, mainlandOnly);
   const list = useRef<HTMLDivElement>(null);
   function move(index: number) {
     const items = list.current?.querySelectorAll('button');
@@ -166,6 +167,8 @@ export function VoiceInput({ append, disabled, focus }: {
   const { dictation } = useFinagentClient();
   const [state, setState] = useState('');
   const active = useRef<symbol | null>(null);
+  const latestAppend = useRef(append);
+  latestAppend.current = append;
   const listening = state === 'listening';
 
   function cancel() {
@@ -196,7 +199,7 @@ export function VoiceInput({ append, disabled, focus }: {
       if (active.current !== request) return;
       if (result.status === 'ok') {
         setState('');
-        append(result.text);
+        latestAppend.current(result.text);
       } else {
         setState(result.status === 'denied' ? 'voiceDenied'
           : result.status === 'empty' ? 'voiceRetry' : 'voiceUnavailable');

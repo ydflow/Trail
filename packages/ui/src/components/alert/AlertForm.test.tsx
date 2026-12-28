@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Simulate } from 'react-dom/test-utils';
 import type { AlertRuleDraft } from '../../atoms';
 import { installHappyDom } from '../../test/setupHappyDom';
 import { withI18n } from '../../test/i18n';
@@ -107,6 +108,63 @@ describe('AlertForm symbol normalization', () => {
       await test.submit();
       expect(test.submitted).toHaveLength(0);
       expect(test.container.textContent).toContain('Symbol is required');
+    } finally {
+      await test.cleanup();
+    }
+  });
+
+  for (const input of ['BRK.B.US', ' brk.b.us ']) {
+    it(`accepts the US class share ${JSON.stringify(input)} and submits it once as BRK.B.US`, async () => {
+      const test = await render(input, 'en-US');
+      try {
+        await test.clickType('News');
+        await test.submit();
+        expect(test.submitted).toEqual([{ type: 'new_news', symbol: 'BRK.B.US' }]);
+      } finally {
+        await test.cleanup();
+      }
+    });
+  }
+
+  for (const input of ['AAPL.US', '600519.SH', '0700.HK']) {
+    it(`still accepts ${input}`, async () => {
+      const test = await render(input, 'en-US');
+      try {
+        await test.clickType('News');
+        await test.submit();
+        expect(test.submitted).toEqual([{ type: 'new_news', symbol: input }]);
+      } finally {
+        await test.cleanup();
+      }
+    });
+  }
+
+  for (const input of ['BRK..US', 'BRK.B..US', '.B.US', 'BRK.BB.US', 'BRK.A.B.US', 'BRK. B.US', 'BRK.B', 'BRK.B.HK', '600519.A.SH']) {
+    it(`still rejects ${JSON.stringify(input)}`, async () => {
+      const test = await render(input, 'en-US');
+      try {
+        await test.clickType('News');
+        await test.submit();
+        expect(test.submitted).toHaveLength(0);
+        expect(test.container.textContent).toContain('Invalid format');
+      } finally {
+        await test.cleanup();
+      }
+    });
+  }
+
+  it('still submits an alert type that needs no symbol', async () => {
+    const test = await render('', 'en-US');
+    try {
+      await test.clickType('Drawdown');
+      const input = test.container.querySelector('input');
+      expect(input).not.toBeNull();
+      await act(async () => {
+        input!.value = '10';
+        Simulate.change(input!);
+      });
+      await test.submit();
+      expect(test.submitted).toEqual([{ type: 'portfolio_drawdown', threshold: 0.1 }]);
     } finally {
       await test.cleanup();
     }

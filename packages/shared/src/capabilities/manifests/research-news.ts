@@ -31,7 +31,7 @@ export function createResearchNewsCapability(
       const news = sanitizeNewsItems(await fetchers.getNews(symbol));
       // NewsItem.timestamp is epoch SECONDS (see formatNews below);
       // provenance.marketTime is epoch MS everywhere else.
-      const latest = news[0];
+      const latest = news.find((item) => !item.timestampUnverified);
       return {
         data: news,
         provenance: {
@@ -54,7 +54,9 @@ function formatNews(symbol: string, news: NewsItem[]) {
     `${symbol} News`,
     '-----------------',
     ...news.slice(0, 10).map((item) => {
-      const time = new Date(item.timestamp * 1000).toLocaleString();
+      const time = item.timestampUnverified
+        ? 'Publication time unknown'
+        : new Date(item.timestamp * 1000).toLocaleString();
       return `- ${item.title} (${time})`;
     }),
   ].join('\n');

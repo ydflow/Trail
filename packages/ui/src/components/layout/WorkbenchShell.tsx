@@ -19,35 +19,26 @@ import { FinanceWorkspace } from '../workspace/FinanceWorkspace';
 import { FollowUpDispatch } from '../agent/FollowUps';
 import { AgentPanel } from '../agent/AgentPanel';
 import { WorkspaceTopbar } from './WorkspaceTopbar';
+import { reserveTurnHeights } from './conversationLayout';
 
 const SIZES_KEY = 'allotmentSizes';
 const DEFAULT_SIZES = [240, 810, 390];
 
-// Reserve the measured heights while the sash moves. Chromium can skip
-// offscreen turns without changing the scroll range to estimated heights.
 function resizeConversation(workbench: HTMLElement, sash: Element) {
   const body = workbench.querySelector<HTMLElement>('.trail-agent-body');
   if (!body) return;
-  const turns = Array.from(body.querySelectorAll<HTMLElement>('.trail-message-list .trail-chat-turn'));
-  if (!turns.length) return;
   const viewport = body.getBoundingClientRect();
-  const bounds = turns.map(turn => turn.getBoundingClientRect());
   // Keep the next visible message at its current offset after reflow.
   // The composer already keeps readers following the bottom pinned there.
   const reading = body.scrollTop > 0 && body.scrollHeight - body.clientHeight - body.scrollTop > 24;
+  const { turns, bounds, release } = reserveTurnHeights(body);
+  if (!turns.length) return;
   const firstStart = bounds.findIndex(box => box.top >= viewport.top && box.top < viewport.bottom);
   const index = firstStart >= 0 ? firstStart : bounds.findIndex(box => box.top < viewport.top && box.bottom > viewport.top);
   const anchor = reading && turns[index];
-  for (const [i, turn] of turns.entries()) {
-    turn.style.containIntrinsicBlockSize = `auto ${bounds[i].height}px`;
-    turn.style.contentVisibility = 'auto';
-  }
   // Allotment captures the pointer. This also covers a cancelled drag.
   sash.addEventListener('lostpointercapture', () => {
-    for (const turn of turns) {
-      turn.style.removeProperty('content-visibility');
-      turn.style.removeProperty('contain-intrinsic-block-size');
-    }
+    release();
     if (anchor) {
       const restore = () => {
         if (!body.isConnected || !body.contains(anchor) || anchor.style.contentVisibility) return;

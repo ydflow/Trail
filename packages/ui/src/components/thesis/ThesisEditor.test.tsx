@@ -51,3 +51,49 @@ it('keeps the edited draft after a null result or a rejected write and accepts a
     delete bridge.electronAPI;
   }
 });
+
+it.each([
+  { stored: 123, input: '', expected: undefined },
+  { stored: 123, input: '150.5', expected: 150.5 },
+  { stored: 123, input: '0', expected: 0 },
+  { stored: undefined, input: '', expected: undefined },
+])('saves target price $stored edited to "$input" after a failed attempt', async ({ stored, input, expected }) => {
+  const rest: InvestmentThesis = {
+    id: 'thesis', symbol: '600519.SH', sourceReportId: 'report', summary: 'Original', stance: 'bullish',
+    bullCase: ['Brand'], bearCase: ['Valuation'], catalysts: ['Earnings'], risks: ['Policy'],
+    evidenceRefs: [{ capabilityId: 'market.quote', runId: 'run', claim: 'Quote', fetchedAt: 1 }],
+    createdAt: 1, updatedAt: 1, lastReviewedAt: 1,
+  };
+  const withPrice = (targetPrice?: number) => targetPrice === undefined ? rest : { ...rest, targetPrice };
+  const requests: InvestmentThesis[] = [];
+  const bridge = window as unknown as { electronAPI?: unknown };
+  bridge.electronAPI = { thesis: { update: async (edited: InvestmentThesis) => {
+    requests.push(edited);
+    return requests.length === 1 ? { ok: false, error: { code: 'WRITE_FAILED', message: 'Disk full' } } : { ok: true, data: edited };
+  } } };
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const onSaved = mock();
+  const render = (key: string, thesis: InvestmentThesis) => act(async () => root.render(
+    <TestI18n><ThesisEditor key={key} thesis={thesis} onCancel={() => {}} onSaved={onSaved} /></TestI18n>
+  ));
+  const price = () => container.querySelector('input')!;
+  const save = () => act(async () => Array.from(container.querySelectorAll('button')).at(-1)!.click());
+  try {
+    await render('first', withPrice(stored));
+    expect(price().value).toBe(stored?.toString() ?? '');
+    await act(async () => { price().value = input; Simulate.change(price()); });
+    await save();
+    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    expect(price().value).toBe(input);
+    expect(onSaved).not.toHaveBeenCalled();
+    await save();
+    expect(requests).toStrictEqual([withPrice(expected), withPrice(expected)]);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    await render('reopened', onSaved.mock.calls[0][0]);
+    expect(price().value).toBe(input);
+  } finally {
+    await act(async () => root.unmount());
+    delete bridge.electronAPI;
+  }
+});

@@ -46,15 +46,23 @@ export const ExportMenu: React.FC<ExportMenuProps> = ({ report }) => {
   const [busy, setBusy] = useState<MenuAction | null>(null);
   const [error, setError] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const busyItemRef = useRef<HTMLElement | null>(null);
 
   // Close on outside click or Escape.
   useEffect(() => {
     if (!open) return;
+    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     const onPointerDown = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setOpen(false);
+      if (!menuRef.current || menuRef.current.contains(event.target as Node)) return;
+      busyItemRef.current = null;
+      setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      const active = document.activeElement;
+      if (active === document.body || menuRef.current?.contains(active)) triggerRef.current?.focus();
     };
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
@@ -63,6 +71,31 @@ export const ExportMenu: React.FC<ExportMenuProps> = ({ report }) => {
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !busy) return;
+    busyItemRef.current = document.activeElement as HTMLElement;
+    return () => {
+      const item = busyItemRef.current;
+      if (!item || document.activeElement !== document.body) return;
+      (item.isConnected ? item : triggerRef.current)?.focus({ preventScroll: true });
+    };
+  }, [open, busy]);
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (event.key === 'Enter' && event.repeat) event.preventDefault();
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const down = event.key === 'ArrowDown';
+    if (!down && (event.key !== 'ArrowUp' || !open)) return;
+    event.preventDefault();
+    if (!open) {
+      setOpen(true);
+      return;
+    }
+    const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    const index = items.indexOf(event.target as HTMLElement);
+    items.at(down ? (index + 1) % items.length : Math.max(index, 0) - 1)?.focus();
+  };
 
   async function runAction(action: MenuAction, attempt: () => Promise<boolean>): Promise<void> {
     setError(null);
@@ -98,8 +131,9 @@ export const ExportMenu: React.FC<ExportMenuProps> = ({ report }) => {
   };
 
   return (
-    <div className="relative" ref={menuRef} data-testid="export-menu">
+    <div className="relative" ref={menuRef} onKeyDown={handleKeyDown} data-testid="export-menu">
       <button
+        ref={triggerRef}
         type="button"
         disabled={report.verification?.blocked}
         onClick={() => setOpen((value) => !value)}

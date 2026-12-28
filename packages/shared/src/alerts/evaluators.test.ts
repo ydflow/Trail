@@ -1,8 +1,8 @@
-import { beforeAll, describe, expect, it } from 'bun:test';
+import { afterEach, beforeAll, describe, expect, it, setSystemTime } from 'bun:test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { AlertRule, AlertRuleBase, Quote } from '@finagent/core';
-import { parseDividendResponse } from '@finagent/longbridge-tools';
+import { parseDividendResponse, parseNewsResponse } from '@finagent/longbridge-tools';
 import { evaluateRule } from './evaluators.ts';
 import { base, makeRegistry, makeSnapshotContext } from './testing.ts';
 
@@ -180,6 +180,46 @@ describe('new_news', () => {
     const registry = makeRegistry({ 'research.news': [] });
     const r = rule({}, { symbol: 'NVDA.US', type: 'new_news' });
     expect(await evaluateRule(r, registry, { now })).toBeNull();
+  });
+
+  describe('with unverified publication times', () => {
+    afterEach(() => {
+      setSystemTime();
+    });
+
+    const fetchAt = (seconds: number, entries: object[]) => {
+      setSystemTime(new Date(seconds * 1000));
+      return parseNewsResponse(JSON.stringify(entries));
+    };
+
+    it.each([undefined, null, '', 'not-a-date'])(
+      'does not trigger again when the publication date is %p and only the fetch time moved',
+      async (published_at) => {
+        const entries = [{ id: 'n-1', title: 'Undated fixture', published_at }];
+        const [first] = fetchAt(NOW_S, entries);
+        const [second] = fetchAt(NOW_S + 60, entries);
+        expect(second.timestamp - first.timestamp).toBe(60);
+        const registry = makeRegistry({ 'research.news': [second] });
+        const r = rule({ lastCheckedAt: first.timestamp * 1000 }, { symbol: 'NVDA.US', type: 'new_news' });
+        expect(await evaluateRule(r, registry, { now })).toBeNull();
+      }
+    );
+
+    it('still triggers for the headline with a real date in a mixed list', async () => {
+      const registry = makeRegistry({
+        'research.news': fetchAt(NOW_S + 120, [
+          { id: 'undated', title: 'Undated' },
+          { id: 'fresh', title: 'Fresh', published_at: String(NOW_S + 60) },
+          { id: 'invalid', title: 'Invalid', published_at: 'not-a-date' },
+          { id: 'old', title: 'Old', published_at: String(NOW_S - 60) },
+        ]),
+      });
+      const r = rule({ lastCheckedAt: NOW_MS }, { symbol: 'NVDA.US', type: 'new_news' });
+      const event = await evaluateRule(r, registry, { now });
+      expect(event?.title).toBe('NVDA.US: 1 new headline');
+      expect(event?.message).toBe('Fresh');
+      expect(event?.payload).toEqual({ items: [{ id: 'fresh', title: 'Fresh' }] });
+    });
   });
 
   const firstCheck = { createdAt: NOW_MS };

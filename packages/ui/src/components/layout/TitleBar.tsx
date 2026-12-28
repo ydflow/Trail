@@ -5,13 +5,31 @@ import { Info } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '../primitives/Dialog';
 import { AboutView } from '../about/AboutView';
+import { reserveTurnHeights } from './conversationLayout';
 
 const trailLogoUrl = new URL('../../assets/trail-logo.png', import.meta.url).href;
+
+// Keep the background chat out of modal style updates through the exit transition.
+function AboutContent({ opener }: { opener: React.RefObject<HTMLButtonElement> }) {
+  React.useLayoutEffect(() => {
+    const body = opener.current?.closest('.mac-app-window')?.querySelector<HTMLElement>('.trail-agent-body');
+    if (!body || body.clientHeight === 0 || body.scrollHeight <= body.clientHeight) return;
+    const { release } = reserveTurnHeights(body);
+    // Window resizing can rewrap the chat, invalidating the measured heights.
+    window.addEventListener('resize', release, { once: true });
+    return () => {
+      window.removeEventListener('resize', release);
+      requestAnimationFrame(release);
+    };
+  }, [opener]);
+  return <AboutView />;
+}
 
 export const TitleBar: React.FC = () => {
   const { t } = useTranslation();
   const [desktop, setDesktop] = useAtom(desktopEnabledAtom);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const opener = React.useRef<HTMLButtonElement>(null);
 
   if (desktop && !/Mac/.test(navigator.platform)) return null;
   return (
@@ -42,6 +60,7 @@ export const TitleBar: React.FC = () => {
         <button
           type="button"
           onClick={() => setAboutOpen(true)}
+          ref={opener}
           aria-label={t('navigation.aboutAria')}
           className="flex h-5 w-5 items-center justify-center rounded text-foreground/50 transition-smooth hover:bg-black/5 hover:text-foreground"
         >
@@ -50,7 +69,7 @@ export const TitleBar: React.FC = () => {
       </div>
 
       <Dialog open={aboutOpen} onClose={() => setAboutOpen(false)} title={t('navigation.aboutTitle')}>
-        <AboutView />
+        <AboutContent opener={opener} />
       </Dialog>
     </header>
   );
