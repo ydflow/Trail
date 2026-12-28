@@ -305,7 +305,7 @@ async function evaluateNews(
   if (!items || items.length === 0) return null;
   const cursorMs = rule.lastCheckedAt ?? rule.lastTriggeredAt ?? 0;
   const fresh = items
-    .filter((item) => secondsToMs(item.timestamp) > cursorMs)
+    .filter((item) => !item.timestampUnverified && secondsToMs(item.timestamp) > cursorMs)
     .sort((a, b) => b.timestamp - a.timestamp);
   if (fresh.length === 0) return null;
   const newest = fresh.slice(0, 3).map((item) => ({ id: item.id, title: item.title }));
