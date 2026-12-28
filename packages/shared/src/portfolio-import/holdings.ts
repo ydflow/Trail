@@ -27,6 +27,11 @@ const amount=(v:string)=>{
   if(!/^(?:\d{1,12}|\d{1,3}(?:,\d{3}){1,3})(?:\.\d{1,8})?$/.test(v)) invalid();
   return Number(v.replace(/,/g,''));
 };
+function quoting(separator:string) {
+  const space=`[^\\S${separator}]*`;
+  const cell=`(?:[^"${separator}]*|${space}"[^"]*(?:""[^"]*)*"${space})`;
+  return new RegExp(`^${cell}(?:${separator}${cell})*$`);
+}
 function instrument(raw:string) {
   const symbol=raw.toUpperCase();
   if (symbol==='现金'||symbol==='CASH') return 'CASH';
@@ -40,9 +45,9 @@ const currencies:Record<string,string>={SH:'CNY',SZ:'CNY',HK:'HKD',US:'USD',SG:'
 export function parseHoldings(text:string,now:number) {
   if (text.length>524288 || text.includes('\u0000') || text.includes('�')) invalid();
   const [head,...rows]=splitCsvRows(text.replace(/^\uFEFF/,'')).filter(r=>r.trim());
-  if(head && head.split('"').length%2===0) invalid();
+  const separator=head?.includes('\t')?'\t':',', quoted=quoting(separator);
+  if(head && !quoted.test(head)) invalid();
   if(!head || !rows.length || rows.length>500) invalid('limit');
-  const separator=head.includes('\t')?'\t':',';
   const header=splitCsvLine(head,separator).map(clean);
   const mapping=new Map<string,number>();
   header.forEach((cell,i)=>{
@@ -56,7 +61,7 @@ export function parseHoldings(text:string,now:number) {
   const lots=new Map<string,Lot>(), rates=new Map<string,number>();
   let duplicates=0, at='';
   for(const row of rows) {
-    if((row.split('"').length%2)===0) invalid();
+    if(!quoted.test(row)) invalid();
     const cells=splitCsvLine(row,separator);
     if(cells.length!==header.length) invalid();
     const get=(field:keyof typeof columns)=>cells[mapping.get(field)??-1]?.trim()??'';

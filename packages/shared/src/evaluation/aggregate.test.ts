@@ -21,6 +21,7 @@ import {
   countFailureModes,
   gatePassed,
   summarizeExperiment,
+  summarizeMetricsForComparison,
   verdictForRun,
 } from './aggregate.ts';
 
@@ -234,6 +235,39 @@ describe('aggregateScores (spec §75)', () => {
     expect(aggregateScores(results, ['groundedness'])).toEqual([
       { metric: 'groundedness', score: 1, sampleCount: 1 },
     ]);
+  });
+
+  it('excludes NaN and Infinity from averages, composite, and comparison summary', () => {
+    const results = [1, 0, NaN, Infinity].map((value) =>
+      makeResult([makeScore('groundedness', value)])
+    );
+    expect(aggregateScores(results, ['groundedness'])).toEqual([
+      { metric: 'groundedness', score: 0.5, sampleCount: 2 },
+    ]);
+    expect(compositeScore(results)).toBe(0.5);
+    expect(summarizeMetricsForComparison(results).groundedness).toBe(0.5);
+  });
+
+  it('keeps a zero score and ignores -Infinity', () => {
+    const results = [0, -Infinity].map((value) =>
+      makeResult([makeScore('groundedness', value)])
+    );
+    expect(aggregateScores(results, ['groundedness'])).toEqual([
+      { metric: 'groundedness', score: 0, sampleCount: 1 },
+    ]);
+    expect(compositeScore(results)).toBe(0);
+    expect(summarizeMetricsForComparison(results).groundedness).toBe(0);
+  });
+
+  it('returns no measurable score when every value is missing or non-finite', () => {
+    const results = [NaN, Infinity, -Infinity, null].map((value) =>
+      makeResult([makeScore('groundedness', value)])
+    );
+    expect(aggregateScores(results, ['groundedness'])).toEqual([
+      { metric: 'groundedness', score: null, sampleCount: 0 },
+    ]);
+    expect(compositeScore(results)).toBeNull();
+    expect('groundedness' in summarizeMetricsForComparison(results)).toBe(false);
   });
 });
 
