@@ -216,7 +216,7 @@ function interfaceChecks(report: ResearchReport, outcomes: RunOutcome[]) {
     if (key === 'market.quote' || key === 'market.kline') {
       const bars = Array.isArray(entry?.data) ? entry.data.slice(-60) : [];
       const quote = key === 'market.quote';
-      const prices = [...text.matchAll(/(?:¥|\$|^(?=\d+\.)|\d{4}-\d{2}-\d{2} (?=\d+\.))([+-]?\d+(?:\.\d+)?)/g)].map(m => m[1]);
+      const prices = [...text.matchAll(/(?:¥|\$|(?:^|\d{4}-\d{2}-\d{2} )(?=\d+\.\d{2}(?!\.?\d)))([+-]?\d+(?:\.\d+)?)/g)].map(m => m[1]);
       const currency = /[¥$]/.test(text) ? money : '—';
       const readings: Array<[string, unknown, string | undefined]> = quote
         ? [['lastPrice', row, prices[0]], ['change', row, /(?:较前收 |previous close )([+-]?\d+(?:\.\d+)?)/.exec(text)?.[1]]]

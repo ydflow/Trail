@@ -911,7 +911,7 @@ describe('buildDiff price across summary formats', () => {
   it('reads the price that ends a point-in-time quote summary', () => {
     const cutoff = (symbol: string, price: string) =>
       `${symbol} · 1 available · 0 excluded · 2026-11-02T08:00:00.000Z · ${price}`
-    for (const [symbol, price] of [['0700.HK', 'HK$420.50'], ['BABA.HAS', '420.50']]) {
+    for (const [symbol, price] of [['0700.HK', 'HK$420.50'], ['BABA.HAS', '420.50'], ['300750.SZ', '¥420.50'], ['399001.SZ', '420.50']]) {
       const diff = buildDiff(
         single('market.quote', 'old', cutoff(symbol, '$414.20')),
         single('market.quote', 'new', cutoff(symbol, price)),
@@ -926,6 +926,7 @@ describe('buildDiff price across summary formats', () => {
       ['market.kline', 'C52.SG K-Line (1d)\n-----------------'],
       ['market.intraday', 'C38U.SG Intraday\n-----------------'],
       ['market.trades', '0 recent trades for C38U.SG.'],
+      ['market.kline', '300750.SZ · 5 available · 0 excluded · 2026-11-02T08:00:00.000Z'],
     ]) {
       expect(buildDiff(single(id, 'old', 'C38U.SG: $2.10'), single(id, 'new', summary)).changes).toEqual([])
     }

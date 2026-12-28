@@ -9,6 +9,7 @@ export function formatMarketPrice(symbol: string, value: number): string {
 }
 
 export function readMarketPrice(summary: string): number | undefined {
-  const amount = /(?:[$¥]|\[(?:up|down)\] \S+: |latest @ |Z · )([0-9]+(?:\.[0-9]+)?)/.exec(summary);
+  const amount = /[$¥]([0-9]+(?:\.[0-9]+)?)/.exec(summary)
+    ?? /(?:\[(?:up|down)\] \S+: |latest @ |\dZ · )([0-9]+(?:\.[0-9]+)?)/.exec(summary);
   return amount ? Number(amount[1]) : undefined;
 }
