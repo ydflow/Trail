@@ -149,6 +149,11 @@ function clamp01(value: number): number {
   return value
 }
 
+/** Date-only events are stored as UTC midnight, so date windows compare UTC calendar days. */
+function utcDay(seconds: number): number {
+  return Math.floor(seconds / 86_400)
+}
+
 function fmtPct(value: number, digits = 1): string {
   const sign = value > 0 ? '+' : ''
   return `${sign}${value.toFixed(digits)}%`
@@ -610,13 +615,14 @@ const upcomingEarnings: ScreeningStrategyDef = {
       (event) => event.type?.toLowerCase() === 'financial'
     )
     if (events.length === 0) return null
-    const horizon = ctx.nowSeconds + EARNINGS_WINDOW_DAYS * 86_400
+    const today = utcDay(ctx.nowSeconds)
+    const horizon = today + EARNINGS_WINDOW_DAYS
     const upcoming = events
-      .filter((event) => event.date >= ctx.nowSeconds && event.date <= horizon)
+      .filter((event) => utcDay(event.date) >= today && utcDay(event.date) <= horizon)
       .sort((a, b) => a.date - b.date)
     if (upcoming.length === 0) return null
     const next = upcoming[0]
-    const daysUntil = Math.max(0, Math.ceil((next.date - ctx.nowSeconds) / 86_400))
+    const daysUntil = utcDay(next.date) - today
     return candidate(ctx, {
       score: clamp01(1 - daysUntil / EARNINGS_WINDOW_DAYS),
       reasons: [`Earnings in ${daysUntil}d (${new Date(next.date * 1000).toISOString().slice(0, 10)})`],
@@ -691,7 +697,6 @@ const dividendEvents: ScreeningStrategyDef = {
   capabilityIds: ['company.dividends'],
   compute(ctx) {
     const records = ctx.data.dividends ?? []
-    const utcDay = (seconds: number) => Math.floor(seconds / 86_400)
     const today = utcDay(ctx.nowSeconds)
     const horizon = today + DIVIDEND_WINDOW_DAYS
     const upcoming = records
