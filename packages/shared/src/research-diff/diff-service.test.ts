@@ -879,6 +879,35 @@ describe('buildDiff price across summary formats', () => {
     })
   }
 
+  it.each([
+    [
+      'NVDA.US K-Line (1d)\n10/13: O$70 H$105 L$50 C$100 V300',
+      'NVDA.US K-Line (1d)\n10/14: O$80.00 H$110.00 L$70.00 C$100.00 V400',
+      'NVDA.US K-Line (1d)\n10/15: O$90.00 H$112.00 L$80.00 C$104.50 V500',
+    ],
+    [
+      'NVDA.US K-Line (1d)\n10/13: O$70 H$105 L$50 C$90.50 V300\n10/14: O$80 H$110 L$70 C$100 V400',
+      'NVDA.US K-Line (1d)\n10/14: O$80.00 H$110.00 L$70.00 C$97.25 V400\n10/15: O$90.00 H$112.00 L$80.00 C$100.00 V500',
+      'NVDA.US K-Line (1d)\n10/15: O$90.00 H$112.00 L$80.00 C$100.00 V500\n10/16: O$95.00 H$115.00 L$85.00 C$104.50 V600',
+    ],
+    [
+      '0700.HK K-Line (1d)\n10/13: O$70 H$105 L$50 C$100 V300',
+      '0700.HK K-Line (1d)\n10/14: OHK$80 HHK$110 LHK$70 CHK$100 V400',
+      '0700.HK K-Line (1d)\n10/15: OHK$90.00 HHK$112.00 LHK$80.00 CHK$104.50 V500',
+    ],
+    [
+      'NVDA.US Intraday\n09:30: $70\n09:31: $100',
+      'NVDA.US Intraday\n09:30: $80.00 (V: 300)\n09:31: $100.00 (V: 400)',
+      'NVDA.US Intraday\n09:30: $90.00 (V: 300)\n09:31: $104.50 (V: 400)',
+    ],
+  ])('reads the latest price when an older report wrote it without decimals: %j', (old, same, moved) => {
+    const id = old.includes('Intraday') ? 'market.intraday' : 'market.kline'
+    expect(buildDiff(single(id, 'old', old), single(id, 'same', same)).changes).toEqual([])
+    expect(buildDiff(single(id, 'old', old), single(id, 'moved', moved)).changes).toMatchObject([
+      { label: 'Price', before: 100, after: 104.5, direction: 'improved' },
+    ])
+  })
+
   it('reads the price that ends a point-in-time quote summary', () => {
     const cutoff = (symbol: string, price: string) =>
       `${symbol} · 1 available · 0 excluded · 2026-11-02T08:00:00.000Z · ${price}`
@@ -894,6 +923,7 @@ describe('buildDiff price across summary formats', () => {
   it('does not read a price from a summary without one', () => {
     for (const [id, summary] of [
       ['market.kline', 'C38U.SG K-Line (1d)\n-----------------'],
+      ['market.kline', 'C52.SG K-Line (1d)\n-----------------'],
       ['market.intraday', 'C38U.SG Intraday\n-----------------'],
       ['market.trades', '0 recent trades for C38U.SG.'],
     ]) {

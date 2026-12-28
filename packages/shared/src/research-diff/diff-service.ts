@@ -307,12 +307,12 @@ function extractPrice(summary: string): number | undefined {
   if (/target\b/i.test(summary)) return undefined
   // Kline summaries render one row per day, oldest first, with closes as C$123.45.
   // The latest close is the last row, so take the last match.
-  const closes = [...summary.matchAll(/\bC(?:HK)?[$¥]?([0-9]+\.[0-9]+)/gi)]
+  const closes = [...summary.matchAll(/\bC(?:(?:HK)?[$¥]|(?=[0-9]+\.[0-9]))([0-9]+(?:\.[0-9]+)?)/gi)]
   const latestClose = closes.at(-1)
   if (latestClose) return Number(latestClose[1])
   // Intraday summaries render one row per tick, oldest first; the latest price is the last row.
   if (/\bIntraday\b/.test(summary)) {
-    const prices = [...summary.matchAll(/(?:[$¥]|: )([0-9]+(?:\.[0-9]+)?) \(V/g)]
+    const prices = [...summary.matchAll(/(?:[$¥]|: (?=[0-9.]+ \(V))([0-9]+(?:\.[0-9]+)?)/g)]
     const latest = prices.at(-1)
     return latest ? Number(latest[1]) : undefined
   }
