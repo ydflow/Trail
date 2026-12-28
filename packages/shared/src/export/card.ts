@@ -20,6 +20,8 @@ export interface ShareCard {
   text: string
 }
 
+const PROJECT_URL = 'https://github.com/ydflow/Trail'
+
 const CARD_WIDTH = 640
 const CARD_HEIGHT = 460
 
@@ -200,7 +202,7 @@ export function reportToShareCard(report: ResearchReport): ShareCard {
     textLines.push(`${section.title}: ${VERDICT_LABEL[section.verdict]}`)
   }
   textLines.push(report.risks[0] ? `Key risk: ${report.risks[0]}` : 'Key risk: none flagged')
-  textLines.push('— Trail research snapshot')
+  textLines.push('— Trail research snapshot', PROJECT_URL)
 
   return { svg, text: textLines.join('\n') }
 }
