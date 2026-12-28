@@ -83,6 +83,10 @@ export function verdictForRun(run: EvaluationRun): EvaluationResultRecord['verdi
   return worst === 'pass' && hasJudgeError ? 'not-applicable' : worst;
 }
 
+function isMeasurableScore(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
 export function aggregateScores(
   results: EvaluationResultRecord[],
   metrics: readonly EvaluationMetricId[],
@@ -90,7 +94,7 @@ export function aggregateScores(
   return metrics.map((metric) => {
     const values = results
       .map((result) => result.scores.find((score) => score.metric === metric)?.score)
-      .filter((value): value is number => typeof value === 'number');
+      .filter(isMeasurableScore);
     const score = values.length > 0 ? values.reduce((a, b) => a + b, 0) / values.length : null;
     return { metric, score, sampleCount: values.length };
   });
@@ -114,7 +118,7 @@ export function compositeScore(results: EvaluationResultRecord[]): number | null
   const values: number[] = [];
   for (const result of results) {
     for (const score of result.scores) {
-      if (typeof score.score === 'number') values.push(score.score);
+      if (isMeasurableScore(score.score)) values.push(score.score);
     }
   }
   return values.length > 0 ? values.reduce((a, b) => a + b, 0) / values.length : null;
@@ -261,7 +265,9 @@ export function summarizeMetricsForComparison(
   const metrics = EVALUATION_METRICS.map((m) => m.id);
   const out: Partial<Record<EvaluationMetricId, number>> = {};
   for (const aggregate of aggregateScores(results, metrics)) {
-    if (aggregate.score !== null) out[aggregate.metric] = aggregate.score;
+    if (aggregate.score !== null && aggregate.sampleCount > 0 && Number.isFinite(aggregate.score)) {
+      out[aggregate.metric] = aggregate.score;
+    }
   }
   return out;
 }

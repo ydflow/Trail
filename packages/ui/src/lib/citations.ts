@@ -32,6 +32,7 @@ export function collectCitationSources(message: Pick<Message, 'toolCalls' | 'fin
       ...extractUrl(toolCall.result),
       retrievedAt: envelope?.retrievedAt ?? toolCall.completedAt ?? toolCall.startedAt,
       ...(envelope?.asOf !== undefined ? { asOf: envelope.asOf } : {}),
+      ...(envelope?.delayed !== undefined ? { delayed: envelope.delayed } : {}),
       ...(envelope ? { stale: envelope.stale } : {}),
       status: toolCall.status,
     });
