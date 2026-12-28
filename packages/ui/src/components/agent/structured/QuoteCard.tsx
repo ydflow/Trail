@@ -9,8 +9,12 @@ const fmtNum = (n: number | null | undefined, digits = 2): string =>
 
 const fmtCompact = (n: number | null | undefined): string => formatCompactNumber(n ?? undefined);
 
-const fmtTime = (ts: number | null | undefined): string =>
-  ts == null || Number.isNaN(ts) ? '—' : new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+function fmtTime(ts: number | null | undefined): string {
+  if (ts == null || !Number.isFinite(ts) || ts <= 0) return '—';
+  const ms = ts < 10_000_000_000 ? ts * 1000 : ts;
+  if (ms > 8_640_000_000_000_000) return '—';
+  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
 
 const signed = (n: number): string => `${n >= 0 ? '+' : ''}${n.toFixed(2)}`;
 
@@ -52,7 +56,7 @@ export const QuoteCard: React.FC<QuoteCardProps> = ({ quote }) => {
             { label: t('agent.quote.low'), value: fmtNum(quote.low) },
             { label: t('agent.quote.prevClose'), value: fmtNum(quote.prevClose) },
             { label: t('agent.quote.volume'), value: fmtCompact(quote.volume) },
-            { label: t('agent.quote.updated'), value: fmtTime(quote.timestamp) },
+            { label: t('agent.quote.updated'), value: fmtTime(quote.timestampUnverified ? undefined : quote.timestamp) },
           ]}
         />
       </div>
