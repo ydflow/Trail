@@ -158,9 +158,7 @@ export function checkKeyParity(): LocaleParityIssue[] {
         }
       }
     }
-    for (const key of Object.keys(otherFlat)) {
-      if (!(key in flat)) issues.push({ type: 'extra', locale, key });
-    }
+    // Keys present only in the other locale are reported on the reverse traversal.
   }
   return issues;
 }

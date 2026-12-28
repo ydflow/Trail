@@ -46,15 +46,23 @@ describe('translation resources (spec §7–9, §81–82)', () => {
     }
   });
 
-  it('throws on broken parity (missing zh key / mismatched interpolation)', () => {
-    // Simulate a zh-CN missing key by temporarily removing one.
-    const zhNav = resources['zh-CN'].navigation as Record<string, string>;
-    const before = zhNav['today'];
-    delete zhNav['today'];
-    expect(() => assertKeyParity()).toThrow(/I18N_KEY_PARITY/);
-    zhNav['today'] = before;
-    expect(() => assertKeyParity()).not.toThrow();
-  });
+  for (const locale of ['zh-CN', 'en-US'] as const) {
+    it(`reports a missing ${locale} key exactly once`, () => {
+      const nav = resources[locale].navigation as Record<string, string>;
+      const before = nav.today;
+      delete nav.today;
+      try {
+        expect(checkKeyParity()).toEqual([
+          { type: 'missing', locale, key: 'navigation.today' },
+        ]);
+        expect(() => assertKeyParity()).toThrow(/I18N_KEY_PARITY: 1 issue/);
+      } finally {
+        nav.today = before;
+      }
+      expect(checkKeyParity()).toEqual([]);
+      expect(() => assertKeyParity()).not.toThrow();
+    });
+  }
 
   it('detects interpolation variable mismatches across locales', () => {
     const enFlat = flattenLocale('en-US');
