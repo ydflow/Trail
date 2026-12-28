@@ -383,6 +383,45 @@ describe('events rules', () => {
     expect(rule.compute(makeContext({}))).toBeNull()
   })
 
+  describe('upcoming-earnings on the UTC calendar', () => {
+    const rule = getScreeningStrategy('upcoming-earnings')!
+    const DAY = 86_400
+    const D = Date.UTC(2026, 4, 20) / 1000
+    const screen = (nowSeconds: number, dates: number[]) =>
+      rule.compute({
+        ...makeContext({
+          calendar: dates.map((date, i) => ({ ...calendarEvent('AAPL.US', 0), id: `e${i + 1}`, date })),
+        }),
+        nowSeconds,
+      })
+
+    it('keeps an announcement a hit from midnight to the last second of its day', () => {
+      for (const now of [D, D + 1, D + 43_200, D + DAY - 1]) {
+        const result = screen(now, [D])
+        expect(result?.metrics, String(now - D)).toEqual({ daysUntil: 0, date: D })
+        expect(result?.score).toBe(1)
+        expect(result?.reasons).toEqual(['Earnings in 0d (2026-05-20)'])
+      }
+      expect(screen(D + DAY, [D])).toBeNull()
+    })
+
+    it('includes day 30 and excludes day 31 at any time of day', () => {
+      for (const now of [D, D + 1, D + DAY - 1]) {
+        expect(screen(now, [D + 30 * DAY])?.metrics, String(now - D)).toEqual({
+          daysUntil: 30,
+          date: D + 30 * DAY,
+        })
+        expect(screen(now, [D + 31 * DAY]), String(now - D)).toBeNull()
+      }
+    })
+
+    it('picks today over a later date from unordered events', () => {
+      const dates = [D + 31 * DAY, D + 3 * DAY, D - DAY, D]
+      expect(screen(D + 43_200, dates)?.metrics).toEqual({ daysUntil: 0, date: D })
+      expect(screen(D + DAY + 43_200, dates)?.metrics).toEqual({ daysUntil: 2, date: D + 3 * DAY })
+    })
+  })
+
   it('rating-changes requires buy consensus plus target upside', () => {
     const rule = getScreeningStrategy('rating-changes')!
     const result = rule.compute(
