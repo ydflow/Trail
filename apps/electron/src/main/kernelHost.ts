@@ -2306,7 +2306,8 @@ export class AgentKernelHost {
     const probe = await provider.execute(
       'market.quote',
       { symbol: 'AAPL.US' },
-      AbortSignal.timeout(10_000)
+      AbortSignal.timeout(10_000),
+      { skipCache: true }
     );
     const health: ProviderHealth = probe.ok
       ? {

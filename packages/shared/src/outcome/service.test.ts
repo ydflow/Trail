@@ -146,4 +146,91 @@ describe('OutcomeService.evaluateDue', () => {
     expect(outcomes[0].reason).toBe('no-price-data')
     expect(await repository.getOutcomeByOpinionId('opinion-null')).toBeDefined()
   })
+
+  it.each([
+    { entryPrice: 100, reason: 'no-price-data' },
+    { entryPrice: undefined, reason: 'entry-unknown' },
+  ])('retries missing prices and replaces the $reason outcome after recovery', async ({ entryPrice, reason }) => {
+    await repository.saveOpinion(dueOpinion('opinion-retry', '600519.SH', { entryPrice }))
+    let fetches = 0
+    let history: Kline[] | null = null
+    const fetcher = async (): Promise<Kline[] | null> => {
+      fetches += 1
+      return history
+    }
+
+    await service.evaluateDue(NOW_MS, fetcher)
+    expect(await repository.listOutcomes()).toMatchObject([{ status: 'unable', reason }])
+
+    history = barsForDue([100, 110])
+    const recovered = await service.evaluateDue(NOW_MS + 10_000, fetcher)
+    expect(fetches).toBe(2)
+    expect(recovered).toHaveLength(1)
+    expect(recovered[0]).toMatchObject({
+      status: 'evaluated',
+      evaluatedAt: NOW_MS + 10_000,
+      entryPrice: 100,
+      exitPrice: 110,
+    })
+    expect(recovered[0].reason).toBeUndefined()
+
+    const reloaded = new OutcomeRepository(new JsonFileStore(dir))
+    expect(await reloaded.listOutcomes()).toEqual(recovered)
+    expect(await service.evaluateDue(NOW_MS + 20_000, fetcher)).toEqual([])
+    expect(fetches).toBe(2)
+  })
+
+  it('keeps one unable outcome while prices stay missing', async () => {
+    await repository.saveOpinion(dueOpinion('opinion-missing', '600519.SH'))
+    const responses: (Kline[] | null)[] = [null, [], null]
+    let fetches = 0
+    const fetcher = async (): Promise<Kline[] | null> => responses[fetches++]
+
+    for (const offset of [0, 10_000, 20_000]) {
+      await service.evaluateDue(NOW_MS + offset, fetcher)
+      const reloaded = new OutcomeRepository(new JsonFileStore(dir))
+      const outcomes = await reloaded.listOutcomes()
+      expect(outcomes).toHaveLength(1)
+      expect(outcomes[0]).toMatchObject({
+        opinionId: 'opinion-missing',
+        status: 'unable',
+        reason: 'no-price-data',
+        evaluatedAt: NOW_MS + offset,
+      })
+    }
+    expect(fetches).toBe(3)
+  })
+
+  it('does not fetch again after a successful evaluation', async () => {
+    await repository.saveOpinion(dueOpinion('opinion-done', '600519.SH'))
+    let fetches = 0
+    const fetcher = async (): Promise<Kline[] | null> => {
+      fetches += 1
+      return barsForDue([100, 110])
+    }
+
+    const first = await service.evaluateDue(NOW_MS, fetcher)
+    expect(first).toMatchObject([{ status: 'evaluated' }])
+    expect(await service.evaluateDue(NOW_MS + 10_000, fetcher)).toEqual([])
+    expect(fetches).toBe(1)
+    expect(await new OutcomeRepository(new JsonFileStore(dir)).listOutcomes()).toEqual(first)
+  })
+
+  it.each([
+    { entryPrice: 100, history: barsForDue([0]), reason: 'no-window-data' },
+    { entryPrice: 0, history: barsForDue([100, 110]), reason: 'entry-unknown' },
+  ])('does not retry $reason when price history was available', async ({ entryPrice, history, reason }) => {
+    await repository.saveOpinion(dueOpinion('opinion-final', '600519.SH', { entryPrice }))
+    let fetches = 0
+    const fetcher = async (): Promise<Kline[] | null> => {
+      fetches += 1
+      return history
+    }
+
+    const first = await service.evaluateDue(NOW_MS, fetcher)
+    expect(first).toMatchObject([{ status: 'unable', reason }])
+    expect(await service.evaluateDue(NOW_MS + 10_000, fetcher)).toEqual([])
+    expect(fetches).toBe(1)
+    expect(await repository.listOutcomes()).toMatchObject([{ status: 'unable', reason, evaluatedAt: NOW_MS }])
+  })
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import type { CheckedClaim, ReportChecks, ResearchReport } from '@finagent/core'
-import { reportToMarkdown, strategyName } from './index.ts'
+import { redactForShare, reportToMarkdown, strategyName, type MarkdownOptions } from './index.ts'
 import { reportFixture } from './test-helpers.ts'
 
 describe('reportToMarkdown', () => {
@@ -173,6 +173,69 @@ describe('reportToMarkdown', () => {
         const section = evidence(options)
         expect(section).not.toContain(claim.field)
         expect(section).toContain('_None listed._')
+      }
+    })
+  })
+
+  describe('run status', () => {
+    const error = 'ENOENT /Users/me/filings/annual.pdf account=88001234 query=600519 revenue'
+    const partial = reportFixture({
+      symbol: '600519.SH',
+      runStatus: 'partial',
+      sections: [],
+      capabilityRuns: [{ runId: 'run_f1', capabilityId: 'company.financials', status: 'unavailable', error }],
+    })
+    const checks: ReportChecks = { reportId: partial.id, blocked: false, claims: [] }
+    const variants: MarkdownOptions[] = [{ checks }, { checks, includeEvidence: false }, {}, { includeEvidence: false }]
+
+    function opening(report: ResearchReport, options?: MarkdownOptions) {
+      return reportToMarkdown(redactForShare(report), options).split(report.summary)[0]
+    }
+
+    it('opens a partial report with its status and the missing data for every option', () => {
+      for (const options of variants) {
+        const md = reportToMarkdown(redactForShare(partial), options)
+        expect(md).toStartWith([
+          '# 600519.SH — Research Report',
+          '',
+          '**PARTIAL REPORT** · Data not retrieved: company.financials (unavailable)',
+          '',
+          '**BULLISH** · ',
+        ].join('\n'))
+        for (const detail of ['ENOENT', '/Users/me', '88001234', 'query=']) expect(md).not.toContain(detail)
+        expect(md.includes('## Evidence')).toBe(options.includeEvidence !== false)
+        expect(md.includes(`Report ${partial.id} · partial`)).toBe(!!options.checks && options.includeEvidence !== false)
+      }
+    })
+
+    it('lists failed, unavailable and timed-out capabilities but not successful ones', () => {
+      const header = opening({
+        ...partial,
+        capabilityRuns: [
+          { runId: 'run_q1', capabilityId: 'market.quote', status: 'success' },
+          { runId: 'run_v1', capabilityId: 'company.valuation', status: 'failed', error },
+          ...partial.capabilityRuns,
+          { runId: 'run_n1', capabilityId: 'research.news', status: 'cancelled', error: 'timed out after 100ms' },
+        ],
+      })
+      expect(header).toContain(
+        'Data not retrieved: company.valuation (failed), company.financials (unavailable), research.news (cancelled)\n'
+      )
+      expect(header).not.toContain('market.quote')
+      expect(header).not.toContain('timed out')
+    })
+
+    it('shows only the status when a partial report has no missing data', () => {
+      const header = opening({ ...partial, capabilityRuns: reportFixture().capabilityRuns })
+      expect(header).toContain('\n**PARTIAL REPORT**\n')
+      expect(header).not.toContain('Data not retrieved')
+    })
+
+    it('adds no status line to a completed report', () => {
+      for (const options of variants) {
+        const header = opening(reportFixture(), options)
+        expect(header).toStartWith('# AAPL.US — Research Report\n\n**BULLISH** · ')
+        expect(header).not.toMatch(/partial|not retrieved/i)
       }
     })
   })
