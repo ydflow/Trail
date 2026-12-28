@@ -13,7 +13,6 @@ import { withI18n } from '../../test/i18n';
 import { I18nProvider } from '../../i18n/I18nProvider';
 
 let restore: () => void;
-let OnboardingWizard: typeof import('./OnboardingWizard')['OnboardingWizard'];
 let OnboardingOverlay: typeof import('./OnboardingOverlay')['OnboardingOverlay'];
 let EnvironmentStep: typeof import('./EnvironmentStep')['EnvironmentStep'];
 let node: HTMLElement;
@@ -21,7 +20,6 @@ let root: Root;
 
 beforeAll(async () => {
   restore = installHappyDom().restore;
-  ({ OnboardingWizard } = await import('./OnboardingWizard'));
   ({ OnboardingOverlay } = await import('./OnboardingOverlay'));
   ({ EnvironmentStep } = await import('./EnvironmentStep'));
 });
@@ -39,6 +37,7 @@ afterEach(async () => {
 const ready = { ok: true, detail: 'fixture', error: null };
 const reportFor = (ai: HealthCheckReport['ai']): HealthCheckReport =>
   ({ ai, marketData: ready, skills: ready, agentRuntime: ready });
+const overlay = () => node.querySelector('[data-testid="onboarding-overlay"]');
 const aiRow = () =>
   Array.from(node.querySelectorAll('span')).find((span) => span.textContent === 'AI')?.nextElementSibling?.textContent;
 
@@ -91,16 +90,15 @@ describe('OnboardingWizard environment check', () => {
     expect(button, text).toBeDefined();
     await act(async () => button!.click());
   };
-  async function mount(client: typeof fallbackClient, view: React.ReactNode) {
+  async function mount(client: typeof fallbackClient) {
     const store = createStore();
     store.set(disclaimersAcceptedAtom, true);
     store.set(llmStateAtom, { ...store.get(llmStateAtom), model: undefined });
     await act(async () => root.render(
       <Provider store={store}>
-        <FinagentClientProvider client={client}><I18nProvider>{view}</I18nProvider></FinagentClientProvider>
+        <FinagentClientProvider client={client}><I18nProvider><OnboardingOverlay /></I18nProvider></FinagentClientProvider>
       </Provider>
     ));
-    await click('继续');
     return store;
   }
 
@@ -140,7 +138,7 @@ describe('OnboardingWizard environment check', () => {
         },
       },
     };
-    const store = await mount(client, <OnboardingWizard onComplete={() => {}} />);
+    const store = await mount(client);
     return {
       probes,
       choose: (modelId: string) => act(async () => { await store.set(setLlmModelAtom, { client, provider: 'demo', modelId }); }),
@@ -165,7 +163,8 @@ describe('OnboardingWizard environment check', () => {
           return health.promise;
         },
       },
-    }, <OnboardingOverlay />);
+    });
+    await click('继续');
     expect(node.textContent).toContain('连接 AI');
     expect(node.textContent?.includes(note)).toBe(local);
     expect(checks).toBe(0);
@@ -178,6 +177,7 @@ describe('OnboardingWizard environment check', () => {
 
   it('checks the model chosen in the wizard and leaves it unverified without sending a probe', async () => {
     const { probes, choose } = await open(true);
+    await click('继续');
     await choose('m1');
     await click('继续');
     await click('继续');
@@ -191,6 +191,7 @@ describe('OnboardingWizard environment check', () => {
     [true, 'm2', '○已配置 demo · m2，连接待验证，完成引导后可在设置 → 模型服务中测试'],
   ])('shows the existing manual test (accepted: %p) for the model %s', async (accepted, chosen, text) => {
     const { probes, choose } = await open(accepted);
+    await click('继续');
     await click('测试');
     expect(probes).toEqual([]);
     await click('开始测试');
@@ -200,5 +201,23 @@ describe('OnboardingWizard environment check', () => {
     await click('继续');
     expect(aiRow()).toBe(text);
     expect(probes).toEqual(['m1']);
+  });
+
+  it('still leaves the wizard on the first page when the configured model loads late', async () => {
+    const { choose } = await open(true);
+    expect(overlay()).not.toBeNull();
+    await choose('m1');
+    expect(overlay()).toBeNull();
+  });
+
+  it.each(['暂时跳过', '开始使用研迹'])('closes a wizard that went on after the model was chosen with %s', async (last) => {
+    const { choose } = await open(true);
+    await click('继续');
+    await choose('m1');
+    await click('继续');
+    await click('继续');
+    expect(overlay()).not.toBeNull();
+    await click(last);
+    expect(overlay()).toBeNull();
   });
 });

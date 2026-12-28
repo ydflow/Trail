@@ -25,7 +25,7 @@ const STEP_SHORT_KEY: Record<WizardStep, string> = {
 };
 
 /** The first-run onboarding flow (spec §27–30). */
-export const OnboardingWizard: React.FC<{ onComplete: () => void }> = ({ onComplete }) => {
+export const OnboardingWizard: React.FC<{ onStart?: () => void; onComplete: () => void }> = ({ onStart, onComplete }) => {
   const { t } = useTranslation();
   const client = useFinagentClient();
   const [llmState] = useAtom(llmStateAtom);
@@ -94,6 +94,7 @@ export const OnboardingWizard: React.FC<{ onComplete: () => void }> = ({ onCompl
     if (isLast) {
       finish();
     } else {
+      onStart?.();
       setCurrent(nextStep(steps, current));
     }
   };
