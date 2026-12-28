@@ -232,13 +232,25 @@ function buildAllocation(
   const reportedBase = currencyCode(summary?.baseCurrency);
   const values = resolveValues(rawPositions, reportedBase, quoteOutcomes);
 
+  // A broker can report one symbol in several rows. One row without a value makes
+  // the symbol's value unknown: a partial sum would read as the full one.
+  const bySymbol = new Map<string, { symbol: string; marketValue: number | undefined }>();
+  rawPositions.forEach(({ symbol }, index) => {
+    const key = symbol.trim().toUpperCase();
+    const marketValue = values[index];
+    const held = bySymbol.get(key);
+    if (!held) bySymbol.set(key, { symbol, marketValue });
+    else if (held.marketValue !== undefined) {
+      held.marketValue = marketValue === undefined ? undefined : held.marketValue + marketValue;
+    }
+  });
+
   const resolved: Array<{ symbol: string; marketValue: number }> = [];
   const unvalued: string[] = [];
-  rawPositions.forEach((position, index) => {
-    const marketValue = values[index];
-    if (marketValue === undefined) unvalued.push(position.symbol);
-    else if (marketValue > 0) resolved.push({ symbol: position.symbol, marketValue });
-  });
+  for (const { symbol, marketValue } of bySymbol.values()) {
+    if (marketValue === undefined) unvalued.push(symbol);
+    else if (marketValue > 0) resolved.push({ symbol, marketValue });
+  }
 
   const total =
     reportedBase && typeof summary?.marketValue === 'number' && summary.marketValue > 0
@@ -248,7 +260,7 @@ function buildAllocation(
   const allocation = resolved
     .map((item) => ({ ...item, weight: total > 0 ? item.marketValue / total : 0 }))
     .sort(byWeightDesc);
-  return { allocation, unvalued: [...new Set(unvalued)] };
+  return { allocation, unvalued };
 }
 
 /**
