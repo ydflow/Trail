@@ -110,6 +110,7 @@ export function StatementStudy({ toolbar, aside, watchlist, names }: MarketProps
     const key = !rules.some(c=>c.key==='operating') ? 'operating' : studyFields.find(k=>!rules.some(r=>r.key===k));
     if (key) setRules([...rules,{key,op:'>',limit:0}]);
   }
+  const blocked = !!issue && issue!=='unavailable';
   const entries = mode==='history'?history:saved;
   const config = rules.map(describe).join(' · ');
   const toolbarContent = <div className="td-run-toolbar">
@@ -155,7 +156,8 @@ export function StatementStudy({ toolbar, aside, watchlist, names }: MarketProps
         </select>
         <StudyDates value={value} change={change}/>
         <div className="td-flex"/>
-        <button data-testid="study-run" className="td-primary" disabled={!changed && !!issue && issue!=='unavailable'} onClick={()=>{
+        <button data-testid="study-run" className="td-primary" disabled={blocked} onClick={()=>{
+          if (blocked) return;
           if (changed) {
             const parsed = parseCriteria(draft);
             parse(); if (!parsed.length) return;

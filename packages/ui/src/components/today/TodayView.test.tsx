@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, setSy
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Provider, createStore } from 'jotai'
-import type { ApiResult, CalendarEvent, PortfolioSnapshot, Quote } from '@finagent/core'
+import type { ApiResult, CalendarEvent, PortfolioSnapshot, Quote, ResearchReport } from '@finagent/core'
 import { formatCurrency, formatDateTime, i18nCurrentLocale, i18nSetCurrentLocale } from '@finagent/i18n'
 import { fallbackClient, FinagentClientProvider, type FinagentClient } from '../../client'
 import { installHappyDom } from '../../test/setupHappyDom'
@@ -10,6 +10,9 @@ import { makeTestI18n, I18nextProvider } from '../../test/i18nTest'
 import { TodayView } from './TodayView'
 import { watchlistAtom } from '../../atoms'
 import { PortfolioSection } from '../workspace/PortfolioSection'
+import { ResearchReportView } from '../research/ResearchReportView'
+import { research as enResearch } from '../../../../i18n/src/locales/en-US/research'
+import { research as zhResearch } from '../../../../i18n/src/locales/zh-CN/research'
 
 let restoreDom: (() => void) | undefined
 
@@ -316,6 +319,50 @@ it('opens local research while a quote and the calendar are both pending', async
     expect(container.querySelector('[data-testid="today-mover-600519.SH"]')).not.toBeNull()
     await act(async () => calendar.reject(new Error('offline')))
     expect(container.textContent).toContain('saved offline')
+  } finally {
+    await act(async () => root.unmount())
+    if (original === undefined) delete api.electronAPI
+    else api.electronAPI = original
+  }
+})
+
+it.each([
+  ['zh-CN', ['看多', '看空', '中性', '本地规则综合']],
+  ['en-US', ['POSITIVE', 'NEGATIVE', 'NEUTRAL', 'Local synthesis']],
+] as const)('names recent reports in %s as the report itself does', async (locale, labels) => {
+  const base = {
+    symbol: '600519.SH', summary: 'summary', confidence: 0.5, sections: [], bullCase: [], bearCase: [],
+    catalysts: [], risks: [], capabilityRuns: [], runStatus: 'completed',
+  }
+  const plan = { request: { question: 'Q', symbol: '600519.SH', timeZone: 'UTC', allowedSources: [] } }
+  const reports = [
+    { ...base, id: 'r0', generatedAt: 4, stance: 'bullish' },
+    { ...base, id: 'r1', generatedAt: 3, stance: 'bearish' },
+    { ...base, id: 'r2', generatedAt: 2, stance: 'neutral' },
+    { ...base, id: 'r3', generatedAt: 1, stance: 'neutral', plan },
+  ] as unknown as ResearchReport[]
+  const store = createStore()
+  store.set(watchlistAtom, ['600519.SH'])
+  const i18n = makeTestI18n(locale)
+  i18n.addResourceBundle(locale, 'research', locale === 'zh-CN' ? zhResearch : enResearch)
+  const api = window as unknown as { electronAPI?: unknown }
+  const original = api.electronAPI
+  api.electronAPI = { research: { listReports: async () => ({ ok: true, data: reports }) } }
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  try {
+    await act(async () => { root.render(
+      <Provider store={store}><I18nextProvider i18n={i18n}>
+        <FinagentClientProvider client={clientWithPortfolio()}>
+          <TodayView />
+          {reports.map(report => <ResearchReportView key={report.id} report={report} />)}
+        </FinagentClientProvider>
+      </I18nextProvider></Provider>
+    ) })
+    const rows = Array.from(container.querySelectorAll('button[data-report-id]'))
+    expect(rows.map(row => row.getAttribute('data-report-id'))).toEqual(['r0', 'r1', 'r2', 'r3'])
+    expect(rows.map(row => row.closest('li')?.textContent?.split(' · ')[1])).toEqual([...labels])
+    expect(Array.from(container.querySelectorAll('[data-testid="research-report"] h3'), title => title.textContent)).toEqual([...labels])
   } finally {
     await act(async () => root.unmount())
     if (original === undefined) delete api.electronAPI

@@ -456,6 +456,35 @@ describe('CandidateCard More menu', () => {
     })
   }
 
+  it('closes when focus moves to a control outside the menu, in either direction', () => {
+    const { container, actions, more, expanded, cleanup } = renderCards()
+    const control = (id: string) => container.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!
+    const focus = (element: HTMLElement) => act(() => element.focus())
+
+    // Tab: Compare, Watch, then Research of the next card.
+    click(container, 'candidate-more-600519.SH')
+    focus(control('candidate-watch-600519.SH'))
+    expect(expanded()).toEqual(['600519.SH'])
+    focus(control('candidate-research-000858.SZ'))
+    expect(expanded()).toEqual([])
+    expect(focused()).toBe('candidate-research-000858.SZ')
+
+    focus(more('000858.SZ'))
+    click(container, 'candidate-more-000858.SZ')
+    expect(expanded()).toEqual(['000858.SZ'])
+    expect(container.querySelectorAll('[role="menu"]')).toHaveLength(1)
+    expect(focused()).toBe('candidate-compare-000858.SZ')
+
+    // Shift+Tab: the trigger belongs to the menu, Research of the same card does not.
+    focus(more('000858.SZ'))
+    expect(expanded()).toEqual(['000858.SZ'])
+    focus(control('candidate-research-000858.SZ'))
+    expect(expanded()).toEqual([])
+    expect(focused()).toBe('candidate-research-000858.SZ')
+    expect(actions).toEqual([])
+    cleanup()
+  })
+
   it('leaves focus on another card when Escape closes the menu', () => {
     const { container, more, expanded, cleanup } = renderCards()
     click(container, 'candidate-more-600519.SH')
