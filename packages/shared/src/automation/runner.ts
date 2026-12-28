@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import Decimal from 'decimal.js'
 import type {
   AutomationRule,
   AutomationRun,
@@ -330,7 +331,8 @@ function priceMovePct(quote: Quote): number | undefined {
   if (!Number.isFinite(lastPrice) || !Number.isFinite(prevClose) || prevClose <= 0) {
     return undefined
   }
-  const pct = (Math.abs(lastPrice - prevClose) / prevClose) * 100
+  // Decimal arithmetic avoids binary float error (51 → 53.55 gives 4.999999999999995).
+  const pct = new Decimal(lastPrice).minus(prevClose).abs().div(prevClose).times(100).toNumber()
   return Number.isFinite(pct) ? pct : undefined
 }
 

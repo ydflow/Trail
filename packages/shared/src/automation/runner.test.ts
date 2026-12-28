@@ -351,6 +351,36 @@ describe('runAutomation material filter', () => {
     expect(notifications[0]?.source).toBe('automation')
   })
 
+  it.each([
+    [1.4, 1.33],
+    [1.6, 1.68],
+    [51, 53.55],
+    [51, 48.45],
+  ])('researches an exact 5%% move (%d → %d)', async (prevClose, lastPrice) => {
+    const { context, researchCalls, notifications } = makeContext({
+      quotes: { 'AAPL.US': quote(lastPrice, prevClose) },
+    })
+    context.watchlistSymbols = async () => ['AAPL.US']
+    const run = await runAutomation(rule({}), context)
+    expect(run.outcome).toBe('material_update')
+    expect(researchCalls).toEqual(['AAPL.US'])
+    expect(notifications[0]?.payload?.priceMovePct).toBe(5)
+  })
+
+  it.each([
+    [51, 53.54],
+    [51, 48.46],
+    [0.2, 0.209999999999],
+  ])('leaves a move just under 5%% alone (%d → %d)', async (prevClose, lastPrice) => {
+    const { context, researchCalls } = makeContext({
+      quotes: { 'AAPL.US': quote(lastPrice, prevClose) },
+    })
+    context.watchlistSymbols = async () => ['AAPL.US']
+    const run = await runAutomation(rule({}), context)
+    expect(run.outcome).toBe('no_material_update')
+    expect(researchCalls).toEqual([])
+  })
+
   it('localizes the automation notification copy per locale (spec §47, §80)', async () => {
     const en = makeContext({ quotes: { 'AAPL.US': quote(106, 100) } })
     en.context.locale = 'en-US'
