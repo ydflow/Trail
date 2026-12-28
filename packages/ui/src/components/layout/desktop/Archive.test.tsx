@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, it } from 'bun:test';
 import React, { act } from 'react';
 import { Provider, createStore } from 'jotai';
 import type { ArchiveItem } from '@finagent/core';
+import type { SupportedLocale } from '@finagent/i18n';
 import { FinagentClientProvider, fallbackClient } from '../../../client';
 import { withI18n } from '../../../test/i18n';
 import { installHappyDom } from '../../../test/setupHappyDom';
@@ -148,3 +149,83 @@ it('shows a refused save and forgets it once another edit starts', async () => {
     expect(view.alert()).toBeNull();
   } finally { await view.close(); }
 });
+
+async function mountIndex(locale: SupportedLocale, archive: ArchiveItem[], events: object[] = []) {
+  const { createRoot } = await import('react-dom/client');
+  const { Archive } = await import('./Archive');
+  const { useResearchIndex } = await import('./useDesktopData');
+  const reply = async (data: object) => ({ ok: true, data });
+  const client = { ...fallbackClient,
+    thesis: { ...fallbackClient.thesis, list: () => reply([{ id: 'thesis', symbol: 'AAPL.US', updatedAt: 2, lastReviewedAt: 1 }]) },
+    research: { ...fallbackClient.research!,
+      listRuns: () => reply([]),
+      listReportVersions: () => reply(archive),
+      getReport: ({ reportId }: { reportId: string }) => reply(archive.find(v => v.id === reportId)!),
+      review: async ({ action }: Request) => action === 'index' ? reply({ index: archive }) : refused,
+      tracking: () => reply({ rules: [], events }),
+    },
+  } as unknown as typeof fallbackClient;
+  function Page() {
+    const index = useResearchIndex();
+    return <><output>{index.reviews}</output><Archive index={index} names={{}} aside={null} company=""/></>;
+  }
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => root.render(withI18n(<Provider store={createStore()}>
+    <FinagentClientProvider client={client}><Page/></FinagentClientProvider>
+  </Provider>, locale)));
+  const find = (id: string) => container.querySelector<HTMLElement>('[data-testid="' + id + '"]');
+  return {
+    find,
+    total: () => container.querySelector('output')!.textContent,
+    status: () => find('desktop-list-archive')!.querySelector('[role="status"]')?.textContent,
+    listed: () => Array.from(find('desktop-list-archive')!.querySelectorAll<HTMLElement>('[data-report-id]'), v => v.dataset.reportId),
+    click: (node: HTMLElement) => act(async () => node.click()),
+    async close() {
+      await act(async () => root.unmount());
+      container.remove();
+    },
+  };
+}
+
+for (const [locale, tab, none, start] of [
+  ['zh-CN', '待复核', '当前筛选下没有待复核的报告', '把每次研究留作对照'],
+  ['en-US', 'Pending', 'No reports pending review match these filters', 'Keep your research for comparison'],
+] as const) {
+  it(`leaves thesis reviews out of the pending tab (${locale})`, async () => {
+    const view = await mountIndex(locale, [maotai, catl]);
+    try {
+      expect(view.total()).toBe('1');
+      expect(view.find('archive-pending')!.textContent).toBe(tab + ' 0');
+      expect(view.listed()).toEqual([maotai.id, catl.id]);
+      await view.click(view.find('archive-pending')!);
+      expect(view.listed()).toEqual([]);
+      expect(view.status()).toBe(none);
+      await view.click(view.find('desktop-list-archive')!.querySelector('button')!);
+      expect(view.listed()).toEqual([maotai.id, catl.id]);
+    } finally { await view.close(); }
+  });
+
+  it(`counts report reviews and their open disclosures in the pending tab (${locale})`, async () => {
+    const event = { symbol: catl.symbol, reportId: catl.id, next: {} };
+    const view = await mountIndex(locale, [report('000858.SZ', 3), { ...maotai, pending: 2 }, catl], [
+      { ...event, id: 'open' }, { ...event, id: 'decided', decision: { reportId: catl.id, at: 1 } },
+    ]);
+    try {
+      expect(view.total()).toBe('4');
+      expect(view.find('archive-pending')!.textContent).toBe(tab + ' 3');
+      await view.click(view.find('archive-pending')!);
+      expect(view.listed()).toEqual([maotai.id, catl.id]);
+    } finally { await view.close(); }
+  });
+
+  it(`keeps the start card without any report (${locale})`, async () => {
+    const view = await mountIndex(locale, []);
+    try {
+      expect(view.total()).toBe('1');
+      expect(view.find('archive-pending')).toBeNull();
+      expect(view.find('archive-start')!.textContent).toContain(start);
+    } finally { await view.close(); }
+  });
+}
