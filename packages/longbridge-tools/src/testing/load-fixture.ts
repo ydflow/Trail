@@ -1,14 +1,12 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
  * Test-only fixture loader for the `longbridge-tools` package.
  *
- * Fixtures are REAL LongBridge CLI `--format json` output captured into
- * `fixtures/<name>.json` (see `fixtures/README.md` and `capture.sh`). They give
- * unit tests and downstream tool wrappers a deterministic ground truth without
- * touching the live CLI or the network.
+ * Account samples are synthetic. Local CLI captures, when available, are
+ * additional cases and must never replace the tracked samples.
  */
 
 export const FIXTURES_DIR = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -42,4 +40,9 @@ export function loadFixtureText(name: string): string {
 /** Read a fixture and parse it as JSON. */
 export function loadFixture<T = unknown>(name: string): T {
   return JSON.parse(loadFixtureText(name)) as T;
+}
+
+export function accountFixtures(command: 'portfolio' | 'positions' | 'assets' | 'cash-flow'): string[] {
+  const sample = `${command}.sample`;
+  return existsSync(fixturePath(command)) ? [sample, command] : [sample];
 }

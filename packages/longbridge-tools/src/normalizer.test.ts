@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'bun:test';
-import { existsSync } from 'node:fs';
 import {
   classifyPortfolioFailure,
   computeUnrealizedPnLPercent,
@@ -8,7 +7,7 @@ import {
 } from './normalizer.ts';
 import { parsePortfolioResponse } from './parser.ts';
 import { LongBridgeError } from './errors.ts';
-import { fixturePath, loadFixture, loadFixtureText } from './testing/load-fixture.ts';
+import { accountFixtures, loadFixture, loadFixtureText } from './testing/load-fixture.ts';
 import type { Holding, PortfolioSnapshot } from '@finagent/core';
 
 // ── UI-visible invariants (spec §15, §17) ─────────────────────────────────
@@ -187,19 +186,22 @@ describe('normalizePortfolioSnapshot fixture matrix (spec §59)', () => {
   });
 });
 
-describe('real CLI fixture', () => {
-  // The `portfolio` fixture is captured from a real authenticated account and
-  // never committed; skip when absent (see .gitignore + capture.sh).
-  it.skipIf(!existsSync(fixturePath('portfolio')))('maps the real `longbridge portfolio --format json` body (totals + holdings + base USD)', () => {
-    const raw = JSON.parse(loadFixtureText('portfolio'));
-    const snapshot = normalizePortfolioSnapshot(raw, 1000);
+for (const name of accountFixtures('portfolio')) {
+  it(`parses ${name} fixture`, () => {
+    const snapshot = parsePortfolioResponse(loadFixtureText(name));
     expect(snapshot.baseCurrency).toBe('USD');
     expect(typeof snapshot.totalAssets).toBe('number');
     expect(snapshot.holdings.length).toBeGreaterThan(0);
     expect(snapshot.accounts.length).toBeGreaterThanOrEqual(2);
     assertSnapshotInvariants(snapshot);
+    if (name === 'portfolio.sample') {
+      expect(snapshot.totalAssets).toBe(50000);
+      expect(snapshot.holdings.find(h => h.symbol === '0700.HK')).toMatchObject({
+        currency: 'HKD', marketValue: 38000, marketValueBase: 4850, availableQuantity: 100,
+      });
+    }
   });
-});
+}
 
 describe('parsePortfolioResponse error taxonomy (spec §19)', () => {
   it('throws a user-safe parse error without embedding raw output', () => {
