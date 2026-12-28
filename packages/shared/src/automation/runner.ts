@@ -115,7 +115,7 @@ export async function runAutomation(
     const symbol = raw.trim().toUpperCase()
     let evaluation: { signals: MaterialSignals; quote: Quote; probeFailed?: boolean } | null
     try {
-      evaluation = await evaluateSymbol(symbol, ctx)
+      evaluation = await evaluateSymbol(symbol, rule, ctx)
     } catch {
       fail(`${symbol}: evaluation failed`)
       continue
@@ -256,11 +256,13 @@ function makeScopeSnapshot(
  */
 async function evaluateSymbol(
   symbol: string,
+  rule: AutomationRule,
   ctx: AutomationRunContext
 ): Promise<{ signals: MaterialSignals; quote: Quote; probeFailed?: boolean } | null> {
   const quote = await fetchQuote(symbol, ctx)
   if (quote === null) return null
-  const diff = await ctx.diffRepo.getBySymbol(symbol)
+  const latestDiff = await ctx.diffRepo.getBySymbol(symbol)
+  const diff = predatesWatchlistReview(rule, latestDiff) ? undefined : latestDiff
   const signals: MaterialSignals = {
     priceMovePct: priceMovePct(quote),
     diffMaterial: diff?.material === true,
@@ -330,6 +332,14 @@ function priceMovePct(quote: Quote): number | undefined {
   }
   const pct = (Math.abs(lastPrice - prevClose) / prevClose) * 100
   return Number.isFinite(pct) ? pct : undefined
+}
+
+function predatesWatchlistReview(rule: AutomationRule, diff: ResearchDiff | undefined): boolean {
+  return (
+    rule.type === 'watchlist-daily-review' &&
+    diff !== undefined &&
+    diff.generatedAt < rule.createdAt
+  )
 }
 
 function hasMaterialRatingChange(diff: ResearchDiff | undefined): boolean {
