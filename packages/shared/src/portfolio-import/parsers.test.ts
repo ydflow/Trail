@@ -308,6 +308,42 @@ describe('parsePaste (spec §46)', () => {
     expect(row.issues).toContain('Cost price missing')
   })
 
+  it.each([
+    ['600519.SH,100,1,680', 100, 1, '680'],
+    ['600519.SH,100,1,680,CNY', 100, 1, '680'],
+    ['600519.SH,100,1,680.50,CNY', 100, 1, '680.50'],
+    ['600519.SH,1,000,12.5,CNY', 1, 0, '12.5'],
+    ['\t600519.SH,100,1,680,CNY', 100, 1, '680'],
+  ])('flags columns shifted by an unquoted thousands comma: %s', (line, quantity, costPrice, currency) => {
+    const [row] = parsePaste(line)
+    expect(row).toMatchObject({ symbol: '600519.SH', quantity, costPrice, currency, confidence: 0.6 })
+    expect(row.issues).toHaveLength(1)
+    expect(row.issues[0]).toContain(`Currency "${currency}" is a number`)
+    expect(row.issues[0]).toContain('Check cost and currency')
+  })
+
+  it('keeps the lower confidence of an ambiguous symbol when columns are shifted', () => {
+    const [row] = parsePaste('600519,100,1,680,CNY')
+    expect(row.confidence).toBe(0.3)
+    expect(row.issues).toHaveLength(2)
+  })
+
+  it.each(['600519.SH\t100\t1680\t680', '600519.SH 100 1680 680'])('checks for shifted columns only in comma-delimited lines: %s', (line) => {
+    expect(parsePaste(line)[0]).toMatchObject({ quantity: 100, costPrice: 1680, confidence: 1, issues: [] })
+  })
+
+  it.each([
+    ['600519.SH,100,"1,680",CNY', 1680, 'CNY'],
+    ['600519.SH\t100\t1,680\tCNY', 1680, 'CNY'],
+    ['600519.SH,100,1680.5,CNY', 1680.5, 'CNY'],
+    ['600519.SH,100,1680', 1680, undefined],
+    ['600519.SH 100 1680 CNY', 1680, 'CNY'],
+  ])('reads an unambiguous cost without a warning: %s', (line, costPrice, currency) => {
+    const [row] = parsePaste(line)
+    expect(row).toMatchObject({ symbol: '600519.SH', quantity: 100, costPrice, confidence: 1, issues: [] })
+    expect(row.currency).toBe(currency)
+  })
+
   it('parses tab columns when a cell contains a thousands comma', () => {
     const [row] = parsePaste('AAPL.US\t10\t1,180.50\tUSD')
     expect(row).toMatchObject({ symbol: 'AAPL.US', quantity: 10, costPrice: 1180.5, currency: 'USD', issues: [] })

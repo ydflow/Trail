@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:te
 import { join } from 'node:path';
 import type { AgentEvent, AutomationRule, CustomProviderConfig, WorkspaceContext } from '@finagent/core';
 import type { AnyProvider, ConnectionState } from '@finagent/shared';
-import { createDraft, parseCsv, type ManualPortfolioInput } from '@finagent/shared/portfolio-import';
+import { createDraft, parseCsv, parsePaste, type ManualPortfolioInput } from '@finagent/shared/portfolio-import';
 import { buildDiff } from '@finagent/shared/research-diff';
 import { MarketDataService as RealMarketDataService } from '../../../../packages/shared/src/agent/market-data-service.ts';
 import { MassiveFinancialDataProvider as RealMassiveProvider } from '../../../../packages/shared/src/providers/massive/adapter.ts';
@@ -283,7 +283,7 @@ mock.module('@finagent/shared', () => ({
   buildDiff,
   createDraft,
   parseCsv,
-  parsePaste: () => [],
+  parsePaste,
   isRecord: (value: unknown) => typeof value === 'object' && value !== null,
   PulseService: class {
     snapshot = async () => ({
@@ -544,6 +544,25 @@ describe('AgentKernelHost', () => {
         [['600519.SH', '贵州茅台'], ['300750.SZ', '宁德时代'], ['600276.SH', '恒瑞医药']],
         [['300750.SZ', '宁德\n时代'], ['600276.SH', '恒瑞"医药"']],
       ]);
+    } finally { await host.dispose(); }
+  });
+
+  it('never saves a pasted cost that an unquoted thousands comma split into two columns', async () => {
+    const host = new AgentKernelHost();
+    const confirm = async (text: string) => {
+      savedPortfolios = [];
+      await host.importConfirm({ draft: await host.importParse({ source: 'paste', text }), name: '自选' });
+      return savedPortfolios.flatMap(({ holdings }) =>
+        holdings.map(({ symbol, quantity, costPrice, currency }) => [symbol, quantity, costPrice, currency]));
+    };
+    const other = '300750.SZ,200,180.5,CNY';
+    try {
+      for (const shifted of ['600519.SH,100,1,680', '600519.SH,100,1,680,CNY']) {
+        expect(await confirm(`${shifted}\n${other}`)).toEqual([['300750.SZ', 200, 180.5, 'CNY']]);
+      }
+      for (const fixed of ['600519.SH,100,"1,680",CNY', '600519.SH\t100\t1,680\tCNY']) {
+        expect(await confirm(fixed)).toEqual([['600519.SH', 100, 1680, 'CNY']]);
+      }
     } finally { await host.dispose(); }
   });
 
