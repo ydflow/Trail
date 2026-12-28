@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import type { CalendarEvent } from '@finagent/core'
+import type { ApiResult, CalendarEvent } from '@finagent/core'
 import { getDefaultStore } from 'jotai'
 import { activeSymbolAtom, navSectionAtom } from '../../atoms'
 import { fallbackClient, FinagentClientProvider, type FinagentClient } from '../../client'
@@ -176,15 +176,62 @@ describe('EventsView', () => {
   })
 })
 
-it('keeps an explicit sample badge when a connected calendar returns zero live events', async () => {
-  const { container, root } = await render({
-    ...fallbackClient,
-    market: { ...fallbackClient.market, getCalendarEvents: async () => ({ ok: true, data: [] }) } as FinagentClient['market'],
-  })
+function calendarClient(getCalendarEvents: () => Promise<ApiResult<CalendarEvent[]>>): FinagentClient {
+  return { ...fallbackClient, market: { ...fallbackClient.market, getCalendarEvents } as FinagentClient['market'] }
+}
+
+const EMPTY_MESSAGES = [
+  ['en-US', 'No upcoming events are available.'],
+  ['zh-CN', '暂无可用的即将发生事件。'],
+] as const
+
+it.each(EMPTY_MESSAGES)('shows the %s empty state without samples when the calendar succeeds with no events', async (locale, message) => {
+  const { container, root } = await render(calendarClient(async () => ({ ok: true, data: [] })), locale)
+  try {
+    await flushAsync()
+    expect(Array.from(container.querySelectorAll('.trail-page-section div'), (element) => element.textContent)).toContain(message)
+    expect(container.querySelector('[data-testid="demo-badge"]')).toBeNull()
+    expect(container.querySelector('[data-testid="events-list"]')).toBeNull()
+    expect(container.textContent).not.toContain('600519.SH')
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+  }
+})
+
+it('lists only the returned events when the calendar succeeds', async () => {
+  const second = { ...EVENT, id: 'earnings-msft', symbol: 'MSFT.US', name: 'Microsoft earnings' }
+  const { container, root } = await render(calendarClient(async () => ({ ok: true, data: [EVENT, second] })))
+  try {
+    await flushAsync()
+    const titles = Array.from(container.querySelectorAll('[data-testid="events-list"] h3'), (title) => title.textContent)
+    expect(titles).toEqual(['Apple earnings', 'Microsoft earnings'])
+    expect(container.querySelector('[data-testid="demo-badge"]')).toBeNull()
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+  }
+})
+
+it.each([
+  ['returns an error', async () => ({ ok: false as const, error: { code: 'OFFLINE', message: 'Calendar offline' } })],
+  ['rejects', async () => { throw new Error('Calendar offline') }],
+])('clears the samples and badge when the calendar first %s and a refresh succeeds with no events', async (_name, firstLoad) => {
+  const loads: Array<() => Promise<ApiResult<CalendarEvent[]>>> = [firstLoad, async () => ({ ok: true, data: [] })]
+  const { container, root } = await render(calendarClient(() => loads.shift()!()))
   try {
     await flushAsync()
     expect(container.querySelector('[data-testid="demo-badge"]')).not.toBeNull()
-    expect(container.querySelector('[data-testid="events-list"]')?.textContent).toContain('600519.SH')
+    expect(container.querySelectorAll('[data-testid="events-list"] article')).toHaveLength(3)
+
+    const refresh = Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Refresh')
+    await act(async () => refresh?.click())
+    await flushAsync()
+
+    expect(loads).toHaveLength(0)
+    expect(container.textContent).toContain('No upcoming events are available.')
+    expect(container.querySelector('[data-testid="demo-badge"]')).toBeNull()
+    expect(container.querySelector('[data-testid="events-list"]')).toBeNull()
   } finally {
     await act(async () => root.unmount())
     container.remove()

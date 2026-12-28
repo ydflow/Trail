@@ -5,7 +5,7 @@ export const events = {
   upcomingEyebrow: 'Today and next',
   upcomingTitle: 'Upcoming events',
   loading: 'Loading upcoming events…',
-  empty: 'No upcoming events are available. Connect a market-data provider to populate this view.',
+  empty: 'No upcoming events are available.',
   loadError: 'Upcoming events are unavailable. Try again or check your market-data connection.',
   event: 'Event',
   earnings: 'Earnings',
