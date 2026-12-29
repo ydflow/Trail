@@ -54,7 +54,7 @@ for (const view of ['classic', 'desktop']) {
           {view === 'desktop' ? <TestRail /> : <Watchlist />}
         </FinagentClientProvider></TestI18n></Provider>
       ));
-      for (const invalid of ['ABC.SH', '6.SZ', '600519.SZ', 'XYZ']) {
+      for (const invalid of ['ABC.SH', '6.SZ', '600519.SZ', 'XYZ', 'BRK.B', 'BRK.B.C.US']) {
         await submit(invalid);
         expect(container.textContent).toContain('Include the market suffix');
       }
@@ -65,7 +65,15 @@ for (const view of ['classic', 'desktop']) {
       expect(container.textContent).toContain('Already in your watchlist');
       await submit('600519.SH');
       await submit('AAPL.US');
-      expect(store.get(watchlistAtom)).toEqual(['000001.SZ', '600519.SH', 'AAPL.US']);
+      await submit(' brk.b.us ');
+      expect(store.get(watchlistAtom)).toEqual([
+        '000001.SZ',
+        '600519.SH',
+        'AAPL.US',
+        'BRK.B.US',
+      ]);
+      await submit('BRK.B.US');
+      expect(container.textContent).toContain('Already in your watchlist');
       expect(requests).toContain('000001.SZ');
     } finally {
       await act(async () => root.unmount());
