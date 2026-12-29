@@ -124,11 +124,11 @@ try {
   assert.equal(rules[0].symbol, '600519.SH');
   assert.equal(rules[0].type, 'new_news');
   assert.equal(rules[0].enabled, true);
-  await button('Disable alert').click();
-  await button('Enable alert').waitFor();
+  await button('Disable alert for 600519.SH (New headlines)').click();
+  await button('Enable alert for 600519.SH (New headlines)').waitFor();
   assert.equal((await alertRules())[0].enabled, false);
-  await button('Remove alert').click();
-  await hidden(button('Remove alert'));
+  await button('Remove alert for 600519.SH (New headlines)').click();
+  await hidden(button('Remove alert for 600519.SH (New headlines)'));
   assert.deepEqual(await alertRules(), []);
   console.log('PASS alert dialog, cancel, create, toggle, remove and IPC persistence');
 

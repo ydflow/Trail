@@ -75,6 +75,9 @@ function summary(rule: AlertRule, t: TFunc): string {
 export const AlertCard: React.FC<AlertCardProps> = ({ rule, onToggle, onRemove }) => {
   const { t } = useTranslation();
   const displaySymbol = rule.type === 'portfolio_drawdown' ? t('portfolio.title') : rule.symbol;
+  // Accessible names carry the target and condition, not just the action, so
+  // several alerts (even on one symbol) can be told apart by button alone.
+  const target = { symbol: displaySymbol, summary: summary(rule, t) };
   const Icon = ALERT_TYPE_ICONS[rule.type];
 
   return (
@@ -112,7 +115,7 @@ export const AlertCard: React.FC<AlertCardProps> = ({ rule, onToggle, onRemove }
         <div className="flex shrink-0 items-center gap-1.5">
           <button
             onClick={onToggle}
-            aria-label={rule.enabled ? t('alerts.disableAlert') : t('alerts.enableAlert')}
+            aria-label={rule.enabled ? t('alerts.disableAlert', target) : t('alerts.enableAlert', target)}
             className={`h-5 w-9 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
               rule.enabled ? 'bg-primary' : 'bg-foreground/15'
             }`}
@@ -125,7 +128,7 @@ export const AlertCard: React.FC<AlertCardProps> = ({ rule, onToggle, onRemove }
           </button>
           <button
             onClick={onRemove}
-            aria-label={t('alerts.removeAlert')}
+            aria-label={t('alerts.removeAlert', target)}
             className="flex h-7 w-7 items-center justify-center rounded-[7px] text-lg leading-none text-foreground/35 transition-colors hover:bg-negative/10 hover:text-negative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span aria-hidden="true">×</span>
