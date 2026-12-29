@@ -293,6 +293,36 @@ describe('earnings', () => {
   });
 
   /**
+   * Regression: calendar feeds store a date-only earnings day as UTC midnight.
+   * Once the clock passes that midnight, the same day must still be reported
+   * (UTC calendar day window), not dropped because its instant is in the past.
+   */
+  it('keeps a UTC-midnight earnings day for the whole UTC day', async () => {
+    const day = Date.UTC(2026, 4, 20);
+    const r = rule({}, { symbol: 'NVDA.US', type: 'earnings', horizonDays: 7 });
+    const cases: Array<{ at: number; offsets: number[]; expected: number | null }> = [
+      { at: 0, offsets: [0], expected: day },
+      { at: 1000, offsets: [0], expected: day },
+      { at: 43_200_000, offsets: [3, 0], expected: day },
+      { at: 86_399_000, offsets: [0], expected: day },
+      { at: 86_400_000, offsets: [0], expected: null },
+      { at: 43_200_000, offsets: [-1, 8], expected: null },
+      { at: 43_200_000, offsets: [8, 7], expected: day + 7 * 86_400_000 },
+    ];
+    for (const { at, offsets, expected } of cases) {
+      const events = offsets.map((n) => ({
+        type: 'financial',
+        symbol: 'NVDA.US',
+        date: day / 1000 + n * DAY_S,
+      }));
+      const event = await evaluateRule(r, makeRegistry({ 'research.events': events }), {
+        now: () => day + at,
+      });
+      expect(event ? (event.payload?.date as number) : null).toBe(expected);
+    }
+  });
+
+  /**
    * Regression: the earnings day must be the calendar date the feed reports.
    *
    * The Longbridge calendar sends NVDA.US with `ext.local_date: "2026-05-20"` and
