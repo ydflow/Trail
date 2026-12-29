@@ -92,8 +92,11 @@ const DEFAULT_LABELS: PaletteLabels = {
   navigation: NAVIGATION_LABEL,
 }
 
-/** Fully-qualified `CODE.MARKET` symbol (same markets as the Watchlist). */
-const SYMBOL_PATTERN = /^[A-Z0-9]{1,6}\.(US|HK|SG|SH|SZ|HAS)$/
+/**
+ * Fully-qualified `CODE.MARKET` symbol (same markets as the Watchlist).
+ * US tickers may carry a single-letter share class, e.g. `BRK.B.US`.
+ */
+const SYMBOL_PATTERN = /^(?:[A-Z0-9]{1,6}\.(?:US|HK|SG|SH|SZ|HAS)|[A-Z]{1,6}\.[A-Z]\.US)$/
 
 /**
  * Normalize a fully-qualified free-text symbol (`CODE.MARKET`) to uppercase,
