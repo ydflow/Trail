@@ -31,7 +31,7 @@ export const CompareWorkspace: React.FC = () => {
 
   const add = () => {
     const symbol = input.trim().toUpperCase();
-    if (!symbol) return;
+    if (!symbol || symbols.length >= 4) return;
     setSymbols((current) => withComparisonSymbols(current, symbol, true));
     setInput('');
   };

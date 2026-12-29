@@ -106,3 +106,40 @@ it('ignores Enter while an IME is composing, then adds with Enter and the button
     container.remove();
   }
 });
+
+it('preserves pending input on Enter at the four-symbol limit, then adds after removal', async () => {
+  const store = createStore();
+  const quartet = ['600519.SH', '000858.SZ', '600036.SH', '601398.SH'];
+  store.set(compareSymbolsAtom, quartet);
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const field = () => container.querySelector<HTMLInputElement>('[data-testid="compare-symbol-input"]')!;
+  const addButton = () => container.querySelector('[data-testid="compare-add"]')!.closest('button')!;
+  const state = () => [store.get(compareSymbolsAtom), field().value];
+  const fill = (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), value);
+    field().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const enter = () => act(async () => {
+    field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
+  try {
+    await act(async () => root.render(<TestI18n><Provider store={store}><CompareWorkspace /></Provider></TestI18n>));
+    await fill('600000.sh');
+    expect(addButton().disabled).toBe(true);
+    await enter();
+    expect(state()).toEqual([quartet, '600000.sh']);
+    expect(addButton().disabled).toBe(true);
+
+    const removeButton = Array.from(container.querySelectorAll('button')).find((button) => button.textContent?.includes('000858.SZ'))!;
+    await act(async () => { removeButton.click(); });
+    expect(addButton().disabled).toBe(false);
+    await enter();
+    expect(state()).toEqual([['600519.SH', '600036.SH', '601398.SH', '600000.SH'], '']);
+    expect(addButton().disabled).toBe(true);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
