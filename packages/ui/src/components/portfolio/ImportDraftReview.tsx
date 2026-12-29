@@ -183,7 +183,7 @@ export const ImportDraftReview: React.FC<ImportDraftReviewProps> = ({
         <Button variant="secondary" size="sm" onClick={onCancel} disabled={confirming}>
           {t('common.cancel')}
         </Button>
-        {unterminatedQuoteLine !== undefined && (
+        {(unterminatedQuoteLine !== undefined || !hasValidHolding) && (
           <Button variant="secondary" size="sm" onClick={onBack}>
             {t('common.back')}
           </Button>
