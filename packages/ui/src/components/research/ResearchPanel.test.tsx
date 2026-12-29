@@ -35,7 +35,7 @@ it('rejects an invalid code from the top bar with a visible alert and keeps the 
     ...fallbackClient.research!,
     listRuns: async () => ({ ok: true as const, data: [] }),
     listReports: async () => ({ ok: true as const, data: [] }),
-    start: async (input: unknown) => { started.push(input); return { ok: true as const, data: {} }; },
+    start: async (input: unknown) => { started.push(input); return { ok: true as const, data: {} as ResearchRunSummary }; },
   };
   (window as unknown as { electronAPI: unknown }).electronAPI = { research };
   const client = { ...fallbackClient, research };
