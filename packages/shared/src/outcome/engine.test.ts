@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { OUTCOME_ENGINE_VERSION } from '@finagent/core'
+import { OUTCOME_ENGINE_VERSION, type Kline } from '@finagent/core'
 import {
   directionCorrectFor,
   expectationFor,
@@ -387,6 +387,86 @@ describe('OutcomeEngine invalid closes', () => {
     ]
     const outcome = engine.evaluate(opinion, bars, { now: NOW_MS + 32 * DAY_SEC * 1000 })
     expect(outcome.status).toBe('unable')
+    expect(outcome.reason).toBe('no-window-data')
+  })
+})
+
+describe('OutcomeEngine bar ownership and time trust', () => {
+  const untrustedBars: { label: string; overrides: Partial<Kline> }[] = [
+    { label: 'another symbol', overrides: { symbol: 'MSFT.US' } },
+    { label: 'an unverified timestamp', overrides: { timestampUnverified: true } },
+  ]
+  const evalNow = NOW_MS + HORIZON_MS['1w']
+
+  it.each(untrustedBars)('a trailing bar with $label never sets the exit', ({ overrides }) => {
+    const opinion = makeOpinion({ horizon: '1w' })
+    const [first, second, stray] = dailyBars(startSec, [100, 110, 40])
+    const outcome = engine.evaluate(opinion, [first, second, { ...stray, ...overrides }], {
+      now: evalNow,
+    })
+    expect(outcome).toMatchObject({
+      status: 'evaluated',
+      entryPrice: 100,
+      exitPrice: 110,
+      returnPercent: 10,
+      directionCorrect: true,
+      maximumDrawdown: 0,
+    })
+    expect(outcome).toEqual(engine.evaluate(opinion, [first, second], { now: evalNow }))
+  })
+
+  it.each(untrustedBars)('a bar with $label never sets the fallback entry or drawdown', ({ overrides }) => {
+    const opinion = makeOpinion({ horizon: '1w', entryPrice: undefined })
+    const [head, first, middle, second] = dailyBars(startSec, [200, 80, 40, 88])
+    const outcome = engine.evaluate(
+      opinion,
+      [{ ...head, ...overrides }, first, { ...middle, ...overrides }, second],
+      { now: evalNow }
+    )
+    expect(outcome).toMatchObject({
+      status: 'evaluated',
+      entryPrice: 80,
+      exitPrice: 88,
+      returnPercent: 10,
+      directionCorrect: true,
+      maximumDrawdown: 0,
+    })
+  })
+
+  it.each(untrustedBars)('only bars with $label → unable no-window-data', ({ overrides }) => {
+    const bars = dailyBars(startSec, [100, 110]).map((bar) => ({ ...bar, ...overrides }))
+    for (const entryPrice of [100, undefined]) {
+      const outcome = engine.evaluate(makeOpinion({ entryPrice }), bars, { now: evalNow })
+      expect(outcome.status).toBe('unable')
+      expect(outcome.reason).toBe('no-window-data')
+      expect(outcome.entryPrice).toBe(entryPrice)
+      expect(outcome.exitPrice).toBeUndefined()
+    }
+  })
+
+  it('skips a bar without a symbol', () => {
+    const bar = { ...makeKline(startSec, 110), symbol: undefined } as unknown as Kline
+    expect(engine.evaluate(makeOpinion(), [bar]).reason).toBe('no-window-data')
+  })
+
+  it.each([
+    ['AAPL.US', ' aapl.us '],
+    ['600519.SH', '600519.sh'],
+    // The router swaps in each provider's alias for a catalog listing.
+    ['AAPL.US', 'AAPL'],
+    ['AAPL', 'AAPL.US'],
+  ])('an opinion on %s accepts bars labelled %s', (symbol, barSymbol) => {
+    const outcome = engine.evaluate(makeOpinion({ symbol }), dailyBars(startSec, [100, 110], barSymbol))
+    expect(outcome.status).toBe('evaluated')
+    expect(outcome.exitPrice).toBe(110)
+  })
+
+  it.each([
+    ['AAPL.US', 'TSLA'],
+    ['BABA.US', '9988.HK'],
+    ['MSFT.US', 'MSFT'],
+  ])('an opinion on %s rejects bars labelled %s', (symbol, barSymbol) => {
+    const outcome = engine.evaluate(makeOpinion({ symbol }), dailyBars(startSec, [100, 110], barSymbol))
     expect(outcome.reason).toBe('no-window-data')
   })
 })

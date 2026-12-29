@@ -90,9 +90,9 @@ export function makeBareReport(overrides: Partial<ResearchReport> = {}): Researc
   }
 }
 
-export function makeKline(timestampSec: number, close: number): Kline {
+export function makeKline(timestampSec: number, close: number, symbol = 'AAPL.US'): Kline {
   return {
-    symbol: 'AAPL.US',
+    symbol,
     timestamp: timestampSec,
     open: close,
     high: close,
@@ -103,9 +103,9 @@ export function makeKline(timestampSec: number, close: number): Kline {
 }
 
 /** Ascending daily bars starting at `startSec`, one per close value. */
-export function dailyBars(startSec: number, closes: number[]): Kline[] {
+export function dailyBars(startSec: number, closes: number[], symbol = 'AAPL.US'): Kline[] {
   const day = 24 * 60 * 60
-  return closes.map((close, index) => makeKline(startSec + index * day, close))
+  return closes.map((close, index) => makeKline(startSec + index * day, close, symbol))
 }
 
 export function makeOpinion(overrides: Partial<ResearchOpinion> = {}): ResearchOpinion {

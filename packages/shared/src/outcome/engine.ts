@@ -7,7 +7,11 @@ import type {
   ResearchOutcome,
   OutcomeStatus,
 } from '@finagent/core'
-import { OUTCOME_ENGINE_VERSION } from '@finagent/core'
+import {
+  DEFAULT_INSTRUMENT_CATALOG,
+  InstrumentResolver,
+  OUTCOME_ENGINE_VERSION,
+} from '@finagent/core'
 
 /**
  * Outcome Engine (spec §32–35). Turns a snapshotted ResearchOpinion plus the
@@ -114,6 +118,26 @@ export function maxDrawdownPct(closes: number[]): number {
 
 const barMs = (bar: Kline): number => bar.timestamp * 1000
 
+const normalizeSymbol = (symbol: string): string => symbol.trim().toUpperCase()
+
+const catalog = new InstrumentResolver(DEFAULT_INSTRUMENT_CATALOG)
+
+/**
+ * Symbols a bar for this opinion may carry. The provider router resolves the
+ * requested symbol the same way and labels bars with the answering provider's
+ * alias, so Massive returns `AAPL` bars for `AAPL.US`.
+ */
+function acceptedSymbols(symbol: string): Set<string> {
+  const accepted = new Set([normalizeSymbol(symbol)])
+  const resolution = catalog.resolve(symbol)
+  if (resolution.status === 'resolved') {
+    for (const alias of resolution.instrument.providerAliases) {
+      accepted.add(normalizeSymbol(alias.symbol))
+    }
+  }
+  return accepted
+}
+
 function unable(
   opinion: ResearchOpinion,
   reason: OutcomeUnableReason,
@@ -145,6 +169,10 @@ function unable(
  * skipped rather than allowed to anchor the entry, set the exit, or enter the
  * drawdown series. Skipping keeps one bad print from discarding an otherwise
  * measurable opinion; when nothing valid remains the outcome is `unable`.
+ *
+ * Bar ownership and time trust: a bar for another instrument, or one flagged
+ * `timestampUnverified`, is skipped in the same way. Neither can show how this
+ * opinion's instrument moved inside the window.
  *
  * Entry resolution: `opinion.entryPrice` when snapshotted at creation;
  * otherwise the FIRST valid close inside the window (never a backfilled quote).
@@ -187,10 +215,14 @@ export class OutcomeEngine {
     // valid bars around it, and a non-finite or non-positive close is not a
     // traded price. Filtering into a fresh array first keeps the caller's input
     // untouched and ensures every remaining bar compares cleanly.
+    const symbols = acceptedSymbols(opinion.symbol)
     const windowBars = history
       .filter((bar) => {
         const ms = barMs(bar)
         return (
+          typeof bar.symbol === 'string' &&
+          symbols.has(normalizeSymbol(bar.symbol)) &&
+          !bar.timestampUnverified &&
           Number.isFinite(ms) &&
           ms >= opinion.createdAt &&
           ms <= end &&

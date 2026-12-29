@@ -34,9 +34,9 @@ function dueOpinion(id: string, symbol: string, overrides: Partial<Parameters<ty
 }
 
 /** Bars anchored at the due opinion's creation so they fall inside the horizon. */
-function barsForDue(closes: number[]): Kline[] {
+function barsForDue(closes: number[], symbol = 'AAPL.US'): Kline[] {
   const createdAtSec = Math.floor((NOW_MS - HORIZON_MS['1m'] - 1000) / 1000)
-  return dailyBars(createdAtSec, closes)
+  return dailyBars(createdAtSec, closes, symbol)
 }
 
 describe('OutcomeService.createOpinionFromReport', () => {
@@ -90,8 +90,8 @@ describe('OutcomeService.evaluateDue', () => {
     await repository.saveOpinion(msft)
 
     const fetcher = async (symbol: string): Promise<Kline[] | null> => {
-      if (symbol === 'AAPL.US') return barsForDue([100, 110])
-      return barsForDue([50, 45])
+      if (symbol === 'AAPL.US') return barsForDue([100, 110], symbol)
+      return barsForDue([50, 45], symbol)
     }
 
     const outcomes = await service.evaluateDue(NOW_MS, fetcher)
@@ -121,9 +121,9 @@ describe('OutcomeService.evaluateDue', () => {
     await repository.saveOpinion(dueOpinion('opinion-m1', 'MSFT.US'))
 
     let fetches = 0
-    const fetcher = async (): Promise<Kline[] | null> => {
+    const fetcher = async (symbol: string): Promise<Kline[] | null> => {
       fetches += 1
-      return barsForDue([100, 110])
+      return barsForDue([100, 110], symbol)
     }
 
     const outcomes = await service.evaluateDue(NOW_MS, fetcher)
@@ -162,7 +162,7 @@ describe('OutcomeService.evaluateDue', () => {
     await service.evaluateDue(NOW_MS, fetcher)
     expect(await repository.listOutcomes()).toMatchObject([{ status: 'unable', reason }])
 
-    history = barsForDue([100, 110])
+    history = barsForDue([100, 110], '600519.SH')
     const recovered = await service.evaluateDue(NOW_MS + 10_000, fetcher)
     expect(fetches).toBe(2)
     expect(recovered).toHaveLength(1)
@@ -204,9 +204,9 @@ describe('OutcomeService.evaluateDue', () => {
   it('does not fetch again after a successful evaluation', async () => {
     await repository.saveOpinion(dueOpinion('opinion-done', '600519.SH'))
     let fetches = 0
-    const fetcher = async (): Promise<Kline[] | null> => {
+    const fetcher = async (symbol: string): Promise<Kline[] | null> => {
       fetches += 1
-      return barsForDue([100, 110])
+      return barsForDue([100, 110], symbol)
     }
 
     const first = await service.evaluateDue(NOW_MS, fetcher)
@@ -217,8 +217,8 @@ describe('OutcomeService.evaluateDue', () => {
   })
 
   it.each([
-    { entryPrice: 100, history: barsForDue([0]), reason: 'no-window-data' },
-    { entryPrice: 0, history: barsForDue([100, 110]), reason: 'entry-unknown' },
+    { entryPrice: 100, history: barsForDue([0], '600519.SH'), reason: 'no-window-data' },
+    { entryPrice: 0, history: barsForDue([100, 110], '600519.SH'), reason: 'entry-unknown' },
   ])('does not retry $reason when price history was available', async ({ entryPrice, history, reason }) => {
     await repository.saveOpinion(dueOpinion('opinion-final', '600519.SH', { entryPrice }))
     let fetches = 0
@@ -232,5 +232,52 @@ describe('OutcomeService.evaluateDue', () => {
     expect(await service.evaluateDue(NOW_MS + 10_000, fetcher)).toEqual([])
     expect(fetches).toBe(1)
     expect(await repository.listOutcomes()).toMatchObject([{ status: 'unable', reason, evaluatedAt: NOW_MS }])
+  })
+
+  const untrustedBars: { label: string; overrides: Partial<Kline> }[] = [
+    { label: 'another symbol', overrides: { symbol: 'MSFT.US' } },
+    { label: 'an unverified timestamp', overrides: { timestampUnverified: true } },
+  ]
+
+  it.each(untrustedBars)('stores an outcome that ignores a bar with $label', async ({ overrides }) => {
+    await repository.saveOpinion(dueOpinion('opinion-mixed', 'AAPL.US'))
+    const [first, second, stray] = barsForDue([100, 110, 40])
+
+    await service.evaluateDue(NOW_MS, async () => [first, second, { ...stray, ...overrides }])
+
+    const reloaded = new OutcomeRepository(new JsonFileStore(dir))
+    expect(await reloaded.getOutcomeByOpinionId('opinion-mixed')).toMatchObject({
+      status: 'evaluated',
+      entryPrice: 100,
+      exitPrice: 110,
+      returnPercent: 10,
+      directionCorrect: true,
+      maximumDrawdown: 0,
+    })
+  })
+
+  it.each(untrustedBars)('stores no-window-data when every bar has $label', async ({ overrides }) => {
+    await repository.saveOpinion(dueOpinion('opinion-untrusted', 'AAPL.US'))
+    const bars = barsForDue([100, 110]).map((bar) => ({ ...bar, ...overrides }))
+
+    await service.evaluateDue(NOW_MS, async () => bars)
+
+    const reloaded = new OutcomeRepository(new JsonFileStore(dir))
+    const stored = await reloaded.getOutcomeByOpinionId('opinion-untrusted')
+    expect(stored).toMatchObject({ status: 'unable', reason: 'no-window-data', entryPrice: 100 })
+    expect(stored?.exitPrice).toBeUndefined()
+    expect(stored?.returnPercent).toBeUndefined()
+  })
+
+  it('stores an evaluated outcome for a provider alias of the same listing', async () => {
+    await repository.saveOpinion(dueOpinion('opinion-alias', 'AAPL.US'))
+
+    await service.evaluateDue(NOW_MS, async () => barsForDue([100, 110], 'AAPL'))
+
+    const reloaded = new OutcomeRepository(new JsonFileStore(dir))
+    expect(await reloaded.getOutcomeByOpinionId('opinion-alias')).toMatchObject({
+      status: 'evaluated',
+      exitPrice: 110,
+    })
   })
 })
