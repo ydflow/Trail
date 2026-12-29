@@ -1,7 +1,13 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AlertRule, AlertRuleType } from '@finagent/core';
-import { formatCurrency, formatPercentRatio } from '@finagent/i18n';
+import {
+  formatCurrency,
+  formatDate,
+  formatDateTime,
+  formatPercentRatio,
+  toSupportedLocale,
+} from '@finagent/i18n';
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -73,7 +79,8 @@ function summary(rule: AlertRule, t: TFunc): string {
 }
 
 export const AlertCard: React.FC<AlertCardProps> = ({ rule, onToggle, onRemove }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = toSupportedLocale(i18n.resolvedLanguage ?? i18n.language);
   const displaySymbol = rule.type === 'portfolio_drawdown' ? t('portfolio.title') : rule.symbol;
   // Accessible names carry the target and condition, not just the action, so
   // several alerts (even on one symbol) can be told apart by button alone.
@@ -137,10 +144,10 @@ export const AlertCard: React.FC<AlertCardProps> = ({ rule, onToggle, onRemove }
       </div>
 
       <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 border-t border-border/70 pt-2.5 text-[11px] text-foreground/42">
-        <span>{t('alerts.created', { date: new Date(rule.createdAt).toLocaleDateString() })}</span>
+        <span>{t('alerts.created', { date: formatDate(rule.createdAt, locale) })}</span>
         {rule.lastTriggeredAt && (
           <span>
-            {t('alerts.lastTriggered', { date: new Date(rule.lastTriggeredAt).toLocaleString() })}
+            {t('alerts.lastTriggered', { date: formatDateTime(rule.lastTriggeredAt, locale) })}
           </span>
         )}
       </div>

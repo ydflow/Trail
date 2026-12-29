@@ -4,8 +4,10 @@ import { createRoot } from 'react-dom/client'
 import { createInstance } from 'i18next'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import type { AlertRule } from '@finagent/core'
+import { formatDate, formatDateTime } from '@finagent/i18n'
 import { alerts as enAlerts } from '../../../../i18n/src/locales/en-US/alerts'
 import { portfolio as enPortfolio } from '../../../../i18n/src/locales/en-US/portfolio'
+import { alerts as zhAlerts } from '../../../../i18n/src/locales/zh-CN/alerts'
 import { buildAlertRule } from '../../atoms/alertAtoms'
 import { installHappyDom } from '../../test/setupHappyDom'
 import { AlertCard } from './AlertCard'
@@ -23,7 +25,10 @@ afterAll(() => {
 function makeI18n() {
   const instance = createInstance()
   instance.use(initReactI18next).init({
-    resources: { 'en-US': { alerts: enAlerts, portfolio: enPortfolio } },
+    resources: {
+      'en-US': { alerts: enAlerts, portfolio: enPortfolio },
+      'zh-CN': { alerts: zhAlerts },
+    },
     lng: 'en-US',
     defaultNS: 'alerts',
     ns: ['alerts', 'portfolio'],
@@ -108,5 +113,56 @@ describe('AlertCard percent summaries', () => {
 
     expect(await summaryOf(rule(0.025))).toContain('Drawdown > 2.5%')
     expect(await summaryOf(rule(0.1))).toContain('Drawdown > 10%')
+  })
+})
+
+describe('AlertCard dates', () => {
+  const createdAt = Date.UTC(2026, 7, 18, 8, 30)
+  const lastTriggeredAt = Date.UTC(2026, 7, 19, 2, 5)
+
+  it('formats the created and last-triggered dates with the active UI language', async () => {
+    const i18n = makeI18n()
+    const rule: AlertRule = {
+      ...buildAlertRule({ type: 'price_above', symbol: 'AAPL.US', targetPrice: 200 }, 'dates', createdAt),
+      lastTriggeredAt,
+    }
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    // A direct Date#toLocale* call would follow the host locale again (#778).
+    const dateToLocaleDateString = Date.prototype.toLocaleDateString
+    const dateToLocaleString = Date.prototype.toLocaleString
+    const reject = () => { throw new Error('the card must format dates through @finagent/i18n') }
+
+    try {
+      Date.prototype.toLocaleDateString = reject
+      Date.prototype.toLocaleString = reject
+      await act(async () => {
+        root.render(
+          <I18nextProvider i18n={i18n}>
+            <AlertCard rule={rule} />
+          </I18nextProvider>,
+        )
+      })
+      for (const locale of ['en-US', 'zh-CN', 'en-US'] as const) {
+        await act(async () => { await i18n.changeLanguage(locale) })
+        const text = container.textContent ?? ''
+        expect(text).toContain(formatDate(createdAt, locale))
+        expect(text).toContain(formatDateTime(lastTriggeredAt, locale))
+      }
+    } finally {
+      Date.prototype.toLocaleDateString = dateToLocaleDateString
+      Date.prototype.toLocaleString = dateToLocaleString
+      await act(async () => root.unmount())
+      container.remove()
+    }
+  })
+
+  it('omits the last-triggered line while the rule never fired', async () => {
+    const rule = buildAlertRule({ type: 'price_above', symbol: 'AAPL.US', targetPrice: 200 }, 'dates', createdAt)
+    const text = await summaryOf(rule)
+
+    expect(text).toContain(formatDate(createdAt, 'en-US'))
+    expect(text).not.toContain('Last triggered')
   })
 })

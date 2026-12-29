@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatDateTime, toSupportedLocale } from '@finagent/i18n';
 import { useAtom, useSetAtom } from 'jotai';
 import { Search, SlidersHorizontal } from 'lucide-react';
 import type { AlertRuleDraft } from '../../atoms';
@@ -18,7 +19,8 @@ import { Button } from '../primitives/Button';
 import { Dialog } from '../primitives/Dialog';
 
 export const AlertList: React.FC<{ initialSymbol?: string }> = ({ initialSymbol = '' }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = toSupportedLocale(i18n.resolvedLanguage ?? i18n.language);
   const client = useFinagentClient();
   const [state] = useAtom(alertStateAtom);
   const loadAlerts = useSetAtom(loadAlertsAtom);
@@ -158,7 +160,7 @@ export const AlertList: React.FC<{ initialSymbol?: string }> = ({ initialSymbol 
                 <span className="font-medium text-[oklch(var(--text-primary))]">{event.title}</span>
                 <span className="ml-2">{event.message}</span>
                 <div className="mt-0.5 opacity-60">
-                  {new Date(event.triggeredAt).toLocaleString()}
+                  {formatDateTime(event.triggeredAt, locale)}
                 </div>
               </div>
             ))}
