@@ -547,6 +547,22 @@ describe('AgentKernelHost', () => {
     } finally { await host.dispose(); }
   });
 
+  it('saves US share-class holdings from CSV and paste with their quantity and cost', async () => {
+    const host = new AgentKernelHost();
+    try {
+      for (const [source, text] of [
+        ['csv', 'Symbol,Quantity,Cost,Currency\nBRK.B.US,10,350,USD'],
+        ['paste', 'BRK.B.US 10 350 USD'],
+      ]) {
+        savedPortfolios = [];
+        await host.importConfirm({ draft: await host.importParse({ source, text }), name: '自选' });
+        expect(savedPortfolios.flatMap(({ holdings }) =>
+          holdings.map(({ symbol, quantity, costPrice, currency }) => [symbol, quantity, costPrice, currency])))
+          .toEqual([['BRK.B.US', 10, 350, 'USD']]);
+      }
+    } finally { await host.dispose(); }
+  });
+
   it('never saves a pasted cost that an unquoted thousands comma split into two columns', async () => {
     const host = new AgentKernelHost();
     const confirm = async (text: string) => {

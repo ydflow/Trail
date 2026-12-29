@@ -30,7 +30,7 @@ describe('checkSymbol', () => {
     for (const symbol of ['BRK.B.US', 'BRK.A.US', 'brk.b.us']) {
       expect(checkSymbol(symbol)).toEqual({ symbol: symbol.toUpperCase(), ambiguous: false })
     }
-    for (const invalid of ['BRK.B', 'BRK.B.HK', '600519.A.SH', 'BRK.BB.US', 'BRK.A.B.US', 'BRK..US', '.B.US', '123.B.US', 'BRK.1.US']) {
+    for (const invalid of ['BRK.B', 'BRK.B.HK', '600519.A.SH', 'BRK.BB.US', 'BRK.A.B.US', 'BRK..US', '.B.US', '123.B.US', 'BRK.1.US', 'ABCDEFG.B.US']) {
       const check = checkSymbol(invalid)
       expect(check.ambiguous).toBe(true)
       expect(check.issue).toContain('not a recognized ticker')
