@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, ChevronDown, Circle, ExternalLink, LoaderCircle, X } from 'lucide-react';
 import type { TrailTrace, TraceContextField, TraceStep } from '@finagent/core';
@@ -239,9 +239,12 @@ const OverviewTab: React.FC<{ trace: TrailTrace }> = ({ trace }) => {
 const TimelineStep: React.FC<{ step: TraceStep }> = ({ step }) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const detailsId = `trace-step-details-${useId().replace(/:/g, '')}`;
   const label =
     step.kind === 'tool' ? t(semanticToolLabelKey(step.tool?.toolName ?? step.label)) : step.label;
   const isTool = step.kind === 'tool';
+  const hasDetails = isTool && Boolean(step.tool);
+  const isExpanded = hasDetails && open;
   const body = (
     <>
       <StepIcon step={step} />
@@ -260,14 +263,20 @@ const TimelineStep: React.FC<{ step: TraceStep }> = ({ step }) => {
   return (
     <div className="rounded-[8px] border border-border/70 bg-surface-muted/50 px-3 py-2">
       {isTool ? (
-        <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-2 text-left">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={isExpanded ? detailsId : undefined}
+          onClick={() => setOpen((v) => !v)}
+          className="flex w-full items-center gap-2 text-left"
+        >
           {body}
         </button>
       ) : (
         <div className="flex w-full items-center gap-2">{body}</div>
       )}
-      {isTool && open && step.tool && (
-        <div className="mt-2 space-y-1 border-t border-border pt-2 text-[11px] text-foreground/54">
+      {isExpanded && step.tool && (
+        <div id={detailsId} className="mt-2 space-y-1 border-t border-border pt-2 text-[11px] text-foreground/54">
           {step.tool.args && Object.keys(step.tool.args).length > 0 && (
             <div className="font-mono">{JSON.stringify(step.tool.args)}</div>
           )}
