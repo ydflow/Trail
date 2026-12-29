@@ -215,6 +215,62 @@ describe('PortfolioRiskService allocation + concentration', () => {
   });
 });
 
+describe('PortfolioRiskService symbol held in several rows', () => {
+  const analyze = (holdings: Holding[], capabilities: FinanceCapability[] = []) =>
+    makeService([summaryCap(portfolio(holdings, 1000)), ...capabilities]).analyze();
+  const rows = [
+    holding('AAA.US', { marketValue: 200 }),
+    holding('BBB.US', { marketValue: 240 }),
+    holding(' aaa.us', { marketValue: 200 }),
+  ];
+
+  it('weighs the rows together, whatever their order', async () => {
+    for (const holdings of [rows, [rows[1], rows[0], rows[2]]]) {
+      const report = await analyze(holdings);
+      expect(report.allocation).toEqual([
+        { symbol: 'AAA.US', marketValue: 400, weight: 0.4 },
+        { symbol: 'BBB.US', marketValue: 240, weight: 0.24 },
+      ]);
+      expect(report.concentration.top1Weight).toBeCloseTo(0.4, 5);
+      expect(report.concentration.herfindahl).toBeCloseTo(0.2176, 5);
+      expect(report.signals.map((s) => [s.kind, s.severity, s.symbol])).toEqual([
+        ['concentration', 'high', undefined],
+        ['large_position', 'high', 'AAA.US'],
+        ['large_position', 'medium', 'BBB.US'],
+      ]);
+      expect(report.summary).toContain('Portfolio holds 2 positions');
+    }
+  });
+
+  it('uses the normalized symbol, whichever row comes first', async () => {
+    const events = [{ symbol: 'AAA.US', type: 'financial', date: (FIXED_NOW + DAY_MS) / 1000 }];
+    for (const holdings of [rows, [rows[2], rows[1], rows[0]]]) {
+      const report = await analyze(holdings, [calendarCap(events)]);
+      expect(report.allocation.map((a) => a.symbol)).toEqual(['AAA.US', 'BBB.US']);
+      expect(report.signals.some((s) => s.kind === 'upcoming_earnings')).toBe(true);
+    }
+  });
+
+  it('reports one drawdown per symbol', async () => {
+    const report = await analyze(rows, [
+      makeCap('market.kline', 'get_kline', klineSchema, (input) => flatKlines(readSymbol(input), 100, 60)),
+    ]);
+    expect(report.signals.filter((s) => s.kind === 'drawdown').map((s) => s.symbol)).toEqual(['AAA.US', 'BBB.US']);
+  });
+
+  it('gives no weight when one of the rows has no comparable value', async () => {
+    const report = await analyze([...rows, holding('AAA.US', { currency: 'HKD', marketValue: 800 })]);
+    expect(report.allocation.map((a) => a.symbol)).toEqual(['BBB.US']);
+    expect(report.unvalued).toEqual(['AAA.US']);
+  });
+
+  it('adds nothing for a row that is worth nothing', async () => {
+    const report = await analyze([...rows, holding('AAA.US', { quantity: 0 })]);
+    expect(report.allocation[0]).toEqual({ symbol: 'AAA.US', marketValue: 400, weight: 0.4 });
+    expect(report.unvalued).toBeUndefined();
+  });
+});
+
 describe('PortfolioRiskService mixed currencies', () => {
   const mixed = (b: Partial<Holding>, overrides: Partial<PortfolioSnapshot> = {}) => {
     const data: PortfolioSnapshot = {
