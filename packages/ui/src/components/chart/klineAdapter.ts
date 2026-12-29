@@ -9,6 +9,7 @@ import type { Kline } from '@finagent/core';
  * rendering-library knowledge.
  */
 export interface FinancialBar {
+  provider?: Kline['provider'];
   timestamp: number;
   open: number;
   high: number;
@@ -57,6 +58,7 @@ export function normalizeKlines(klines: Kline[]): FinancialBar[] {
     if (isFiniteNumber(kline.volume)) {
       bar.volume = kline.volume;
     }
+    if (kline.provider) bar.provider = kline.provider;
     bars.push(bar);
   }
   bars.sort((a, b) => a.timestamp - b.timestamp);

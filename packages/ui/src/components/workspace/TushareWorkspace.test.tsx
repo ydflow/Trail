@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, mock } from 'bun:test';
 import React, { act } from 'react';
 import { createStore, Provider } from 'jotai';
 import type { FinancialReport } from '@finagent/core/market-data';
@@ -25,6 +25,7 @@ let ChartView: typeof import('./ChartView')['ChartView'];
 beforeAll(async () => {
   restore = installHappyDom().restore;
   ({ createRoot } = await import('react-dom/client'));
+  mock.module('../chart/FinancialKLineChart', () => ({ FinancialKLineChart: () => null }));
   ({ ChartView } = await import('./ChartView'));
 });
 afterAll(() => restore());
@@ -219,6 +220,29 @@ describe('Tushare Pro security workspace', () => {
       expect(ui.container.textContent).toContain('¥11.00');
       expect(ui.container.textContent).toContain('¥9.00 – ¥12.00');
       expect(ui.container.textContent).not.toContain('Longbridge');
+    } finally { await ui.cleanup(); }
+  });
+
+  it.each([
+    ['en-US', 'Sample data', 'Updated'], ['zh-CN', '示例数据', '更新于'],
+  ] as const)('shows the source of the current chart series in %s', async (locale, demo, updated) => {
+    const ui = await mount({}, <ChartView />, {
+      getKline: async request => {
+        const provider = request.symbol !== symbol ? undefined : request.period === '1w'
+          ? { providerId: 'massive', providerName: 'Massive' }
+          : { providerId: 'demo', providerName: 'Built-in demo data' };
+        return ok([{ ...bar, source: undefined, provider }]);
+      },
+    }, locale);
+    try {
+      expect(ui.container.textContent).toContain(`${demo} · ${updated}`);
+      const weekly = Array.from(ui.container.querySelectorAll('button')).find(button => button.textContent === '1w');
+      await act(async () => weekly!.click());
+      expect(ui.container.textContent).toContain(`Massive · ${updated}`);
+      expect(ui.container.textContent).not.toContain(demo);
+      await act(async () => { ui.store.set(activeSymbolAtom, 'AAPL.US'); });
+      expect(ui.container.textContent).toContain(updated);
+      expect(ui.container.textContent).not.toContain(` · ${updated}`);
     } finally { await ui.cleanup(); }
   });
 

@@ -49,6 +49,7 @@ export interface Portfolio {
 }
 
 export interface Kline extends MarketTimestamp {
+  provider?: Pick<ProviderProvenance, 'providerId' | 'providerName'>;
   source?: 'tushare';
   /** Only present when the source explicitly identifies a raw, unadjusted bar. */
   adjustment?: 'none';

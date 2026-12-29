@@ -105,6 +105,8 @@ function currentBarStart(period: NonNullable<KlineOptions['period']>): number {
   return Math.floor(Date.now() / 1000 / seconds) * seconds;
 }
 
+const demoKlineProvider = { providerId: 'demo', providerName: 'Built-in demo data' };
+
 /** Deterministic close series, one bar per period, ending at the demo quote's last price. */
 function demoKlinesFor({ symbol, period = '1d', limit }: KlineOptions): Kline[] {
   const count = Math.max(2, Math.min(limit ?? 30, 400));
@@ -121,6 +123,7 @@ function demoKlinesFor({ symbol, period = '1d', limit }: KlineOptions): Kline[] 
     const open = round2(close * (1 + (seeded(symbol, index + 61) - 0.5) * 0.008));
     klines.push({
       symbol: quote.symbol,
+      provider: demoKlineProvider,
       timestamp: latestStart - index * periodSeconds,
       open,
       high: round2(Math.max(open, close) * 1.006),
@@ -223,8 +226,7 @@ export function withDemoDataFallback<F extends DemoFetchers>(
             return {
               data,
               provenance: {
-                providerId: 'demo',
-                providerName: 'Built-in demo data',
+                ...demoKlineProvider,
                 fetchedAt: Date.now(),
                 marketTime: data[data.length - 1]!.timestamp * 1000,
                 stale: false,
