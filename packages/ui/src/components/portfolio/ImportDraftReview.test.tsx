@@ -143,6 +143,22 @@ describe('ImportDraftReview', () => {
     expect(canceled).toBe(true);
   });
 
+  it('requires a saveable row and still accepts a mixed draft', async () => {
+    const invalid = row({ issues: ['Quantity missing'], confidence: 0.5 });
+    for (const rows of [[invalid], [row({ symbol: '' })], [invalid, row({})]]) {
+      let calls = 0;
+      const { container, root } = await render(draft(rows), () => { calls++; });
+      const confirm = Array.from(container.querySelectorAll('button')).find(
+        (button) => button.textContent === 'Confirm Import'
+      );
+      expect(confirm?.disabled).toBe(rows.length === 1);
+      expect(container.textContent?.includes('No valid holdings')).toBe(rows.length === 1);
+      confirm?.click();
+      expect(calls).toBe(rows.length === 1 ? 0 : 1);
+      await act(async () => root.unmount());
+    }
+  });
+
   it('disables confirm when there are no rows', async () => {
     const { container } = await render(draft([]));
     const buttons = Array.from(container.querySelectorAll('button'));

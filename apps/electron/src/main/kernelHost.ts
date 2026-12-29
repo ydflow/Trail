@@ -2586,6 +2586,9 @@ export class AgentKernelHost {
         quantity: row.quantity,
         costPrice: row.costPrice,
       }));
+    if (holdings.length === 0) {
+      throw createCodeError('IMPORT_EMPTY', 'No valid holdings. Fix the highlighted rows and import again.');
+    }
     return this.importRepository.create({ name, holdings });
   }
 

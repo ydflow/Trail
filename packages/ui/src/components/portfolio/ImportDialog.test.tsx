@@ -13,7 +13,9 @@ beforeAll(async () => {
   ({ ImportDialog } = await import('./ImportDialog'));
 });
 
-afterAll(() => {
+afterAll(async () => {
+  // Radix defers focus restoration until the next task and still needs CustomEvent.
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
   dom.restore();
 });
 
