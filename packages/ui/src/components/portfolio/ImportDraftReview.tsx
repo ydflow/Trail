@@ -88,6 +88,7 @@ export const ImportDraftReview: React.FC<ImportDraftReviewProps> = ({
 }) => {
   const { t } = useTranslation();
   const nameRef = useRef<HTMLInputElement>(null);
+  const hasValidHolding = draft.rows.some((row) => row.symbol && row.issues.length === 0);
   const needsReview = draft.rows.some((row) => row.confidence < 1);
   const unterminatedQuoteLine = draft.rows.find((row) => row.unterminatedQuoteLine !== undefined)?.unterminatedQuoteLine;
   const sourceKey =
@@ -110,6 +111,12 @@ export const ImportDraftReview: React.FC<ImportDraftReviewProps> = ({
           {draft.warnings.map((warning) => (
             <div key={warning}>• {warning}</div>
           ))}
+        </div>
+      )}
+
+      {!hasValidHolding && draft.rows.length > 0 && unterminatedQuoteLine === undefined && (
+        <div role="alert" className="rounded-[10px] bg-[var(--mac-red)]/12 px-3 py-2 text-[12px] text-foreground/80">
+          {t('portfolio.import.noValidHoldings')}
         </div>
       )}
 
@@ -176,7 +183,7 @@ export const ImportDraftReview: React.FC<ImportDraftReviewProps> = ({
         <Button variant="secondary" size="sm" onClick={onCancel} disabled={confirming}>
           {t('common.cancel')}
         </Button>
-        {unterminatedQuoteLine !== undefined && (
+        {(unterminatedQuoteLine !== undefined || !hasValidHolding) && (
           <Button variant="secondary" size="sm" onClick={onBack}>
             {t('common.back')}
           </Button>
@@ -184,7 +191,7 @@ export const ImportDraftReview: React.FC<ImportDraftReviewProps> = ({
         <Button
           size="sm"
           onClick={() => onConfirm(nameRef.current?.value ?? t('portfolio.import.portfolioNameDefault'))}
-          disabled={confirming || draft.rows.length === 0 || unterminatedQuoteLine !== undefined}
+          disabled={confirming || !hasValidHolding || unterminatedQuoteLine !== undefined}
         >
           {confirming ? t('portfolio.import.importing') : t('portfolio.import.confirmImport')}
         </Button>

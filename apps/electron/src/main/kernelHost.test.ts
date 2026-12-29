@@ -522,6 +522,23 @@ describe('AgentKernelHost', () => {
     } finally { await host.dispose(); }
   });
 
+  it('rejects all-invalid imports before creating a portfolio and saves only usable rows', async () => {
+    const host = new AgentKernelHost();
+    const confirm = async (source: 'csv' | 'paste', text: string) =>
+      host.importConfirm({ draft: await host.importParse({ source, text }), name: '自选' });
+    const header = 'Symbol,Quantity,Cost,Currency\n';
+    try {
+      await confirm('csv', header + '600519.SH,100,1680,CNY');
+      await expect(confirm('csv', header + '600519.SH,,1680,CNY')).rejects.toMatchObject({ code: 'IMPORT_EMPTY' });
+      await expect(confirm('paste', '600519.SH\t\t1680\tCNY')).rejects.toMatchObject({ code: 'IMPORT_EMPTY' });
+      expect(savedPortfolios).toHaveLength(1);
+      await confirm('csv', header + '600519.SH,,1680,CNY\n300750.SZ,200,180.5,CNY');
+      expect(savedPortfolios.map(({ holdings }) => holdings.map(({ symbol, quantity }) => [symbol, quantity]))).toEqual([
+        [['600519.SH', 100]], [['300750.SZ', 200]],
+      ]);
+    } finally { await host.dispose(); }
+  });
+
   it('refuses to save a CSV draft with an unclosed quote and saves every row once it is fixed', async () => {
     const host = new AgentKernelHost();
     const header = 'Symbol,Quantity,Cost,Name\n';

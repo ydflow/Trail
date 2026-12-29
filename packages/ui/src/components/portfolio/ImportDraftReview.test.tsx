@@ -42,7 +42,8 @@ function draft(rows: PortfolioImportRow[], warnings: string[] = []): PortfolioIm
 async function render(
   d: PortfolioImportDraft,
   onConfirm: (name: string) => void = () => {},
-  onCancel: () => void = () => {}
+  onCancel: () => void = () => {},
+  onBack: () => void = () => {}
 ) {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -50,7 +51,7 @@ async function render(
   await act(async () => {
     root.render(
       withI18n(
-        <ImportDraftReview draft={d} onBack={() => {}} onConfirm={onConfirm} onCancel={onCancel} />
+        <ImportDraftReview draft={d} onBack={onBack} onConfirm={onConfirm} onCancel={onCancel} />
       )
     );
   });
@@ -141,6 +142,43 @@ describe('ImportDraftReview', () => {
       cancelButton?.click();
     });
     expect(canceled).toBe(true);
+  });
+
+  it('lets users go back when no row can be saved', async () => {
+    for (const invalid of [row({ issues: ['Quantity missing'], confidence: 0.5 }), row({ symbol: '' })]) {
+      let confirms = 0;
+      let backs = 0;
+      const { container, root } = await render(
+        draft([invalid]),
+        () => { confirms++; },
+        undefined,
+        () => { backs++; }
+      );
+      const buttons = Array.from(container.querySelectorAll('button'));
+      const confirm = buttons.find((button) => button.textContent === 'Confirm Import');
+      const back = buttons.find((button) => button.textContent === 'Back');
+      expect(container.textContent).toContain('No valid holdings');
+      expect(confirm?.disabled).toBe(true);
+      confirm?.click();
+      back?.click();
+      expect(backs).toBe(1);
+      expect(confirms).toBe(0);
+      await act(async () => root.unmount());
+    }
+  });
+
+  it('still accepts a mixed draft without showing Back', async () => {
+    let confirms = 0;
+    const { container, root } = await render(
+      draft([row({ issues: ['Quantity missing'] }), row({})]),
+      () => { confirms++; }
+    );
+    const buttons = Array.from(container.querySelectorAll('button'));
+    expect(buttons.some((button) => button.textContent === 'Back')).toBe(false);
+    expect(container.textContent).not.toContain('No valid holdings');
+    buttons.find((button) => button.textContent === 'Confirm Import')?.click();
+    expect(confirms).toBe(1);
+    await act(async () => root.unmount());
   });
 
   it('disables confirm when there are no rows', async () => {
