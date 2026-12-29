@@ -329,13 +329,16 @@ async function evaluateEarnings(
   );
   if (!events || events.length === 0) return null;
   const now = ctx.now();
-  const horizonEnd = now + rule.horizonDays * DAY_MS;
+  // Compare UTC calendar days: a date-only earnings day is stored as UTC midnight,
+  // so it must stay a candidate for the whole UTC day, not only until that instant.
+  const today = utcCalendarDay(now);
+  const windowEnd = today + rule.horizonDays;
   const upcoming = events
     .filter((event) => (event.type ?? 'financial').toLowerCase() === 'financial')
     .filter((event) => !event.symbol || sameSymbol(event.symbol, rule.symbol))
     .filter((event) => {
-      const dateMs = secondsToMs(event.date);
-      return dateMs >= now && dateMs <= horizonEnd;
+      const day = utcCalendarDay(secondsToMs(event.date));
+      return day >= today && day <= windowEnd;
     })
     .sort((a, b) => a.date - b.date);
   if (upcoming.length === 0) return null;
