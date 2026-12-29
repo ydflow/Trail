@@ -242,6 +242,15 @@ describe('PortfolioRiskService symbol held in several rows', () => {
     }
   });
 
+  it('uses the normalized symbol, whichever row comes first', async () => {
+    const events = [{ symbol: 'AAA.US', type: 'financial', date: (FIXED_NOW + DAY_MS) / 1000 }];
+    for (const holdings of [rows, [rows[2], rows[1], rows[0]]]) {
+      const report = await analyze(holdings, [calendarCap(events)]);
+      expect(report.allocation.map((a) => a.symbol)).toEqual(['AAA.US', 'BBB.US']);
+      expect(report.signals.some((s) => s.kind === 'upcoming_earnings')).toBe(true);
+    }
+  });
+
   it('reports one drawdown per symbol', async () => {
     const report = await analyze(rows, [
       makeCap('market.kline', 'get_kline', klineSchema, (input) => flatKlines(readSymbol(input), 100, 60)),

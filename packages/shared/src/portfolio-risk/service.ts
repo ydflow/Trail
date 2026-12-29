@@ -239,7 +239,7 @@ function buildAllocation(
     const key = symbol.trim().toUpperCase();
     const marketValue = values[index];
     const held = bySymbol.get(key);
-    if (!held) bySymbol.set(key, { symbol, marketValue });
+    if (!held) bySymbol.set(key, { symbol: key, marketValue });
     else if (held.marketValue !== undefined) {
       held.marketValue = marketValue === undefined ? undefined : held.marketValue + marketValue;
     }
