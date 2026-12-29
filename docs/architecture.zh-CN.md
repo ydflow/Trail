@@ -13,3 +13,9 @@
 ## 这笔行情来自哪里？
 
 首选数据源可能暂时不可用，备用源的市场覆盖和行情时效又可能不同。复核报价时，关键是知道实际提供数据的一方。[报价来源测试](../packages/shared/src/kernel/quote-provenance-acceptance.test.ts)检验了切换到备用源、保存并重新读取证据后，来源是否仍然准确。
+
+## 报价如何到达界面？
+
+[`fetchQuoteAtom`](../packages/ui/src/atoms/quoteAtoms.ts) 向渲染进程客户端请求 `market.getQuote`。在桌面应用中，这个客户端是 [`finagentClient.ts`](../apps/electron/src/renderer/finagentClient.ts)，它通过[预加载桥](../apps/electron/src/preload/index.ts)把调用以 `market:getQuote` 转发出去。[主进程处理](../apps/electron/src/main/index.ts)用 [`toIpcResult`](../apps/electron/src/main/kernelHost.ts) 包装 `agentKernelHost.getQuote`。查询成功时返回 `{ ok: true, data }`；抛出的错误则变成带结构化代码和消息的 `{ ok: false, error }`。
+
+同一份结果再经预加载桥返回。`fetchQuoteAtom` 在读取报价前先检查 `result.ok`。当 `ok` 为 false 时，它把 `result.error.message` 记录到报价缓存上；对于有样例数据的证券，界面可能显示样例价格，而不是实时价格。[离线报价测试](../packages/ui/src/atoms/quoteAtoms.test.ts)覆盖了成功写入缓存和这条错误路径。
