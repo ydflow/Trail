@@ -183,3 +183,86 @@ describe('TraceInspector tabs', () => {
     await view.cleanup();
   });
 });
+
+describe('TraceInspector timeline step accessibility', () => {
+  it('exposes aria-expanded and unique aria-controls only while each tool step is open', async () => {
+    const toolSteps: TrailTrace['steps'] = ['AAA.US', 'BBB.US'].map((symbol, i) => ({
+      id: `step-${i}`,
+      kind: 'tool' as const,
+      label: 'get_quote',
+      timestamp: 1_700_000_000_000 + i,
+      source: 'event' as const,
+      tool: {
+        id: `call-${i}`,
+        toolName: 'get_quote',
+        args: { symbol },
+        status: 'success' as const,
+        source: 'event' as const,
+        startedAt: 1_700_000_000_000 + i,
+        durationMs: 25,
+      },
+    }));
+    const trace: TrailTrace = {
+      ...traceWith('completed'),
+      steps: [
+        { id: 'step-user', kind: 'user', label: 'check quotes', timestamp: 1_699_999_999_999, source: 'event' },
+        ...toolSteps,
+      ],
+    };
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <TestI18n>
+          <TraceInspector trace={trace} onClose={() => {}} />
+        </TestI18n>
+      );
+    });
+
+    const timelineTab = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+      .find((tab) => tab.textContent === 'Timeline')!;
+    await act(async () => {
+      timelineTab.dispatchEvent(new window.MouseEvent('mousedown', { button: 0, bubbles: true, cancelable: true }));
+    });
+
+    const timeline = document.body.querySelector('[data-testid="trace-timeline"]')!;
+    expect(timeline.textContent).toContain('check quotes');
+    const buttons = Array.from(timeline.querySelectorAll<HTMLButtonElement>('button'));
+    expect(buttons).toHaveLength(2);
+
+    const expanded = () => buttons.map((b) => b.getAttribute('aria-expanded'));
+    const controls = () => buttons.map((b) => b.getAttribute('aria-controls'));
+
+    expect(expanded()).toEqual(['false', 'false']);
+    expect(controls()).toEqual([null, null]);
+
+    // 1. Open first tool step
+    await act(async () => buttons[0].click());
+    expect(expanded()).toEqual(['true', 'false']);
+    const firstId = controls()[0];
+    expect(firstId).toBeTruthy();
+    expect(controls()[1]).toBeNull();
+    expect(document.getElementById(firstId!)?.textContent).toContain('AAA.US');
+
+    // 2. Open second tool step as well
+    await act(async () => buttons[1].click());
+    expect(expanded()).toEqual(['true', 'true']);
+    const secondId = controls()[1];
+    expect(secondId).toBeTruthy();
+    expect(secondId).not.toBe(firstId);
+    expect(document.getElementById(firstId!)?.textContent).toContain('AAA.US');
+    expect(document.getElementById(secondId!)?.textContent).toContain('BBB.US');
+
+    // 3. Collapse first tool step — aria-controls clears cleanly without dangling ref
+    await act(async () => buttons[0].click());
+    expect(expanded()).toEqual(['false', 'true']);
+    expect(controls()).toEqual([null, secondId]);
+    expect(document.getElementById(firstId!)).toBeNull();
+    expect(document.getElementById(secondId!)?.textContent).toContain('BBB.US');
+
+    await act(async () => root.unmount());
+    container.remove();
+  });
+});
