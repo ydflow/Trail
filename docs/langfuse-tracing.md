@@ -2,14 +2,14 @@
 
 Configure the host and credentials in Settings → Evaluation. Before enabling exports, check the destination and privacy level. Standard mode can include questions, answers and tool results.
 
-## Keep fixture evaluations local
+## Keep Langfuse tracing local or disabled during fixture evaluations
 
-Fixture data alone does not select the tracing backend. The CLI checks for an enabled, configured Langfuse backend before selecting the local backend for `--mode fixture`. In the shell that will launch the CLI, check the flag and leave it unset for local fixture runs:
+Fixture data alone does not select the tracing backend. This only controls Langfuse tracing; a separately configured judge may still make outbound requests. The CLI checks for an enabled, configured Langfuse backend before selecting the local backend for `--mode fixture`. In the shell that will launch the CLI, check the flag and leave it unset for local fixture runs:
 
 ```sh
 printenv LANGFUSE_TRACING
 unset LANGFUSE_TRACING
-bun scripts/eval/run.ts --smoke --mode fixture
+bun --no-env-file scripts/eval/run.ts --smoke --mode fixture
 ```
 
 In PowerShell:
@@ -17,7 +17,7 @@ In PowerShell:
 ```powershell
 $env:LANGFUSE_TRACING
 Remove-Item Env:LANGFUSE_TRACING -ErrorAction SilentlyContinue
-bun scripts/eval/run.ts --smoke --mode fixture
+bun --no-env-file scripts/eval/run.ts --smoke --mode fixture
 ```
 
 ## Enabling tracing versus configuring a backend
