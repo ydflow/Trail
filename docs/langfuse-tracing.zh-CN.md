@@ -2,14 +2,14 @@
 
 在「设置 → 评测」配置主机与密钥。启用导出前，先确认目标主机和隐私级别适合本次研究。标准模式可能发送问题、答案和工具结果。
 
-## 保持样例评测在本地运行
+## 在样例评测期间保持 Langfuse 追踪在本地或禁用
 
-仅使用 fixture 数据并不能决定追踪后端。命令行会先检查是否启用了配置完整的 Langfuse 后端，再为 `--mode fixture` 选择本地后端。请在启动命令行的同一个终端中检查环境变量，并在本地样例运行时移除该变量：
+仅使用 fixture 数据并不能决定追踪后端。以下操作仅控制 Langfuse 追踪；单独配置的评判模型仍可能发出外部请求。命令行会先检查是否启用了配置完整的 Langfuse 后端，再为 `--mode fixture` 选择本地后端。请在启动命令行的同一个终端中检查环境变量，并在本地样例运行时移除该变量：
 
 ```sh
 printenv LANGFUSE_TRACING
 unset LANGFUSE_TRACING
-bun scripts/eval/run.ts --smoke --mode fixture
+bun --no-env-file scripts/eval/run.ts --smoke --mode fixture
 ```
 
 PowerShell 中：
@@ -17,7 +17,7 @@ PowerShell 中：
 ```powershell
 $env:LANGFUSE_TRACING
 Remove-Item Env:LANGFUSE_TRACING -ErrorAction SilentlyContinue
-bun scripts/eval/run.ts --smoke --mode fixture
+bun --no-env-file scripts/eval/run.ts --smoke --mode fixture
 ```
 
 ## 启用追踪开关与配置后端
