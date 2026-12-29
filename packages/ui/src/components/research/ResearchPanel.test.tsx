@@ -17,6 +17,15 @@ beforeAll(async () => {
 });
 afterAll(() => restore());
 
+it('accepts dotted US class symbols at the research entry', async () => {
+  const { RESEARCH_ENTRY_SYMBOL_REGEX } = await import('./ResearchPanel');
+  expect(RESEARCH_ENTRY_SYMBOL_REGEX.test('BRK.B.US')).toBe(true);
+  expect(RESEARCH_ENTRY_SYMBOL_REGEX.test('AAPL.US')).toBe(true);
+  expect(RESEARCH_ENTRY_SYMBOL_REGEX.test('600519.SH')).toBe(true);
+  expect(RESEARCH_ENTRY_SYMBOL_REGEX.test('XYZ')).toBe(false);
+  expect(RESEARCH_ENTRY_SYMBOL_REGEX.test('ABC.SH')).toBe(false);
+});
+
 it('waits for the selected run’s report and keeps a late save receipt with its original report', async () => {
   const old: ResearchReport = {
     id: 'R1', symbol: 'AAPL.US', generatedAt: 1, summary: 'First report', stance: 'bearish',
