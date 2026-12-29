@@ -10,8 +10,11 @@
  */
 import type { ImportSource, PortfolioImportRow } from '@finagent/core'
 
-/** Canonical symbol: 1–8 alphanumerics plus a known market suffix. */
-export const SYMBOL_RE = /^[A-Z0-9]{1,8}\.(US|HK|SG|SH|SZ|HAS)$/
+/**
+ * Canonical symbol: 1–8 alphanumerics plus a known market suffix.
+ * US tickers may carry a single-letter share class, e.g. `BRK.B.US`.
+ */
+export const SYMBOL_RE = /^(?:[A-Z0-9]{1,8}\.(?:US|HK|SG|SH|SZ|HAS)|[A-Z]{1,8}\.[A-Z]\.US)$/
 
 /** Bare ticker with no market suffix — usable, but ambiguous (review). */
 export const BARE_TICKER_RE = /^[A-Z0-9]{1,8}$/

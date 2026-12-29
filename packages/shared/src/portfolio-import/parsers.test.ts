@@ -26,6 +26,20 @@ describe('checkSymbol', () => {
     }
   })
 
+  it('accepts US share-class tickers only with the US market suffix', () => {
+    for (const symbol of ['BRK.B.US', 'BRK.A.US', 'brk.b.us']) {
+      expect(checkSymbol(symbol)).toEqual({ symbol: symbol.toUpperCase(), ambiguous: false })
+    }
+    for (const invalid of ['BRK.B', 'BRK.B.HK', '600519.A.SH', 'BRK.BB.US', 'BRK.A.B.US', 'BRK..US', '.B.US', '123.B.US', 'BRK.1.US']) {
+      const check = checkSymbol(invalid)
+      expect(check.ambiguous).toBe(true)
+      expect(check.issue).toContain('not a recognized ticker')
+    }
+    const illegal = checkSymbol('BRK#B.US')
+    expect(illegal.ambiguous).toBe(true)
+    expect(illegal.issue).toContain('invalid characters')
+  })
+
   it('flags bare tickers as ambiguous with a market-suffix hint', () => {
     const check = checkSymbol('aapl')
     expect(check.ambiguous).toBe(true)
@@ -125,6 +139,19 @@ describe('splitCsvLine', () => {
 })
 
 describe('parseCsv', () => {
+  it('accepts US share-class tickers in CSV and keeps invalid variants flagged', () => {
+    const rows = parseCsv('Symbol,Quantity,Cost,Currency\nBRK.B.US,10,350,USD\nbrk.a.us,2,500000,USD\nBRK.B.HK,1,100,HKD\nBRK,1,100,USD\nBRK#B.US,1,100,USD')
+    expect(rows).toHaveLength(5)
+    expect(rows[0]).toMatchObject({ symbol: 'BRK.B.US', quantity: 10, costPrice: 350, currency: 'USD', confidence: 1, issues: [] })
+    expect(rows[1]).toMatchObject({ symbol: 'BRK.A.US', quantity: 2, costPrice: 500000, currency: 'USD', confidence: 1, issues: [] })
+    expect(rows[2].confidence).toBe(0.3)
+    expect(rows[2].issues.join(' ')).toContain('not a recognized ticker')
+    expect(rows[3].confidence).toBe(0.3)
+    expect(rows[3].issues.join(' ')).toContain('missing a market suffix')
+    expect(rows[4].confidence).toBe(0.3)
+    expect(rows[4].issues.join(' ')).toContain('invalid characters')
+  })
+
   it('flags altered ticker text for review while accepting edge whitespace and case', () => {
     const rows = parseCsv('symbol,quantity,cost\nAA#PL.US,2,100\n"aa pl.us",2,100')
     expect(rows[0].confidence).toBe(0.3)
@@ -467,6 +494,15 @@ describe('parsePaste (spec §46)', () => {
       expect(row.confidence).toBe(0.6)
       expect(row.issues).toEqual(['Invalid quantity "$"', 'Invalid cost price "$"'])
     }
+  })
+
+  it('accepts US share-class tickers in paste input', () => {
+    const rows = parsePaste('BRK.B.US 10 350 USD\nbrk.a.us, 2, 500000, USD\nBRK.B 1 100 USD')
+    expect(rows).toHaveLength(3)
+    expect(rows[0]).toMatchObject({ symbol: 'BRK.B.US', quantity: 10, costPrice: 350, currency: 'USD', confidence: 1, issues: [] })
+    expect(rows[1]).toMatchObject({ symbol: 'BRK.A.US', quantity: 2, costPrice: 500000, currency: 'USD', confidence: 1, issues: [] })
+    expect(rows[2].confidence).toBe(0.3)
+    expect(rows[2].issues.join(' ')).toContain('not a recognized ticker')
   })
 
   it('parses SYMBOL QTY COST', () => {
