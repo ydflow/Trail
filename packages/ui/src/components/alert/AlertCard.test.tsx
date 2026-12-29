@@ -5,6 +5,7 @@ import { createInstance } from 'i18next'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import type { AlertRule } from '@finagent/core'
 import { alerts as enAlerts } from '../../../../i18n/src/locales/en-US/alerts'
+import { portfolio as enPortfolio } from '../../../../i18n/src/locales/en-US/portfolio'
 import { buildAlertRule } from '../../atoms/alertAtoms'
 import { installHappyDom } from '../../test/setupHappyDom'
 import { AlertCard } from './AlertCard'
@@ -22,16 +23,33 @@ afterAll(() => {
 function makeI18n() {
   const instance = createInstance()
   instance.use(initReactI18next).init({
-    resources: { 'en-US': { alerts: enAlerts } },
+    resources: { 'en-US': { alerts: enAlerts, portfolio: enPortfolio } },
     lng: 'en-US',
     defaultNS: 'alerts',
-    ns: ['alerts'],
+    ns: ['alerts', 'portfolio'],
     interpolation: { escapeValue: false },
     nsSeparator: '.',
     keySeparator: '.',
     initAsync: false,
   })
   return instance
+}
+
+async function labelsOf(rules: AlertRule[]): Promise<string[]> {
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  await act(async () => {
+    root.render(
+      <I18nextProvider i18n={makeI18n()}>
+        {rules.map(rule => <AlertCard key={rule.id} rule={rule} />)}
+      </I18nextProvider>,
+    )
+  })
+  const labels = Array.from(container.querySelectorAll('button[aria-label]'), b => b.getAttribute('aria-label') ?? '')
+  await act(async () => root.unmount())
+  container.remove()
+  return labels
 }
 
 async function summaryOf(rule: AlertRule): Promise<string> {
@@ -53,6 +71,26 @@ async function summaryOf(rule: AlertRule): Promise<string> {
 
 const weightRule = (minWeight?: number, maxWeight?: number) =>
   buildAlertRule({ type: 'position_weight', symbol: 'NVDA.US', minWeight, maxWeight }, 'w', 0)
+
+describe('AlertCard accessible button names', () => {
+  it('distinguishes two price thresholds on the same symbol', async () => {
+    const labels = await labelsOf([
+      buildAlertRule({ type: 'price_above', symbol: 'NVDA.US', targetPrice: 100 }, 'a', 0),
+      buildAlertRule({ type: 'price_above', symbol: 'NVDA.US', targetPrice: 200 }, 'b', 0),
+    ])
+    expect(new Set(labels).size).toBe(labels.length)
+    expect(labels.some(label => label.startsWith('Remove alert for NVDA.US (Above '))).toBe(true)
+    expect(labels.some(label => label.includes('100'))).toBe(true)
+    expect(labels.some(label => label.includes('200'))).toBe(true)
+    expect(labels.join(' ')).not.toContain('undefined')
+  })
+
+  it('names a drawdown rule by the localized portfolio title, not an internal id', async () => {
+    const labels = await labelsOf([buildAlertRule({ type: 'portfolio_drawdown', threshold: 0.1 }, 'd', 0)])
+    expect(labels).toContain('Disable alert for Portfolio (Drawdown > 10%)')
+    expect(labels).toContain('Remove alert for Portfolio (Drawdown > 10%)')
+  })
+})
 
 describe('AlertCard percent summaries', () => {
   it('keeps the decimals of a weight range', async () => {

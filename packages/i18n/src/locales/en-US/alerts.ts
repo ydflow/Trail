@@ -12,9 +12,9 @@ export const alerts = {
   recentTriggers: 'Recent triggers',
   created: 'Created: {{date}}',
   lastTriggered: 'Last triggered: {{date}}',
-  disableAlert: 'Disable alert',
-  enableAlert: 'Enable alert',
-  removeAlert: 'Remove alert',
+  disableAlert: 'Disable alert for {{symbol}} ({{summary}})',
+  enableAlert: 'Enable alert for {{symbol}} ({{summary}})',
+  removeAlert: 'Remove alert for {{symbol}} ({{summary}})',
   createAlert: 'Create Alert',
   editAlert: 'Edit Alert',
   status: {

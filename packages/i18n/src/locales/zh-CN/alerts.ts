@@ -13,9 +13,9 @@ export const alerts = {
   recentTriggers: '最近触发',
   created: '创建于：{{date}}',
   lastTriggered: '最近触发：{{date}}',
-  disableAlert: '停用提醒',
-  enableAlert: '启用提醒',
-  removeAlert: '移除提醒',
+  disableAlert: '停用提醒：{{symbol}}（{{summary}}）',
+  enableAlert: '启用提醒：{{symbol}}（{{summary}}）',
+  removeAlert: '移除提醒：{{symbol}}（{{summary}}）',
   createAlert: '创建提醒',
   editAlert: '编辑提醒',
   status: {

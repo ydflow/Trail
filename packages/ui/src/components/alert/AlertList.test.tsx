@@ -62,9 +62,9 @@ it('keeps a news alert draft after read and write failures and retries once', as
 });
 
 it.each([
-  { locale: 'zh-CN', name: '提醒状态', options: ['全部', '生效中', '已暂停'], counts: ['提醒（3）', '提醒（2）'], remove: '移除提醒' },
-  { locale: 'en-US', name: 'Alert status', options: ['All', 'Active', 'Paused'], counts: ['Alerts (3)', 'Alerts (2)'], remove: 'Remove alert' },
-] as const)('names the status filter and filters rules in $locale', async ({ locale, name, options, counts, remove }) => {
+  { locale: 'zh-CN', name: '提醒状态', options: ['全部', '生效中', '已暂停'], counts: ['提醒（3）', '提醒（2）'], remove: '移除提醒：NVDA.US（新的头条）', toggle: '停用提醒：600519.SH（新的头条）', enable: '启用提醒：300750.SZ（新的头条）' },
+  { locale: 'en-US', name: 'Alert status', options: ['All', 'Active', 'Paused'], counts: ['Alerts (3)', 'Alerts (2)'], remove: 'Remove alert for NVDA.US (New headlines)', toggle: 'Disable alert for 600519.SH (New headlines)', enable: 'Enable alert for 300750.SZ (New headlines)' },
+] as const)('names the status filter and filters rules in $locale', async ({ locale, name, options, counts, remove, toggle, enable }) => {
   const dom = installHappyDom();
   const { createRoot } = await import('react-dom/client');
   const { AlertList } = await import('./AlertList');
@@ -96,14 +96,21 @@ it.each([
     expect(Array.from(select.options, option => option.textContent)).toEqual([...options]);
     expect(container.textContent).toContain(counts[0]);
     expect(visible()).toEqual(symbols);
+    // Every button name identifies its rule: action, symbol and condition.
+    const labels = Array.from(container.querySelectorAll('button[aria-label]'), b => b.getAttribute('aria-label'));
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(labels).toContain(toggle);
+    expect(labels).toContain(enable);
     await choose('active');
     expect(visible()).toEqual(['600519.SH', 'NVDA.US']);
     await choose('paused');
     expect(visible()).toEqual(['300750.SZ']);
-    await choose('all');
-    expect(visible()).toEqual(symbols);
+    await choose('active');
+    // Remove a non-first rule by its full name; the others stay.
     await act(async () => container.querySelector<HTMLButtonElement>(`button[aria-label="${remove}"]`)!.click());
-    expect(visible()).toEqual(['300750.SZ', 'NVDA.US']);
+    expect(visible()).toEqual(['600519.SH']);
+    await choose('all');
+    expect(visible()).toEqual(['600519.SH', '300750.SZ']);
     expect(container.textContent).toContain(counts[1]);
     expect(select.getAttribute('aria-label')).toBe(name);
   } finally {
