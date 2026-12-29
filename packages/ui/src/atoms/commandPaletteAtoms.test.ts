@@ -23,6 +23,14 @@ describe('normalizeSymbolInput', () => {
     expect(normalizeSymbolInput('000001.SZ')).toBe('000001.SZ')
   })
 
+  it('accepts US share-class codes only with the market suffix', () => {
+    expect(normalizeSymbolInput('BRK.B.US')).toBe('BRK.B.US')
+    expect(normalizeSymbolInput(' brk.b.us ')).toBe('BRK.B.US')
+    for (const input of ['BRK.B', 'BRK.B.HK', '600519.A.SH', 'BRK.BB.US', 'BRK.A.B.US', 'BRK..US', '.B.US']) {
+      expect(normalizeSymbolInput(input)).toBeNull()
+    }
+  })
+
   it('rejects bare tickers (watchlist-only search)', () => {
     expect(normalizeSymbolInput('nvda')).toBeNull()
     expect(normalizeSymbolInput('aapl')).toBeNull()

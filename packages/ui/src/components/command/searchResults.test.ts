@@ -54,4 +54,13 @@ describe('desktop search', () => {
     expect(ids('研究台')).toEqual(['page:desk'])
     expect(normalizeListing('ＸＤ贵州茅')).toBe('ＸＤ贵州茅')
   })
+
+  it('offers to open a US share-class stock from its full code', () => {
+    const ids = (query: string) => search(query, 'all').map(row => row.id)
+    for (const query of ['BRK.B.US', 'brk.b.us', 'ＢＲＫ．Ｂ．ＵＳ']) {
+      expect(ids(query)).toEqual(['symbol:BRK.B.US'])
+    }
+    expect(ids('AAPL.US')).toEqual(['symbol:AAPL.US'])
+    expect(ids('BRK.B')).toEqual([])
+  })
 })
