@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Quote } from '@finagent/core';
 import { formatCompactNumber, formatNumber } from '@finagent/i18n';
+import { formatFixed } from '../../../lib/quoteFormat';
 import { MetricGrid } from './MetricGrid';
 
 const fmtNum = (n: number | null | undefined, digits = 2): string =>
@@ -16,7 +17,7 @@ function fmtTime(ts: number | null | undefined): string {
   return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-const signed = (n: number): string => `${n >= 0 ? '+' : ''}${n.toFixed(2)}`;
+const signed = (n: number): string => formatFixed(n, { signed: true });
 
 interface QuoteCardProps {
   quote: Quote;
