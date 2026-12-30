@@ -59,6 +59,15 @@ More commands are listed under [Development commands](../README.en.md#developmen
 
 Merge to `main` through a PR. [PR checks](../.github/workflows/pr.yml) selects jobs based on changed paths. The full suite is advisory on PRs. Explain pre-existing failures and fix regressions introduced by your changes.
 
+To see why two Markdown files trigger different jobs, run the [path classifier](../scripts/contracts/pr_paths.py) from the repository root with Python 3. Each call models a PR changing just one file. On Windows, use `py -3` in place of `python3`.
+
+```sh
+python3 -B -c "from scripts.contracts.pr_paths import classify; print(classify(b'docs/first-pr-guide.md\0')); print(classify(b'docs/releases/windows-preview.md\0'))"
+```
+
+- `docs/first-pr-guide.md` sets `docs_only=True` and `windows=False`. The **Agent and desktop contracts** job still runs. GitHub skips **Offline Electron**.
+- `docs/releases/windows-preview.md` sets `docs_only=False` and `windows=True`. The `docs/releases/windows-` prefix opts the PR into Windows checks, including the packaged preview check.
+
 ### When stronger verification is needed
 
 For calculations, permissions, provider calls, data migration or agent tool use, include an integration test or a smoke check at the affected boundary. Explain which parts used fixtures.
