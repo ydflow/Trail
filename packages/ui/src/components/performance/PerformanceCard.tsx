@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatPercent } from '../../lib/money';
 
@@ -54,19 +54,21 @@ export const PerformanceCard: React.FC<PerformanceCardProps> = ({
   emptyMessage,
 }) => {
   const { t } = useTranslation();
+  // A screen-reader user navigating by table hears which card it belongs to (#787).
+  const titleId = useId();
   return (
     <section
       className="overflow-hidden rounded-[10px] border border-border bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.035)]"
       data-testid="performance-card"
     >
       <div className="border-b border-border bg-surface-muted px-4 py-3">
-        <h4 className="text-[13px] font-semibold text-foreground">{title}</h4>
+        <h4 id={titleId} className="text-[13px] font-semibold text-foreground">{title}</h4>
       </div>
       {rows.length === 0 ? (
         <p className="px-4 py-7 text-[12px] text-text-muted">{emptyMessage}</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] border-separate border-spacing-0">
+          <table aria-labelledby={titleId} className="w-full min-w-[640px] border-separate border-spacing-0">
             <thead>
             <tr>
               <th scope="col" className={HEADER_CELL}>{t('performance.name')}</th>
