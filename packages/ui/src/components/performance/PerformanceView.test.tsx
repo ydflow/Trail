@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
 import { initReactI18next } from 'react-i18next'
 import { createInstance } from 'i18next'
 import { buildI18nOptions } from '@finagent/i18n'
+import { getDefaultStore } from 'jotai'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import type {
@@ -12,6 +13,7 @@ import type {
   StrategyPerformance,
 } from '@finagent/core'
 import { installHappyDom } from '../../test/setupHappyDom'
+import { performanceHorizonAtom } from '../../atoms/performanceAtoms'
 import { CalibrationCard, type CalibrationRowView } from './CalibrationCard'
 import { PerformanceCard, type PerformanceRowView } from './PerformanceCard'
 import { PerformanceView } from './PerformanceView'
@@ -454,6 +456,84 @@ describe('CalibrationCard', () => {
       <CalibrationCard title="Strategy Calibration" rows={[]} emptyMessage="No calibrated strategy outcomes yet." />
     )
     expect(text).toContain('No calibrated strategy outcomes yet.')
+  })
+})
+
+describe('Performance table names', () => {
+  it('names each table after the card title a screen reader reads above it (#787)', async () => {
+    // The horizon tab is module state; an earlier test leaves it on 1w, and the
+    // skill/strategy loaders filter by horizon.
+    getDefaultStore().set(performanceHorizonAtom, '1m')
+    installPerformanceApi(
+      [
+        {
+          skillId: 'longbridge-value-investing',
+          horizon: '1m',
+          samples: 40,
+          directionHitRate: 0.6,
+          avgReturn: 1.2,
+          unableRate: 0,
+          insufficientData: false,
+        },
+      ],
+      [
+        {
+          strategyId: 'value',
+          horizon: '1m',
+          samples: 40,
+          hitRate: 0.6,
+          medianExcessReturn: 1.5,
+          insufficientData: false,
+        },
+      ],
+      [
+        {
+          skillId: 'longbridge-value-investing',
+          baseWeight: 1,
+          historicalReliability: 0.8,
+          sampleConfidence: 0.5,
+          unablePenalty: 0.005,
+          finalBoundedWeight: 1.15,
+          samples: 50,
+          insufficientData: false,
+        },
+      ],
+      [
+        {
+          strategyId: 'value',
+          baseWeight: 1,
+          historicalReliability: 0.7,
+          sampleConfidence: 1,
+          unablePenalty: 0.01,
+          finalBoundedWeight: 1.09,
+          samples: 120,
+          insufficientData: false,
+        },
+      ]
+    )
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = track(createRoot(container))
+    await act(async () => {
+      root.render(<PerformanceView />)
+    })
+    await flushAsync()
+
+    // A screen reader names a table from the elements aria-labelledby points at.
+    // Without them every one of the four tables is announced as just "table".
+    const names = Array.from(container.querySelectorAll('table')).map((table) =>
+      (table.getAttribute('aria-labelledby') ?? '')
+        .split(' ')
+        .filter(Boolean)
+        .map((id) => document.getElementById(id)?.textContent ?? '')
+        .join(' ')
+    )
+    expect(names).toEqual([
+      'Skill Performance',
+      'Strategy Performance',
+      'Skill Calibration',
+      'Strategy Calibration',
+    ])
   })
 })
 

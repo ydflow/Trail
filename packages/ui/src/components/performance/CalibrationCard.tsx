@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MIN_CALIBRATION_SAMPLES, WEIGHT_BOUNDS } from '@finagent/core';
 
@@ -52,13 +52,15 @@ const BODY_CELL = 'border-t border-border px-3 py-2 text-[12px] leading-5 text-f
 /** Renders one calibration table card; `rows: []` shows the empty message. */
 export const CalibrationCard: React.FC<CalibrationCardProps> = ({ title, rows, emptyMessage }) => {
   const { t } = useTranslation();
+  // A screen-reader user navigating by table hears which card it belongs to (#787).
+  const titleId = useId();
   return (
     <section
       className="overflow-hidden rounded-[10px] border border-border bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.035)]"
       data-testid="calibration-card"
     >
       <div className="flex items-baseline justify-between gap-3 border-b border-border bg-surface-muted px-4 py-3">
-        <h4 className="text-[13px] font-semibold text-foreground">{title}</h4>
+        <h4 id={titleId} className="text-[13px] font-semibold text-foreground">{title}</h4>
         <p className="text-right text-[10px] tabular-nums text-text-muted">
           {t('performance.finalWeightBounded', { min: WEIGHT_BOUNDS.min.toFixed(2), max: WEIGHT_BOUNDS.max.toFixed(2) })}
         </p>
@@ -70,7 +72,7 @@ export const CalibrationCard: React.FC<CalibrationCardProps> = ({ title, rows, e
         <p className="px-4 py-7 text-[12px] text-text-muted">{emptyMessage}</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] border-separate border-spacing-0">
+          <table aria-labelledby={titleId} className="w-full min-w-[640px] border-separate border-spacing-0">
             <thead>
             <tr>
               <th scope="col" className={HEADER_CELL}>{t('performance.name')}</th>
