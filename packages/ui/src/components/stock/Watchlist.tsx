@@ -16,7 +16,7 @@ import {
 } from '../../atoms';
 import { useFinagentClient } from '../../client';
 import { useWatchlistInfo } from './useWatchlistNames';
-import { isValidWatchlistSymbol } from './watchlistSymbol';
+import { isValidWatchlistSymbol, normalizeWatchlistSymbol } from './watchlistSymbol';
 import { beijingDate, mainlandChangeColor } from '../workspace/TushareData';
 import { Input } from '../primitives/Input';
 import { Button } from '../primitives/Button';
@@ -44,7 +44,7 @@ export const Watchlist: React.FC<{ showHeader?: boolean }> = ({ showHeader = tru
   const [error, setError] = React.useState('');
 
   const handleAddSymbol = () => {
-    const symbol = newSymbol.trim().toUpperCase();
+    const symbol = normalizeWatchlistSymbol(newSymbol);
     if (!symbol) return;
 
     if (!isValidWatchlistSymbol(symbol)) {

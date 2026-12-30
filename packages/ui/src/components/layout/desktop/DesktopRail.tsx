@@ -16,7 +16,7 @@ import { TrailLogo } from '../../brand/TrailIdentity';
 import { Dialog } from '../../primitives/Dialog';
 import { Sparkline } from './Sparkline';
 import { useQuote, type DesktopIndex, type useWatchlist } from './useDesktopData';
-import { isValidWatchlistSymbol } from '../../stock/watchlistSymbol';
+import { isValidWatchlistSymbol, normalizeWatchlistSymbol } from '../../stock/watchlistSymbol';
 
 import { useMode } from './DeskMode';
 import { archive, examples } from './sampleCases';
@@ -204,7 +204,7 @@ function WatchForm({ watchlist, onClose }: { watchlist: string[]; onClose: () =>
   const [error, setError] = useState('');
   return <form className="td-add-form" onSubmit={event => {
     event.preventDefault();
-    const symbol = value.trim().toUpperCase();
+    const symbol = normalizeWatchlistSymbol(value);
     if (!isValidWatchlistSymbol(symbol)) return setError(t('navigation.invalidSymbol'));
     if (watchlist.includes(symbol)) return setError(t('navigation.watchlistDuplicate'));
     add(symbol);
