@@ -147,7 +147,7 @@ export const CandidateCard: React.FC<CandidateCardProps> = ({ candidate, onActio
           size="sm"
           onClick={() => onAction('research', candidate)}
           data-testid={`candidate-research-${candidate.symbol}`}
-          aria-label={t('discover.research', { symbol: candidate.symbol })}
+          aria-label={t('discover.researchAria', { symbol: candidate.symbol })}
           title={t('discover.research')}
         >
           <Search className="h-3.5 w-3.5" />
@@ -162,7 +162,7 @@ export const CandidateCard: React.FC<CandidateCardProps> = ({ candidate, onActio
             onClick={() => setMenuOpen((value) => !value)}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
-            aria-label={t('discover.more')}
+            aria-label={t('discover.moreAria', { symbol: candidate.symbol })}
             title={t('discover.more')}
             data-testid={`candidate-more-${candidate.symbol}`}
           >

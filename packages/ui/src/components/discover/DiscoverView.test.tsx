@@ -414,6 +414,30 @@ describe('CandidateCard More menu', () => {
     return { container, actions, more, expanded, cleanup }
   }
 
+  it('exposes localized accessible names with the symbol for Research and More buttons', () => {
+    const expected: Record<'en-US' | 'zh-CN', { research: (s: string) => string; more: (s: string) => string }> = {
+      'en-US': {
+        research: (s) => `Research ${s}`,
+        more: (s) => `More actions for ${s}`,
+      },
+      'zh-CN': {
+        research: (s) => `研究 ${s}`,
+        more: (s) => `更多操作 ${s}`,
+      },
+    }
+
+    for (const locale of ['en-US', 'zh-CN'] as const) {
+      const { container, cleanup } = renderCards(locale)
+      for (const symbol of symbols) {
+        const researchBtn = container.querySelector<HTMLButtonElement>(`[data-testid="candidate-research-${symbol}"]`)
+        const moreBtn = container.querySelector<HTMLButtonElement>(`[data-testid="candidate-more-${symbol}"]`)
+        expect(researchBtn?.getAttribute('aria-label')).toBe(expected[locale].research(symbol))
+        expect(moreBtn?.getAttribute('aria-label')).toBe(expected[locale].more(symbol))
+      }
+      cleanup()
+    }
+  })
+
   function focused(): string | null | undefined {
     return document.activeElement?.getAttribute('data-testid')
   }
