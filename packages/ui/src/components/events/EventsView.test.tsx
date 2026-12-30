@@ -63,6 +63,21 @@ function eventRows(container: HTMLElement) {
   ])
 }
 
+const DATE_FORMAT = {
+  month: 'short',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+} as const
+
+/**
+ * Expected text built with the interface language spelled out, so the test does
+ * not depend on the host locale and the two languages are actually compared.
+ */
+function expectedDate(seconds: number, locale: 'en-US' | 'zh-CN'): string {
+  return new Intl.DateTimeFormat(locale, DATE_FORMAT).format(seconds * 1000)
+}
+
 describe('EventsView', () => {
   it('falls back to badged sample events when calendar capability is unavailable', async () => {
     const { container, root } = await render(fallbackClient)
@@ -186,6 +201,14 @@ describe('EventsView', () => {
           data: [
             { id: 'a', name: 'Valid event', type: 'financial', symbol: '', date: validDate },
             { id: 'b', name: 'Oversized event', type: 'financial', symbol: '', date: 8_640_000_000_001 },
+            {
+              id: 'c',
+              name: 'Blank oversized event',
+              type: 'financial',
+              symbol: '',
+              date: 8_640_000_000_001,
+              localDate: '   ',
+            },
           ],
         }),
       } as FinagentClient['market'],
@@ -197,6 +220,8 @@ describe('EventsView', () => {
     expect(container.querySelector('[data-testid="events-list"]')).not.toBeNull()
     expect(container.textContent).toContain('Valid event')
     expect(container.textContent).not.toContain('Oversized event')
+    // Whitespace is not a source date, so an out-of-range timestamp still skips the row.
+    expect(container.textContent).not.toContain('Blank oversized event')
     expect(container.textContent).not.toContain('Invalid Date')
     expect(container.querySelector('[data-testid="demo-badge"]')).toBeNull()
 
@@ -232,66 +257,114 @@ describe('EventsView', () => {
     container.remove()
   })
 
-  it('formats a valid event date when localDate is absent', async () => {
-    const validDate = Date.UTC(2030, 0, 8) / 1000
-    const formatted = new Intl.DateTimeFormat(undefined, {
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    }).format(validDate * 1000)
-    const client: FinagentClient = {
-      ...fallbackClient,
-      market: {
-        ...fallbackClient.market,
-        getCalendarEvents: async () => ({
-          ok: true,
-          data: [
-            { id: 'dated', name: 'Formatted event', type: 'financial', symbol: 'AAPL.US', date: validDate },
-          ],
-        }),
-      } as FinagentClient['market'],
+  it.each(['en-US', 'zh-CN'] as const)(
+    'formats a valid event date in the %s interface language when localDate is absent',
+    async (locale) => {
+      const validDate = Date.UTC(2030, 0, 8) / 1000
+      const client: FinagentClient = {
+        ...fallbackClient,
+        market: {
+          ...fallbackClient.market,
+          getCalendarEvents: async () => ({
+            ok: true,
+            data: [
+              { id: 'dated', name: 'Formatted event', type: 'financial', symbol: 'AAPL.US', date: validDate },
+            ],
+          }),
+        } as FinagentClient['market'],
+      }
+      const { container, root } = await render(client, locale)
+      await flushAsync()
+
+      expect(container.querySelector('.trail-event-date')?.textContent).toBe(expectedDate(validDate, locale))
+      expect(container.textContent).toContain('Formatted event')
+      expect(container.textContent).not.toContain('Invalid Date')
+
+      await act(async () => root.unmount())
+      container.remove()
     }
-    const { container, root } = await render(client)
-    await flushAsync()
+  )
 
-    expect(container.querySelector('.trail-event-date')?.textContent).toBe(formatted)
-    expect(container.textContent).toContain('Formatted event')
-    expect(container.textContent).not.toContain('Invalid Date')
+  it.each(['en-US', 'zh-CN'] as const)(
+    'renders the source localDate unchanged in the %s interface language',
+    async (locale) => {
+      // 2030-01-08 in the provider's own calendar: never re-derived from the
+      // timestamp, which would shift the day for readers east or west of it.
+      const at = Date.UTC(2030, 0, 8, 23, 30) / 1000
+      const client: FinagentClient = {
+        ...fallbackClient,
+        market: {
+          ...fallbackClient.market,
+          getCalendarEvents: async () => ({
+            ok: true,
+            data: [
+              {
+                id: 'sourced',
+                name: 'Sourced event',
+                type: 'financial',
+                symbol: 'AAPL.US',
+                date: at,
+                localDate: '2030-01-08',
+              },
+            ],
+          }),
+        } as FinagentClient['market'],
+      }
+      const { container, root } = await render(client, locale)
+      await flushAsync()
 
-    await act(async () => root.unmount())
-    container.remove()
-  })
+      expect(container.querySelector('.trail-event-date')?.textContent).toBe('2030-01-08')
+      expect(container.textContent).toContain('Sourced event')
 
-  it('renders the source localDate unchanged when it is present', async () => {
-    const client: FinagentClient = {
-      ...fallbackClient,
-      market: {
-        ...fallbackClient.market,
-        getCalendarEvents: async () => ({
-          ok: true,
-          data: [
-            {
-              id: 'sourced',
-              name: 'Sourced event',
-              type: 'financial',
-              symbol: 'AAPL.US',
-              date: Date.UTC(2030, 0, 8) / 1000,
-              localDate: '2030-01-08',
-            },
-          ],
-        }),
-      } as FinagentClient['market'],
+      await act(async () => root.unmount())
+      container.remove()
+    })
+
+  it.each(['en-US', 'zh-CN'] as const)(
+    'formats a missing or whitespace localDate in %s and keeps the source date otherwise (#794)',
+    async (locale) => {
+      const at = Date.UTC(2030, 6, 14, 15, 30) / 1000
+      const client: FinagentClient = {
+        ...fallbackClient,
+        market: {
+          ...fallbackClient.market,
+          getCalendarEvents: async () => ({
+            ok: true,
+            data: [
+              { id: 'no-source', name: 'No source date', type: 'financial', symbol: 'AAPL.US', date: at },
+              {
+                id: 'blank-source',
+                name: 'Blank source date',
+                type: 'financial',
+                symbol: 'AAPL.US',
+                date: at,
+                localDate: '   ',
+              },
+              {
+                id: 'source-date',
+                name: 'Source date',
+                type: 'financial',
+                symbol: 'AAPL.US',
+                date: at,
+                localDate: '2030-07-15',
+              },
+            ],
+          }),
+        } as FinagentClient['market'],
+      }
+      const { container, root } = await render(client, locale)
+      await flushAsync()
+
+      const cells = Array.from(container.querySelectorAll('.trail-event-date'), (cell) => cell.textContent)
+      // Three separate events, all with a usable date: two fall back to the
+      // timestamp in the interface language, the third keeps the provider's day.
+      expect(cells).toEqual([expectedDate(at, locale), expectedDate(at, locale), '2030-07-15'])
+      expect(container.textContent).not.toContain('Invalid Date')
+
+      await act(async () => root.unmount())
+      container.remove()
     }
-    const { container, root } = await render(client)
-    await flushAsync()
-
-    expect(container.querySelector('.trail-event-date')?.textContent).toBe('2030-01-08')
-    expect(container.textContent).toContain('Sourced event')
-
-    await act(async () => root.unmount())
-    container.remove()
-  })
+  )
 
   it('keeps soonest-first order and research navigation for out-of-order valid events', async () => {
     store.set(navSectionAtom, 'events')

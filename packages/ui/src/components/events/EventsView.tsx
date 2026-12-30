@@ -3,6 +3,7 @@ import { ArrowUpRight, CalendarDays, RefreshCw, Sparkles } from 'lucide-react';
 import { useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import type { ApiResult, CalendarEvent } from '@finagent/core';
+import { toSupportedLocale } from '@finagent/i18n';
 import { activeSymbolAtom, navSectionAtom } from '../../atoms';
 import { useFinagentClient } from '../../client';
 import { mapUpcomingEvents, type UpcomingEventItem } from '../../atoms/todayAtoms';
@@ -20,10 +21,22 @@ function isRepresentableEventDate(date: number): boolean {
   return Number.isFinite(date) && date > 0 && date <= MAX_TIMESTAMP_SECONDS;
 }
 
-function formatEventDate(event: UpcomingEventItem): string {
-  if (event.localDate) return event.localDate;
+/** The provider's own calendar day, when it sent one. Whitespace is not a date. */
+function sourceDate(event: UpcomingEventItem): string | undefined {
+  const localDate = event.localDate?.trim();
+  return localDate ? localDate : undefined;
+}
+
+/**
+ * A source date wins so the provider's calendar day is never shifted by the
+ * reader's timezone. Otherwise the timestamp is shown in the interface
+ * language — never in the host system language.
+ */
+function formatEventDate(event: UpcomingEventItem, locale: string): string {
+  const source = sourceDate(event);
+  if (source) return source;
   if (!isRepresentableEventDate(event.date)) return '';
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(locale, {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -39,7 +52,8 @@ function eventTypeKey(type: string): string {
 
 /** Stitch Events & Catalysts surface, backed only by the optional calendar channel. */
 export const EventsView: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = toSupportedLocale(i18n.resolvedLanguage ?? i18n.language);
   const client = useFinagentClient();
   const setActiveSymbol = useSetAtom(activeSymbolAtom);
   const setNavSection = useSetAtom(navSectionAtom);
@@ -68,7 +82,7 @@ export const EventsView: React.FC = () => {
       } else {
         setIsDemo(false);
         setEvents(mapUpcomingEvents(result.data).filter((event) =>
-          Boolean(event.localDate) || isRepresentableEventDate(event.date),
+          Boolean(sourceDate(event)) || isRepresentableEventDate(event.date),
         ));
       }
     } catch {
@@ -126,7 +140,7 @@ export const EventsView: React.FC = () => {
             <div className="trail-events-list" data-testid="events-list">
               {events.map((event) => (
                 <article key={event.id} className="trail-event-row">
-                  <div className="trail-event-date tnum">{formatEventDate(event)}</div>
+                  <div className="trail-event-date tnum">{formatEventDate(event, locale)}</div>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="trail-event-type">{t(eventTypeKey(event.type))}</span>
