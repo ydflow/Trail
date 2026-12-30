@@ -66,11 +66,16 @@ for (const view of ['classic', 'desktop']) {
       await submit('600519.SH');
       await submit('AAPL.US');
       await submit(' brk.b.us ');
+      // A full-width IME types ６００５１９．ＳＨ; it is stored as the half-width code (#771).
+      await submit('６８８９８１．ＳＨ');
+      await submit('３００７５０．ｓｚ');
       expect(store.get(watchlistAtom)).toEqual([
         '000001.SZ',
         '600519.SH',
         'AAPL.US',
         'BRK.B.US',
+        '688981.SH',
+        '300750.SZ',
       ]);
       await submit('BRK.B.US');
       expect(container.textContent).toContain('Already in your watchlist');
