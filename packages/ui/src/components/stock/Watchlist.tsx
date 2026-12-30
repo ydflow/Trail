@@ -63,6 +63,7 @@ export const Watchlist: React.FC<{ showHeader?: boolean }> = ({ showHeader = tru
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter') {
       handleAddSymbol();
     }
