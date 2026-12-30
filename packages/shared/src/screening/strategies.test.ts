@@ -329,6 +329,42 @@ describe('technical rules', () => {
     expect(rule.compute(makeContext({ kline: bars(10, 100, 5) }))).toBeNull()
   })
 
+  it('includes a return that lands exactly on the 1m or 3m gate', () => {
+    const rule = getScreeningStrategy('strong-momentum')!
+    // 64 closes: only the oldest, the one 21 bars back and the latest carry a
+    // price, so each series puts exactly one window on its gate.
+    const series = (first: number, month: number, last: number): Kline[] =>
+      Array.from({ length: 64 }, (_, i) => {
+        const close = i === 0 ? first : i === 63 ? last : month
+        return {
+          symbol: 'AAPL.US',
+          timestamp: NOW_SECONDS - (64 - i) * 86_400,
+          open: close,
+          high: close,
+          low: close,
+          close,
+          volume: 1_000_000,
+        }
+      })
+    const passes = (first: number, month: number, last: number) =>
+      rule.compute(makeContext({ kline: series(first, month, last) })) !== null
+
+    // 12.60 / 12 - 1 is 4.9999999999999964%, not 5.
+    expect(passes(10, 12, 12.6)).toBe(true)
+    // 11.11 / 10.10 - 1 is 9.999999999999998%, not 10.
+    expect(passes(10.1, 10.5, 11.11)).toBe(true)
+    // Unordered provider output must reach the same verdict.
+    expect(rule.compute(makeContext({ kline: series(10, 12, 12.6).reverse() }))).not.toBeNull()
+    expect(rule.compute(makeContext({ kline: series(10.1, 10.5, 11.11).reverse() }))).not.toBeNull()
+
+    // A hair under the gate stays out: the tolerance absorbs float error, not prices.
+    expect(passes(10, 12, 12.59999)).toBe(false)
+    expect(passes(10.1, 10.5, 11.10999)).toBe(false)
+    // A hair over the gate stays in.
+    expect(passes(10, 12, 12.61)).toBe(true)
+    expect(passes(10.1, 10.5, 11.12)).toBe(true)
+  })
+
   it('breakout needs a new high on expanding volume', () => {
     const rule = getScreeningStrategy('breakout')!
     const klines = bars(30, 100, 0.4, 100_000)

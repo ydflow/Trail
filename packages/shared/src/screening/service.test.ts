@@ -26,6 +26,8 @@ interface FixtureOptions {
   brokenQuote?: (symbol: string) => boolean
   /** Overrides the quote's day change for a symbol. */
   changePercent?: (symbol: string) => number | undefined
+  /** Replaces the generated daily closes for a symbol. */
+  kline?: (symbol: string) => unknown[]
 }
 
 function makeFixture(options: FixtureOptions = {}): FixtureRegistry {
@@ -47,7 +49,7 @@ function makeFixture(options: FixtureOptions = {}): FixtureRegistry {
         open: 0,
         prevClose: 0,
       },
-      'market.kline': Array.from({ length: options.klineLimit ?? 90 }, (_, i) => ({
+      'market.kline': options.kline?.(symbol) ?? Array.from({ length: options.klineLimit ?? 90 }, (_, i) => ({
         symbol,
         timestamp: NOW_SECONDS - (90 - i) * 86_400,
         open: 100 + i,
@@ -222,6 +224,32 @@ describe('ScreeningService.runScreening', () => {
     const persisted = await service.getRun(run.id)
     expect(persisted?.id).toBe(run.id)
     expect(persisted?.query.limit).toBe(2)
+  })
+
+  it('persists a strong-momentum candidate whose return lands exactly on the gate', async () => {
+    // 64 closes where 1m is 5% exactly (12.6 / 12) — the float division lands
+    // a hair under it, and the stock used to vanish from a run with no failures.
+    const series = Array.from({ length: 64 }, (_, i) => {
+      const close = i === 0 ? 10 : i === 63 ? 12.6 : 12
+      return {
+        symbol: 'AAPL.US',
+        timestamp: NOW_SECONDS - (64 - i) * 86_400,
+        open: close,
+        high: close,
+        low: close,
+        close,
+        volume: 1_000_000,
+      }
+    })
+    const service = makeService(makeFixture({ symbols: ['AAPL.US'], kline: () => series }), dir)
+
+    const run = await service.runScreening({ strategy: 'strong-momentum', universe: ['AAPL.US'], limit: 5 })
+    expect(run.failures).toEqual({})
+    expect(run.candidates.map((c) => c.symbol)).toEqual(['AAPL.US'])
+
+    // A repository opened on the same directory reads the candidate back.
+    const persisted = await new ScreeningRunRepository(new JsonFileStore(dir)).getRun(run.id)
+    expect(persisted?.candidates.map((c) => c.symbol)).toEqual(['AAPL.US'])
   })
 
   it('isolates per-capability failures: broken quote skips the symbol, no throw', async () => {

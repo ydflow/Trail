@@ -493,6 +493,21 @@ const qualityGrowth: ScreeningStrategyDef = {
   },
 }
 
+/**
+ * Slack on the return gates, in percentage points. A percentage built from two
+ * prices can land a few ulps below the value it represents — 12.6 / 12 - 1 is
+ * 4.9999999999999964%, which a bare `< 5` drops even though the stock returned
+ * exactly 5%. 128 machine epsilons cover that error and stay some nine orders
+ * of magnitude below the smallest price difference that matters here (12.59999
+ * is still 8e-5 points short of the gate).
+ */
+const MOMENTUM_GATE_EPSILON_PCT = 128 * Number.EPSILON
+
+/** `value >= floor`, tolerating the rounding error of a computed percentage. */
+function meetsPctFloor(value: number, floor: number): boolean {
+  return value >= floor - MOMENTUM_GATE_EPSILON_PCT
+}
+
 const strongMomentum: ScreeningStrategyDef = {
   id: 'strong-momentum',
   title: 'Strong Momentum',
@@ -504,7 +519,7 @@ const strongMomentum: ScreeningStrategyDef = {
     const return1m = pctReturn(closes, 21)
     const return3m = pctReturn(closes, 63)
     if (return1m === undefined || return3m === undefined) return null
-    if (return1m < MOMENTUM_1M_PCT || return3m < MOMENTUM_3M_PCT) return null
+    if (!meetsPctFloor(return1m, MOMENTUM_1M_PCT) || !meetsPctFloor(return3m, MOMENTUM_3M_PCT)) return null
     const score = clamp01((return1m / 20 + return3m / 60) / 2)
     return candidate(ctx, {
       score,
