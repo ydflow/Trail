@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, expect, it } from 'bun:test';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Simulate } from 'react-dom/test-utils';
 import { Provider, createStore } from 'jotai';
-import type { ResearchReport, ResearchRunSummary } from '@finagent/core';
+import type { ResearchReport, ResearchRunSummary, ResearchStartInput } from '@finagent/core';
 import { installHappyDom } from '../../test/setupHappyDom';
 import { TestI18n } from '../../test/testI18n';
 import { FinagentClientProvider, fallbackClient } from '../../client';
@@ -327,5 +328,103 @@ it('keeps a new selection and progress when a recovery command returns out of or
   } finally {
     await act(async () => root.unmount());
     delete (window as unknown as { electronAPI?: unknown }).electronAPI;
+  }
+});
+
+/**
+ * The no-symbol entry and the topbar search share one validator. A US ticker
+ * may carry a share-class letter (BRK.B.US), which the old rule rejected.
+ */
+async function mountEntry(started: string[]) {
+  const research = {
+    ...fallbackClient.research!,
+    listRuns: async () => ({ ok: true as const, data: [] }),
+    listReports: async () => ({ ok: true as const, data: [] }),
+    start: async (input: ResearchStartInput) => {
+      started.push('symbol' in input ? input.symbol : input.request.symbol);
+      return {
+        ok: true as const,
+        data: {
+          id: 'run-entry',
+          symbol: 'symbol' in input ? input.symbol : input.request.symbol,
+          status: 'queued' as const,
+          startedAt: 1,
+          plannedCapabilities: [],
+          completedCapabilities: [],
+          failedCapabilities: [],
+        },
+      };
+    },
+  };
+  (window as unknown as { electronAPI: unknown }).electronAPI = { research };
+  const store = createStore();
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => root.render(<TestI18n><Provider store={store}>
+    <FinagentClientProvider client={{ ...fallbackClient, research }}><ResearchPanel /></FinagentClientProvider>
+  </Provider></TestI18n>));
+  return {
+    store,
+    container,
+    unmount: async () => {
+      await act(async () => root.unmount());
+      container.remove();
+      delete (window as unknown as { electronAPI?: unknown }).electronAPI;
+    },
+  };
+}
+
+/** Drive a controlled input the way a keystroke does. */
+function typeInto(field: HTMLInputElement, value: string) {
+  field.value = value;
+  Simulate.change(field);
+}
+
+it('accepts a US share-class ticker at either entry and starts research for it', async () => {
+  const cases = [
+    { field: 'topbar', typed: 'brk.b.us', expected: 'BRK.B.US' },
+    { field: 'topbar', typed: 'BRK.A.US', expected: 'BRK.A.US' },
+    { field: 'entry', typed: 'AAPL.US', expected: 'AAPL.US' },
+    { field: 'entry', typed: '600519.SH', expected: '600519.SH' },
+  ] as const;
+  for (const { field, typed, expected } of cases) {
+    const started: string[] = [];
+    const panel = await mountEntry(started);
+    try {
+      const input = field === 'topbar'
+        ? panel.container.querySelector<HTMLInputElement>('.trail-research-command-search input')!
+        : panel.container.querySelector<HTMLInputElement>('[data-testid="research-symbol-input"]')!;
+      expect(input).not.toBeNull();
+      await act(async () => { typeInto(input, typed); });
+      await act(async () => {
+        if (field === 'topbar') {
+          Simulate.keyDown(input, { key: 'Enter' });
+        } else {
+          panel.container.querySelector<HTMLButtonElement>('[data-testid="research-symbol-submit"]')!.click();
+        }
+      });
+      expect(started).toEqual([expected]);
+      expect(panel.store.get(activeSymbolAtom)).toBe(expected);
+    } finally {
+      await panel.unmount();
+    }
+  }
+});
+
+it('still rejects a bare ticker or a market-less suffix at the entry', async () => {
+  for (const typed of ['XYZ', 'ABC.SH']) {
+    const started: string[] = [];
+    const panel = await mountEntry(started);
+    try {
+      const input = panel.container.querySelector<HTMLInputElement>('[data-testid="research-symbol-input"]')!;
+      await act(async () => { typeInto(input, typed); });
+      await act(async () => { panel.container.querySelector<HTMLButtonElement>('[data-testid="research-symbol-submit"]')!.click(); });
+      expect(started).toEqual([]);
+      expect(panel.store.get(activeSymbolAtom)).toBeNull();
+      expect(panel.container.textContent).toContain('Invalid symbol. Include the market suffix');
+    } finally {
+      await panel.unmount();
+    }
   }
 });
