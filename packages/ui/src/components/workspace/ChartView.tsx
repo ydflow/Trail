@@ -83,6 +83,7 @@ function MarketChart({ symbol }: { symbol: string }) {
   }
 
   const latest = bars?.at(-1);
+  const providerName = latest?.provider?.providerId === 'demo' ? t('demo.badge') : latest?.provider?.providerName;
   return <div className="flex h-full min-h-[300px] flex-col gap-3 bg-background p-4">
     <div className="flex flex-wrap items-center gap-1 rounded-xl border border-border bg-surface px-2 py-1.5 shadow-sm">
       {(tushare ? TUSHARE_PERIODS : PERIODS).map(value => <button
@@ -101,7 +102,7 @@ function MarketChart({ symbol }: { symbol: string }) {
         {tushare ? <>
           <span>{t('security.tushare.prices')}</span>
           <TushareClose timestamp={latest.timestamp} />
-        </> : <DataFreshness providerName="Longbridge" updatedAtMs={latest.timestamp * 1000} />}
+        </> : <DataFreshness providerName={providerName} updatedAtMs={latest.timestamp * 1000} />}
       </div>}
     </div>
     <div className="min-h-0 flex-1 overflow-hidden rounded-[14px] border border-border bg-surface shadow-sm">{body}</div>

@@ -64,6 +64,7 @@ export interface MarketDataServiceOptions {
 export interface MarketDataFetchers {
   getQuote: (symbol: string) => Promise<Quote>;
   getQuoteResult?: (symbol: string) => Promise<CapabilityFetchResult<Quote>>;
+  getKlineResult?: (options: GetKlineOptions) => Promise<CapabilityFetchResult<Kline[]>>;
   getKline: (options: GetKlineOptions) => Promise<Kline[]>;
   getIntraday: (symbol: string) => Promise<IntradayData[]>;
   getPortfolio: () => Promise<PortfolioSnapshot>;
@@ -155,7 +156,12 @@ export class MarketDataService {
     return this.cached(
       key,
       this.klineTTL,
-      () => this.fetchers.getKline(options),
+      async () => {
+        if (!this.fetchers.getKlineResult) return this.fetchers.getKline(options);
+        const { data, provenance } = await this.fetchers.getKlineResult(options);
+        const provider = { providerId: provenance.providerId, providerName: provenance.providerName };
+        return data.map(bar => ({ ...bar, provider }));
+      },
       (bars) => options.period !== '1m' || bars.length > 0
     );
   }

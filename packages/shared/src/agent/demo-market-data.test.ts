@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { createMarketKlineCapability } from '../capabilities/manifests/market-kline.ts';
 import { type CapabilityFetchers, defaultCapabilityFetchers } from '../capabilities/fetchers.ts';
-import type { MarketDataFetchers } from './market-data-service.ts';
+import { MarketDataService, type MarketDataFetchers } from './market-data-service.ts';
 import { withDemoDataFallback } from './demo-market-data.ts';
 
 /**
@@ -163,6 +163,28 @@ describe('router-backed demo K-lines', () => {
       provider: 'demo', providerId: 'demo', marketTime: last.timestamp * 1000,
     });
     expect(demoFetchers()).not.toHaveProperty('getKlineResult');
+  });
+
+  it('caches the answering provider with each chart series, including offline fallback', async () => {
+    const calls: string[] = [];
+    const realBar = { symbol, timestamp: 100, open: 1, high: 2, low: 1, close: 2, volume: 5 };
+    const provenance = { providerId: 'massive', providerName: 'Massive', fetchedAt: 1, stale: false };
+    const fetchers = withDemoDataFallback<CapabilityFetchers>({
+      ...source,
+      getKlineResult: async request => {
+        calls.push(request.period!);
+        if (request.period === '1w') throw new Error('offline');
+        return { data: [realBar], provenance };
+      },
+    });
+    const service = new MarketDataService({ fetchers });
+    const daily = await service.getKline({ symbol, period: '1d' });
+    expect(daily).toEqual([{ ...realBar, provider: { providerId: 'massive', providerName: 'Massive' } }]);
+    const weekly = await service.getKline({ symbol, period: '1w' });
+    expect(weekly.length).toBeGreaterThan(0);
+    expect(weekly.every(bar => bar.provider?.providerId === 'demo')).toBe(true);
+    expect(await service.getKline({ symbol, period: '1d' })).toBe(daily);
+    expect(calls).toEqual(['1d', '1w']);
   });
 
   it('passes real results, including empty bars and stale flags, through untouched', async () => {
