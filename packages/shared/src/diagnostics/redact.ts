@@ -25,8 +25,8 @@ const PATTERNS: ReadonlyArray<readonly [RegExp, Replacement]> = [
   [/\bAKIA[0-9A-Z]{16}\b/g, REDACTED],
   // Bearer auth headers: keep the scheme, redact the token.
   [/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}\b/g, `$1${REDACTED}`],
-  // API-key headers / JSON fields: x-api-key, X-Api-Key, apiKey, api_key.
-  [/(["']?(?:x-api-key|X-Api-Key|api[_-]?key)["']?\s*[:=]\s*["']?)[A-Za-z0-9._~+/=-]{8,}["']?/g, `$1${REDACTED}`],
+  // API-key headers / JSON fields: x-api-key, X-API-KEY, apiKey, API_KEY, etc.
+  [/(["']?(?:x-api-key|api[_-]?key)["']?\s*[:=]\s*["']?)[A-Za-z0-9._~+/=-]{8,}(["']?)/gi, `$1${REDACTED}$2`],
   // JWTs (header.payload.signature).
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, REDACTED],
   // GitHub / common VCS tokens.
