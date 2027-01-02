@@ -70,7 +70,8 @@ export function ListingPicker({ names, watchlist, onPick, close, mainlandOnly, i
       <input type="search" data-testid="entry-search" autoComplete="off"
         placeholder={t('entry.search')} aria-label={t('entry.search')} value={query}
         onChange={event => setQuery(event.target.value)} onKeyDown={event => {
-          if (event.nativeEvent.isComposing) return;
+          // Enter that confirms a candidate word of an input method: some browsers only give keyCode 229.
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault();
             move(event.key === 'ArrowDown' ? 0 : -1);
