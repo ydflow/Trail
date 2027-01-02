@@ -154,8 +154,8 @@ body:has(.trail-assistant-focus):is(.dark, .dark *) :is(.focus-menu,.focus-comma
 .td-route small { color: var(--td-ink); background: var(--td-active); border-radius: 9px; padding: 0 6px; }
 .td-new { min-height: 41px; margin-bottom: 7px; border: 1px solid var(--border-strong); background: var(--surface); box-shadow: var(--td-shadow); }
 .td-new kbd, .td-search kbd { font: 12px "Segoe UI", sans-serif; color: var(--foreground-muted); }
-.td-route[aria-current], .td-nav-row:has([aria-current]) .td-route { color: var(--td-ink); background: var(--td-active); font-weight: 600; }
-.td-route[aria-current] svg { color: currentColor; }
+.td-route[aria-current], .td-route[data-group-active="true"], .td-nav-row:has([aria-current]) .td-route { color: var(--td-ink); background: var(--td-active); font-weight: 600; }
+.td-route[aria-current] svg, .td-route[data-group-active="true"] svg { color: currentColor; }
 .td-lab-link { position: absolute; top: 6px; right: 8px; width: 26px; height: 26px; background: var(--td-active); color: var(--td-ink); }
 .td-lab-link:hover, .td-lab-link[aria-current] { color: white; background: #7743c8; }
 .td-rail-section { margin: 13px 10px 0; border-top: 1px solid var(--border-strong); padding-top: 9px; }
