@@ -337,6 +337,14 @@ export const ResearchPanel: React.FC = () => {
           {t('research.workspace.currencyLabel')}: {(listing?.symbol === symbol && listing.currency) || quoteCurrency(symbol) || '—'}
         </span>
       </div>
+      {/* The topbar entry answers while a symbol is already selected, so the
+          error has to be readable there too; `SymbolEntry` is only mounted
+          when nothing is selected. */}
+      {symbol && symbolError && (
+        <p role="alert" data-testid="research-topbar-symbol-error" className="mx-6 mt-2 text-[12px] text-destructive">
+          {symbolError}
+        </p>
+      )}
       <div className="trail-pilot-research-header">
         <div>
           <h2 className="trail-pilot-research-title">{t('research.deepResearch')}</h2>

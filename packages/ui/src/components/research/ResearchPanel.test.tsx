@@ -335,7 +335,7 @@ it('keeps a new selection and progress when a recovery command returns out of or
  * The no-symbol entry and the topbar search share one validator. A US ticker
  * may carry a share-class letter (BRK.B.US), which the old rule rejected.
  */
-async function mountEntry(started: string[]) {
+async function mountEntry(started: string[], symbol?: string) {
   const research = {
     ...fallbackClient.research!,
     listRuns: async () => ({ ok: true as const, data: [] }),
@@ -358,6 +358,7 @@ async function mountEntry(started: string[]) {
   };
   (window as unknown as { electronAPI: unknown }).electronAPI = { research };
   const store = createStore();
+  if (symbol) store.set(activeSymbolAtom, symbol);
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -426,5 +427,30 @@ it('still rejects a bare ticker or a market-less suffix at the entry', async () 
     } finally {
       await panel.unmount();
     }
+  }
+});
+
+it('shows the entry error beside the search box when a symbol is already selected', async () => {
+  const started: string[] = [];
+  const panel = await mountEntry(started, 'NVDA.US');
+  try {
+    const input = panel.container.querySelector<HTMLInputElement>('.trail-research-command-search input')!;
+    expect(input).not.toBeNull();
+    expect(panel.container.querySelector('[data-testid="research-topbar-symbol-error"]')).toBeNull();
+    await act(async () => { typeInto(input, 'ABC.SH'); });
+    await act(async () => { Simulate.keyDown(input, { key: 'Enter' }); });
+
+    const alert = panel.container.querySelector('[data-testid="research-topbar-symbol-error"]');
+    expect(alert).not.toBeNull();
+    expect(alert!.getAttribute('role')).toBe('alert');
+    expect(alert!.textContent).toContain('Invalid symbol. Include the market suffix');
+    expect(started).toEqual([]);
+    expect(panel.store.get(activeSymbolAtom)).toBe('NVDA.US');
+
+    // Typing again clears it, so the hint never outlives the entry it describes.
+    await act(async () => { typeInto(input, '600519.SH'); });
+    expect(panel.container.querySelector('[data-testid="research-topbar-symbol-error"]')).toBeNull();
+  } finally {
+    await panel.unmount();
   }
 });
