@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, expect, it } from 'bun:test';
 import React, { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import { Provider, createStore } from 'jotai';
 import type { ResearchReport, ResearchRunSummary } from '@finagent/core';
 import { installHappyDom } from '../../test/setupHappyDom';
@@ -11,11 +10,77 @@ import { researchReportAtom, researchRunsAtom } from '../../atoms/researchAtoms'
 
 let restore: () => void;
 let ResearchPanel: typeof import('./ResearchPanel')['ResearchPanel'];
+let createRoot: typeof import('react-dom/client')['createRoot'];
 beforeAll(async () => {
   restore = installHappyDom().restore;
+  // Load react-dom after happy-dom is installed so its event listeners attach to the test DOM.
+  ({ createRoot } = await import('react-dom/client'));
   ({ ResearchPanel } = await import('./ResearchPanel'));
 });
 afterAll(() => restore());
+
+it('accepts dotted US class symbols at the research entry', async () => {
+  const { RESEARCH_ENTRY_SYMBOL_REGEX } = await import('./ResearchPanel');
+  expect(RESEARCH_ENTRY_SYMBOL_REGEX.test('BRK.B.US')).toBe(true);
+  expect(RESEARCH_ENTRY_SYMBOL_REGEX.test('AAPL.US')).toBe(true);
+  expect(RESEARCH_ENTRY_SYMBOL_REGEX.test('600519.SH')).toBe(true);
+  expect(RESEARCH_ENTRY_SYMBOL_REGEX.test('XYZ')).toBe(false);
+  expect(RESEARCH_ENTRY_SYMBOL_REGEX.test('ABC.SH')).toBe(false);
+});
+
+it('reopens on a dotted US class symbol from a previous run instead of skipping it', async () => {
+  const store = createStore();
+  const runs = [
+    { id: 'run-brk', symbol: 'BRK.B.US', reportId: 'R-brk', status: 'completed', startedAt: 2, plannedCapabilities: [], completedCapabilities: [], failedCapabilities: [] },
+    { id: 'run-aapl', symbol: 'AAPL.US', reportId: 'R-aapl', status: 'completed', startedAt: 1, plannedCapabilities: [], completedCapabilities: [], failedCapabilities: [] },
+  ] as unknown as ResearchRunSummary[];
+  const research = {
+    ...fallbackClient.research!,
+    listRuns: async () => ({ ok: true as const, data: runs }),
+    listReports: async () => ({ ok: true as const, data: [] }),
+  };
+  (window as unknown as { electronAPI: unknown }).electronAPI = { research };
+  const client = { ...fallbackClient, research };
+  const container = document.createElement('div'); document.body.appendChild(container); const root = createRoot(container);
+  try {
+    await act(async () => root.render(<TestI18n><Provider store={store}><FinagentClientProvider client={client}><ResearchPanel /></FinagentClientProvider></Provider></TestI18n>));
+    expect(store.get(activeSymbolAtom)).toBe('BRK.B.US');
+  } finally { await act(async () => root.unmount()); container.remove(); delete (window as unknown as { electronAPI?: unknown }).electronAPI; }
+});
+
+it('rejects an invalid code from the top bar with a visible alert and keeps the selected symbol', async () => {
+  const store = createStore(); store.set(activeSymbolAtom, 'NVDA.US');
+  const started: unknown[] = [];
+  const research = {
+    ...fallbackClient.research!,
+    listRuns: async () => ({ ok: true as const, data: [] }),
+    listReports: async () => ({ ok: true as const, data: [] }),
+    start: async (input: unknown) => { started.push(input); return { ok: true as const, data: {} as ResearchRunSummary }; },
+  };
+  (window as unknown as { electronAPI: unknown }).electronAPI = { research };
+  const client = { ...fallbackClient, research };
+  const container = document.createElement('div'); document.body.appendChild(container); const root = createRoot(container);
+  try {
+    await act(async () => root.render(<TestI18n><Provider store={store}><FinagentClientProvider client={client}><ResearchPanel /></FinagentClientProvider></Provider></TestI18n>));
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    const input = container.querySelector('.trail-research-command-search input') as HTMLInputElement;
+    expect(input).toBeTruthy();
+    for (const value of ['ABC.SH', 'XYZ']) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
+      const alert = container.querySelector('[role="alert"]');
+      expect(alert).not.toBeNull();
+      expect(alert?.textContent?.trim()).toBeTruthy();
+      expect(started).toHaveLength(0);
+      expect(store.get(activeSymbolAtom)).toBe('NVDA.US');
+    }
+  } finally { await act(async () => root.unmount()); container.remove(); delete (window as unknown as { electronAPI?: unknown }).electronAPI; }
+});
 
 it('waits for the selected run’s report and keeps a late save receipt with its original report', async () => {
   const old: ResearchReport = {

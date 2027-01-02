@@ -30,6 +30,8 @@ import { ContentReveal } from '../motion/ContentReveal';
 import { useFinagentClient } from '../../client';
 
 const SYMBOL_REGEX = /^[A-Z0-9]{1,6}\.(US|HK|SG|SH|SZ|HAS)$/;
+/** Code accepted by the classic research entry: adds dotted US classes such as BRK.B.US; A-share SH/SZ codes must be six digits so ABC.SH is rejected. */
+export const RESEARCH_ENTRY_SYMBOL_REGEX = /^(?:[A-Z0-9]{1,6}\.(?:US|HK|SG|HAS)|[0-9]{6}\.(?:SH|SZ)|[A-Z]{1,6}\.[A-Z]\.US)$/;
 
 /** localStorage key for the last strategy chosen for a symbol (V9 §20). */
 function lastStrategyKey(symbol: string): string {
@@ -92,7 +94,7 @@ export const ResearchPanel: React.FC = () => {
   useEffect(() => {
     if (!autoFocus.current || !runs.length) return;
     autoFocus.current = false;
-    const valid = runs.filter(run => SYMBOL_REGEX.test(run.symbol));
+    const valid = runs.filter(run => RESEARCH_ENTRY_SYMBOL_REGEX.test(run.symbol));
     const recent = valid.find(run => run.status === 'interrupted' || !(run.status in TERMINAL_RUN_STATUSES)) ?? valid[0];
     if (recent) setActiveSymbol(current => current ?? recent.symbol);
   }, [runs, setActiveSymbol]);
@@ -154,7 +156,7 @@ export const ResearchPanel: React.FC = () => {
   /** V9: start research directly from the no-symbol entry point. */
   const handleSymbolEntrySubmit = () => {
     const value = symbolInput.trim().toUpperCase();
-    if (!SYMBOL_REGEX.test(value)) {
+    if (!RESEARCH_ENTRY_SYMBOL_REGEX.test(value)) {
       setSymbolError(t('research.symbolEntry.invalid'));
       return;
     }
@@ -327,6 +329,7 @@ export const ResearchPanel: React.FC = () => {
           {t('research.workspace.currencyLabel')}: {(listing?.symbol === symbol && listing.currency) || quoteCurrency(symbol) || '—'}
         </span>
       </div>
+      {symbol && symbolError && <p role="alert" className="mx-6 mt-2 text-[12px] text-destructive">{symbolError}</p>}
       <div className="trail-pilot-research-header">
         <div>
           <h2 className="trail-pilot-research-title">{t('research.deepResearch')}</h2>
