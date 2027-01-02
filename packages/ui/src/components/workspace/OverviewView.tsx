@@ -9,6 +9,7 @@ import {
 } from '@finagent/core';
 import { activeSymbolAtom, quoteCacheAtomFamily, workspaceRefreshAtom } from '../../atoms';
 import { formatMoney, formatPercent, formatQuantity, formatSignedMoney } from '../../lib/money';
+import { formatFixed } from '../../lib/quoteFormat';
 import { useFinagentClient } from '../../client';
 import { mainlandChangeColor, profileRows, TushareClose, TushareError, ValuationDate, valuationRows } from './TushareData';
 import { useSecurityFundamentals } from './useSecurityFundamentals';
@@ -16,9 +17,8 @@ import { useSecurityFundamentals } from './useSecurityFundamentals';
 const DASH = '\u2014';
 
 const fmtNumber = (value: number): string => value.toLocaleString();
-const fmtPercent = (value: number): string => `${value.toFixed(2)}%`;
-const fmtSigned = (value: number): string =>
-  `${value >= 0 ? '+' : ''}${value.toFixed(2)}`;
+const fmtPercent = (value: number): string => formatFixed(value, { percent: true });
+const fmtSigned = (value: number): string => formatFixed(value, { signed: true });
 
 const signColor = (value: number): string =>
   value >= 0 ? 'var(--positive)' : 'var(--negative)';

@@ -18,6 +18,7 @@ import { useFinagentClient } from '../../client';
 import { useWatchlistInfo } from './useWatchlistNames';
 import { isValidWatchlistSymbol, normalizeWatchlistSymbol } from './watchlistSymbol';
 import { beijingDate, mainlandChangeColor } from '../workspace/TushareData';
+import { formatFixed } from '../../lib/quoteFormat';
 import { Input } from '../primitives/Input';
 import { Button } from '../primitives/Button';
 import { DataFreshness } from '../primitives/DataFreshness';
@@ -26,7 +27,7 @@ import { DemoBadge } from '../primitives/DemoBadge';
 const DASH = '\u2014';
 
 const formatPercent = (value: number): string =>
-  `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`;
+  formatFixed(value, { signed: true, percent: true });
 
 export const Watchlist: React.FC<{ showHeader?: boolean }> = ({ showHeader = true }) => {
   const { t } = useTranslation();

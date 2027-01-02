@@ -63,3 +63,15 @@ for (const [locale, retry, limit] of [
     }
   });
 }
+
+it('drops the sign from a change that rounds to zero', async () => {
+  const flat = { ...quote, change: -0.001, changePercent: 0.001 };
+  const ui = await mount('en-US', [flat]);
+  try {
+    expect(ui.container.textContent).toContain('0.00');
+    expect(ui.container.textContent).not.toContain('-0.00');
+    expect(ui.container.textContent).not.toContain('+0.00');
+  } finally {
+    await ui.cleanup();
+  }
+});

@@ -8,13 +8,13 @@ import { useFinagentClient } from '../../client';
 import { useMainlandNames } from '../stock/useMainlandNames';
 import { DataFreshness } from '../primitives/DataFreshness';
 import { mainlandChangeColor, TushareClose } from './TushareData';
+import { formatFixed } from '../../lib/quoteFormat';
 const DASH = '\u2014';
 
 const formatNumber = (value: number): string => value.toLocaleString();
-const formatSigned = (value: number): string =>
-  `${value >= 0 ? '+' : ''}${value.toFixed(2)}`;
+const formatSigned = (value: number): string => formatFixed(value, { signed: true });
 const formatPercent = (value: number): string =>
-  `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`;
+  formatFixed(value, { signed: true, percent: true });
 
 interface StatCellProps {
   label: string;

@@ -18,6 +18,7 @@ import { FinancialKLineChart } from '../chart/FinancialKLineChart';
 import { quoteCurrency } from '../workspace/quoteCurrency';
 import { normalizeKlines, type FinancialBar } from '../chart/klineAdapter';
 import { semanticCapabilityLabelKey } from '../../lib/agentPresentation';
+import { formatFixed } from '../../lib/quoteFormat';
 import { AgentAmbientField, type AgentMotionState } from '../motion/AgentAmbientField';
 
 const PERIODS = ['1d', '1w', '1h', '15m'] as const;
@@ -42,12 +43,12 @@ const formatPrice = (value: number | undefined, currency?: string): string => {
 
 const formatSigned = (value: number | undefined): string => {
   if (value === undefined || !Number.isFinite(value)) return '—';
-  return `${value >= 0 ? '+' : ''}${value.toFixed(2)}`;
+  return formatFixed(value, { signed: true });
 };
 
 const formatPercent = (value: number | undefined): string => {
   if (value === undefined || !Number.isFinite(value)) return '—';
-  return `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`;
+  return formatFixed(value, { signed: true, percent: true });
 };
 
 const formatCompact = (value: number | undefined): string => {
