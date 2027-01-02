@@ -25,6 +25,17 @@ describe('redact', () => {
     expect(redact('x-api-key=secretvalue123456789')).toContain('[REDACTED]');
   });
 
+  it('redacts API-key headers and fields case-insensitively and preserves closing quotes', () => {
+    expect(redact('X-API-KEY: fakevalue123456789')).toBe('X-API-KEY: [REDACTED]');
+    expect(redact('API_KEY=fakevalue123456789')).toBe('API_KEY=[REDACTED]');
+    expect(redact('Api-Key: fakevalue123456789')).toBe('Api-Key: [REDACTED]');
+    const jsonOut = redact('{"apiKey": "fakevalue123456789"}');
+    expect(jsonOut).toBe('{"apiKey": "[REDACTED]"}');
+    expect(JSON.parse(jsonOut)).toEqual({ apiKey: '[REDACTED]' });
+    expect(redact("api_key='fakevalue123456789'")).toBe("api_key='[REDACTED]'");
+    expect(redact(jsonOut)).toBe(jsonOut);
+  });
+
   it('redacts JWTs and VCS tokens', () => {
     expect(
       redact('eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signaturehere')
