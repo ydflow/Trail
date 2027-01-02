@@ -1,10 +1,60 @@
 import { expect, it } from 'bun:test';
 import React, { act } from 'react';
 import { createStore, Provider } from 'jotai';
+import { formatDateTime } from '@finagent/i18n';
+import type { AlertTriggerEvent } from '@finagent/core';
 import { buildAlertRule } from '../../atoms';
 import { fallbackClient, FinagentClientProvider, type FinagentClient } from '../../client';
 import { installHappyDom } from '../../test/setupHappyDom';
 import { withI18n } from '../../test/i18n';
+
+const triggeredAt = Date.UTC(2026, 7, 19, 2, 5);
+
+const recentEvent: AlertTriggerEvent = {
+  id: 'event-1',
+  ruleId: 'rule-1',
+  ruleType: 'new_news',
+  symbol: 'NVDA.US',
+  triggeredAt,
+  title: 'NVDA downgrade',
+  message: 'Consensus rating moved to Hold.',
+};
+
+it.each(['zh-CN', 'en-US'] as const)(
+  'formats recent trigger times with the active %s UI language',
+  async (locale) => {
+    const dom = installHappyDom();
+    const { createRoot } = await import('react-dom/client');
+    const { AlertList } = await import('./AlertList');
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const client: FinagentClient = { ...fallbackClient, alerts: {
+      loadRules: async () => ({ ok: true, data: [] }),
+      listEvents: async () => ({ ok: true, data: [recentEvent] }),
+      saveRules: async () => ({ ok: true, data: undefined }),
+      onTriggered: () => () => {},
+    } };
+    // A direct Date#toLocale* call would follow the host locale again (#778).
+    const dateToLocaleDateString = Date.prototype.toLocaleDateString;
+    const dateToLocaleString = Date.prototype.toLocaleString;
+    const reject = () => { throw new Error('recent triggers must format through @finagent/i18n'); };
+    try {
+      Date.prototype.toLocaleDateString = reject;
+      Date.prototype.toLocaleString = reject;
+      await act(async () => root.render(withI18n(<Provider store={createStore()}>
+        <FinagentClientProvider client={client}><AlertList /></FinagentClientProvider>
+      </Provider>, locale)));
+      expect(container.textContent).toContain(recentEvent.title);
+      expect(container.textContent).toContain(formatDateTime(triggeredAt, locale));
+    } finally {
+      Date.prototype.toLocaleDateString = dateToLocaleDateString;
+      Date.prototype.toLocaleString = dateToLocaleString;
+      await act(async () => root.unmount());
+      container.remove();
+      dom.restore();
+    }
+  });
 
 it('keeps a news alert draft after read and write failures and retries once', async () => {
   const dom = installHappyDom();
