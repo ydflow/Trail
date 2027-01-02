@@ -216,6 +216,68 @@ describe('CaseDetail', () => {
       await view.unmount();
     });
   }
+
+  it('truncates long tool args without splitting emoji surrogate pairs', async () => {
+    const emojiQuery = `${'a'.repeat(46)}📊后面还有内容用来超过六十个字符的长度限制abcdefghij`;
+    const asciiQuery = 'b'.repeat(60);
+    const exactArgs = { q: 'c'.repeat(52) };
+    expect(JSON.stringify(exactArgs).length).toBe(60);
+    const toolCall = (id: string, args: Record<string, unknown>) => ({
+      id,
+      toolName: `tool_${id}`,
+      args,
+      status: 'success' as const,
+      startedAt: 1_700_000_000_000,
+      completedAt: 1_700_000_000_010,
+    });
+    const run = runFixture('A', 'answer-A', {
+      toolCalls: [
+        toolCall('emoji', { query: emojiQuery }),
+        toolCall('ascii', { query: asciiQuery }),
+        toolCall('exact', exactArgs),
+        toolCall('empty', {}),
+      ],
+    });
+    const { container, root } = await render(
+      <FinagentClientProvider client={fallbackClient}>
+        <CaseDetail
+          caseRef={{ experimentId: 'exp-1', caseId: 'repeat' }}
+          detail={{
+            experiment: {
+              id: 'exp-1',
+              name: 'Experiment exp-1',
+              datasetId: 'trail-agent-v1',
+              datasetVersion: '1.0.0',
+              status: 'completed',
+              mode: 'fixture',
+              config: { mode: 'fixture' },
+              metadata: { timestamp: 1_700_000_000_000 },
+              startedAt: 1_700_000_000_000,
+              runIds: [run.id],
+              resultIds: [],
+            },
+            runs: [run],
+            results: [],
+          }}
+          onLoadDetail={() => {}}
+          onBack={() => {}}
+        />
+      </FinagentClientProvider>
+    );
+    const rows = Array.from(container.querySelectorAll('[data-testid="tool-timeline"] tbody tr'));
+    const cells = rows.map((row) => row.querySelectorAll('td')[2]?.textContent ?? '');
+    const loneSurrogate = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+    expect(cells).toEqual([
+      `${JSON.stringify({ query: emojiQuery }).slice(0, 56)}…`,
+      `${JSON.stringify({ query: asciiQuery }).slice(0, 57)}…`,
+      JSON.stringify(exactArgs),
+      '{}',
+    ]);
+    expect(loneSurrogate.test(cells[0])).toBe(false);
+    expect(cells[0]).not.toContain('📊');
+    await act(async () => root.unmount());
+  });
 });
 
 describe('EvaluationSettingsTab', () => {

@@ -6,6 +6,7 @@ import { useFinagentClient, type EvaluationExperimentDetail } from '../../client
 import { Button } from '../primitives/Button';
 import { TraceInspector } from '../trace/TraceInspector';
 import { projectEvaluationTrace } from '../../lib/traceData';
+import { clipText } from '../../lib/clipText';
 import { failureModeLabel, metricKindLabel, metricLabel, scorePercent } from './format';
 import type { CaseRef } from './EvaluationCenter';
 
@@ -49,7 +50,7 @@ const RUN_STATUS_KEY: Record<string, string> = {
 /** Compact JSON summary of tool args (truncated for table display). */
 function argsSummary(args: Record<string, unknown>): string {
   const text = JSON.stringify(args);
-  return text.length > 60 ? `${text.slice(0, 57)}…` : text || '{}';
+  return text.length > 60 ? `${clipText(text, 57)}…` : text || '{}';
 }
 
 function resultType(toolCall: EvaluationRun['toolCalls'][number]): string {
