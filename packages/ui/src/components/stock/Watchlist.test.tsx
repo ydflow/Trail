@@ -87,6 +87,42 @@ for (const view of ['classic', 'desktop']) {
   });
 }
 
+it('classic watchlist ignores IME confirmation and adds the symbol on regular Enter', async () => {
+  const { createRoot } = await import('react-dom/client');
+  const { Watchlist } = await import('./Watchlist');
+  const store = createStore();
+  store.set(watchlistAtom, []);
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(
+      <Provider store={store}><TestI18n><FinagentClientProvider client={fallbackClient}>
+        <Watchlist />
+      </FinagentClientProvider></TestI18n></Provider>
+    ));
+    const input = container.querySelector('input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '600519.SH');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const enter = (options?: KeyboardEventInit) => act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, ...options }));
+    });
+    for (const options of [{ isComposing: true }, { keyCode: 229 }]) {
+      await enter(options);
+      expect(store.get(watchlistAtom)).toEqual([]);
+      expect(input.value).toBe('600519.SH');
+    }
+    await enter();
+    expect(store.get(watchlistAtom)).toEqual(['600519.SH']);
+    expect(input.value).toBe('');
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
 it('prefers Chinese directory entries, restores known ex-dividend names and ignores non-mainland symbols', () => {
   const names = mainlandNames([
     { symbol: '600519.SH', name: 'XD贵州茅' },
