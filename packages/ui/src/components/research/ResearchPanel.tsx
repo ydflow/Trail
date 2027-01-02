@@ -94,7 +94,7 @@ export const ResearchPanel: React.FC = () => {
   useEffect(() => {
     if (!autoFocus.current || !runs.length) return;
     autoFocus.current = false;
-    const valid = runs.filter(run => SYMBOL_REGEX.test(run.symbol));
+    const valid = runs.filter(run => RESEARCH_ENTRY_SYMBOL_REGEX.test(run.symbol));
     const recent = valid.find(run => run.status === 'interrupted' || !(run.status in TERMINAL_RUN_STATUSES)) ?? valid[0];
     if (recent) setActiveSymbol(current => current ?? recent.symbol);
   }, [runs, setActiveSymbol]);

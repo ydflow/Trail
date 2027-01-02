@@ -28,6 +28,26 @@ it('accepts dotted US class symbols at the research entry', async () => {
   expect(RESEARCH_ENTRY_SYMBOL_REGEX.test('ABC.SH')).toBe(false);
 });
 
+it('reopens on a dotted US class symbol from a previous run instead of skipping it', async () => {
+  const store = createStore();
+  const runs = [
+    { id: 'run-brk', symbol: 'BRK.B.US', reportId: 'R-brk', status: 'completed', startedAt: 2, plannedCapabilities: [], completedCapabilities: [], failedCapabilities: [] },
+    { id: 'run-aapl', symbol: 'AAPL.US', reportId: 'R-aapl', status: 'completed', startedAt: 1, plannedCapabilities: [], completedCapabilities: [], failedCapabilities: [] },
+  ] as unknown as ResearchRunSummary[];
+  const research = {
+    ...fallbackClient.research!,
+    listRuns: async () => ({ ok: true as const, data: runs }),
+    listReports: async () => ({ ok: true as const, data: [] }),
+  };
+  (window as unknown as { electronAPI: unknown }).electronAPI = { research };
+  const client = { ...fallbackClient, research };
+  const container = document.createElement('div'); document.body.appendChild(container); const root = createRoot(container);
+  try {
+    await act(async () => root.render(<TestI18n><Provider store={store}><FinagentClientProvider client={client}><ResearchPanel /></FinagentClientProvider></Provider></TestI18n>));
+    expect(store.get(activeSymbolAtom)).toBe('BRK.B.US');
+  } finally { await act(async () => root.unmount()); container.remove(); delete (window as unknown as { electronAPI?: unknown }).electronAPI; }
+});
+
 it('rejects an invalid code from the top bar with a visible alert and keeps the selected symbol', async () => {
   const store = createStore(); store.set(activeSymbolAtom, 'NVDA.US');
   const started: unknown[] = [];
