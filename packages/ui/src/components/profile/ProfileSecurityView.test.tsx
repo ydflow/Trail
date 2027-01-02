@@ -55,6 +55,10 @@ async function render(client: FinagentClient, locale: 'en-US' | 'zh-CN' = 'en-US
   const root = createRoot(container)
   await act(async () => {
     root.render(withI18n(
+      <FinagentClientProvider client={client}>
+        <ProfileSecurityView />
+      </FinagentClientProvider>,
+      locale,
       <Provider store={store}>
         <FinagentClientProvider client={client}>
           <ProfileSecurityView />

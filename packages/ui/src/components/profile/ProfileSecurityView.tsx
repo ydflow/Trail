@@ -6,6 +6,29 @@ import {
 } from 'lucide-react';
 import { useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
+import type { AboutInfo } from '../../client';
+import { useFinagentClient } from '../../client';
+import { activeSymbolAtom, navSectionAtom, settingsTabAtom } from '../../atoms';
+import type { FinancialProviderStatus } from '@finagent/core';
+import { loadConnections, loadHealthCheck, type ConnectionEntry, type HealthCheckReport } from '../../client/connections';
+import { Button } from '../primitives/Button';
+
+type LoadState = 'loading' | 'ready';
+
+const CONNECTION_STATUS_KEY: Record<FinancialProviderStatus, string> = {
+  'not-installed': 'connections.statusNotInstalled',
+  'not-connected': 'connections.statusNotConnected',
+  connecting: 'connections.statusConnecting',
+  connected: 'common.connected',
+  'permission-limited': 'connections.statusPermissionLimited',
+  expired: 'connections.statusExpired',
+  error: 'common.error',
+};
+
+const CheckStatus: React.FC<{ ok: boolean | null }> = ({ ok }) => {
+  if (ok === true) return <CircleCheck className="h-4 w-4 text-positive" aria-hidden="true" />;
+  if (ok === false) return <CircleAlert className="h-4 w-4 text-negative" aria-hidden="true" />;
+  return <span className="h-2 w-2 rounded-full bg-foreground/25" aria-hidden="true" />;
 import type { TushareStatus } from '@finagent/core';
 import { useFinagentClient, type AboutInfo } from '../../client';
 import { navSectionAtom, settingsProviderAtom, settingsTabAtom, type SettingsTab } from '../../atoms';
@@ -96,6 +119,26 @@ function WorkspaceArt() {
 
 const clean = (text?: string | null) => text && !/^(null|undefined)$/i.test(text.trim()) ? text.trim() : '';
 
+          <section className="trail-page-section">
+            <div className="trail-section-heading">
+              <div><div className="trail-eyebrow">{t('profile.connectionsEyebrow')}</div><h2>{t('profile.connectionsTitle')}</h2></div>
+              <Button variant="ghost" size="sm" onClick={openConnections}><Settings2 className="mr-1.5 h-3.5 w-3.5" />{t('profile.manage')}</Button>
+            </div>
+            {loadState === 'loading' ? (
+              <div className="trail-skeleton-line" />
+            ) : connections.length === 0 ? (
+              <div className="trail-empty-state">{t('profile.noConnections')}</div>
+            ) : (
+              <div className="trail-profile-list">
+                {connections.map((entry) => (
+                  <div key={entry.providerId} className="trail-profile-list-row">
+                    <div className="min-w-0"><strong>{entry.name}</strong><span>{entry.accountLabel ?? t(`connections.kind${entry.kind === 'broker-account' ? 'BrokerAccount' : 'FinancialData'}`)}</span></div>
+                    <div className="flex items-center gap-2"><CheckStatus ok={entry.status === 'connected'} /><span>{t(CONNECTION_STATUS_KEY[entry.status])}</span></div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
 export function ProfileSecurityView({ toolbar }: { toolbar?: HTMLDivElement | null }) {
   const { t, i18n } = useTranslation();
   const navigate = useSetAtom(navSectionAtom);
