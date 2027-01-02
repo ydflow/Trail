@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { Search } from 'lucide-react';
-import type { ResearchReport, ResearchRunCommand, ResearchRunSummary, StrategyId } from '@finagent/core';
+import { isMainlandStockSymbol, type ResearchReport, type ResearchRunCommand, type ResearchRunSummary, type StrategyId } from '@finagent/core';
 import { activeSymbolAtom, desktopEnabledAtom, desktopPageAtom, focusedRunIdAtom, liveTraceAtom, navSectionAtom, selectedReportAtom, workspaceRefreshAtom } from '../../atoms';
 import { pendingResearchStrategyAtom, researchOriginAtom } from '../../atoms/discoverAtoms';
 import {
@@ -29,7 +29,17 @@ import { readPersisted, writePersisted } from '../../lib/persistedPrefs';
 import { ContentReveal } from '../motion/ContentReveal';
 import { useFinagentClient } from '../../client';
 
-const SYMBOL_REGEX = /^[A-Z0-9]{1,6}\.(US|HK|SG|SH|SZ|HAS)$/;
+/** Ticker plus market suffix; US tickers may carry a class letter, e.g. `BRK.B.US`. */
+const SUFFIXED_SYMBOL = /^(?:[A-Z0-9]{1,6}\.(?:US|HK|SG|HAS)|[A-Z]{1,6}\.[A-Z]\.US)$/;
+
+/**
+ * Mainland codes follow the shared rule (`600519.SH`, `300750.SZ`), so `ABC.SH`
+ * stays invalid here as it is in the watchlist; US share classes are the other
+ * addition over the old entry regex.
+ */
+function isValidEntrySymbol(value: string): boolean {
+  return isMainlandStockSymbol(value) || SUFFIXED_SYMBOL.test(value);
+}
 
 /** localStorage key for the last strategy chosen for a symbol (V9 §20). */
 function lastStrategyKey(symbol: string): string {
@@ -92,7 +102,7 @@ export const ResearchPanel: React.FC = () => {
   useEffect(() => {
     if (!autoFocus.current || !runs.length) return;
     autoFocus.current = false;
-    const valid = runs.filter(run => SYMBOL_REGEX.test(run.symbol));
+    const valid = runs.filter(run => isValidEntrySymbol(run.symbol));
     const recent = valid.find(run => run.status === 'interrupted' || !(run.status in TERMINAL_RUN_STATUSES)) ?? valid[0];
     if (recent) setActiveSymbol(current => current ?? recent.symbol);
   }, [runs, setActiveSymbol]);
@@ -154,7 +164,7 @@ export const ResearchPanel: React.FC = () => {
   /** V9: start research directly from the no-symbol entry point. */
   const handleSymbolEntrySubmit = () => {
     const value = symbolInput.trim().toUpperCase();
-    if (!SYMBOL_REGEX.test(value)) {
+    if (!isValidEntrySymbol(value)) {
       setSymbolError(t('research.symbolEntry.invalid'));
       return;
     }
@@ -327,6 +337,14 @@ export const ResearchPanel: React.FC = () => {
           {t('research.workspace.currencyLabel')}: {(listing?.symbol === symbol && listing.currency) || quoteCurrency(symbol) || '—'}
         </span>
       </div>
+      {/* The topbar entry answers while a symbol is already selected, so the
+          error has to be readable there too; `SymbolEntry` is only mounted
+          when nothing is selected. */}
+      {symbol && symbolError && (
+        <p role="alert" data-testid="research-topbar-symbol-error" className="mx-6 mt-2 text-[12px] text-destructive">
+          {symbolError}
+        </p>
+      )}
       <div className="trail-pilot-research-header">
         <div>
           <h2 className="trail-pilot-research-title">{t('research.deepResearch')}</h2>
