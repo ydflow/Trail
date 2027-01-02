@@ -36,6 +36,35 @@ describe('position weight currency boundary', () => {
     expect(await evaluate(snapshot({ marketValueBase: 0 }))).toBeNull();
     expect((await evaluate(snapshot({ marketValueBase: 400 })))?.payload?.weight).toBeCloseTo(0.4);
   });
+  it('sums all comparable holdings for the same symbol and excludes other symbols', async () => {
+    const appleRule: AlertRule = { ...rule, symbol: 'AAPL.US' };
+    const data: PortfolioSnapshot = {
+      ...snapshot({}, 'USD'),
+      holdings: [
+        { symbol: 'AAPL.US', name: 'Apple one', currency: 'USD', marketValueBase: 200 },
+        { symbol: 'AAPL.US', name: 'Apple two', currency: 'USD', marketValueBase: 200 },
+        { symbol: 'MSFT.US', name: 'Microsoft', currency: 'USD', marketValueBase: 500 },
+      ],
+    };
+
+    const event = await evaluateRule(appleRule, makeRegistry({ 'portfolio.summary': data }));
+
+    expect(event?.payload?.weight).toBeCloseTo(0.4);
+  });
+
+  it('does not use a partial value when a matching holding lacks a comparable market value', async () => {
+    const appleRule: AlertRule = { ...rule, symbol: 'AAPL.US' };
+    const data: PortfolioSnapshot = {
+      ...snapshot({}, 'USD'),
+      holdings: [
+        { symbol: 'AAPL.US', name: 'Apple known', currency: 'USD', marketValueBase: 400 },
+        { symbol: 'AAPL.US', name: 'Apple unknown', currency: 'HKD', marketValue: 200 },
+      ],
+    };
+
+    expect(await evaluateRule(appleRule, makeRegistry({ 'portfolio.summary': data }))).toBeNull();
+  });
+
   it('does not persist or notify a false alert, then recovers when conversion is available', async () => {
     const store = new JsonFileStore(mkdtempSync(join(tmpdir(), 'trail-weight-currency-')));
     const repository = new AlertRuleRepository(store);
