@@ -495,6 +495,54 @@ it('leaves out other markets before the first 20 matches are taken when only mai
   }
 });
 
+it('ignores Enter while an input method is composing in the stock picker and picks once on the plain Enter after it', async () => {
+  const { createRoot } = await import('react-dom/client');
+  const { ListingPicker } = await import('./EntryTools');
+  const watchlist = ['600519.SH', '300750.SZ'];
+  const names = { '600519.SH': '贵州茅台', '300750.SZ': '宁德时代' };
+  const picked: string[] = [];
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const input = () => container.querySelector<HTMLInputElement>('[data-testid="entry-search"]')!;
+  const picks = () => container.querySelectorAll('[data-testid^="entry-pick-"]').length;
+  const search = (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), value);
+    input().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const enter = (options?: KeyboardEventInit) => act(async () => {
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, ...options }));
+  });
+  try {
+    await act(async () => root.render(withI18n(<Provider store={createStore()}>
+      <FinagentClientProvider client={fallbackClient}>
+        <ListingPicker watchlist={watchlist} names={names} close={() => {}}
+          onPick={stock => picked.push(stock.symbol)} />
+      </FinagentClientProvider>
+    </Provider>, 'zh-CN')));
+    await search('300750.SZ');
+    expect(picks()).toBe(1);
+    // Enter that confirms a candidate word: some browsers only mark it with keyCode 229.
+    for (const options of [{ isComposing: true }, { keyCode: 229, isComposing: false }]) {
+      await enter(options);
+      expect(picked).toEqual([]);
+      expect(input().value).toBe('300750.SZ');
+    }
+    await enter();
+    expect(picked).toEqual(['300750.SZ']);
+    // Several results are still not picked by Enter.
+    await search('');
+    expect(picks()).toBe(2);
+    await enter();
+    expect(picked).toEqual(['300750.SZ']);
+  } finally {
+    await act(async () => root.unmount());
+    // The dialog gives the focus back in a timer, which needs the DOM of this file.
+    await new Promise(resolve => setTimeout(resolve, 0));
+    container.remove();
+  }
+});
+
 it('keeps a quote with trend context in standard mode and suggests a deeper review for disputed explanations', async () => {
   const { suggestedMode } = await import('./NewResearch');
   expect(suggestedMode('贵州茅台现价多少？')).toBe('quick');
